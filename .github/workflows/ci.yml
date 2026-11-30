@@ -25,10 +25,6 @@ jobs:
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build --workspace
-      - name: Build isolated Qt Quick hardware prototype
-        run: |
-          cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/qtquick-probe --parallel
       - run: bash ./tests/static-check.sh
       - run: bash ./tests/mrx-shell-backend.sh
       - run: bash ./tests/diagnostics.sh
@@ -50,7 +46,7 @@ jobs:
             base-devel git curl pkgconf jq python \
             libx11 libxcb libxrandr libxfixes libxcomposite libxdamage libxrender libxext libxinerama libxpresent \
             xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth \
-            quickshell dbus procps-ng qt6-5compat qt6-positioning qt6-shadertools cmake ninja syntax-highlighting
+            quickshell dbus procps-ng qt6-base qt6-declarative qt6-5compat qt6-positioning qt6-shadertools cmake ninja syntax-highlighting
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -62,6 +58,10 @@ jobs:
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build --workspace
+      - name: Build isolated Qt Quick hardware prototype
+        run: |
+          cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/qtquick-probe --parallel
       - run: bash ./tests/static-check.sh
       - run: bash ./tests/mrx-shell-backend.sh
       - run: bash ./tests/diagnostics.sh

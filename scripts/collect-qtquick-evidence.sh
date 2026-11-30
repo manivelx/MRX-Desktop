@@ -1,6 +1,21 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+duration=60
+label=sample
+while (($#)); do
+    case "$1" in
+        --duration) duration="${2:?missing seconds}"; shift 2 ;;
+        --label) label="${2:?missing label}"; shift 2 ;;
+        -h|--help)
+            echo "Usage: $0 [--duration SECONDS] [--label idle|active|longrun]"
+            exit 0
+            ;;
+        *) echo "Unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+[[ "$duration" =~ ^[0-9]+$ ]] && ((duration > 0)) || { echo "Duration must be a positive integer" >&2; exit 2; }
+
 if [[ -n "${SUDO_USER:-}" ]]; then
     target_user="$SUDO_USER"
     target_home="$(getent passwd "$target_user" | cut -d: -f6)"
@@ -13,14 +28,6 @@ fi
 out="$target_home/Downloads/mrx-qtquick-evidence-$(date +%Y%m%d-%H%M%S)"
 install -d -m 0755 "$out"
 if [[ "$(id -u)" -eq 0 ]]; then chown "$target_user":"$(id -gn "$target_user")" "$out"; fi
-
-capture() {
-    local name="$1"; shift
-    {
-        printf '$'; printf ' %q' "$@"; printf '\n'
-        "$@" 2>&1 || true
-    } > "$out/$name.txt"
-}
 
 {
     echo "MRX Qt Quick hardware evidence"
@@ -46,29 +53,40 @@ capture() {
     echo "=== OpenGL / GLX ==="
     glxinfo -B 2>&1 || true
     echo
+    echo "=== X11 topology / compositor ==="
+    xrandr --verbose 2>&1 || true
+    xprop -root _NET_SUPPORTING_WM_CHECK _NET_WM_CM_S0 2>&1 || true
+    pgrep -af 'picom|compton|mrx-compositor|kwin_x11|xfwm4' || true
+    echo
     echo "=== Qt packages ==="
-    pacman -Q 2>/dev/null | grep -E '^(qt6-|qt[0-9]|xcb-util|libxcb)' || true
+    pacman -Q 2>/dev/null | grep -E '^(qt6-|libxcb|xcb-util)' || true
     echo
     echo "=== Qt tools ==="
     command -v qmake6 || true
     qmake6 --version 2>&1 || true
     command -v qml6 || true
     command -v qmllint6 || true
-    echo
-    echo "=== Relevant processes ==="
-    pgrep -af 'mrx-qtquick-probe|Xorg|Xephyr|picom|mrx-compositor' || true
 } > "$out/system-report.txt" 2>&1
 
-for pid in $(pgrep -x mrx-qtquick-probe 2>/dev/null || true); do
-    [[ -r "/proc/$pid/smaps_rollup" ]] && cp "/proc/$pid/smaps_rollup" "$out/probe-$pid-smaps_rollup.txt"
-    [[ -r "/proc/$pid/status" ]] && cp "/proc/$pid/status" "$out/probe-$pid-status.txt"
-    [[ -r "/proc/$pid/stat" ]] && cp "/proc/$pid/stat" "$out/probe-$pid-stat.txt"
-    if command -v ps >/dev/null; then ps -p "$pid" -o pid,ppid,stat,%cpu,%mem,rss,vsz,etime,cmd > "$out/probe-$pid-ps.txt"; fi
+mapfile -t pids < <(pgrep -x mrx-qtquick-probe 2>/dev/null || true)
+(("${#pids[@]}" > 0)) || { echo "mrx-qtquick-probe is not running; start it first." >&2; exit 1; }
+
+csv="$out/performance-$label.csv"
+echo "epoch,pid,pss_kb,private_dirty_kb,rss_kb,cpu_percent,gpu_util_percent,gpu_memory_used_mb" > "$csv"
+echo "Sampling ${#pids[@]} probe process(es) for $duration seconds ($label)..."
+for ((second=0; second<duration; second++)); do
+    for pid in "${pids[@]}"; do
+        [[ -r "/proc/$pid/smaps_rollup" ]] || continue
+        pss="$(awk '/^Pss:/ {print $2}' "/proc/$pid/smaps_rollup" 2>/dev/null || echo 0)"
+        dirty="$(awk '/^Private_Dirty:/ {print $2}' "/proc/$pid/smaps_rollup" 2>/dev/null || echo 0)"
+        read -r rss cpu < <(ps -p "$pid" -o rss=,%cpu= 2>/dev/null || echo "0 0")
+        gpu="$(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -d ' ' || echo "NA,NA")"
+        printf '%s,%s,%s,%s,%s,%s,%s\n' "$(date +%s)" "$pid" "${pss:-0}" "${dirty:-0}" "${rss:-0}" "${cpu:-0}" "$gpu" >> "$csv"
+    done
+    sleep 1
 done
 
-capture qt-version bash -lc 'qmake6 --version 2>/dev/null || qtpaths6 --qt-version 2>/dev/null || true'
-capture glxinfo glxinfo -B
-capture nvidia-smi nvidia-smi
-
+if [[ "$(id -u)" -eq 0 ]]; then chown -R "$target_user":"$(id -gn "$target_user")" "$out"; fi
 echo "Evidence saved to: $out"
-echo "Review and redact any private information before sharing."
+echo "Run again with --label idle or --label active to capture separate states."
+echo "Review and redact private information before sharing."

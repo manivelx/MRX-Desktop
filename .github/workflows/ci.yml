@@ -45,7 +45,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel git curl pkgconf jq python \
             libx11 libxcb libxrandr libxfixes libxcomposite libxdamage libxrender libxext libxinerama libxpresent \
-            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth \
+            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth mesa xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms libxkbcommon-x11 \
             quickshell dbus procps-ng qt6-base qt6-declarative qt6-5compat qt6-positioning qt6-shadertools cmake ninja syntax-highlighting
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -62,6 +62,8 @@ jobs:
         run: |
           cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/qtquick-probe --parallel
+      - name: Smoke test Qt Quick host on Xvfb (software renderer)
+        run: bash ./tests/qtquick-prototype-smoke.sh
       - run: bash ./tests/static-check.sh
       - run: bash ./tests/mrx-shell-backend.sh
       - run: bash ./tests/diagnostics.sh

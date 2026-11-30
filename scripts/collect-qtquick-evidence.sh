@@ -68,7 +68,7 @@ if [[ "$(id -u)" -eq 0 ]]; then chown "$target_user":"$(id -gn "$target_user")" 
     command -v qmllint6 || true
 } > "$out/system-report.txt" 2>&1
 
-mapfile -t pids < <(pgrep -x mrx-qtquick-probe 2>/dev/null || true)
+mapfile -t pids < <(pgrep -f '[m]rx-qtquick-probe' 2>/dev/null || true)
 (("${#pids[@]}" > 0)) || { echo "mrx-qtquick-probe is not running; start it first." >&2; exit 1; }
 
 csv="$out/performance-$label.csv"

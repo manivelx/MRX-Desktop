@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+binary="$root/build/qtquick-probe/mrx-qtquick-probe"
+[[ -x "$binary" ]] || { echo "Build the prototype first: $binary" >&2; exit 1; }
+command -v xvfb-run >/dev/null || { echo "xvfb-run is required" >&2; exit 1; }
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+set +e
+timeout 15s xvfb-run -a env QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 "$binary" --render-loop=basic >"$log" 2>&1
+status=$?
+set -e
+if [[ "$status" -ne 124 && "$status" -ne 0 ]]; then
+    cat "$log"
+    echo "Qt Quick X11/Xvfb smoke failed with exit $status" >&2
+    exit 1
+fi
+grep -q '\[MRX\] X11 prototype started' "$log" || { cat "$log"; echo "Prototype did not reach the event loop" >&2; exit 1; }
+grep -q '\[MRX-GL\]' "$log" || { cat "$log"; echo "Qt Quick did not initialize its OpenGL scene graph" >&2; exit 1; }
+echo "Qt Quick X11/Xvfb smoke passed (software GL only; not a hardware validation)."

@@ -31,7 +31,7 @@ Run only inside an X11 test session. Prefer Xephyr or another disposable X serve
 ./build/qtquick-probe/mrx-qtquick-probe --render-loop=threaded
 ```
 
-The host forces `QSG_RHI_BACKEND=opengl`. It reports GL vendor, renderer, version, maximum texture size and visible frame swaps. A renderer such as llvmpipe/softpipe/swrast is software rendering and fails the GPU acceleration gate.
+The host forces `QSG_RHI_BACKEND=opengl`. It reports GL vendor, renderer, version, maximum texture size and visible frame swaps. A renderer such as llvmpipe/softpipe/swrast is software rendering and fails the GPU acceleration gate. CI also runs a separate Xvfb smoke test using software GL; that test only validates QML/host startup and is not evidence of GT 740 acceleration.
 
 ## Evidence collection
 

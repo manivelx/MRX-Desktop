@@ -62,7 +62,7 @@ Item {
                     font.pixelSize: 13
                 }
 
-                Item { width: 1; height: 1; Layout.fillWidth: true }
+                Item { width: Math.max(80, parent.width - 720); height: 1 }
 
                 Rectangle {
                     id: activity

@@ -11,7 +11,7 @@ Validate Qt 6 Quick + QML on the actual GT 740 / NVIDIA 470 / CachyOS X11 stack 
 Install build dependencies using the system package manager after reviewing the package list:
 
 ```bash
-sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-declarative qt6-shadertools qt6-quickeffects xcb-util
+sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-declarative qt6-shadertools xcb-util
 ```
 
 If the distribution splits QML runtime modules into additional packages, install the Qt Quick and Qt Quick Effects QML modules required by the imports.

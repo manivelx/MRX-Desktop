@@ -25,6 +25,10 @@ jobs:
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build --workspace
+      - name: Build isolated Qt Quick hardware prototype
+        run: |
+          cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/qtquick-probe --parallel
       - run: bash ./tests/static-check.sh
       - run: bash ./tests/mrx-shell-backend.sh
       - run: bash ./tests/diagnostics.sh

@@ -199,6 +199,7 @@ int main(int argc, char **argv) {
     popup.setTransientParent(&panel);
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
                      &popup, [&popup] { logOpenGL(&popup); }, Qt::DirectConnection);
+    QObject::connect(popup.rootObject(), SIGNAL(popupDismissed()), &popup, [&popup] { popup.hide(); });
     QObject::connect(panel.rootObject(), SIGNAL(popupRequested()), &popup, [&popup, &panel, &x11] {
         popup.setPosition(qMax(8, panel.width() - popup.width() - 24), 88);
         popup.show();

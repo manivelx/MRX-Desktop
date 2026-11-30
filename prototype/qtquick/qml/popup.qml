@@ -4,6 +4,7 @@ import QtQuick.Effects
 Item {
     width: 360
     height: 280
+    signal popupDismissed()
 
     Rectangle {
         id: surface
@@ -66,9 +67,6 @@ Item {
         }
     }
 
-    Keys.onEscapePressed: {
-        // The native host controls window visibility; this event verifies input delivery.
-        console.info("[MRX-POPUP] Escape received")
-    }
+    Keys.onEscapePressed: root.popupDismissed()
     focus: true
 }

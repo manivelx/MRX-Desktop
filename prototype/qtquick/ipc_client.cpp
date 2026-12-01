@@ -163,6 +163,10 @@ void IpcClient::readSubscription() {
         }
         applySnapshot(snapshot, response.value(QStringLiteral("sequence")).toInteger(0));
     }
+
+    if (subscriptionBuffer_.size() > kMaximumFrameBytes) {
+        resetSubscription(socket, QStringLiteral("MRX IPC event exceeded 64 KiB"));
+    }
 }
 
 void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {

@@ -349,11 +349,13 @@ int main(int argc, char **argv) {
     QQuickView panel(&engine, nullptr);
     PopupView popup(&engine);
     auto *popupController = new PopupController(&popup, &panel, popupMode, &engine);
-    const QVariantMap ipcProperties{
+    const QVariantMap popupProperties{
         {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
-        {QStringLiteral("compositingAvailable"), compositingAvailable},
-        {QStringLiteral("popupController"), QVariant::fromValue(static_cast<QObject *>(popupController))}
+        {QStringLiteral("compositingAvailable"), compositingAvailable}
     };
+    QVariantMap panelProperties = popupProperties;
+    panelProperties.insert(QStringLiteral("popupController"),
+        QVariant::fromValue(static_cast<QObject *>(popupController)));
     panel.setTitle("MRX Qt Quick Prototype Panel");
     panel.setColor(compositingAvailable ? Qt::transparent : QColor("#111318"));
     panel.setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
@@ -361,7 +363,7 @@ int main(int argc, char **argv) {
     // Qt's XCB platform plugin consumes this type hint while creating the native window.
     panel.setProperty("_q_xcb_wm_window_type", 0x000004);
     panel.setResizeMode(QQuickView::SizeRootObjectToView);
-    panel.setInitialProperties(ipcProperties);
+    panel.setInitialProperties(panelProperties);
     panel.setSource(QUrl("qrc:/qt/qml/MRX/Probe/panel.qml"));
     if (panel.status() == QQuickView::Error) {
         qCritical() << panel.errors();
@@ -385,7 +387,7 @@ int main(int argc, char **argv) {
         popup.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     }
     popup.setResizeMode(QQuickView::SizeRootObjectToView);
-    popup.setInitialProperties(ipcProperties);
+    popup.setInitialProperties(popupProperties);
     popup.setSource(QUrl("qrc:/qt/qml/MRX/Probe/popup.qml"));
     if (popup.status() == QQuickView::Error) {
         qCritical() << popup.errors();

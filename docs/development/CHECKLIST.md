@@ -2,14 +2,14 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `e13920613ed37d49acd5b9be296e909420108954`  
-> **Latest inspected CI:** [Run #993](https://github.com/manivelx/MRX-Desktop/actions/runs/46693137551) on `d088dd6` — Rust job passed. Arch Rust checks, Qt build and zero-warning QML lint passed; deterministic startup/shutdown passed. Interactive smoke reached the renderer callback and emitted `[MRX-GL]` with Mesa llvmpipe, confirming the Qt message handler works. The test then failed because `xdotool getwindowfocus` returned no numeric output for Xvfb's root focus window. Commit `e139206` replaces that metadata-dependent helper with a direct `libX11` `XGetInputFocus` query while retaining the panel-focus rejection.
+> **Latest inspected branch HEAD before this checklist update:** `0bf02cda01d9201db74f9b9638298ab59d30c444`  
+> **Latest inspected CI:** [Run #995](https://github.com/manivelx/MRX-Desktop/actions/runs/46693707498) on `0bf02cd` — both Rust and Arch jobs passed. Arch passed Rust format/tests/Clippy/debug and release builds, Qt host build, zero-warning QML lint, deterministic startup/shutdown, and the full interactive Qt Quick + MRX IPC + X11/Xvfb smoke. The interactive smoke verified renderer initialization, focus preservation, EWMH dock/struts/workarea, workspace IPC, popup grabs/dismissal/reuse, and no QML runtime warnings/errors in OpenGL/llvmpipe and Qt software modes. This is CI/software-renderer evidence, not GT 740 acceptance.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
-## Current blocker — interactive Xvfb focus assertion
+## Latest blocker resolution — interactive Xvfb smoke
 
-CI #993 confirms the explicit Qt logging handler is effective: the interactive host emitted `[MRX-GL]` with API 3, Mesa llvmpipe, OpenGL 4.6 compatibility profile, and `softwareRenderer=YES`. This is Xvfb software-rendering evidence, not GT 740 acceptance. The smoke test failed later at the focus probe because `xdotool getwindowfocus` returned no numeric output when Xvfb's root window was focused. The renderer callback had already emitted its marker, but the script exited before reaching its explicit `wait_for_log "[MRX-GL]"` assertion. Commit `e139206` replaces xdotool's metadata-dependent lookup with direct `libX11` calls to `XOpenDisplay` and `XGetInputFocus`, then retains the strict numeric-ID and panel-focus rejection checks. Await CI before marking the interactive test complete. Do not weaken the renderer, focus, EWMH, IPC, or popup assertions.
+CI #995 passed the complete Arch interactive smoke after commit `e139206` replaced xdotool's metadata-dependent focus lookup with direct `libX11` `XGetInputFocus`. The strict numeric focus-ID and panel-focus rejection checks remain intact. The smoke also passed renderer initialization, panel EWMH properties/struts/workarea, workspace IPC, popup pointer/keyboard grabs, Escape/outside-click dismissal, pooled popup-window reuse, and QML runtime warning/error checks in both OpenGL/llvmpipe and Qt software API modes. Keep hardware acceptance separate: this run forces Mesa software rendering and does not validate GT 740/NVIDIA 470. Do not weaken any assertions.
 
 
 
@@ -57,9 +57,9 @@ CI #993 confirms the explicit Qt logging handler is effective: the interactive h
 - [x] Configure qmllint to fail on warnings using a zero-warning threshold. Initial `--warnings-as-errors` flag was unsupported by the installed Arch qmllint; corrected to documented `--max-warnings 0` in the latest workflow commit (verify below).
 - [x] Verify Arch qmllint accepts `--max-warnings 0` and the updated QML is warning-free (CI #971).
 - [x] Pass deterministic startup/shutdown test in CI (CI #986).
-- [ ] Pass full interactive Qt Quick Xvfb smoke test, including observable OpenGL renderer initialization.
-- [ ] Diagnose and fix the actual startup failure from complete logs.
-- [ ] Verify no QML runtime warnings/errors.
+- [x] Pass full interactive Qt Quick Xvfb smoke test, including observable OpenGL renderer initialization (CI #995; Mesa llvmpipe).
+- [x] Diagnose the interactive smoke blocker: Xvfb root-window metadata lookup in xdotool returned no focus ID; direct libX11 XGetInputFocus fixed it (commit `e139206`, CI #995).
+- [x] Verify no QML runtime warnings/errors in OpenGL/llvmpipe and Qt software API smoke runs (CI #995).
 
 ### Early target hardware checkpoint
 
@@ -145,6 +145,7 @@ CI #993 confirms the explicit Qt logging handler is effective: the interactive h
 | [CI #986](https://github.com/manivelx/MRX-Desktop/actions/runs/46686299549) | Failed | Rust job passed all checks. Arch Qt build and zero-warning QML lint passed. Deterministic software-rendered startup/shutdown passed with status 0. Interactive host reached the event loop and panel MapRequest, but smoke timed out waiting for `[MRX-GL]`; captured stderr contains direct markers but no Qt category logs. |
 | [CI #991](https://github.com/manivelx/MRX-Desktop/actions/runs/46692137297) | Failed | Rust job passed all checks. Arch Qt build and zero-warning QML lint passed. Deterministic startup/shutdown passed. Interactive test stopped at `xdotool getwindowfocus`: Xvfb returned root XID 1 and xdotool raised `BadWindow` while querying a property on it; renderer assertion was not reached. |
 | [CI #993](https://github.com/manivelx/MRX-Desktop/actions/runs/46693137551) | Failed | Rust job passed. Arch Rust checks, Qt build and zero-warning QML lint passed; deterministic startup/shutdown passed. Interactive renderer callback emitted `[MRX-GL]` for Mesa llvmpipe, confirming Qt logging handler works. Smoke then failed because xdotool returned no numeric focus ID for Xvfb root focus; later assertions were not reached. |
+| [CI #995](https://github.com/manivelx/MRX-Desktop/actions/runs/46693707498) | **Passed** | Both Rust and Arch jobs passed. Arch completed debug/release builds, zero-warning QML lint, deterministic Qt startup/shutdown, interactive Qt Quick + MRX IPC + X11/Xvfb smoke, all existing Xvfb/Xephyr/Quickshell/installer/static regressions and package-release checks. Interactive smoke passed with Mesa llvmpipe and Qt software API; not GT 740 validation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |

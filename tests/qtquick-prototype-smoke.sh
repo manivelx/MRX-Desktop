@@ -31,7 +31,7 @@ export QT_QPA_PLATFORM=xcb
 export QT_DEBUG_PLUGINS=1
 # Keep CI diagnostics deterministic even if the runner injects Qt logging rules.
 unset QT_LOGGING_CONF
-export QT_LOGGING_RULES='*.debug=true;*.info=true;*.warning=true;*.critical=true'
+export QT_LOGGING_RULES='default.debug=true;default.info=true;default.warning=true;default.critical=true;*.debug=true;*.info=true;*.warning=true;*.critical=true'
 mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 

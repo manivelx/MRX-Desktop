@@ -35,11 +35,44 @@ Item {
                 color: "#35ffffff"
             }
 
-            Text {
+            Row {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Workspaces   1     2     3     4"
-                color: "#d4d4d8"
-                font.pixelSize: 13
+                spacing: 6
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Workspaces"
+                    color: "#d4d4d8"
+                    font.pixelSize: 13
+                }
+
+                Repeater {
+                    model: mrxIpc.workspaces
+                    delegate: Rectangle {
+                        property bool isActive: modelData.active
+                        width: Math.max(28, workspaceLabel.implicitWidth + 16)
+                        height: 30
+                        radius: 10
+                        color: isActive ? "#e5b85c" : "#24272f"
+                        border.width: 1
+                        border.color: isActive ? "#e5b85c" : "#36ffffff"
+
+                        Text {
+                            id: workspaceLabel
+                            anchors.centerIn: parent
+                            text: modelData.name
+                            color: modelData.active ? "#17191f" : "#d4d4d8"
+                            font.pixelSize: 12
+                            font.weight: modelData.active ? Font.DemiBold : Font.Normal
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mrxIpc.switchWorkspace(modelData.id)
+                        }
+                    }
+                }
             }
 
             Item { width: Math.max(80, parent.width - 720); height: 1 }
@@ -49,7 +82,7 @@ Item {
                 height: 10
                 radius: 5
                 anchors.verticalCenter: parent.verticalCenter
-                color: "#e5b85c"
+                color: mrxIpc.connected ? "#69b785" : "#e5b85c"
             }
 
             Rectangle {

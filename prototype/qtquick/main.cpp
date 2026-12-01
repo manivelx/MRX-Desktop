@@ -433,6 +433,8 @@ int main(int argc, char **argv) {
     panel.setGeometry(0, 0, x11.screenWidth(), 76);
     panel.create();
     qInfo() << "[MRX-STARTUP] panel native window created";
+    std::fprintf(stderr, "[MRX-DIAG] panel XID=%llu\\n", static_cast<unsigned long long>(panel.winId()));
+    std::fflush(stderr);
     if (!x11.setPanelRole(panel.winId(), 76)) {
         qCritical() << "[MRX-X11] Failed to publish pre-map dock properties";
         return 6;

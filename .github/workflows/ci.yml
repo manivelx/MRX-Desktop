@@ -63,7 +63,7 @@ jobs:
           cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/qtquick-probe --parallel
       - name: Lint Qt Quick QML
-        run: qmllint prototype/qtquick/qml/panel.qml prototype/qtquick/qml/popup.qml
+        run: /usr/lib/qt6/bin/qmllint prototype/qtquick/qml/panel.qml prototype/qtquick/qml/popup.qml
       - name: Smoke test Qt Quick host on Xvfb (software renderer)
         run: bash ./tests/qtquick-prototype-smoke.sh
       - run: bash ./tests/static-check.sh

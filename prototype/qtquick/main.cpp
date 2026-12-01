@@ -23,6 +23,7 @@
 #include <utility>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <cstdio>
 
 #include <xcb/xcb.h>
 #include <xcb/xproto.h>
@@ -287,6 +288,8 @@ void logRenderer(QQuickWindow *window) {
 } // namespace
 
 int main(int argc, char **argv) {
+    std::fprintf(stderr, "[MRX-DIAG] main entered argc=%d\\n", argc);
+    std::fflush(stderr);
     QByteArray renderLoop = "auto";
     QByteArray popupMode = "popup";
     QByteArray graphicsApi = "opengl";
@@ -339,6 +342,8 @@ int main(int argc, char **argv) {
     }
 
     QGuiApplication app(argc, argv);
+    std::fprintf(stderr, "[MRX-DIAG] QGuiApplication constructed\\n");
+    std::fflush(stderr);
     qInfo() << "[MRX-STARTUP] QGuiApplication constructed";
     QCoreApplication::setApplicationName("mrx-qtquick-probe");
     QQuickWindow::setDefaultAlphaBuffer(true);
@@ -350,6 +355,8 @@ int main(int argc, char **argv) {
     QQmlEngine engine;
     X11SurfaceAdapter x11;
     qInfo() << "[MRX-STARTUP] initializing isolated X11 surface adapter";
+    std::fprintf(stderr, "[MRX-DIAG] X11 adapter valid=%d\\n", x11.valid() ? 1 : 0);
+    std::fflush(stderr);
     if (!x11.valid()) {
         qCritical() << "[MRX-X11] XCB adapter unavailable; run inside an X11 session";
         return 3;
@@ -455,7 +462,12 @@ int main(int argc, char **argv) {
         });
     }
     qInfo() << "[MRX-STARTUP] entering Qt event loop";
-    return app.exec();
+    std::fprintf(stderr, "[MRX-DIAG] entering app.exec()\\n");
+    std::fflush(stderr);
+    const int eventLoopResult = app.exec();
+    std::fprintf(stderr, "[MRX-DIAG] app.exec() returned=%d\\n", eventLoopResult);
+    std::fflush(stderr);
+    return eventLoopResult;
 }
 
 #include "main.moc"

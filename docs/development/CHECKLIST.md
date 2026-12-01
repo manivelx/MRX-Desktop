@@ -2,7 +2,7 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest implementation commit at document creation:** `50ab587ead823ad30c346db937ca4ec2513b1b4e`  
+> **Latest inspected branch HEAD before this checklist update:** `e777f124da32c58e6a7f4bf9e7175a08a1f03eda`  
 > **Latest inspected CI baseline:** [Run #955](https://github.com/manivelx/MRX-Desktop/actions/runs/46578338351) — Rust job passed; Arch job failed in Qt Quick Xvfb startup smoke.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
@@ -20,6 +20,7 @@ The previous smoke test waited for `[MRX] X11 prototype started` and timed out. 
 ## Phase 0 — Baseline and engineering hygiene
 
 - [x] Keep implementation work on `mrx/ui-qtquick-prototype`.
+- [x] Store the canonical plan and live checklist in GitHub under `docs/development/`; link them from README. Commits: `001a621`, `0a0d144`, `e777f12`.
 - [x] Preserve `main` and `development`; no production merge authorized.
 - [x] Review plan/checklist before this continuation session.
 - [ ] Before each future task, inspect both documents, current branch HEAD and latest relevant CI.
@@ -122,6 +123,16 @@ The previous smoke test waited for `[MRX] X11 prototype started` and timed out. 
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |
 | `50ab587` | Committed | CI now treats QML lint warnings as errors. |
+| `001a621` | Committed | Added canonical development plan at `docs/development/PLAN.md`. |
+| `0a0d144` | Committed | Added canonical live checklist at `docs/development/CHECKLIST.md`. |
+| `e777f12` | Committed | Linked both canonical documents from README. |
+
+## Documentation and workflow policy
+
+- The GitHub files `docs/development/PLAN.md` and `docs/development/CHECKLIST.md` are the canonical source of truth for MRX development. ChatGPT Project attachments are reference copies only and may lag behind GitHub.
+- Before every MRX implementation/review task, read both GitHub documents and inspect current branch HEAD plus relevant CI evidence.
+- After each meaningful completed, blocked or newly discovered task, update `docs/development/CHECKLIST.md` in the same work session. Update `PLAN.md` only when agreed scope or architecture changes.
+- Never modify `main` or `development` without explicit approval.
 
 ## Review decisions retained
 

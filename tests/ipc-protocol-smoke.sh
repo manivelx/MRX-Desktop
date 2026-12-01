@@ -17,6 +17,7 @@ export XDG_RUNTIME_DIR="$RUNTIME/runtime"
 export MRX_CONFIG_HOME="$RUNTIME/config"
 mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
+trap 'rm -rf "$RUNTIME"' EXIT INT TERM
 
 # Leave a stale socket inode behind. The WM must safely replace it at startup.
 python3 - "$XDG_RUNTIME_DIR/mrx.sock" <<'PY'

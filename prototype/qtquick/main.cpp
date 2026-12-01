@@ -290,11 +290,21 @@ int main(int argc, char **argv) {
     QByteArray renderLoop = "auto";
     QByteArray popupMode = "popup";
     QByteArray graphicsApi = "opengl";
+    int exitAfterMs = -1;
     for (int i = 1; i < argc; ++i) {
         const QByteArray arg(argv[i]);
         if (arg.startsWith("--render-loop=")) renderLoop = arg.mid(14);
         else if (arg.startsWith("--popup-mode=")) popupMode = arg.mid(13);
         else if (arg.startsWith("--graphics-api=")) graphicsApi = arg.mid(15);
+        else if (arg.startsWith("--exit-after-ms=")) {
+            bool ok = false;
+            const int value = arg.mid(16).toInt(&ok);
+            if (!ok || value < 1 || value > 60'000) {
+                qCritical() << "Invalid --exit-after-ms value; use 1..60000.";
+                return 2;
+            }
+            exitAfterMs = value;
+        }
     }
     if (renderLoop != "auto" && renderLoop != "basic" && renderLoop != "threaded") {
         qCritical() << "Invalid render loop. Use auto, basic or threaded.";
@@ -329,6 +339,7 @@ int main(int argc, char **argv) {
     }
 
     QGuiApplication app(argc, argv);
+    qInfo() << "[MRX-STARTUP] QGuiApplication constructed";
     QCoreApplication::setApplicationName("mrx-qtquick-probe");
     QQuickWindow::setDefaultAlphaBuffer(true);
     QQuickWindow::setGraphicsApi(graphicsApi == "opengl"
@@ -338,16 +349,19 @@ int main(int argc, char **argv) {
     IpcClient ipc;
     QQmlEngine engine;
     X11SurfaceAdapter x11;
+    qInfo() << "[MRX-STARTUP] initializing isolated X11 surface adapter";
     if (!x11.valid()) {
         qCritical() << "[MRX-X11] XCB adapter unavailable; run inside an X11 session";
         return 3;
     }
+    qInfo() << "[MRX-STARTUP] X11 surface adapter ready";
     const bool compositingAvailable = x11.compositorAvailable();
     qInfo().noquote() << "[MRX-X11] compositor-selection-owner=" << compositingAvailable;
     QObject::connect(&ipc, &IpcClient::actionFailed, &app, [](const QString &message) {
         qWarning().noquote() << "[MRX-IPC]" << message;
     });
     ipc.start();
+    qInfo() << "[MRX-STARTUP] IPC client started asynchronously";
 
     QQuickView panel(&engine, nullptr);
     PopupView popup(&engine);
@@ -368,16 +382,19 @@ int main(int argc, char **argv) {
     panel.setResizeMode(QQuickView::SizeRootObjectToView);
     panel.setInitialProperties(panelProperties);
     panel.setSource(QUrl("qrc:/qt/qml/MRX/Probe/panel.qml"));
+    qInfo() << "[MRX-STARTUP] panel QML source status=" << panel.status();
     if (panel.status() == QQuickView::Error) {
         qCritical() << panel.errors();
         return 4;
     }
     panel.setGeometry(0, 0, x11.screenWidth(), 76);
     panel.create();
+    qInfo() << "[MRX-STARTUP] panel native window created";
     if (!x11.setPanelRole(panel.winId(), 76)) {
         qCritical() << "[MRX-X11] Failed to publish pre-map dock properties";
         return 6;
     }
+    qInfo() << "[MRX-STARTUP] panel EWMH properties published before map";
     QObject::connect(&panel, &QQuickWindow::sceneGraphInitialized,
                      &panel, [&panel] { logRenderer(&panel); }, Qt::DirectConnection);
 
@@ -392,6 +409,7 @@ int main(int argc, char **argv) {
     popup.setResizeMode(QQuickView::SizeRootObjectToView);
     popup.setInitialProperties(popupProperties);
     popup.setSource(QUrl("qrc:/qt/qml/MRX/Probe/popup.qml"));
+    qInfo() << "[MRX-STARTUP] popup QML source status=" << popup.status();
     if (popup.status() == QQuickView::Error) {
         qCritical() << popup.errors();
         return 5;
@@ -399,10 +417,12 @@ int main(int argc, char **argv) {
     popup.resize(360, 280);
     popup.setTransientParent(&panel);
     popup.create();
+    qInfo() << "[MRX-STARTUP] reusable popup native window created";
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
                      &popup, [&popup] { logRenderer(&popup); }, Qt::DirectConnection);
 
     panel.show();
+    qInfo() << "[MRX-STARTUP] panel shown";
 
     std::atomic<uint64_t> panelFrames{0};
     std::atomic<uint64_t> popupFrames{0};
@@ -427,6 +447,14 @@ int main(int argc, char **argv) {
             << " popupMode=" << popupMode
             << " screen=" << x11.screenWidth() << "x" << x11.screenHeight()
             << " pid=" << QCoreApplication::applicationPid();
+    if (exitAfterMs > 0) {
+        qInfo() << "[MRX-STARTUP] graceful exit scheduled after" << exitAfterMs << "ms";
+        QTimer::singleShot(exitAfterMs, &app, [&app] {
+            qInfo() << "[MRX-STARTUP] graceful exit timer fired";
+            app.quit();
+        });
+    }
+    qInfo() << "[MRX-STARTUP] entering Qt event loop";
     return app.exec();
 }
 

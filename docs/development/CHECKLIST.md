@@ -2,14 +2,15 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `404f624f897b529d75d2fd074122009e82d9bb7b`  
-> **Latest inspected CI:** [Run #991](https://github.com/manivelx/MRX-Desktop/actions/runs/46692137297) on `fca9a61` — Rust job passed all checks; Arch Rust checks, Qt host build and zero-warning QML lint passed. Deterministic Qt startup/shutdown passed. Interactive smoke then failed in the focus probe: Xvfb returned root window XID 1 and the installed `xdotool getwindowfocus` attempted a failing property lookup (`BadWindow`). This occurs before the interactive renderer assertion, so renderer logging remains unverified. Commit `404f624` adjusts the probe to preserve and validate the numeric focus ID while tolerating only the secondary root-window name lookup error.
+> **Latest inspected branch HEAD before this checklist update:** `e13920613ed37d49acd5b9be296e909420108954`  
+> **Latest inspected CI:** [Run #993](https://github.com/manivelx/MRX-Desktop/actions/runs/46693137551) on `d088dd6` — Rust job passed. Arch Rust checks, Qt build and zero-warning QML lint passed; deterministic startup/shutdown passed. Interactive smoke reached the renderer callback and emitted `[MRX-GL]` with Mesa llvmpipe, confirming the Qt message handler works. The test then failed because `xdotool getwindowfocus` returned no numeric output for Xvfb's root focus window. Commit `e139206` replaces that metadata-dependent helper with a direct `libX11` `XGetInputFocus` query while retaining the panel-focus rejection.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
-## Current blocker — interactive Xvfb smoke and renderer evidence
+## Current blocker — interactive Xvfb focus assertion
 
-CI #991 confirms the Qt logging-handler change compiles, and the deterministic software-rendered host starts, loads QML and exits naturally with status 0. The interactive test did not yet reach its renderer assertion: it stopped at `xdotool getwindowfocus` after Xvfb reported root window XID 1 and xdotool raised `BadWindow` while querying a property on that root. Commit `404f624` now captures the numeric focus ID despite that secondary name-query failure, rejects an empty/non-numeric result, and still fails if the panel itself owns focus. Await the next CI run. If it passes this probe, inspect whether the `[MRX-GL]` marker is emitted; do not infer renderer success from the deterministic software path. Keep all renderer assertions strict. Push-triggered Actions runs are now accessible through the repository Actions API; use the actual run and job logs rather than assuming the connector limitation remains.
+CI #993 confirms the explicit Qt logging handler is effective: the interactive host emitted `[MRX-GL]` with API 3, Mesa llvmpipe, OpenGL 4.6 compatibility profile, and `softwareRenderer=YES`. This is Xvfb software-rendering evidence, not GT 740 acceptance. The smoke test failed later at the focus probe because `xdotool getwindowfocus` returned no numeric output when Xvfb's root window was focused. The renderer callback had already emitted its marker, but the script exited before reaching its explicit `wait_for_log "[MRX-GL]"` assertion. Commit `e139206` replaces xdotool's metadata-dependent lookup with direct `libX11` calls to `XOpenDisplay` and `XGetInputFocus`, then retains the strict numeric-ID and panel-focus rejection checks. Await CI before marking the interactive test complete. Do not weaken the renderer, focus, EWMH, IPC, or popup assertions.
+
 
 
 - [x] Diagnose Run #969 CI failure: unsupported `qmllint --warnings-as-errors` option prevented the Xvfb smoke step from running.
@@ -23,14 +24,16 @@ CI #991 confirms the Qt logging-handler change compiles, and the deterministic s
 - [x] Add panel XID, MRX WM ICCCM close-request/unmap/destroy logging, and print the WM log on Qt smoke failure. Commits: `f7cddcd`, `353746c`, `18722ef`.
 - [x] Run CI against X11/WM lifecycle diagnostics. CI #983 showed no WM close request or UnmapNotify; panel destruction timing matched the graceful timer, so the earlier close was normal shutdown.
 - [ ] Keep the startup assertion strict; do not weaken it.
-- [x] Verify deterministic host startup and QML loading under Xvfb (CI #991 software startup/shutdown passed; interactive path stopped at focus probe before renderer assertion).
+- [x] Verify deterministic host startup and QML loading under Xvfb (CI #993 software startup/shutdown passed; interactive renderer callback emitted `[MRX-GL]`, but the test stopped at the xdotool focus probe).
 - [x] Verify graceful shutdown exits naturally with status 0 (CI #986).
 
 ## Latest validation notes
 
-- The repository Actions runs endpoint exposes push-triggered runs when fetched directly; latest inspected run is #991.
-- The combined commit-status endpoint still returned no status entries for `fca9a61`, but the Actions run and job logs provide authoritative execution evidence.
-- CI #991's Rust job passed. The Arch job passed Rust checks, Qt build and zero-warning QML lint, plus deterministic Qt startup/shutdown. Interactive testing stopped at the Xvfb root-focus/xdotool probe; the renderer check remains untested in this run.
+- CI #993 ([run](https://github.com/manivelx/MRX-Desktop/actions/runs/46693137551)) completed with Rust job success and Arch job failure at the interactive Qt Xvfb smoke test.
+- Arch Rust checks, Qt host build and zero-warning QML lint passed; deterministic Qt startup/shutdown passed.
+- Interactive renderer callback emitted `[MRX-GL]` with Mesa llvmpipe (software renderer), verifying the in-process Qt message handler. The script then failed at the xdotool focus query before the explicit renderer wait and subsequent panel/popup assertions.
+- Commit `e139206` uses direct `libX11` `XGetInputFocus` instead of xdotool's metadata-dependent focus helper. CI validation is pending.
+- CI #992 was cancelled by the subsequent push; it is not a test result.
 
 ## Phase 0 — Baseline and engineering hygiene
 
@@ -141,6 +144,7 @@ CI #991 confirms the Qt logging-handler change compiles, and the deterministic s
 | [CI #979](https://github.com/manivelx/MRX-Desktop/actions/runs/46685033305) | Failed | Rust job passed; Arch build and zero-warning QML lint passed. A spontaneous panel closeEvent and `lastWindowClosed` were observed, but WM logs show no close request/unmap; MapRequest-to-DestroyNotify timing was ~1.207 s, consistent with the 1,200 ms graceful timer. `qInfo()` startup marker was absent. Added direct stderr markers and explicit default-category logging rules. |
 | [CI #986](https://github.com/manivelx/MRX-Desktop/actions/runs/46686299549) | Failed | Rust job passed all checks. Arch Qt build and zero-warning QML lint passed. Deterministic software-rendered startup/shutdown passed with status 0. Interactive host reached the event loop and panel MapRequest, but smoke timed out waiting for `[MRX-GL]`; captured stderr contains direct markers but no Qt category logs. |
 | [CI #991](https://github.com/manivelx/MRX-Desktop/actions/runs/46692137297) | Failed | Rust job passed all checks. Arch Qt build and zero-warning QML lint passed. Deterministic startup/shutdown passed. Interactive test stopped at `xdotool getwindowfocus`: Xvfb returned root XID 1 and xdotool raised `BadWindow` while querying a property on it; renderer assertion was not reached. |
+| [CI #993](https://github.com/manivelx/MRX-Desktop/actions/runs/46693137551) | Failed | Rust job passed. Arch Rust checks, Qt build and zero-warning QML lint passed; deterministic startup/shutdown passed. Interactive renderer callback emitted `[MRX-GL]` for Mesa llvmpipe, confirming Qt logging handler works. Smoke then failed because xdotool returned no numeric focus ID for Xvfb root focus; later assertions were not reached. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -153,6 +157,7 @@ CI #991 confirms the Qt logging-handler change compiles, and the deterministic s
 | `cfcbb1a` | Committed | Explicitly enable Qt's `default` logging category in addition to wildcard rules. |
 | `745207e` | Committed | Added an explicit Qt logging filter and stderr message handler so runtime diagnostics are observable in Xvfb and interactive sessions; CI validation pending. |
 | `404f624` | Committed | Hardened the Xvfb focus probe against xdotool's secondary root-window property lookup failure while retaining a numeric focus-ID check and panel-focus rejection. |
+| `e139206` | Committed | Replaced xdotool focus lookup with direct `libX11` `XGetInputFocus`, avoiding metadata lookup on Xvfb's root window while retaining numeric focus validation and panel-focus rejection. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

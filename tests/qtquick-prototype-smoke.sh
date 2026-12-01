@@ -412,7 +412,8 @@ python3 - "$XDG_RUNTIME_DIR/mrx.sock" "$runtime/snapshot-response.json" "$runtim
 import json, os, socket, sys, threading, time
 path, snapshot_path, log_path = sys.argv[1:]
 with open(snapshot_path, encoding="utf-8") as stream:
-    snapshot = json.load(stream)["snapshot"]
+    snapshot_response = json.load(stream)
+    snapshot = snapshot_response.get("snapshot", snapshot_response)
 
 def write_log(message):
     with open(log_path, "a", encoding="utf-8") as stream:

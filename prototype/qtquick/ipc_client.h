@@ -1,0 +1,72 @@
+#pragma once
+
+#include <QByteArray>
+#include <QLocalSocket>
+#include <QObject>
+#include <QString>
+#include <QTimer>
+#include <QVariantList>
+
+class IpcClient final : public QObject {
+    Q_OBJECT
+
+    Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString activeMonitor READ activeMonitor NOTIFY snapshotChanged)
+    Q_PROPERTY(int activeWorkspace READ activeWorkspace NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantList workspaces READ workspaces NOTIFY snapshotChanged)
+    Q_PROPERTY(int windowCount READ windowCount NOTIFY snapshotChanged)
+    Q_PROPERTY(QString compositor READ compositor NOTIFY snapshotChanged)
+    Q_PROPERTY(qulonglong sequence READ sequence NOTIFY snapshotChanged)
+
+public:
+    explicit IpcClient(QObject *parent = nullptr);
+    ~IpcClient() override;
+
+    bool connected() const { return connected_; }
+    QString status() const { return status_; }
+    QString activeMonitor() const { return activeMonitor_; }
+    int activeWorkspace() const { return activeWorkspace_; }
+    QVariantList workspaces() const { return workspaces_; }
+    int windowCount() const { return windowCount_; }
+    QString compositor() const { return compositor_; }
+    qulonglong sequence() const { return sequence_; }
+
+    void start();
+
+    Q_INVOKABLE void switchWorkspace(int id);
+
+signals:
+    void connectedChanged();
+    void statusChanged();
+    void snapshotChanged();
+    void actionCompleted(const QString &message);
+    void actionFailed(const QString &message);
+
+private:
+    QString socketPath() const;
+    void connectSubscription();
+    void readSubscription();
+    void resetSubscription(QLocalSocket *socket, const QString &reason);
+    void scheduleReconnect();
+    void applySnapshot(const QJsonObject &snapshot, qint64 sequence);
+    void sendCommand(const QJsonObject &request);
+    void setConnected(bool connected);
+    void setStatus(const QString &status);
+
+    QLocalSocket *subscription_ = nullptr;
+    QTimer reconnectTimer_;
+    QByteArray subscriptionBuffer_;
+    quint64 subscriptionRequestId_ = 1;
+    quint64 nextRequestId_ = 2;
+    int reconnectDelayMs_ = 500;
+
+    bool connected_ = false;
+    QString status_ = QStringLiteral("Waiting for MRX");
+    QString activeMonitor_;
+    int activeWorkspace_ = 1;
+    QVariantList workspaces_;
+    int windowCount_ = 0;
+    QString compositor_;
+    qulonglong sequence_ = 0;
+};

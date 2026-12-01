@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# IPC v3 negative-path and concurrency smoke tests against an isolated MRX WM.
+set -Eeuo pipefail
+
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+WM="$ROOT/target/debug/mrx-wm"
+CTL="$ROOT/target/debug/mrxctl"
+for file in "$WM" "$CTL"; do
+  [[ -x "$file" ]] || { echo "Missing $file; run cargo build --workspace first." >&2; exit 2; }
+done
+for command_name in xvfb-run python3; do
+  command -v "$command_name" >/dev/null || { echo "Missing test dependency: $command_name" >&2; exit 2; }
+done
+
+RUNTIME="$(mktemp -d "${TMPDIR:-/tmp}/mrx-ipc-protocol.XXXXXX")"
+export XDG_RUNTIME_DIR="$RUNTIME/runtime"
+export MRX_CONFIG_HOME="$RUNTIME/config"
+mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
+chmod 700 "$XDG_RUNTIME_DIR"
+
+# Leave a stale socket inode behind. The WM must safely replace it at startup.
+python3 - "$XDG_RUNTIME_DIR/mrx.sock" <<'PY'
+import socket, sys
+path=sys.argv[1]
+sock=socket.socket(socket.AF_UNIX)
+sock.bind(path)
+sock.close()
+PY
+
+xvfb-run -a -s "-screen 0 1280x1024x24" bash -Eeuo pipefail -c '
+  WM="$1"; CTL="$2"; RUNTIME="$3"
+  "$WM" >"$RUNTIME/wm.log" 2>&1 &
+  wm_pid=$!
+  cleanup() {
+    kill "$wm_pid" 2>/dev/null || true
+    wait "$wm_pid" 2>/dev/null || true
+  }
+  trap cleanup EXIT
+  ready=0
+  for _ in $(seq 1 100); do
+    if "$CTL" ping >/dev/null 2>&1; then ready=1; break; fi
+    if ! kill -0 "$wm_pid" 2>/dev/null; then cat "$RUNTIME/wm.log" >&2; exit 1; fi
+    sleep 0.1
+  done
+  [[ "$ready" == 1 ]] || { cat "$RUNTIME/wm.log" >&2; echo "WM IPC did not become ready" >&2; exit 1; }
+  [[ -S "$XDG_RUNTIME_DIR/mrx.sock" ]] || { echo "Stale socket was not replaced" >&2; exit 1; }
+
+  python3 - "$XDG_RUNTIME_DIR/mrx.sock" <<'PY'
+import json, socket, sys, time
+path=sys.argv[1]
+
+def exchange(payload, timeout=3.0):
+    client=socket.socket(socket.AF_UNIX)
+    client.settimeout(timeout)
+    client.connect(path)
+    client.sendall(payload)
+    data=bytearray()
+    while b"\\n" not in data:
+        chunk=client.recv(4096)
+        if not chunk:
+            break
+        data.extend(chunk)
+        if len(data)>65536:
+            raise AssertionError("server response exceeded 64 KiB")
+    client.close()
+    assert data.endswith(b"\\n"), data
+    return json.loads(data.split(b"\\n",1)[0])
+
+def envelope(version, request_id, command="ping"):
+    return json.dumps({
+        "protocol_version":version,
+        "request_id":request_id,
+        "request":{"command":command}
+    },separators=(",",":")).encode()+b"\\n"
+
+# Partial writes must be reassembled into one complete newline-delimited frame.
+client=socket.socket(socket.AF_UNIX)
+client.settimeout(3)
+client.connect(path)
+frame=envelope(3,4101)
+client.sendall(frame[:7]); time.sleep(0.02); client.sendall(frame[7:])
+response=bytearray()
+while b"\\n" not in response:
+    response.extend(client.recv(4096))
+client.close()
+parsed=json.loads(response.split(b"\\n",1)[0])
+assert parsed["ok"] and parsed["request_id"]==4101 and parsed["message"]=="pong", parsed
+print("PASS: IPC v3 accepts fragmented frames and correlates request IDs")
+
+# A valid but unsupported protocol version receives a structured rejection.
+response=exchange(envelope(999,4102))
+assert not response["ok"] and response["request_id"]==4102, response
+assert response.get("error",{}).get("code")=="unsupported_protocol_version", response
+print("PASS: unsupported IPC protocol versions are rejected with correlated errors")
+
+# Invalid JSON receives a bounded error response instead of crashing the WM.
+response=exchange(b'{"protocol_version":3,"request_id":4103,\n')
+assert not response["ok"] and response["protocol_version"]==3, response
+print("PASS: malformed IPC JSON is rejected without terminating the WM")
+
+# Oversized frames are closed without parsing or unbounded allocation.
+client=socket.socket(socket.AF_UNIX); client.settimeout(3); client.connect(path)
+client.sendall(b'{"payload":"' + b"x"*65540 + b'"}\\n')
+assert client.recv(1)==b"", "oversized request was not closed"
+client.close()
+print("PASS: oversized IPC request frames are rejected")
+
+# A client that connects but never sends a frame must not block other clients.
+stalled=socket.socket(socket.AF_UNIX); stalled.settimeout(3); stalled.connect(path)
+started=time.monotonic()
+response=exchange(envelope(3,4104),timeout=1.0)
+elapsed=time.monotonic()-started
+assert response["ok"] and response["request_id"]==4104, response
+assert elapsed<1.0, elapsed
+time.sleep(2.2)
+assert stalled.recv(1)==b"", "stalled client was not closed after the server read timeout"
+stalled.close()
+print("PASS: stalled IPC clients do not block healthy requests and are timed out")
+
+# The server must remain available after every malformed/oversized/stalled client.
+response=exchange(envelope(3,4105))
+assert response["ok"] and response["request_id"]==4105, response
+print("PASS: IPC endpoint remains healthy after negative-path requests")
+PY
+
+  "$CTL" ping >/dev/null
+  echo "PASS: IPC v3 protocol negative-path smoke complete"
+' _ "$WM" "$CTL" "$RUNTIME"
+
+rm -rf "$RUNTIME"

@@ -1,6 +1,8 @@
 import QtQuick
 
 Item {
+    id: root
+    required property var mrxIpc
     width: 360
     height: 280
 
@@ -24,9 +26,9 @@ Item {
                 font.weight: Font.DemiBold
             }
             Text {
-                text: mrxIpc.connected && mrxIpc.activeMonitor.length > 0
-                      ? mrxIpc.compositor + " · " + mrxIpc.activeMonitor
-                      : mrxIpc.status
+                text: root.mrxIpc.connected && root.mrxIpc.activeMonitor.length > 0
+                      ? root.mrxIpc.compositor + " · " + root.mrxIpc.activeMonitor
+                      : root.mrxIpc.status
                 color: "#b8bac4"
                 font.pixelSize: 12
             }
@@ -36,8 +38,8 @@ Item {
                 color: "#30ffffff"
             }
             Text {
-                text: mrxIpc.connected
-                      ? "Workspace " + mrxIpc.activeWorkspace + " · " + mrxIpc.windowCount + " windows"
+                text: root.mrxIpc.connected
+                      ? "Workspace " + root.mrxIpc.activeWorkspace + " · " + root.mrxIpc.windowCount + " windows"
                       : "Waiting for the Rust window manager"
                 color: "#e4e4e7"
                 wrapMode: Text.WordWrap

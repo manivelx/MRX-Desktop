@@ -5,39 +5,64 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 binary="$root/build/qtquick-probe/mrx-qtquick-probe"
 [[ -x "$binary" ]] || { echo "Build the prototype first: $binary" >&2; exit 1; }
 command -v xvfb-run >/dev/null || { echo "xvfb-run is required" >&2; exit 1; }
+command -v xdotool >/dev/null || { echo "xdotool is required" >&2; exit 1; }
 
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
-set +e
-timeout --signal=TERM --kill-after=3s 15s \
-    xvfb-run -a env QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 \
-    "$binary" --render-loop=basic >"$log" 2>&1
-status=$?
-set -e
+xvfb-run -a bash -s -- "$binary" "$log" <<'TEST'
+set -Eeuo pipefail
+binary="$1"
+log="$2"
 
-# A healthy GUI process must remain alive until the deliberate timeout.
-# Exit 0 means it terminated unexpectedly before the timeout.
-if [[ "$status" -ne 124 ]]; then
-    cat "$log"
-    echo "Qt Quick host did not remain alive for the smoke interval (exit $status)" >&2
-    exit 1
-fi
+"$binary" --render-loop=basic --popup-mode=popup >"$log" 2>&1 &
+pid=$!
+cleanup() {
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+}
+trap cleanup EXIT
 
-grep -q '\[MRX\] X11 prototype started' "$log" || {
+wait_for_count() {
+    local pattern="$1" expected="$2"
+    for _ in $(seq 1 100); do
+        local count
+        count="$(grep -F -c "$pattern" "$log" 2>/dev/null || true)"
+        if (( count >= expected )); then return 0; fi
+        if ! kill -0 "$pid" 2>/dev/null; then
+            cat "$log"
+            echo "Qt Quick host exited while waiting for: $pattern" >&2
+            exit 1
+        fi
+        sleep 0.1
+    done
     cat "$log"
-    echo "Prototype did not reach the event loop" >&2
+    echo "Timed out waiting for $expected occurrence(s) of: $pattern" >&2
     exit 1
 }
-grep -q '\[MRX-GL\]' "$log" || {
-    cat "$log"
-    echo "Qt Quick did not initialize its OpenGL scene graph" >&2
-    exit 1
-}
+
+wait_for_count "[MRX] X11 prototype started" 1
+wait_for_count "[MRX-GL]" 1
+
+# The prototype panel spans the 1280px Xvfb screen. The System control is
+# in the right-hand portion of the panel.
+xdotool mousemove 1010 40 click 1
+wait_for_count "[MRX-POPUP] shown mode= popup" 1
+wait_for_count "[MRX-POPUP] grabs pointer= true" 1
+
+xdotool key Escape
+wait_for_count "[MRX-POPUP] dismissed= escape" 1
+
+xdotool mousemove 1010 40 click 1
+wait_for_count "[MRX-POPUP] shown mode= popup" 2
+xdotool mousemove 20 200 click 1
+wait_for_count "[MRX-POPUP] dismissed= outside-click" 1
+
 if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$log"; then
     cat "$log"
     echo "QML runtime warning/error detected" >&2
     exit 1
 fi
 
-echo "Qt Quick X11/Xvfb smoke passed (software GL only; not hardware validation)."
+echo "Qt Quick X11/Xvfb popup smoke passed (software GL only; not hardware validation)."
+TEST

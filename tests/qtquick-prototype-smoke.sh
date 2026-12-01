@@ -154,7 +154,7 @@ done
 }
 
 # Workspace 2 is the second chip in the monitor-local workspace row.
-xdotool mousemove 230 38 click 1
+xdotool mousemove 245 38 click 1
 wait_for_regex 'workspace=[[:space:]]+2'
 python3 - "$ctl" <<'PY'
 import json, subprocess, sys

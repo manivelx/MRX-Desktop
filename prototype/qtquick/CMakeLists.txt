@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick)
+qt_standard_project_setup(REQUIRES 6.8)
+
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
 
@@ -13,9 +15,17 @@ qt_add_executable(mrx-qtquick-probe
     main.cpp
 )
 
-qt_add_resources(mrx-qtquick-probe "probe_qml"
-    PREFIX "/mrx"
-    FILES
+set_source_files_properties(qml/panel.qml PROPERTIES
+    QT_RESOURCE_ALIAS panel.qml
+)
+set_source_files_properties(qml/popup.qml PROPERTIES
+    QT_RESOURCE_ALIAS popup.qml
+)
+
+qt_add_qml_module(mrx-qtquick-probe
+    URI MRX.Probe
+    VERSION 1.0
+    QML_FILES
         qml/panel.qml
         qml/popup.qml
 )

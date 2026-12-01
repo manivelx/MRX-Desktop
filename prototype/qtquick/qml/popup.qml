@@ -3,6 +3,7 @@ import QtQuick
 Item {
     id: root
     required property var mrxIpc
+    required property bool compositingAvailable
     width: 360
     height: 280
 
@@ -10,7 +11,7 @@ Item {
         anchors.fill: parent
         anchors.margins: 6
         radius: 24
-        color: "#f0191b22"
+        color: root.compositingAvailable ? "#f0191b22" : "#191b22"
         border.width: 1
         border.color: "#42ffffff"
 

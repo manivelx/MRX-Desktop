@@ -2,14 +2,14 @@
 
 > **Live phase:** Phase 2 — IPC v3 integration  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `0bf02cda01d9201db74f9b9638298ab59d30c444`  
-> **Latest inspected CI:** [Run #995](https://github.com/manivelx/MRX-Desktop/actions/runs/46693707498) on `0bf02cd` — both Rust and Arch jobs passed. Arch passed Rust format/tests/Clippy/debug and release builds, Qt host build, zero-warning QML lint, deterministic startup/shutdown, and the full interactive Qt Quick + MRX IPC + X11/Xvfb smoke. The interactive smoke verified renderer initialization, focus preservation, EWMH dock/struts/workarea, workspace IPC, popup grabs/dismissal/reuse, and no QML runtime warnings/errors in OpenGL/llvmpipe and Qt software modes. This is CI/software-renderer evidence, not GT 740 acceptance.
+> **Latest inspected branch HEAD before this checklist update:** `3fe8ca9e66031db04edb64f7cf5da2d5a6ba6f07`  
+> **Latest inspected CI:** [Run #1006](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219) on `3fe8ca9` — both Rust and Arch jobs passed. Arch passed Rust checks, Qt host build, zero-warning QML lint, full Qt Quick/X11/IPC smoke including WM disconnect/restart/resubscription, IPC v3 negative-path tests, Xvfb/Xephyr/Quickshell/installer/static regressions, release build and package tests. CI used Mesa software rendering; physical GT 740 acceptance remains pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
-## Latest blocker resolution — interactive Xvfb smoke
+## Latest validation — Qt Quick and IPC smoke
 
-CI #995 passed the complete Arch interactive smoke after commit `e139206` replaced xdotool's metadata-dependent focus lookup with direct `libX11` `XGetInputFocus`. The strict numeric focus-ID and panel-focus rejection checks remain intact. The smoke also passed renderer initialization, panel EWMH properties/struts/workarea, workspace IPC, popup pointer/keyboard grabs, Escape/outside-click dismissal, pooled popup-window reuse, and QML runtime warning/error checks in both OpenGL/llvmpipe and Qt software API modes. Keep hardware acceptance separate: this run forces Mesa software rendering and does not validate GT 740/NVIDIA 470. Do not weaken any assertions.
+CI #1006 passed the full interactive Arch smoke. The Qt host starts and shuts down cleanly; renderer initialization, strict panel non-focus assertion, EWMH dock/struts/workarea, monitor-targeted workspace IPC, popup grabs/dismissal/reuse, and QML runtime warning/error checks pass in OpenGL/llvmpipe and Qt software API modes. The same smoke deliberately shuts down and restarts the Rust WM while Qt remains alive; Qt detects the disconnect and automatically resubscribes to the restarted WM without restarting the UI process. CI uses software rendering and does not validate GT 740/NVIDIA 470. Do not weaken any assertions.
 
 
 
@@ -24,16 +24,17 @@ CI #995 passed the complete Arch interactive smoke after commit `e139206` replac
 - [x] Add panel XID, MRX WM ICCCM close-request/unmap/destroy logging, and print the WM log on Qt smoke failure. Commits: `f7cddcd`, `353746c`, `18722ef`.
 - [x] Run CI against X11/WM lifecycle diagnostics. CI #983 showed no WM close request or UnmapNotify; panel destruction timing matched the graceful timer, so the earlier close was normal shutdown.
 - [ ] Keep the startup assertion strict; do not weaken it.
-- [x] Verify deterministic host startup and QML loading under Xvfb (CI #993 software startup/shutdown passed; interactive renderer callback emitted `[MRX-GL]`, but the test stopped at the xdotool focus probe).
+- [x] Verify deterministic host startup and QML loading under Xvfb (CI #1006).
 - [x] Verify graceful shutdown exits naturally with status 0 (CI #986).
 
 ## Latest validation notes
 
-- CI #993 ([run](https://github.com/manivelx/MRX-Desktop/actions/runs/46693137551)) completed with Rust job success and Arch job failure at the interactive Qt Xvfb smoke test.
-- Arch Rust checks, Qt host build and zero-warning QML lint passed; deterministic Qt startup/shutdown passed.
-- Interactive renderer callback emitted `[MRX-GL]` with Mesa llvmpipe (software renderer), verifying the in-process Qt message handler. The script then failed at the xdotool focus query before the explicit renderer wait and subsequent panel/popup assertions.
-- Commit `e139206` uses direct `libX11` `XGetInputFocus` instead of xdotool's metadata-dependent focus helper. CI validation is pending.
-- CI #992 was cancelled by the subsequent push; it is not a test result.
+- CI #1006 ([run](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219)) completed successfully on branch commit `3fe8ca9`; both Rust and Arch jobs passed.
+- CI #1006 validates Qt disconnect/restart/resubscription: the smoke stopped the Rust WM while Qt stayed alive, observed the subscription reset, restarted the WM, and received a fresh correlated snapshot without restarting Qt.
+- CI #1006 validates IPC v3 fragmented frames, request IDs, explicit subscription acknowledgement before initial snapshot, unsupported protocol version rejection, malformed JSON rejection, oversized frame rejection, stalled-client timeout/isolation, stale socket replacement and continued endpoint health.
+- Arch also passed Rust format/tests/Clippy/debug and release builds, Qt host build, zero-warning qmllint, OpenGL/llvmpipe and Qt software API smoke, static/shell/installer/diagnostics tests, Xvfb/Xephyr/Quickshell regressions and package-release checks.
+- CI #1005 failed only because its generic IPC error filter treated the deliberately induced reconnect reset as fatal; the reconnect assertion itself passed. Commit `3fe8ca9` narrows the filter to fatal protocol errors while retaining the reconnect assertion; CI #1006 passed.
+- Physical GT 740 / NVIDIA 470 early probe and final acceptance remain pending.
 
 ## Phase 0 — Baseline and engineering hygiene
 
@@ -57,9 +58,9 @@ CI #995 passed the complete Arch interactive smoke after commit `e139206` replac
 - [x] Configure qmllint to fail on warnings using a zero-warning threshold. Initial `--warnings-as-errors` flag was unsupported by the installed Arch qmllint; corrected to documented `--max-warnings 0` in the latest workflow commit (verify below).
 - [x] Verify Arch qmllint accepts `--max-warnings 0` and the updated QML is warning-free (CI #971).
 - [x] Pass deterministic startup/shutdown test in CI (CI #986).
-- [x] Pass full interactive Qt Quick Xvfb smoke test, including observable OpenGL renderer initialization (CI #995; Mesa llvmpipe).
+- [x] Pass full interactive Qt Quick Xvfb smoke test, including observable OpenGL renderer initialization and WM restart/resubscription (CI #1006; Mesa llvmpipe).
 - [x] Diagnose the interactive smoke blocker: Xvfb root-window metadata lookup in xdotool returned no focus ID; direct libX11 XGetInputFocus fixed it (commit `e139206`, CI #995).
-- [x] Verify no QML runtime warnings/errors in OpenGL/llvmpipe and Qt software API smoke runs (CI #995).
+- [x] Verify no QML runtime warnings/errors in OpenGL/llvmpipe and Qt software API smoke runs (CI #1006).
 
 ### Early target hardware checkpoint
 
@@ -102,12 +103,12 @@ CI #995 passed the complete Arch interactive smoke after commit `e139206` replac
 ## Phase 5 — Automated integration and regression
 
 - [x] Run full CI after latest commits; record CI #1006 success on both Rust and Arch jobs.
-- [ ] Pass Rust format, tests, Clippy, debug and release builds.
-- [ ] Pass shell/static and existing Xvfb/Xephyr regressions.
-- [ ] Pass Qt C++ build and warning-free qmllint.
-- [ ] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests.
-- [ ] Exercise OpenGL and Qt software API paths where supported; report skips.
-- [ ] Confirm tests do not alter host desktop configuration.
+- [x] Pass Rust format, tests, Clippy, debug and release builds (CI #1006).
+- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1006).
+- [x] Pass Qt C++ build and warning-free qmllint (CI #1006).
+- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1006).
+- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1006); these are software-rendered CI paths, not physical GPU validation.
+- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1006).
 - [ ] Keep 1,000-cycle stress test as dedicated/manual test, not routine fast CI.
 
 ## Phase 6 — Physical GT 740 acceptance
@@ -145,11 +146,11 @@ CI #995 passed the complete Arch interactive smoke after commit `e139206` replac
 | [CI #986](https://github.com/manivelx/MRX-Desktop/actions/runs/46686299549) | Failed | Rust job passed all checks. Arch Qt build and zero-warning QML lint passed. Deterministic software-rendered startup/shutdown passed with status 0. Interactive host reached the event loop and panel MapRequest, but smoke timed out waiting for `[MRX-GL]`; captured stderr contains direct markers but no Qt category logs. |
 | [CI #991](https://github.com/manivelx/MRX-Desktop/actions/runs/46692137297) | Failed | Rust job passed all checks. Arch Qt build and zero-warning QML lint passed. Deterministic startup/shutdown passed. Interactive test stopped at `xdotool getwindowfocus`: Xvfb returned root XID 1 and xdotool raised `BadWindow` while querying a property on it; renderer assertion was not reached. |
 | [CI #993](https://github.com/manivelx/MRX-Desktop/actions/runs/46693137551) | Failed | Rust job passed. Arch Rust checks, Qt build and zero-warning QML lint passed; deterministic startup/shutdown passed. Interactive renderer callback emitted `[MRX-GL]` for Mesa llvmpipe, confirming Qt logging handler works. Smoke then failed because xdotool returned no numeric focus ID for Xvfb root focus; later assertions were not reached. |
+| [CI #995](https://github.com/manivelx/MRX-Desktop/actions/runs/46693707498) | Passed | Both Rust and Arch jobs passed. Arch completed debug/release builds, zero-warning QML lint, deterministic Qt startup/shutdown, interactive Qt Quick + MRX IPC + X11/Xvfb smoke, all existing Xvfb/Xephyr/Quickshell/installer/static regressions and package-release checks. Interactive smoke passed with Mesa llvmpipe and Qt software API; not GT 740 validation. |
 | [CI #1001](https://github.com/manivelx/MRX-Desktop/actions/runs/46696276648) | Passed | Both Rust and Arch jobs passed. Added IPC v3 negative-path smoke for fragmented frames, request IDs, unsupported versions, malformed/oversized frames, stalled clients, stale socket replacement and endpoint health. |
 | [CI #1004](https://github.com/manivelx/MRX-Desktop/actions/runs/46697013243) | Passed | Both jobs passed. Added explicit subscription acknowledgement before the initial correlated snapshot; protocol smoke and existing `mrxctl subscribe`/Qt flows passed. |
 | [CI #1005](https://github.com/manivelx/MRX-Desktop/actions/runs/46697678501) | Failed | Reconnect assertion passed, but generic IPC error filter treated the intentionally induced `MRX WM disconnected` reset as a fatal transport error. Corrected in `3fe8ca9`. |
 | [CI #1006](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219) | **Passed** | Both Rust and Arch jobs passed. Qt smoke proved disconnect/restart/resubscription; IPC v3 negative-path tests passed; all existing regressions and release/package checks passed. CI uses software rendering, not GT 740 validation. |
-| [CI #995](https://github.com/manivelx/MRX-Desktop/actions/runs/46693707498) | **Passed** | Both Rust and Arch jobs passed. Arch completed debug/release builds, zero-warning QML lint, deterministic Qt startup/shutdown, interactive Qt Quick + MRX IPC + X11/Xvfb smoke, all existing Xvfb/Xephyr/Quickshell/installer/static regressions and package-release checks. Interactive smoke passed with Mesa llvmpipe and Qt software API; not GT 740 validation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -163,6 +164,14 @@ CI #995 passed the complete Arch interactive smoke after commit `e139206` replac
 | `745207e` | Committed | Added an explicit Qt logging filter and stderr message handler so runtime diagnostics are observable in Xvfb and interactive sessions; CI validation pending. |
 | `404f624` | Committed | Hardened the Xvfb focus probe against xdotool's secondary root-window property lookup failure while retaining a numeric focus-ID check and panel-focus rejection. |
 | `e139206` | Committed | Replaced xdotool focus lookup with direct `libX11` `XGetInputFocus`, avoiding metadata lookup on Xvfb's root window while retaining numeric focus validation and panel-focus rejection. |
+| `ea5c0d4` | Committed | Added IPC v3 negative-path integration smoke for fragmented frames, request IDs, unsupported versions, malformed/oversized frames, stalled clients and stale socket replacement. |
+| `9ca33e9` | Committed | Wired the IPC protocol smoke into both Ubuntu and Arch CI jobs. |
+| `39f935f` | Committed | Reworked the IPC smoke heredocs to preserve nested shell/Python quoting; CI #1001 passed on both jobs. |
+| `fce66ff` | Committed | Added an explicit request-ID-correlated subscription acknowledgement before the first snapshot event. |
+| `3b21284` | Committed | Added an integration assertion for acknowledgement-before-initial-snapshot ordering and correlation. |
+| `52db371` | Committed | Corrected the Rust newline byte delimiter for the subscription acknowledgement; CI #1004 passed on both jobs. |
+| `cac0fae` | Committed | Added Qt IPC disconnect/restart/resubscription smoke coverage. |
+| `3fe8ca9` | Committed | Adjusted the Qt smoke error filter to permit deliberate reconnect transport resets while preserving fatal protocol checks; CI #1006 passed. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

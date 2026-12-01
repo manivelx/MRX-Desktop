@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QDebug>
 #include <QVariantMap>
 
 #include <memory>
@@ -201,6 +202,10 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
     setStatus(activeMonitor_.isEmpty()
                   ? QStringLiteral("Connected to MRX WM")
                   : QStringLiteral("Connected · %1").arg(activeMonitor_));
+    qInfo().noquote() << "[MRX-IPC] snapshot sequence=" << sequence_
+                      << " monitor=" << activeMonitor_
+                      << " workspace=" << activeWorkspace_
+                      << " windows=" << windowCount_;
     emit snapshotChanged();
 }
 

@@ -103,6 +103,24 @@ wait_for_regex() {
     exit 1
 }
 
+wait_for_log_count() {
+    local pattern="$1" expected="$2"
+    for _ in $(seq 1 100); do
+        local count
+        count="$(grep -F -c "$pattern" "$qt_log" 2>/dev/null || true)"
+        if (( count >= expected )); then return 0; fi
+        if ! kill -0 "$qt_pid" 2>/dev/null; then
+            cat "$qt_log"
+            echo "Qt Quick host exited while waiting for $expected occurrences of: $pattern" >&2
+            exit 1
+        fi
+        sleep 0.1
+    done
+    cat "$qt_log"
+    echo "Timed out waiting for $expected occurrences of: $pattern" >&2
+    exit 1
+}
+
 wait_for_log "[MRX] X11 prototype started"
 wait_for_log "[MRX-GL]"
 wait_for_log "[MRX-IPC] snapshot"
@@ -160,7 +178,7 @@ xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
 
 xdotool mousemove 1080 38 click 1
-wait_for_log "[MRX-POPUP] shown mode= popup"
+wait_for_log_count "[MRX-POPUP] shown mode= popup" 2
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
 

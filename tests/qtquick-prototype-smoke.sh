@@ -27,6 +27,8 @@ runtime="$4"
 export XDG_RUNTIME_DIR="$runtime/runtime"
 export MRX_CONFIG_HOME="$runtime/config"
 export LIBGL_ALWAYS_SOFTWARE=1
+export QT_QPA_PLATFORM=xcb
+export QT_DEBUG_PLUGINS=1
 mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 
@@ -46,6 +48,20 @@ cleanup() {
     fi
 }
 trap cleanup EXIT
+
+print_qt_diagnostics() {
+    local log_file="$1"
+    local process_id="${2:-}"
+    echo "----- Qt startup diagnostics -----" >&2
+    echo "QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-<unset>}" >&2
+    echo "QT_DEBUG_PLUGINS=${QT_DEBUG_PLUGINS:-<unset>}" >&2
+    if [[ -n "$process_id" ]]; then
+        ps -o pid,ppid,stat,etime,args -p "$process_id" >&2 || true
+    fi
+    echo "----- complete Qt stdout/stderr: $log_file -----" >&2
+    cat "$log_file" >&2 2>/dev/null || true
+    echo "----- end Qt diagnostics -----" >&2
+}
 
 "$wm" >"$wm_log" 2>&1 &
 wm_pid=$!
@@ -69,6 +85,51 @@ done
     exit 1
 }
 
+# Deterministic startup/shutdown test: this must exit naturally with status 0.
+exit_log="$runtime/qt-graceful-exit.log"
+"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility --exit-after-ms=1200 >"$exit_log" 2>&1 &
+exit_pid=$!
+startup_seen=0
+for _ in $(seq 1 150); do
+    if grep -Fq "[MRX] X11 prototype started" "$exit_log" 2>/dev/null; then
+        startup_seen=1
+        break
+    fi
+    state="$(ps -o stat= -p "$exit_pid" 2>/dev/null || true)"
+    if [[ -z "$state" || "$state" == Z* ]]; then break; fi
+    sleep 0.1
+done
+if [[ "$startup_seen" != 1 ]]; then
+    print_qt_diagnostics "$exit_log" "$exit_pid"
+    if kill -0 "$exit_pid" 2>/dev/null; then kill "$exit_pid" 2>/dev/null || true; fi
+    set +e; wait "$exit_pid"; exit_status=$?; set -e
+    echo "Deterministic Qt startup did not reach its startup marker (exit=$exit_status)" >&2
+    exit 1
+fi
+for _ in $(seq 1 100); do
+    state="$(ps -o stat= -p "$exit_pid" 2>/dev/null || true)"
+    [[ -z "$state" || "$state" == Z* ]] && break
+    sleep 0.1
+done
+state="$(ps -o stat= -p "$exit_pid" 2>/dev/null || true)"
+if [[ -n "$state" && "$state" != Z* ]]; then
+    print_qt_diagnostics "$exit_log" "$exit_pid"
+    kill "$exit_pid" 2>/dev/null || true
+    set +e; wait "$exit_pid"; set -e
+    echo "Qt host did not honor --exit-after-ms" >&2
+    exit 1
+fi
+set +e
+wait "$exit_pid"
+exit_status=$?
+set -e
+if [[ "$exit_status" != 0 ]] || ! grep -Fq "[MRX-STARTUP] graceful exit timer fired" "$exit_log"; then
+    print_qt_diagnostics "$exit_log"
+    echo "Qt graceful shutdown did not exit successfully (exit=$exit_status)" >&2
+    exit 1
+fi
+echo "PASS: Qt Quick host starts and exits gracefully with status 0."
+
 "$binary" --render-loop=basic --popup-mode=popup >"$qt_log" 2>&1 &
 qt_pid=$!
 
@@ -77,13 +138,13 @@ wait_for_log() {
     for _ in $(seq 1 100); do
         if grep -Fq "$pattern" "$qt_log" 2>/dev/null; then return 0; fi
         if ! kill -0 "$qt_pid" 2>/dev/null; then
-            cat "$qt_log"
+            print_qt_diagnostics "$qt_log" "$qt_pid"
             echo "Qt Quick host exited while waiting for: $pattern" >&2
             exit 1
         fi
         sleep 0.1
     done
-    cat "$qt_log"
+    print_qt_diagnostics "$qt_log" "$qt_pid"
     echo "Timed out waiting for Qt log entry: $pattern" >&2
     exit 1
 }
@@ -93,13 +154,13 @@ wait_for_regex() {
     for _ in $(seq 1 100); do
         if grep -Eq "$pattern" "$qt_log" 2>/dev/null; then return 0; fi
         if ! kill -0 "$qt_pid" 2>/dev/null; then
-            cat "$qt_log"
+            print_qt_diagnostics "$qt_log" "$qt_pid"
             echo "Qt Quick host exited while waiting for pattern: $pattern" >&2
             exit 1
         fi
         sleep 0.1
     done
-    cat "$qt_log"
+    print_qt_diagnostics "$qt_log" "$qt_pid"
     echo "Timed out waiting for Qt log pattern: $pattern" >&2
     exit 1
 }
@@ -111,13 +172,13 @@ wait_for_log_count() {
         count="$(grep -F -c "$pattern" "$qt_log" 2>/dev/null || true)"
         if (( count >= expected )); then return 0; fi
         if ! kill -0 "$qt_pid" 2>/dev/null; then
-            cat "$qt_log"
+            print_qt_diagnostics "$qt_log" "$qt_pid"
             echo "Qt Quick host exited while waiting for $expected occurrences of: $pattern" >&2
             exit 1
         fi
         sleep 0.1
     done
-    cat "$qt_log"
+    print_qt_diagnostics "$qt_log" "$qt_pid"
     echo "Timed out waiting for $expected occurrences of: $pattern" >&2
     exit 1
 }

@@ -1,0 +1,327 @@
+#include "ipc_client.h"
+
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QDebug>
+
+#include <memory>
+
+namespace {
+constexpr int kProtocolVersion = 3;
+constexpr qsizetype kMaximumFrameBytes = 65'536;
+
+QByteArray encodeEnvelope(quint64 requestId, const QJsonObject &request) {
+    const QJsonObject envelope{
+        {QStringLiteral("protocol_version"), kProtocolVersion},
+        {QStringLiteral("request_id"), static_cast<qint64>(requestId)},
+        {QStringLiteral("request"), request},
+    };
+    QByteArray frame = QJsonDocument(envelope).toJson(QJsonDocument::Compact);
+    frame.append('\n');
+    return frame;
+}
+} // namespace
+
+IpcClient::IpcClient(QObject *parent) : QObject(parent) {
+    reconnectTimer_.setSingleShot(true);
+    connect(&reconnectTimer_, &QTimer::timeout,
+            this, &IpcClient::connectSubscription);
+}
+
+IpcClient::~IpcClient() {
+    reconnectTimer_.stop();
+    if (subscription_) {
+        subscription_->abort();
+        subscription_ = nullptr;
+    }
+}
+
+QString IpcClient::socketPath() const {
+    const QString runtimeDirectory = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (!runtimeDirectory.isEmpty())
+        return QDir(runtimeDirectory).filePath(QStringLiteral("mrx.sock"));
+
+    const QString user = qEnvironmentVariable("USER", QStringLiteral("user"));
+    return QStringLiteral("/tmp/mrx-%1/mrx.sock").arg(user);
+}
+
+void IpcClient::start() {
+    if (subscription_ || reconnectTimer_.isActive())
+        return;
+    setStatus(QStringLiteral("Connecting to MRX WM"));
+    connectSubscription();
+}
+
+void IpcClient::connectSubscription() {
+    if (subscription_)
+        return;
+
+    auto *socket = new QLocalSocket(this);
+    subscription_ = socket;
+    subscriptionBuffer_.clear();
+
+    connect(socket, &QLocalSocket::connected, this, [this, socket] {
+        if (subscription_ != socket)
+            return;
+
+        reconnectTimer_.stop();
+        reconnectDelayMs_ = 500;
+        setConnected(true);
+        setStatus(QStringLiteral("Connected; waiting for MRX state"));
+
+        const QJsonObject request{{QStringLiteral("command"), QStringLiteral("subscribe")}};
+        if (socket->write(encodeEnvelope(subscriptionRequestId_, request)) < 0) {
+            resetSubscription(socket, socket->errorString());
+            return;
+        }
+        socket->flush();
+    });
+
+    connect(socket, &QLocalSocket::readyRead,
+            this, &IpcClient::readSubscription);
+
+    connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
+        resetSubscription(socket, QStringLiteral("MRX WM disconnected"));
+    });
+
+    connect(socket, &QLocalSocket::errorOccurred, this,
+            [this, socket](QLocalSocket::LocalSocketError) {
+        if (subscription_ == socket &&
+            socket->state() == QLocalSocket::UnconnectedState) {
+            resetSubscription(socket, socket->errorString());
+        }
+    });
+
+    socket->connectToServer(socketPath(), QIODevice::ReadWrite);
+}
+
+void IpcClient::readSubscription() {
+    auto *socket = qobject_cast<QLocalSocket *>(sender());
+    if (!socket)
+        socket = subscription_;
+    if (!socket || socket != subscription_)
+        return;
+
+    subscriptionBuffer_.append(socket->readAll());
+    if (subscriptionBuffer_.size() > kMaximumFrameBytes &&
+        !subscriptionBuffer_.contains('\n')) {
+        resetSubscription(socket, QStringLiteral("MRX IPC event exceeded 64 KiB"));
+        return;
+    }
+
+    while (true) {
+        const qsizetype newline = subscriptionBuffer_.indexOf('\n');
+        if (newline < 0)
+            break;
+
+        const QByteArray frame = subscriptionBuffer_.left(newline);
+        subscriptionBuffer_.remove(0, newline + 1);
+        if (frame.isEmpty())
+            continue;
+        if (frame.size() > kMaximumFrameBytes) {
+            resetSubscription(socket, QStringLiteral("MRX IPC event exceeded 64 KiB"));
+            return;
+        }
+
+        QJsonParseError parseError;
+        const QJsonDocument document = QJsonDocument::fromJson(frame, &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+            resetSubscription(socket, QStringLiteral("Invalid MRX IPC event: %1")
+                                      .arg(parseError.errorString()));
+            return;
+        }
+
+        const QJsonObject response = document.object();
+        if (response.value(QStringLiteral("protocol_version")).toInt(-1) != kProtocolVersion ||
+            response.value(QStringLiteral("request_id")).toInteger(-1) !=
+                static_cast<qint64>(subscriptionRequestId_)) {
+            resetSubscription(socket, QStringLiteral("MRX IPC protocol or subscription ID mismatch"));
+            return;
+        }
+        if (!response.value(QStringLiteral("ok")).toBool()) {
+            resetSubscription(socket, response.value(QStringLiteral("message")).toString());
+            return;
+        }
+
+        const QJsonObject snapshot = response.value(QStringLiteral("snapshot")).toObject();
+        if (snapshot.isEmpty()) {
+            resetSubscription(socket, QStringLiteral("MRX IPC event did not contain a snapshot"));
+            return;
+        }
+        applySnapshot(snapshot, response.value(QStringLiteral("sequence")).toInteger(0));
+    }
+}
+
+void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
+    const QJsonArray monitors = snapshot.value(QStringLiteral("monitors")).toArray();
+    QJsonObject focusedMonitor;
+    for (const QJsonValue &value : monitors) {
+        const QJsonObject monitor = value.toObject();
+        if (monitor.value(QStringLiteral("focused")).toBool()) {
+            focusedMonitor = monitor;
+            break;
+        }
+    }
+    if (focusedMonitor.isEmpty() && !monitors.isEmpty())
+        focusedMonitor = monitors.first().toObject();
+
+    activeMonitor_ = focusedMonitor.value(QStringLiteral("name")).toString();
+    activeWorkspace_ = focusedMonitor.value(QStringLiteral("active_workspace"))
+                           .toInt(snapshot.value(QStringLiteral("active_workspace")).toInt(1));
+    compositor_ = snapshot.value(QStringLiteral("compositor")).toString();
+    windowCount_ = snapshot.value(QStringLiteral("windows")).toArray().size();
+    sequence_ = static_cast<qulonglong>(qMax<qint64>(0, sequence));
+
+    QVariantList visibleWorkspaces;
+    const QJsonArray allWorkspaces = snapshot.value(QStringLiteral("workspaces")).toArray();
+    visibleWorkspaces.reserve(allWorkspaces.size());
+    for (const QJsonValue &value : allWorkspaces) {
+        const QJsonObject workspace = value.toObject();
+        const QString monitor = workspace.value(QStringLiteral("monitor")).toString();
+        if (!activeMonitor_.isEmpty() && monitor != activeMonitor_)
+            continue;
+
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), workspace.value(QStringLiteral("id")).toInt());
+        item.insert(QStringLiteral("name"), workspace.value(QStringLiteral("name")).toString());
+        item.insert(QStringLiteral("active"), workspace.value(QStringLiteral("active")).toBool());
+        item.insert(QStringLiteral("windows"), workspace.value(QStringLiteral("windows")).toInt());
+        item.insert(QStringLiteral("monitor"), monitor);
+        visibleWorkspaces.append(item);
+    }
+    workspaces_ = visibleWorkspaces;
+
+    setStatus(activeMonitor_.isEmpty()
+                  ? QStringLiteral("Connected to MRX WM")
+                  : QStringLiteral("Connected · %1").arg(activeMonitor_));
+    emit snapshotChanged();
+}
+
+void IpcClient::resetSubscription(QLocalSocket *socket, const QString &reason) {
+    if (!socket || subscription_ != socket)
+        return;
+
+    subscription_ = nullptr;
+    setConnected(false);
+    setStatus(reason.isEmpty() ? QStringLiteral("MRX WM disconnected") : reason);
+    socket->abort();
+    socket->deleteLater();
+    scheduleReconnect();
+}
+
+void IpcClient::scheduleReconnect() {
+    if (reconnectTimer_.isActive())
+        return;
+    reconnectTimer_.start(reconnectDelayMs_);
+    reconnectDelayMs_ = qMin(reconnectDelayMs_ * 2, 10'000);
+}
+
+void IpcClient::setConnected(bool connected) {
+    if (connected_ == connected)
+        return;
+    connected_ = connected;
+    emit connectedChanged();
+}
+
+void IpcClient::setStatus(const QString &status) {
+    if (status_ == status)
+        return;
+    status_ = status;
+    emit statusChanged();
+}
+
+void IpcClient::switchWorkspace(int id) {
+    if (id < 1) {
+        emit actionFailed(QStringLiteral("Workspace IDs start at 1"));
+        return;
+    }
+    if (activeMonitor_.isEmpty()) {
+        emit actionFailed(QStringLiteral("No active monitor is available yet"));
+        return;
+    }
+
+    const QJsonObject request{
+        {QStringLiteral("command"), QStringLiteral("switch_workspace_on_monitor")},
+        {QStringLiteral("monitor"), activeMonitor_},
+        {QStringLiteral("id"), id},
+    };
+    sendCommand(request);
+}
+
+void IpcClient::sendCommand(const QJsonObject &request) {
+    auto *socket = new QLocalSocket(this);
+    const quint64 requestId = nextRequestId_++;
+    const auto buffer = std::make_shared<QByteArray>();
+    const auto finished = std::make_shared<bool>(false);
+
+    connect(socket, &QLocalSocket::connected, socket, [socket, request, requestId] {
+        if (socket->write(encodeEnvelope(requestId, request)) < 0) {
+            socket->abort();
+            return;
+        }
+        socket->flush();
+    });
+
+    connect(socket, &QLocalSocket::readyRead, this,
+            [this, socket, buffer, finished, requestId] {
+        buffer->append(socket->readAll());
+        if (buffer->size() > kMaximumFrameBytes && !buffer->contains('\n')) {
+            if (!*finished) {
+                *finished = true;
+                emit actionFailed(QStringLiteral("MRX IPC response exceeded 64 KiB"));
+            }
+            socket->abort();
+            return;
+        }
+
+        const qsizetype newline = buffer->indexOf('\n');
+        if (newline < 0 || *finished)
+            return;
+
+        *finished = true;
+        const QByteArray frame = buffer->left(newline);
+        QJsonParseError parseError;
+        const QJsonDocument document = QJsonDocument::fromJson(frame, &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+            emit actionFailed(QStringLiteral("Invalid MRX IPC response: %1")
+                              .arg(parseError.errorString()));
+        } else {
+            const QJsonObject response = document.object();
+            if (response.value(QStringLiteral("protocol_version")).toInt(-1) != kProtocolVersion ||
+                response.value(QStringLiteral("request_id")).toInteger(-1) !=
+                    static_cast<qint64>(requestId)) {
+                emit actionFailed(QStringLiteral("MRX IPC response version or request ID mismatch"));
+            } else if (response.value(QStringLiteral("ok")).toBool()) {
+                emit actionCompleted(response.value(QStringLiteral("message")).toString());
+            } else {
+                emit actionFailed(response.value(QStringLiteral("message")).toString());
+            }
+        }
+        socket->disconnectFromServer();
+    });
+
+    connect(socket, &QLocalSocket::errorOccurred, socket,
+            [this, socket, finished](QLocalSocket::LocalSocketError) {
+        if (*finished)
+            return;
+        *finished = true;
+        emit actionFailed(socket->errorString());
+        socket->abort();
+        socket->deleteLater();
+    });
+
+    connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+
+    QTimer::singleShot(3'000, socket, [this, socket, finished] {
+        if (*finished || socket->state() == QLocalSocket::UnconnectedState)
+            return;
+        *finished = true;
+        emit actionFailed(QStringLiteral("MRX IPC command timed out"));
+        socket->abort();
+    });
+
+    socket->connectToServer(socketPath(), QIODevice::ReadWrite);
+}

@@ -10,7 +10,7 @@
 [![Rust](https://img.shields.io/badge/core-Rust-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![X11](https://img.shields.io/badge/display-X11-blue)](#architecture)
 
-[Overview](#overview) · [Features](#features) · [Development status](#development-status) · [Installation](#installation) · [Configuration](#configuration) · [Roadmap](#roadmap) · [Shell X11 audit](docs/SHELL_AUDIT.md) · [Manual test checklist](docs/MANUAL_TEST_CHECKLIST.md) · [Validation](docs/VALIDATION.md)
+[Overview](#overview) · [Features](#features) · [Development status](#development-status) · [Development plan](docs/development/PLAN.md) · [Live development checklist](docs/development/CHECKLIST.md) · [Installation](#installation) · [Configuration](#configuration) · [Roadmap](#roadmap) · [Shell X11 audit](docs/SHELL_AUDIT.md) · [Manual test checklist](docs/MANUAL_TEST_CHECKLIST.md) · [Validation](docs/VALIDATION.md)
 
 </div>
 

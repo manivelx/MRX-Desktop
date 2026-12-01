@@ -4,7 +4,6 @@ Item {
     id: root
     width: 360
     height: 280
-    signal popupDismissed()
 
     Rectangle {
         anchors.fill: parent
@@ -49,7 +48,4 @@ Item {
             }
         }
     }
-
-    Keys.onEscapePressed: root.popupDismissed()
-    focus: true
 }

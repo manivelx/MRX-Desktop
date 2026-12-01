@@ -1,6 +1,7 @@
 #include <QGuiApplication>
 #include <QQuickView>
-#include <QQmlContext>
+#include <QVariant>
+#include <QVariantMap>
 #include "ipc_client.h"
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -178,7 +179,9 @@ int main(int argc, char **argv) {
     // Keep the IPC object alive until after the shared QML engine is destroyed.
     IpcClient ipc;
     QQmlEngine engine;
-    engine.rootContext()->setContextProperty("mrxIpc", &ipc);
+    const QVariantMap ipcProperties{
+        {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))}
+    };
     QObject::connect(&ipc, &IpcClient::actionFailed, &app, [](const QString &message) {
         qWarning().noquote() << "[MRX-IPC]" << message;
     });
@@ -198,6 +201,7 @@ int main(int argc, char **argv) {
     // Qt's XCB platform plugin consumes this type hint while creating the native window.
     panel.setProperty("_q_xcb_wm_window_type", 0x000004);
     panel.setResizeMode(QQuickView::SizeRootObjectToView);
+    panel.setInitialProperties(ipcProperties);
     panel.setSource(QUrl("qrc:/qt/qml/MRX/Probe/panel.qml"));
     if (panel.status() == QQuickView::Error) {
         qCritical() << panel.errors();
@@ -218,6 +222,7 @@ int main(int argc, char **argv) {
         popup.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     }
     popup.setResizeMode(QQuickView::SizeRootObjectToView);
+    popup.setInitialProperties(ipcProperties);
     popup.setSource(QUrl("qrc:/qt/qml/MRX/Probe/popup.qml"));
     if (popup.status() == QQuickView::Error) {
         qCritical() << popup.errors();

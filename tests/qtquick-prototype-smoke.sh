@@ -434,18 +434,21 @@ def handle(client):
         request=json.loads(data.split(b"\n",1)[0])
         request_id=request["request_id"]
         command=request["request"]["command"]
+        write_log("ACCEPT "+command+" request_id="+str(request_id))
         if command=="subscribe":
             acknowledgement={"protocol_version":3,"request_id":request_id,"ok":True,"message":"subscription started"}
             event={"protocol_version":3,"request_id":request_id,"ok":True,"message":"snapshot event","snapshot":snapshot,"sequence":1}
             client.sendall(json.dumps(acknowledgement,separators=(",",":")).encode()+b"\n")
             client.sendall(json.dumps(event,separators=(",",":")).encode()+b"\n")
+            write_log("SUBSCRIPTION_SENT keys="+str(list(snapshot)[:8]))
             while client.recv(4096):
                 pass
         else:
             write_log("COMMAND "+command+" request_id="+str(request_id))
             # Do not respond: the real QLocalSocket command timer must expire.
             time.sleep(5)
-    except (BrokenPipeError, ConnectionResetError, OSError):
+    except Exception as error:
+        write_log("ERROR "+repr(error))
         pass
     finally:
         client.close()

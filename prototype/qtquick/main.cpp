@@ -23,6 +23,7 @@
 #include <utility>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QCloseEvent>
 #include <cstdio>
 
 #include <xcb/xcb.h>
@@ -194,6 +195,23 @@ private:
 };
 
 } // namespace
+
+
+class PanelView final : public QQuickView {
+public:
+    explicit PanelView(QQmlEngine *engine) : QQuickView(engine, nullptr) {}
+
+protected:
+    void closeEvent(QCloseEvent *event) override {
+        std::fprintf(stderr, "[MRX-DIAG] panel closeEvent spontaneous=%d accepted_before=%d\\n",
+                     event->spontaneous() ? 1 : 0, event->isAccepted() ? 1 : 0);
+        std::fflush(stderr);
+        QQuickView::closeEvent(event);
+        std::fprintf(stderr, "[MRX-DIAG] panel closeEvent accepted_after=%d\\n",
+                     event->isAccepted() ? 1 : 0);
+        std::fflush(stderr);
+    }
+};
 
 class PopupController final : public QObject {
     Q_OBJECT
@@ -370,7 +388,25 @@ int main(int argc, char **argv) {
     ipc.start();
     qInfo() << "[MRX-STARTUP] IPC client started asynchronously";
 
-    QQuickView panel(&engine, nullptr);
+    QObject::connect(&app, &QGuiApplication::lastWindowClosed, &app, [] {
+        std::fprintf(stderr, "[MRX-DIAG] QGuiApplication lastWindowClosed emitted\\n");
+        std::fflush(stderr);
+    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [] {
+        std::fprintf(stderr, "[MRX-DIAG] QCoreApplication aboutToQuit emitted\\n");
+        std::fflush(stderr);
+    });
+
+    PanelView panel(&engine);
+    QObject::connect(&panel, &QWindow::visibleChanged, &app, [&panel](bool visible) {
+        std::fprintf(stderr, "[MRX-DIAG] panel visibleChanged=%d exposed=%d\\n",
+                     visible ? 1 : 0, panel.isExposed() ? 1 : 0);
+        std::fflush(stderr);
+    });
+    QObject::connect(&panel, &QWindow::visibilityChanged, &app, [](QWindow::Visibility visibility) {
+        std::fprintf(stderr, "[MRX-DIAG] panel visibilityChanged=%d\\n", static_cast<int>(visibility));
+        std::fflush(stderr);
+    });
     PopupView popup(&engine);
     auto *popupController = new PopupController(&popup, &panel, popupMode, &engine);
     const QVariantMap popupProperties{
@@ -429,6 +465,10 @@ int main(int argc, char **argv) {
                      &popup, [&popup] { logRenderer(&popup); }, Qt::DirectConnection);
 
     panel.show();
+    std::fprintf(stderr, "[MRX-DIAG] panel.show returned visible=%d exposed=%d visibility=%d\\n",
+                 panel.isVisible() ? 1 : 0, panel.isExposed() ? 1 : 0,
+                 static_cast<int>(panel.visibility()));
+    std::fflush(stderr);
     qInfo() << "[MRX-STARTUP] panel shown";
 
     std::atomic<uint64_t> panelFrames{0};

@@ -1,5 +1,6 @@
 #include <QGuiApplication>
 #include <QQuickView>
+#include <QQmlEngine>
 #include <QQuickWindow>
 #include <QQuickItem>
 #include <QOpenGLContext>
@@ -132,13 +133,16 @@ int main(int argc, char **argv) {
     QCoreApplication::setApplicationName("mrx-qtquick-probe");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
+    // One engine is shared by every shell surface; windows are destroyed before it.
+    QQmlEngine engine;
+
     X11SurfaceAdapter x11;
     if (!x11.valid()) {
         qCritical() << "[MRX-X11] XCB adapter unavailable; run inside an X11 session";
         return 3;
     }
 
-    QQuickView panel;
+    QQuickView panel(&engine, nullptr);
     panel.setTitle("MRX Qt Quick Prototype — Panel");
     panel.setColor(Qt::transparent);
     panel.setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
@@ -156,7 +160,7 @@ int main(int argc, char **argv) {
     QObject::connect(&panel, &QQuickWindow::sceneGraphInitialized,
                      &panel, [&panel] { logOpenGL(&panel); }, Qt::DirectConnection);
 
-    QQuickView popup;
+    QQuickView popup(&engine, nullptr);
     popup.setTitle("MRX Qt Quick Prototype — Popup");
     popup.setColor(Qt::transparent);
     popup.setFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);

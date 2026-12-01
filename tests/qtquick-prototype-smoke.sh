@@ -476,7 +476,25 @@ for _ in $(seq 1 50); do
     sleep 0.1
 done
 [[ "$fake_ready" == 1 ]] || { echo "Fake stalled IPC socket did not appear" >&2; exit 1; }
-wait_for_log_count "[MRX-IPC] snapshot" "$((snapshots_before_fake + 1))"
+fake_snapshot_ready=0
+for _ in $(seq 1 100); do
+    current_snapshots="$(grep -F -c "[MRX-IPC] snapshot" "$qt_log" 2>/dev/null || true)"
+    if (( current_snapshots > snapshots_before_fake )); then
+        fake_snapshot_ready=1
+        break
+    fi
+    if ! kill -0 "$fake_ipc_pid" 2>/dev/null; then
+        break
+    fi
+    sleep 0.1
+done
+[[ "$fake_snapshot_ready" == 1 ]] || {
+    cat "$runtime/fake-ipc-server.log" >&2
+    cat "$runtime/fake-ipc.log" >&2 2>/dev/null || true
+    print_qt_diagnostics "$qt_log" "$qt_pid"
+    echo "Qt did not receive a fresh snapshot from the stalled IPC peer" >&2
+    exit 1
+}
 
 # Workspace 1 is the first chip. The fake peer records the request but never replies.
 xdotool mousemove 209 38 click 1
@@ -523,7 +541,23 @@ for _ in $(seq 1 100); do
     sleep 0.1
 done
 [[ "$wm_ready" == 1 ]] || { echo "MRX WM IPC did not recover after stalled-command test" >&2; exit 1; }
-wait_for_log_count "[MRX-IPC] snapshot" "$((snapshots_before_restore + 1))"
+real_snapshot_ready=0
+for _ in $(seq 1 100); do
+    current_snapshots="$(grep -F -c "[MRX-IPC] snapshot" "$qt_log" 2>/dev/null || true)"
+    if (( current_snapshots > snapshots_before_restore )); then
+        real_snapshot_ready=1
+        break
+    fi
+    if ! kill -0 "$wm_pid" 2>/dev/null; then
+        break
+    fi
+    sleep 0.1
+done
+[[ "$real_snapshot_ready" == 1 ]] || {
+    print_qt_diagnostics "$qt_log" "$qt_pid"
+    echo "Qt did not receive a fresh snapshot after restoring the real WM" >&2
+    exit 1
+}
 echo "PASS: Qt IPC subscription recovers from stalled peer back to real WM"
 
 if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then

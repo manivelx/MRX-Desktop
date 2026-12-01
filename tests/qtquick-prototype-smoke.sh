@@ -187,7 +187,7 @@ if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warnin
     echo "QML runtime warning/error detected" >&2
     exit 1
 fi
-if grep -Fq "[MRX-IPC] " "$qt_log" && grep -E '\[MRX-IPC\].*(mismatch|exceeded|Invalid|disconnected)' "$qt_log"; then
+if grep -Fq "[MRX-IPC] " "$qt_log" && grep -E '\[MRX-IPC\].*(mismatch|exceeded|Invalid|disconnected|reset)' "$qt_log"; then
     cat "$qt_log"
     echo "MRX IPC client reported a protocol or transport failure" >&2
     exit 1

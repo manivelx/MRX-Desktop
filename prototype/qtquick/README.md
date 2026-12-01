@@ -4,7 +4,7 @@ This is a disposable, non-installed prototype. It does not replace Quickshell, c
 
 ## Purpose
 
-Validate Qt 6 Quick + QML on the actual GT 740 / NVIDIA 470 / CachyOS X11 stack before committing the production shell to Qt. It creates one panel-like window and one popup using a shared QML engine, packages QML as a compiled `MRX.Probe` module, subscribes asynchronously to MRX IPC v3, exposes monitor-local workspaces and sends workspace-switch requests. It detects the per-screen `_NET_WM_CM_Sn` selection at startup, uses opaque surfaces when no compositor is present, and requests the OpenGL RHI backend while recording the actual GL renderer and per-window frame swaps.
+Validate Qt 6 Quick + QML on the actual GT 740 / NVIDIA 470 / CachyOS X11 stack before committing the production shell to Qt. It creates one panel-like window and one popup using a shared QML engine, packages QML as a compiled `MRX.Probe` module, subscribes asynchronously to MRX IPC v3, exposes monitor-local workspaces and sends workspace-switch requests. It detects the per-screen `_NET_WM_CM_Sn` selection at startup, uses opaque surfaces when no compositor is present, and supports both the OpenGL RHI backend and Qt Quick's built-in software renderer while recording the selected API, actual GL renderer and per-window frame swaps.
 
 ## Build on CachyOS
 
@@ -29,9 +29,12 @@ Run only inside an X11 test session. Prefer Xephyr or another disposable X serve
 ./build/qtquick-probe/mrx-qtquick-probe --render-loop=auto --popup-mode=popup
 ./build/qtquick-probe/mrx-qtquick-probe --render-loop=basic --popup-mode=popup
 ./build/qtquick-probe/mrx-qtquick-probe --render-loop=threaded --popup-mode=popup
+
+# Explicit software-rendering fallback (same QML and IPC client):
+./build/qtquick-probe/mrx-qtquick-probe --graphics-api=software --render-loop=basic --popup-mode=utility
 ```
 
-The host forces `QSG_RHI_BACKEND=opengl`. It does not force a specific OpenGL version. It reports GL vendor, renderer, version, maximum texture size and visible frame swaps. The prototype QML intentionally avoids shader effects and continuous idle animations. A renderer such as llvmpipe/softpipe/swrast is software rendering and fails the GPU acceleration gate. CI runs `qmllint` and an Xvfb integration smoke test using both OpenGL with Mesa/llvmpipe and Qt Quick's built-in software graphics API. The integration test starts the Rust WM with an isolated runtime/config directory, checks the panel dock role and strut/workarea, verifies the IPC subscription, changes workspace through the QML control, and exercises popup opening, Escape dismissal and outside-click dismissal. The Xvfb run has no compositor and verifies the opaque fallback. These checks validate host/WM protocol behavior and the software-rendering path only; they are not evidence of GT 740 acceleration or proprietary NVIDIA-driver compatibility.
+The default `--graphics-api=opengl` mode sets `QSG_RHI_BACKEND=opengl` and does not force a specific OpenGL version. `--graphics-api=software` selects `QSGRendererInterface::Software` and removes the OpenGL backend override. The host reports the selected API; the OpenGL path also reports GL vendor, renderer, version and maximum texture size. Visible frame swaps are recorded for both paths. The prototype QML intentionally avoids shader effects and continuous idle animations. A renderer such as llvmpipe/softpipe/swrast is software rendering and fails the GPU acceleration gate. CI runs `qmllint` and an Xvfb integration smoke test using both OpenGL with Mesa/llvmpipe and Qt Quick's built-in software graphics API. The integration test starts the Rust WM with an isolated runtime/config directory, checks the panel dock role and strut/workarea, verifies the IPC subscription, changes workspace through the QML control, and exercises popup opening, Escape dismissal and outside-click dismissal. The Xvfb run has no compositor and verifies the opaque fallback. These checks validate host/WM protocol behavior and the software-rendering path only; they are not evidence of GT 740 acceleration or proprietary NVIDIA-driver compatibility.
 
 ## Evidence collection
 
@@ -53,7 +56,7 @@ It writes under `~/Downloads/mrx-qtquick-evidence-<timestamp>/`, never under `/r
 
 - Run all three render-loop modes separately.
 - Confirm GL_VENDOR is NVIDIA Corporation and GL_RENDERER identifies the GT 740/Kepler hardware, not a software renderer.
-- Verify the Qt scene graph log says OpenGL and no unexpected Vulkan/Wayland backend is selected.
+- Verify the Qt scene graph log says OpenGL and no unexpected Vulkan/Wayland backend is selected when testing the accelerated path.
 - Observe panel and popup with the actual MRX compositor: alpha, rounded clipping, shadows, flicker and tearing.
 - Verify popup transient relationship, location, focus, keyboard input, Escape and outside-click behavior under the MRX WM.
 - Record idle and active PSS/RSS, CPU, GPU utilization and frame pacing.

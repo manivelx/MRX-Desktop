@@ -220,7 +220,7 @@ if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warnin
     echo "QML runtime warning/error detected in software mode" >&2
     exit 1
 fi
-if grep -E '\\[MRX-IPC\\].*(mismatch|exceeded|Invalid|disconnected|reset)' "$qt_log"; then
+if grep -E '\[MRX-IPC\].*(mismatch|exceeded|Invalid|disconnected|reset)' "$qt_log"; then
     cat "$qt_log"
     echo "MRX IPC failed in software mode" >&2
     exit 1

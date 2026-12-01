@@ -6,11 +6,13 @@ binary="$root/build/qtquick-probe/mrx-qtquick-probe"
 [[ -x "$binary" ]] || { echo "Build the prototype first: $binary" >&2; exit 1; }
 command -v xvfb-run >/dev/null || { echo "xvfb-run is required" >&2; exit 1; }
 command -v xdotool >/dev/null || { echo "xdotool is required" >&2; exit 1; }
+command -v xprop >/dev/null || { echo "xprop is required" >&2; exit 1; }
+command -v xwininfo >/dev/null || { echo "xwininfo is required" >&2; exit 1; }
 
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
-xvfb-run -a bash -s -- "$binary" "$log" <<'TEST'
+xvfb-run -a bash -s -- "$binary" "$log" <<'MRX_SMOKE_SCRIPT'
 set -Eeuo pipefail
 binary="$1"
 log="$2"
@@ -44,24 +46,7 @@ wait_for_count() {
 wait_for_count "[MRX] X11 prototype started" 1
 wait_for_count "[MRX-GL]" 1
 
-panel_id="$(xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Panel
-xdotool key Escape
-wait_for_count "[MRX-POPUP] dismissed= escape" 1
-
-xdotool mousemove 1010 40 click 1
-wait_for_count "[MRX-POPUP] shown mode= popup" 2
-xdotool mousemove 20 200 click 1
-wait_for_count "[MRX-POPUP] dismissed= outside-click" 1
-
-if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$log"; then
-    cat "$log"
-    echo "QML runtime warning/error detected" >&2
-    exit 1
-fi
-
-echo "Qt Quick X11/Xvfb popup smoke passed (software GL only; not hardware validation)."
-TEST
- | head -n1)"
+panel_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Panel$')"
 xprop -id "$panel_id" _NET_WM_WINDOW_TYPE | grep -q "_NET_WM_WINDOW_TYPE_DOCK" || {
     xprop -id "$panel_id" _NET_WM_WINDOW_TYPE
     echo "Panel did not receive its pre-map EWMH dock type" >&2
@@ -73,29 +58,12 @@ xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0' || {
     exit 1
 }
 
-# The prototype panel spans the 1280px Xvfb screen. The System control is
-# in the right-hand portion of the panel.
+# The System control is in the right-hand portion of the 1280px Xvfb panel.
 xdotool mousemove 1010 40 click 1
 wait_for_count "[MRX-POPUP] shown mode= popup" 1
 wait_for_count "[MRX-POPUP] grabs pointer= true" 1
-popup_id="$(xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup
-xdotool key Escape
-wait_for_count "[MRX-POPUP] dismissed= escape" 1
 
-xdotool mousemove 1010 40 click 1
-wait_for_count "[MRX-POPUP] shown mode= popup" 2
-xdotool mousemove 20 200 click 1
-wait_for_count "[MRX-POPUP] dismissed= outside-click" 1
-
-if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$log"; then
-    cat "$log"
-    echo "QML runtime warning/error detected" >&2
-    exit 1
-fi
-
-echo "Qt Quick X11/Xvfb popup smoke passed (software GL only; not hardware validation)."
-TEST
- | head -n1)"
+popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
 xwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {
     xwininfo -id "$popup_id"
     echo "Qt::Popup did not create an override-redirect X11 window" >&2
@@ -108,7 +76,7 @@ wait_for_count "[MRX-POPUP] dismissed= escape" 1
 xdotool mousemove 1010 40 click 1
 wait_for_count "[MRX-POPUP] shown mode= popup" 2
 xdotool mousemove 20 200 click 1
-wait_for_count "[MRX-POPUP] dismissed= outside-click" 1
+wait_for_count "[MRX-POPUP] dismissed=outside-click" 1
 
 if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$log"; then
     cat "$log"
@@ -117,4 +85,4 @@ if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warnin
 fi
 
 echo "Qt Quick X11/Xvfb popup smoke passed (software GL only; not hardware validation)."
-TEST
+MRX_SMOKE_SCRIPT

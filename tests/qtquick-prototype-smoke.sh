@@ -39,8 +39,13 @@ wm_log="$runtime/wm.log"
 qt_log="$runtime/qt.log"
 wm_pid=""
 qt_pid=""
+fake_ipc_pid=""
 
 cleanup() {
+    if [[ -n "$fake_ipc_pid" ]]; then
+        kill "$fake_ipc_pid" 2>/dev/null || true
+        wait "$fake_ipc_pid" 2>/dev/null || true
+    fi
     if [[ -n "$qt_pid" ]]; then
         kill "$qt_pid" 2>/dev/null || true
         wait "$qt_pid" 2>/dev/null || true
@@ -385,6 +390,138 @@ done
 }
 wait_for_log_count "[MRX-IPC] snapshot" 2
 echo "PASS: Qt IPC client detects WM disconnect and automatically resubscribes after restart"
+
+# Replace the WM with a deterministic IPC peer that serves the current
+# snapshot but deliberately withholds command responses. The Qt event loop,
+# popup input and render loop must remain live until sendCommand times out.
+"$ctl" snapshot >"$runtime/snapshot-response.json"
+"$ctl" shutdown >/dev/null
+socket_removed=0
+for _ in $(seq 1 100); do
+    if [[ ! -S "$XDG_RUNTIME_DIR/mrx.sock" ]]; then
+        socket_removed=1
+        break
+    fi
+    sleep 0.1
+done
+[[ "$socket_removed" == 1 ]] || { echo "MRX WM did not stop before stalled-command test" >&2; exit 1; }
+wait "$wm_pid"
+wm_pid=""
+
+python3 - "$XDG_RUNTIME_DIR/mrx.sock" "$runtime/snapshot-response.json" "$runtime/fake-ipc.log" <<'PY' >"$runtime/fake-ipc-server.log" 2>&1 &
+import json, os, socket, sys, threading, time
+path, snapshot_path, log_path = sys.argv[1:]
+with open(snapshot_path, encoding="utf-8") as stream:
+    snapshot = json.load(stream)["snapshot"]
+
+def write_log(message):
+    with open(log_path, "a", encoding="utf-8") as stream:
+        stream.write(message + "\n")
+        stream.flush()
+
+def handle(client):
+    try:
+        data=bytearray()
+        while b"\n" not in data:
+            chunk=client.recv(4096)
+            if not chunk:
+                return
+            data.extend(chunk)
+            if len(data)>65536:
+                return
+        request=json.loads(data.split(b"\n",1)[0])
+        request_id=request["request_id"]
+        command=request["request"]["command"]
+        if command=="subscribe":
+            acknowledgement={"protocol_version":3,"request_id":request_id,"ok":True,"message":"subscription started"}
+            event={"protocol_version":3,"request_id":request_id,"ok":True,"message":"snapshot event","snapshot":snapshot,"sequence":1}
+            client.sendall(json.dumps(acknowledgement,separators=(",",":")).encode()+b"\n")
+            client.sendall(json.dumps(event,separators=(",",":")).encode()+b"\n")
+            while client.recv(4096):
+                pass
+        else:
+            write_log("COMMAND "+command+" request_id="+str(request_id))
+            # Do not respond: the real QLocalSocket command timer must expire.
+            time.sleep(5)
+    except (BrokenPipeError, ConnectionResetError, OSError):
+        pass
+    finally:
+        client.close()
+
+server=socket.socket(socket.AF_UNIX)
+try:
+    server.bind(path)
+    os.chmod(path,0o600)
+    server.listen(16)
+    while True:
+        client,_=server.accept()
+        threading.Thread(target=handle,args=(client,),daemon=True).start()
+finally:
+    server.close()
+PY
+fake_ipc_pid=$!
+fake_ready=0
+for _ in $(seq 1 50); do
+    if [[ -S "$XDG_RUNTIME_DIR/mrx.sock" ]]; then
+        fake_ready=1
+        break
+    fi
+    if ! kill -0 "$fake_ipc_pid" 2>/dev/null; then
+        cat "$runtime/fake-ipc-server.log" >&2
+        echo "Fake stalled IPC server failed to start" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+[[ "$fake_ready" == 1 ]] || { echo "Fake stalled IPC socket did not appear" >&2; exit 1; }
+wait_for_log_count "[MRX-IPC] snapshot" 3
+
+# Workspace 1 is the first chip. The fake peer records the request but never replies.
+xdotool mousemove 209 38 click 1
+command_seen=0
+for _ in $(seq 1 50); do
+    if grep -Fq "COMMAND switch_workspace_on_monitor" "$runtime/fake-ipc.log" 2>/dev/null; then
+        command_seen=1
+        break
+    fi
+    sleep 0.1
+done
+[[ "$command_seen" == 1 ]] || {
+    cat "$runtime/fake-ipc-server.log" >&2
+    echo "Qt workspace command did not reach the stalled IPC peer" >&2
+    exit 1
+}
+
+# A separate popup interaction must still be processed while the command socket is stalled.
+xdotool mousemove 1110 38 click 1
+wait_for_log_count "[MRX-POPUP] shown mode= popup" 29
+wait_for_log "[MRX-IPC] MRX IPC command timed out"
+kill -0 "$qt_pid"
+echo "PASS: stalled command response times out while Qt remains interactive and renders"
+
+kill "$fake_ipc_pid" 2>/dev/null || true
+wait "$fake_ipc_pid" 2>/dev/null || true
+fake_ipc_pid=""
+
+# Restore the real WM and ensure the live Qt client recovers from the fake peer.
+"$wm" >>"$wm_log" 2>&1 &
+wm_pid=$!
+wm_ready=0
+for _ in $(seq 1 100); do
+    if "$ctl" ping >/dev/null 2>&1; then
+        wm_ready=1
+        break
+    fi
+    if ! kill -0 "$wm_pid" 2>/dev/null; then
+        cat "$wm_log" >&2
+        echo "MRX WM failed to recover after stalled-command test" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+[[ "$wm_ready" == 1 ]] || { echo "MRX WM IPC did not recover after stalled-command test" >&2; exit 1; }
+wait_for_log_count "[MRX-IPC] snapshot" 4
+echo "PASS: Qt IPC subscription recovers from stalled peer back to real WM"
 
 if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
     cat "$qt_log"

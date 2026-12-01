@@ -36,7 +36,13 @@ The host forces `QSG_RHI_BACKEND=opengl`. It does not force a specific OpenGL ve
 Run the collector in another terminal while the probe is running:
 
 ```bash
-bash scripts/collect-qtquick-evidence.sh --duration 60 --label idle\n# Interact with the prototype, then run again:\nbash scripts/collect-qtquick-evidence.sh --duration 60 --label active\n# For the stability test, use --duration 3600 --label longrun
+bash scripts/collect-qtquick-evidence.sh --duration 60 --label idle
+
+# Interact with the prototype, then run again:
+bash scripts/collect-qtquick-evidence.sh --duration 60 --label active
+
+# For the stability test:
+bash scripts/collect-qtquick-evidence.sh --duration 3600 --label longrun
 ```
 
 It writes under `~/Downloads/mrx-qtquick-evidence-<timestamp>/`, never under `/root`. It captures driver/kernel/X11/Qt versions, GLX renderer, NVIDIA state, Qt packages and running probe process memory. Review the report for secrets before sharing it.

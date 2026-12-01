@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 Item {
@@ -53,6 +54,7 @@ Item {
                 Repeater {
                     model: root.mrxIpc.workspaces
                     delegate: Rectangle {
+                        id: workspaceDelegate
                         required property var modelData
                         property bool isActive: modelData.active
                         width: Math.max(28, workspaceLabel.implicitWidth + 16)
@@ -65,16 +67,16 @@ Item {
                         Text {
                             id: workspaceLabel
                             anchors.centerIn: parent
-                            text: modelData.name
-                            color: modelData.active ? "#17191f" : "#d4d4d8"
+                            text: workspaceDelegate.modelData.name
+                            color: workspaceDelegate.modelData.active ? "#17191f" : "#d4d4d8"
                             font.pixelSize: 12
-                            font.weight: modelData.active ? Font.DemiBold : Font.Normal
+                            font.weight: workspaceDelegate.modelData.active ? Font.DemiBold : Font.Normal
                         }
 
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.mrxIpc.switchWorkspace(modelData.id)
+                            onClicked: root.mrxIpc.switchWorkspace(workspaceDelegate.modelData.id)
                         }
                     }
                 }

@@ -2,19 +2,21 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `7b57592326dd0b053f5c94cc661bd3ba82fa6fca`  
-> **Latest inspected CI:** [Run #969](https://github.com/manivelx/MRX-Desktop/actions/runs/46581410498) on `7b57592` — Rust job passed; Arch job failed at QML lint because `qmllint` rejected unsupported `--warnings-as-errors`. The Xvfb smoke step was skipped. Previous baseline [Run #955](https://github.com/manivelx/MRX-Desktop/actions/runs/46578338351) reached Xvfb and timed out waiting for the startup marker.
+> **Latest inspected branch HEAD before this checklist update:** `84d8bc39dbb5ce36ce548a6aa9f2739d7f0d3341`  
+> **Latest inspected CI:** [Run #971](https://github.com/manivelx/MRX-Desktop/actions/runs/46587710749) on `84d8bc3` — Rust job passed all checks; Arch job passed Rust checks, Qt C++ build and zero-warning `qmllint --max-warnings 0`, then failed in deterministic Qt startup smoke. The process exited with status 0 but produced an empty Qt log and no startup marker. Earlier [Run #969](https://github.com/manivelx/MRX-Desktop/actions/runs/46581410498) had the unsupported lint flag.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Current blocker — Qt Quick host startup under Xvfb
 
-Latest CI diagnosis: Run #969 compiled the Qt host successfully, then stopped before smoke testing because the installed Arch `qmllint` rejected `--warnings-as-errors` (`Unknown option`). This is a CI command compatibility failure, not evidence of a new Qt runtime failure. The workflow now uses Qt's documented `--max-warnings 0` option; verify it against the actual Arch toolchain in the next run. Runtime startup remains a separate unresolved issue: Run #955 timed out waiting for `[MRX] X11 prototype started`, and its logs did not preserve enough diagnostics to identify the cause.
+Latest CI evidence: Run #971 proves that `qmllint --max-warnings 0` is accepted and the current QML files produce zero warnings. Rust tests/Clippy/builds and Qt C++ build also passed. The deterministic startup test then observed the Qt host process exit naturally with status 0, but its captured stdout/stderr file was empty and the startup marker was absent. This does not establish a Qt initialization failure; suppressed/injected Qt logging rules or an early normal event-loop exit remain hypotheses. The smoke harness now explicitly controls Qt logging categories, reports inherited Qt logging variables, and writes a shell-side launch sentinel so the next run can distinguish missing application output from a missing log file. Runtime startup and the reason for the clean early exit remain unresolved.
 
 - [x] Diagnose Run #969 CI failure: unsupported `qmllint --warnings-as-errors` option prevented the Xvfb smoke step from running.
 - [x] Replace the unsupported lint flag with documented `qmllint --max-warnings 0`; commit and CI verification pending.
-- [ ] Verify the supported lint command and capture any remaining QML warnings.
-- [ ] Run the Xvfb smoke test and identify the actual startup failure: Qt QPA plugin, QML module/import, X11 initialization, environment, process exit or other evidence.
+- [x] Verify Arch accepts `qmllint --max-warnings 0`; Run #971 passed with zero warnings.
+- [x] Run #971 Xvfb smoke and capture the actual observed state: Qt process exited status 0; captured Qt log was empty; startup marker absent.
+- [x] Harden smoke diagnostics: explicitly set Qt debug/info/warning/critical logging rules, print all QT_* variables, and add a shell-side launch sentinel. Commit: `d1b4f3162f60ef3458a6f46af7bfa61e3b22d650`.
+- [ ] Determine why the Qt host exits status 0 before the expected startup marker or why application output is suppressed.
 - [ ] Keep the startup assertion strict; do not weaken it.
 - [ ] Verify host startup and QML loading under Xvfb.
 - [ ] Verify graceful shutdown exits naturally with status 0.
@@ -39,7 +41,7 @@ Latest CI diagnosis: Run #969 compiled the Qt host successfully, then stopped be
 - [x] Add deterministic `--exit-after-ms` host option and lifecycle log markers. Commit: `d8aa120eddb678c68006f3a90b3596f8f8d12d51`.
 - [x] Add smoke-test capture of Qt platform/plugin diagnostics and a graceful exit-0 test. Commit: `709112c56b9f8075d9f6d0dbdab735a93e131211`.
 - [x] Configure qmllint to fail on warnings using a zero-warning threshold. Initial `--warnings-as-errors` flag was unsupported by the installed Arch qmllint; corrected to documented `--max-warnings 0` in the latest workflow commit (verify below).
-- [ ] Verify Arch qmllint accepts `--max-warnings 0` and the updated QML is warning-free.
+- [x] Verify Arch qmllint accepts `--max-warnings 0` and the updated QML is warning-free (CI #971).
 - [ ] Pass deterministic startup/shutdown test in CI.
 - [ ] Pass full interactive Qt Quick Xvfb smoke test.
 - [ ] Diagnose and fix the actual startup failure from complete logs.
@@ -122,6 +124,9 @@ Latest CI diagnosis: Run #969 compiled the Qt host successfully, then stopped be
 |---|---|---|
 | [CI #955](https://github.com/manivelx/MRX-Desktop/actions/runs/46578338351) | Failed | Rust job passed. Arch Qt host compiled; qmllint emitted unqualified-access warnings; Xvfb smoke timed out waiting for host startup marker. |
 | [CI #969](https://github.com/manivelx/MRX-Desktop/actions/runs/46581410498) | Failed | Rust job passed; Arch Qt host compiled; `qmllint --warnings-as-errors` failed with `Unknown option`; Xvfb and subsequent Arch tests were skipped. |
+| [CI #971](https://github.com/manivelx/MRX-Desktop/actions/runs/46587710749) | Failed | Rust job fully passed. Arch job passed Rust checks, Qt build and zero-warning QML lint. Deterministic smoke saw host exit 0 with empty stdout/stderr and no startup marker; later Arch tests skipped. |
+| `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
+| `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

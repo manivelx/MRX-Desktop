@@ -24,7 +24,9 @@ Item {
                 font.weight: Font.DemiBold
             }
             Text {
-                text: "Qt Quick · X11 · OpenGL"
+                text: mrxIpc.connected && mrxIpc.activeMonitor.length > 0
+                      ? mrxIpc.compositor + " · " + mrxIpc.activeMonitor
+                      : mrxIpc.status
                 color: "#b8bac4"
                 font.pixelSize: 12
             }
@@ -34,13 +36,15 @@ Item {
                 color: "#30ffffff"
             }
             Text {
-                text: "Popup focus and transient-parent test"
+                text: mrxIpc.connected
+                      ? "Workspace " + mrxIpc.activeWorkspace + " · " + mrxIpc.windowCount + " windows"
+                      : "Waiting for the Rust window manager"
                 color: "#e4e4e7"
                 wrapMode: Text.WordWrap
                 font.pixelSize: 13
             }
             Text {
-                text: "Use Escape or click outside to test dismissal behavior."
+                text: "Use Escape or click outside to dismiss this popup."
                 color: "#a1a1aa"
                 wrapMode: Text.WordWrap
                 font.pixelSize: 12

@@ -23,6 +23,7 @@ Item {
             spacing: 18
 
             Text {
+                width: 44
                 anchors.verticalCenter: parent.verticalCenter
                 text: "MRX"
                 color: "#f4f4f5"

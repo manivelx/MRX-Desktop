@@ -206,5 +206,20 @@ if grep -Fq "[MRX-IPC] " "$qt_log" && grep -E '\[MRX-IPC\].*(mismatch|exceeded|I
     exit 1
 fi
 
-echo "Qt Quick + MRX IPC + X11/Xvfb smoke passed (software GL only; not GT 740 validation)."
+# Re-run the same QML against Qt Quick's built-in software graphics API.
+kill "$qt_pid" 2>/dev/null || true
+wait "$qt_pid" 2>/dev/null || true
+qt_pid=""
+qt_log="$runtime/qt-software.log"
+"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility >"$qt_log" 2>&1 &
+qt_pid=$!
+wait_for_log "[MRX-RENDERER] API= Software"
+wait_for_log "[MRX-IPC] snapshot"
+if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
+    cat "$qt_log"
+    echo "QML runtime warning/error detected in software mode" >&2
+    exit 1
+fi
+
+echo "Qt Quick + MRX IPC + X11/Xvfb smoke passed (OpenGL/llvmpipe and Qt software API; not GT 740 validation)."
 MRX_SMOKE_SCRIPT

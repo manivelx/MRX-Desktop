@@ -342,6 +342,50 @@ popup_id_after="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt
 xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" 27
 
+# Stop the WM while Qt stays alive, then restart it. The client must report
+# disconnect and automatically resubscribe without restarting the UI process.
+"$ctl" shutdown >/dev/null
+socket_removed=0
+for _ in $(seq 1 100); do
+    if [[ ! -S "$XDG_RUNTIME_DIR/mrx.sock" ]]; then
+        socket_removed=1
+        break
+    fi
+    sleep 0.1
+done
+[[ "$socket_removed" == 1 ]] || {
+    cat "$wm_log" >&2
+    echo "MRX WM shutdown did not remove its IPC socket" >&2
+    exit 1
+}
+wait "$wm_pid"
+wm_pid=""
+wait_for_log "[MRX-IPC] subscription reset:"
+sleep 0.8
+
+"$wm" >>"$wm_log" 2>&1 &
+wm_pid=$!
+wm_ready=0
+for _ in $(seq 1 100); do
+    if "$ctl" ping >/dev/null 2>&1; then
+        wm_ready=1
+        break
+    fi
+    if ! kill -0 "$wm_pid" 2>/dev/null; then
+        cat "$wm_log" >&2
+        echo "MRX WM failed to restart during IPC reconnect test" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+[[ "$wm_ready" == 1 ]] || {
+    cat "$wm_log" >&2
+    echo "MRX WM IPC did not recover during reconnect test" >&2
+    exit 1
+}
+wait_for_log_count "[MRX-IPC] snapshot" 2
+echo "PASS: Qt IPC client detects WM disconnect and automatically resubscribes after restart"
+
 if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
     cat "$qt_log"
     echo "QML runtime warning/error detected" >&2

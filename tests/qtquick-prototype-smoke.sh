@@ -137,6 +137,11 @@ xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0' || {
     echo "Panel strut was not published" >&2
     exit 1
 }
+xprop -id "$panel_id" _NET_WM_STRUT | grep -Eq '0, 0, 76, 0' || {
+    xprop -id "$panel_id" _NET_WM_STRUT
+    echo "Legacy panel strut was not published" >&2
+    exit 1
+}
 
 WORKAREA_READY=0
 for _ in $(seq 1 50); do

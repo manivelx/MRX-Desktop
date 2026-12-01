@@ -12,7 +12,7 @@ command -v xwininfo >/dev/null || { echo "xwininfo is required" >&2; exit 1; }
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
-xvfb-run -a bash -s -- "$binary" "$log" <<'MRX_SMOKE_SCRIPT'
+xvfb-run -a -s "-screen 0 1280x1024x24" bash -s -- "$binary" "$log" <<'MRX_SMOKE_SCRIPT'
 set -Eeuo pipefail
 binary="$1"
 log="$2"

@@ -50,6 +50,7 @@ Item {
                 Repeater {
                     model: root.mrxIpc.workspaces
                     delegate: Rectangle {
+                        required property var modelData
                         property bool isActive: modelData.active
                         width: Math.max(28, workspaceLabel.implicitWidth + 16)
                         height: 30

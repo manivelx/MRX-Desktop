@@ -157,6 +157,16 @@ fn stream_ipc_snapshots(
     // A subscription owns one bounded IPC worker. Slow readers are disconnected
     // on write timeout; event sequence numbers make coalescing/gaps observable.
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+
+    // Confirm subscription establishment before streaming the first snapshot.
+    // Both the Qt client and mrxctl correlate this acknowledgement by request ID.
+    let mut acknowledgement=Response::ok("subscription started");
+    acknowledgement.request_id=Some(request_id);
+    let mut acknowledgement_frame=serde_json::to_vec(&acknowledgement)?;
+    acknowledgement_frame.push(b'\\n');
+    stream.write_all(&acknowledgement_frame)?;
+    stream.flush()?;
+
     let _subscription={
         let mut state_guard=state.lock().unwrap();
         state_guard.active_subscriptions=state_guard.active_subscriptions.saturating_add(1);

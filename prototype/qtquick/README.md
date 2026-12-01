@@ -6,6 +6,8 @@ This is a disposable, non-installed prototype. It does not replace Quickshell, c
 
 Validate Qt 6 Quick + QML on the actual GT 740 / NVIDIA 470 / CachyOS X11 stack before committing the production shell to Qt. It creates one panel-like window and one popup using a shared QML engine, packages QML as a compiled `MRX.Probe` module, subscribes asynchronously to MRX IPC v3, exposes monitor-local workspaces and sends workspace-switch requests. It detects the per-screen `_NET_WM_CM_Sn` selection at startup, uses opaque surfaces when no compositor is present, and supports both the OpenGL RHI backend and Qt Quick's built-in software renderer while recording the selected API, actual GL renderer and per-window frame swaps.
 
+The X11 adapter discovers EWMH atom IDs and the compositor selection owner through a short-lived startup connection, then closes it. All panel EWMH property writes use Qt's native XCB connection on the GUI thread. The panel is created, receives its initial dock/strut/desktop/state properties, and is mapped in that order on the same connection; the host never reads events from Qt's connection.
+
 ## Build on CachyOS
 
 Install build dependencies using the system package manager after reviewing the package list:
@@ -23,7 +25,7 @@ cmake --build build/qtquick-probe
 # The CI build also runs qmllint on both QML files.
 ```
 
-Run only inside an X11 test session. Prefer Xephyr or another disposable X server first; physical GPU validation must run in a dedicated/disposable X11 session with the MRX compositor available. Do not start this on the daily desktop session until the surface-role behavior is understood.
+Run only inside an X11 test session. Prefer Xephyr or another disposable X server first; physical GPU validation must run in a dedicated/disposable X11 session with both the MRX compositor enabled and disabled in separate runs. Do not start this on the daily desktop session until the surface-role behavior is understood.
 
 ```bash
 ./build/qtquick-probe/mrx-qtquick-probe --render-loop=auto --popup-mode=popup
@@ -57,7 +59,7 @@ It writes under `~/Downloads/mrx-qtquick-evidence-<timestamp>/`, never under `/r
 - Run all three render-loop modes separately.
 - Confirm GL_VENDOR is NVIDIA Corporation and GL_RENDERER identifies the GT 740/Kepler hardware, not a software renderer.
 - Verify the Qt scene graph log says OpenGL and no unexpected Vulkan/Wayland backend is selected when testing the accelerated path.
-- Observe panel and popup with the actual MRX compositor: alpha, rounded clipping, shadows, flicker and tearing.
+- Observe panel and popup with the actual MRX compositor enabled and disabled: alpha/opaque fallback, rounded clipping, shadows, flicker and tearing.
 - Verify popup transient relationship, location, focus, keyboard input, Escape and outside-click behavior under the MRX WM.
 - Record idle and active PSS/RSS, CPU, GPU utilization and frame pacing.
 - Run at least 60 minutes, repeatedly opening/closing the popup.

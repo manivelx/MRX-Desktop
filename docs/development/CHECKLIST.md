@@ -2,14 +2,14 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `cfcbb1a398b06ab193107b5107d531159ab6bfff`  
-> **Latest inspected CI:** [Run #983](https://github.com/manivelx/MRX-Desktop/actions/runs/46685654725) on `f520074` — Rust job passed; Arch Qt build and zero-warning QML lint passed. The WM log shows MapRequest for the panel and then DestroyNotify about 1.207 seconds later, matching the 1,200 ms graceful-exit test interval; no WM close request or UnmapNotify was logged. The spontaneous panel close/lastWindowClosed therefore appears to occur during normal app shutdown, not from an independently identified external close. Qt `qInfo()` markers are absent from the captured log. Direct stderr startup/timer markers and explicit default-category logging rules are now committed; CI pending.
+> **Latest inspected branch HEAD before this checklist update:** `745207e729ac3b58aaba4162d782ee5ced184a20`  
+> **Latest inspected CI:** [Run #986](https://github.com/manivelx/MRX-Desktop/actions/runs/46686299549) on `15eba86` — Rust job passed all checks. Arch Qt build and zero-warning QML lint passed; deterministic Qt startup and graceful exit passed. Interactive smoke still fails waiting for `[MRX-GL]`; direct stderr startup markers appear, but Qt category messages are absent. In response, the latest prototype commit installs an explicit Qt logging filter and stderr message handler; validation is pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
-## Current blocker — Qt Quick host startup under Xvfb
+## Current blocker — Qt Quick renderer diagnostics under Xvfb
 
-CI #983 refines the diagnosis. The panel receives a spontaneous close event and `lastWindowClosed` fires, but the MRX WM log contains no ICCCM close request and no UnmapNotify. It records MapRequest at 16:00:50.280 and DestroyNotify at 16:00:51.487, approximately 1.207 seconds later—matching the deterministic `--exit-after-ms=1200` timer. This strongly indicates that the close event is part of Qt's normal shutdown after the graceful timer, not an external WM close. The actual smoke-test problem is that the `qInfo()` startup marker is not appearing in captured output, so the test cannot observe successful startup before the scheduled exit. Keep the startup assertion strict and do not change `quitOnLastWindowClosed`. The code now emits the startup and timer acceptance markers directly to stderr, and the smoke harness explicitly enables the `default` Qt logging category as well as wildcard categories.
+CI #986 resolves the earlier startup/shutdown failure: the deterministic software-rendered host emits its direct startup marker, the 1,200 ms timer fires, and the process exits naturally with status 0. The interactive host also reaches `app.exec()`, creates and shows the panel, and the MRX WM receives its MapRequest. However, the smoke test times out waiting for `[MRX-GL]`. The captured log contains direct stderr diagnostics but no `qInfo()` output, even with explicit environment logging rules. Do not infer that the GL context itself failed until renderer callback/log visibility is established. The latest code now applies Qt logging filters in-process and installs a message handler that writes categorized Qt messages to stderr. Validate this change before changing renderer lifecycle or weakening assertions.
 
 - [x] Diagnose Run #969 CI failure: unsupported `qmllint --warnings-as-errors` option prevented the Xvfb smoke step from running.
 - [x] Replace the unsupported lint flag with documented `qmllint --max-warnings 0`; commit and CI verification pending.
@@ -20,10 +20,10 @@ CI #983 refines the diagnosis. The panel receives a spontaneous close event and 
 - [x] Run CI against independent lifecycle markers. CI #977 proves `app.exec()` returns 0 immediately after successful main/QGuiApplication/X11 initialization; the timer does not fire.
 - [x] Add direct window-lifecycle diagnostics for panel closeEvent, visibility changes, `lastWindowClosed`, and `aboutToQuit`. Commit: `897426a`.
 - [x] Add panel XID, MRX WM ICCCM close-request/unmap/destroy logging, and print the WM log on Qt smoke failure. Commits: `f7cddcd`, `353746c`, `18722ef`.
-- [ ] Run CI against X11/WM lifecycle diagnostics and identify which participant sends the panel close.
+- [x] Run CI against X11/WM lifecycle diagnostics. CI #983 showed no WM close request or UnmapNotify; panel destruction timing matched the graceful timer, so the earlier close was normal shutdown.
 - [ ] Keep the startup assertion strict; do not weaken it.
-- [ ] Verify host startup and QML loading under Xvfb.
-- [ ] Verify graceful shutdown exits naturally with status 0.
+- [x] Verify deterministic host startup and QML loading under Xvfb (CI #986 startup/shutdown check passed; interactive renderer check remains open).
+- [x] Verify graceful shutdown exits naturally with status 0 (CI #986).
 
 ## Phase 0 — Baseline and engineering hygiene
 
@@ -46,8 +46,8 @@ CI #983 refines the diagnosis. The panel receives a spontaneous close event and 
 - [x] Add smoke-test capture of Qt platform/plugin diagnostics and a graceful exit-0 test. Commit: `709112c56b9f8075d9f6d0dbdab735a93e131211`.
 - [x] Configure qmllint to fail on warnings using a zero-warning threshold. Initial `--warnings-as-errors` flag was unsupported by the installed Arch qmllint; corrected to documented `--max-warnings 0` in the latest workflow commit (verify below).
 - [x] Verify Arch qmllint accepts `--max-warnings 0` and the updated QML is warning-free (CI #971).
-- [ ] Pass deterministic startup/shutdown test in CI.
-- [ ] Pass full interactive Qt Quick Xvfb smoke test.
+- [x] Pass deterministic startup/shutdown test in CI (CI #986).
+- [ ] Pass full interactive Qt Quick Xvfb smoke test, including observable OpenGL renderer initialization.
 - [ ] Diagnose and fix the actual startup failure from complete logs.
 - [ ] Verify no QML runtime warnings/errors.
 
@@ -132,6 +132,7 @@ CI #983 refines the diagnosis. The panel receives a spontaneous close event and 
 | [CI #973](https://github.com/manivelx/MRX-Desktop/actions/runs/46659198980) | Failed | Rust job fully passed. Arch job passed Rust checks, Qt build and zero-warning QML lint. The shell launch sentinel and controlled Qt logging environment were confirmed, but the Qt process exited status 0 almost immediately with no process remaining and no Qt output; later Arch tests skipped. |
 | [CI #977](https://github.com/manivelx/MRX-Desktop/actions/runs/46676637654) | Failed | Rust job passed; Arch build and zero-warning QML lint passed. Direct stderr markers show `main()`, `QGuiApplication`, and X11 adapter all succeed; `app.exec()` returns 0 immediately before the graceful-exit timer. Window lifecycle remains under investigation. |
 | [CI #979](https://github.com/manivelx/MRX-Desktop/actions/runs/46685033305) | Failed | Rust job passed; Arch build and zero-warning QML lint passed. A spontaneous panel closeEvent and `lastWindowClosed` were observed, but WM logs show no close request/unmap; MapRequest-to-DestroyNotify timing was ~1.207 s, consistent with the 1,200 ms graceful timer. `qInfo()` startup marker was absent. Added direct stderr markers and explicit default-category logging rules. |
+| [CI #986](https://github.com/manivelx/MRX-Desktop/actions/runs/46686299549) | Failed | Rust job passed all checks. Arch Qt build and zero-warning QML lint passed. Deterministic software-rendered startup/shutdown passed with status 0. Interactive host reached the event loop and panel MapRequest, but smoke timed out waiting for `[MRX-GL]`; captured stderr contains direct markers but no Qt category logs. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -142,6 +143,7 @@ CI #983 refines the diagnosis. The panel receives a spontaneous close event and 
 | `18722ef` | Committed | Include MRX WM process state and full WM log in Qt startup failure diagnostics. |
 | `00f3164` | Committed | Emit deterministic Qt startup and graceful-timer markers directly to stderr, independent of Qt logging. |
 | `cfcbb1a` | Committed | Explicitly enable Qt's `default` logging category in addition to wildcard rules. |
+| `745207e` | Committed | Added an explicit Qt logging filter and stderr message handler so runtime diagnostics are observable in Xvfb and interactive sessions; CI validation pending. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

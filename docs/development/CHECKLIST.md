@@ -2,14 +2,14 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `897426aa4e729db87ab0c4abcb73193ecc8c4a90`  
-> **Latest inspected CI:** [Run #977](https://github.com/manivelx/MRX-Desktop/actions/runs/46676637654) on `f2bfb6e` — Rust job passed; Arch build and zero-warning QML lint passed. Independent stderr tracing proves `main()`, `QGuiApplication`, and X11 initialization all succeed; `app.exec()` then returns 0 immediately before the graceful-exit timer. The Qt event loop is quitting cleanly; the exact trigger is not yet established. Window-lifecycle tracing is now committed at `897426a`; its CI is pending.
+> **Latest inspected branch HEAD before this checklist update:** `18722ef115a86cfa9368e7b941b4bf3d224f3237`  
+> **Latest inspected CI:** [Run #979](https://github.com/manivelx/MRX-Desktop/actions/runs/46685033305) on `1c1219f` — Rust job passed; Arch Qt build and zero-warning QML lint passed. Lifecycle trace proves a spontaneous panel `closeEvent` occurs immediately after entering `app.exec()`, followed by `lastWindowClosed`, `aboutToQuit`, and clean return. The panel is initially visible but not yet exposed. New diagnostics now record its XID, MRX WM close/unmap/destroy events, and WM stdout/stderr; CI is pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Current blocker — Qt Quick host startup under Xvfb
 
-CI #977's direct stderr trace identifies the exact stage: `main()` entered, `QGuiApplication` constructed, X11 adapter valid, `app.exec()` entered, and `app.exec()` returned 0 immediately. The 1,200 ms timer did not fire. Therefore this is not a pre-main loader failure, Qt logging suppression, or XCB adapter initialization failure. The event loop is exiting cleanly before normal startup; investigate Qt window lifecycle and `quitOnLastWindowClosed` first. New instrumentation logs `lastWindowClosed`, `aboutToQuit`, panel visibility transitions and panel `closeEvent`, plus visibility state immediately after `show()`. Do not disable `quitOnLastWindowClosed` or weaken the startup assertion until the event/trigger is understood.
+CI #979's window-lifecycle trace identifies the immediate trigger: after `panel.show()` reports visible (but not exposed), the panel receives a spontaneous close event as soon as the event loop starts. Its visibility changes to false, then `QGuiApplication::lastWindowClosed` and `aboutToQuit` fire; `app.exec()` returns 0. This establishes that Qt's default last-window-closed behavior is ending the event loop in response to an external close event. It does not yet identify which X11 participant sent/delivered that close. Do not disable `quitOnLastWindowClosed` or weaken the startup assertion. The next run logs the panel XID, MRX WM ICCCM close requests, UnmapNotify/DestroyNotify, and the WM's complete output so the sender can be identified.
 
 - [x] Diagnose Run #969 CI failure: unsupported `qmllint --warnings-as-errors` option prevented the Xvfb smoke step from running.
 - [x] Replace the unsupported lint flag with documented `qmllint --max-warnings 0`; commit and CI verification pending.
@@ -19,7 +19,8 @@ CI #977's direct stderr trace identifies the exact stage: `main()` entered, `QGu
 - [x] Add direct `stderr` lifecycle markers at `main()` entry, after `QGuiApplication` construction, after X11 adapter validation, before `app.exec()`, and after its return. Commits: `b898328`, `88a6cc8`.
 - [x] Run CI against independent lifecycle markers. CI #977 proves `app.exec()` returns 0 immediately after successful main/QGuiApplication/X11 initialization; the timer does not fire.
 - [x] Add direct window-lifecycle diagnostics for panel closeEvent, visibility changes, `lastWindowClosed`, and `aboutToQuit`. Commit: `897426a`.
-- [ ] Run CI against window-lifecycle diagnostics and identify which event requests the clean event-loop exit.
+- [x] Add panel XID, MRX WM ICCCM close-request/unmap/destroy logging, and print the WM log on Qt smoke failure. Commits: `f7cddcd`, `353746c`, `18722ef`.
+- [ ] Run CI against X11/WM lifecycle diagnostics and identify which participant sends the panel close.
 - [ ] Keep the startup assertion strict; do not weaken it.
 - [ ] Verify host startup and QML loading under Xvfb.
 - [ ] Verify graceful shutdown exits naturally with status 0.
@@ -130,11 +131,15 @@ CI #977's direct stderr trace identifies the exact stage: `main()` entered, `QGu
 | [CI #971](https://github.com/manivelx/MRX-Desktop/actions/runs/46587710749) | Failed | Rust job fully passed. Arch job passed Rust checks, Qt build and zero-warning QML lint. Deterministic smoke saw host exit 0 with empty stdout/stderr and no startup marker; later Arch tests skipped. |
 | [CI #973](https://github.com/manivelx/MRX-Desktop/actions/runs/46659198980) | Failed | Rust job fully passed. Arch job passed Rust checks, Qt build and zero-warning QML lint. The shell launch sentinel and controlled Qt logging environment were confirmed, but the Qt process exited status 0 almost immediately with no process remaining and no Qt output; later Arch tests skipped. |
 | [CI #977](https://github.com/manivelx/MRX-Desktop/actions/runs/46676637654) | Failed | Rust job passed; Arch build and zero-warning QML lint passed. Direct stderr markers show `main()`, `QGuiApplication`, and X11 adapter all succeed; `app.exec()` returns 0 immediately before the graceful-exit timer. Window lifecycle remains under investigation. |
+| [CI #979](https://github.com/manivelx/MRX-Desktop/actions/runs/46685033305) | Failed | Rust job passed; Arch build and zero-warning QML lint passed. A spontaneous panel closeEvent immediately after entering the event loop triggers `lastWindowClosed` and `aboutToQuit`; panel was visible but not yet exposed. Added XID and MRX WM close/unmap/destroy diagnostics plus WM log capture for next run. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
 | `88a6cc8` | Committed | Corrected diagnostic marker newline formatting. |
 | `897426a` | Committed | Added panel closeEvent, visibility, lastWindowClosed and aboutToQuit tracing to identify the clean event-loop exit trigger. |
+| `f7cddcd` | Committed | Log panel X11 window ID for correlation with WM events. |
+| `353746c` | Committed | Log WM ICCCM close requests and X11 UnmapNotify/DestroyNotify events. |
+| `18722ef` | Committed | Include MRX WM process state and full WM log in Qt startup failure diagnostics. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

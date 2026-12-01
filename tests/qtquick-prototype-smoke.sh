@@ -26,6 +26,7 @@ ctl="$3"
 runtime="$4"
 export XDG_RUNTIME_DIR="$runtime/runtime"
 export MRX_CONFIG_HOME="$runtime/config"
+export LIBGL_ALWAYS_SOFTWARE=1
 mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 

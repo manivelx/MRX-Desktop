@@ -159,8 +159,15 @@ done
 }
 
 # Workspace 2 is the second chip in the monitor-local workspace row.
+active_before="$(xprop -root _NET_ACTIVE_WINDOW 2>/dev/null || true)"
 xdotool mousemove 243 38 click 1
 wait_for_regex 'workspace=[[:space:]]+2'
+active_after="$(xprop -root _NET_ACTIVE_WINDOW 2>/dev/null || true)"
+[[ "$active_before" == "$active_after" ]] || {
+    echo "Panel click unexpectedly changed the active application window" >&2
+    printf 'before: %s\nafter: %s\n' "$active_before" "$active_after" >&2
+    exit 1
+}
 python3 - "$ctl" <<'PY'
 import json, subprocess, sys
 snapshot = json.loads(subprocess.check_output([sys.argv[1], "snapshot"], text=True))

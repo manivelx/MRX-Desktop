@@ -14,7 +14,6 @@
 #include <cstring>
 #include <cstdlib>
 #include <memory>
-#include <vector>
 
 #include <xcb/xcb.h>
 #include <xcb/xproto.h>
@@ -51,14 +50,6 @@ public:
     void setPanelRole(WId id, uint32_t panelHeight) {
         if (!valid() || !id) return;
         const xcb_window_t window = static_cast<xcb_window_t>(id);
-        setAtomProperty(window, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_DOCK"});
-        setAtomProperty(window, "_NET_WM_STATE", {
-            "_NET_WM_STATE_ABOVE", "_NET_WM_STATE_STICKY",
-            "_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER"
-        });
-        const uint32_t desktop = 0xffffffffU;
-        xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window,
-            atom("_NET_WM_DESKTOP"), XCB_ATOM_CARDINAL, 32, 1, &desktop);
         const uint32_t strut[12] = {
             0, 0, panelHeight, 0,
             0, 0, 0, 0,
@@ -70,19 +61,6 @@ public:
         xcb_flush(connection_);
     }
 
-    void setPopupRole(WId id, WId parent) {
-        if (!valid() || !id) return;
-        const xcb_window_t window = static_cast<xcb_window_t>(id);
-        setAtomProperty(window, "_NET_WM_WINDOW_TYPE", {"_NET_WM_WINDOW_TYPE_UTILITY"});
-        setAtomProperty(window, "_NET_WM_STATE", {"_NET_WM_STATE_ABOVE"});
-        if (parent) {
-            const xcb_window_t parentWindow = static_cast<xcb_window_t>(parent);
-            xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window,
-                XCB_ATOM_WM_TRANSIENT_FOR, XCB_ATOM_WINDOW, 32, 1, &parentWindow);
-        }
-        xcb_flush(connection_);
-    }
-
 private:
     xcb_atom_t atom(const char *name) {
         const auto cookie = xcb_intern_atom(connection_, 0,
@@ -90,16 +68,6 @@ private:
         std::unique_ptr<xcb_intern_atom_reply_t, decltype(&std::free)> reply(
             xcb_intern_atom_reply(connection_, cookie, nullptr), &std::free);
         return reply ? reply->atom : XCB_ATOM_NONE;
-    }
-
-    void setAtomProperty(xcb_window_t window, const char *property,
-                         const std::vector<const char *> &names) {
-        std::vector<xcb_atom_t> values;
-        values.reserve(names.size());
-        for (const char *name : names) values.push_back(atom(name));
-        xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window,
-            atom(property), XCB_ATOM_ATOM, 32,
-            static_cast<uint32_t>(values.size()), values.data());
     }
 
     xcb_connection_t *connection_ = nullptr;
@@ -153,7 +121,6 @@ int main(int argc, char **argv) {
 
     QSurfaceFormat format;
     format.setRenderableType(QSurfaceFormat::OpenGL);
-    format.setVersion(2, 1);
     format.setProfile(QSurfaceFormat::NoProfile);
     format.setAlphaBufferSize(8);
     format.setDepthBufferSize(0);
@@ -174,7 +141,10 @@ int main(int argc, char **argv) {
     QQuickView panel;
     panel.setTitle("MRX Qt Quick Prototype — Panel");
     panel.setColor(Qt::transparent);
-    panel.setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
+    panel.setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
+                    Qt::Tool | Qt::WindowDoesNotAcceptFocus);
+    // Qt's XCB platform plugin consumes this type hint while creating the native window.
+    panel.setProperty("_q_xcb_wm_window_type", 0x000004);
     panel.setResizeMode(QQuickView::SizeRootObjectToView);
     panel.setSource(QUrl("qrc:/mrx/qml/panel.qml"));
     if (panel.status() == QQuickView::Error) {
@@ -182,6 +152,7 @@ int main(int argc, char **argv) {
         return 4;
     }
     panel.setGeometry(0, 0, x11.screenWidth(), 76);
+    panel.create();
     QObject::connect(&panel, &QQuickWindow::sceneGraphInitialized,
                      &panel, [&panel] { logOpenGL(&panel); }, Qt::DirectConnection);
 
@@ -197,13 +168,13 @@ int main(int argc, char **argv) {
     }
     popup.resize(360, 280);
     popup.setTransientParent(&panel);
+    popup.create();
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
                      &popup, [&popup] { logOpenGL(&popup); }, Qt::DirectConnection);
     QObject::connect(popup.rootObject(), SIGNAL(popupDismissed()), &popup, [&popup] { popup.hide(); });
     QObject::connect(panel.rootObject(), SIGNAL(popupRequested()), &popup, [&popup, &panel, &x11] {
         popup.setPosition(qMax(8, panel.width() - popup.width() - 24), 88);
         popup.show();
-        x11.setPopupRole(popup.winId(), panel.winId());
         popup.requestActivate();
     });
 

@@ -4,7 +4,7 @@ This is a disposable, non-installed prototype. It does not replace Quickshell, c
 
 ## Purpose
 
-Validate Qt 6 Quick + QML on the actual GT 740 / NVIDIA 470 / CachyOS X11 stack before committing the production shell to Qt. It creates one panel-like window and one transient popup using a shared QML engine, requests the OpenGL RHI backend, records the actual GL renderer and reports frame swaps.
+Validate Qt 6 Quick + QML on the actual GT 740 / NVIDIA 470 / CachyOS X11 stack before committing the production shell to Qt. It creates one panel-like window and one popup using a shared QML engine, packages QML as a compiled `MRX.Probe` module, requests the OpenGL RHI backend, records the actual GL renderer and reports per-window frame swaps.
 
 ## Build on CachyOS
 
@@ -19,6 +19,8 @@ Build:
 ```bash
 cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/qtquick-probe
+
+# The CI build also runs qmllint on both QML files.
 ```
 
 Run only inside an X11 test session. Prefer Xephyr or another disposable X server first; physical GPU validation must run in a dedicated/disposable X11 session with the MRX compositor available. Do not start this on the daily desktop session until the surface-role behavior is understood.
@@ -29,7 +31,7 @@ Run only inside an X11 test session. Prefer Xephyr or another disposable X serve
 ./build/qtquick-probe/mrx-qtquick-probe --render-loop=threaded --popup-mode=popup
 ```
 
-The host forces `QSG_RHI_BACKEND=opengl`. It does not force a specific OpenGL version. It reports GL vendor, renderer, version, maximum texture size and visible frame swaps. The prototype QML intentionally avoids shader effects and continuous idle animations. A renderer such as llvmpipe/softpipe/swrast is software rendering and fails the GPU acceleration gate. CI also runs a separate Xvfb smoke test using software GL; that test only validates QML/host startup and is not evidence of GT 740 acceleration.
+The host forces `QSG_RHI_BACKEND=opengl`. It does not force a specific OpenGL version. It reports GL vendor, renderer, version, maximum texture size and visible frame swaps. The prototype QML intentionally avoids shader effects and continuous idle animations. A renderer such as llvmpipe/softpipe/swrast is software rendering and fails the GPU acceleration gate. CI runs `qmllint` and an Xvfb interaction smoke test using software GL; the latter exercises popup opening, Escape dismissal and outside-click dismissal. These checks validate QML/host behavior only and are not evidence of GT 740 acceleration.
 
 ## Evidence collection
 

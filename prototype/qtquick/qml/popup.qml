@@ -1,7 +1,6 @@
 import QtQuick
 
 Item {
-    id: root
     width: 360
     height: 280
 

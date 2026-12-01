@@ -14,7 +14,6 @@
 #include <QTimer>
 #include <QDebug>
 #include <QSGRendererInterface>
-#include <QtGui/qnativeinterface.h>
 #include <atomic>
 #include <cstdint>
 #include <cstring>

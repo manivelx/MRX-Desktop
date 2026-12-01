@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `8711fcf7149028226c7caecd04078fffb9a8c6aa`  
-> **Latest inspected CI:** [Run #973](https://github.com/manivelx/MRX-Desktop/actions/runs/46659198980) on `8711fcf` — Rust job passed all checks; Arch job passed Rust checks, Qt C++ build and zero-warning `qmllint --max-warnings 0`, then failed in deterministic Qt startup smoke. The process exited with status 0 almost immediately; the shell-side launch sentinel was present, but the Qt process produced no stdout/stderr and was already gone when inspected. Earlier [Run #971](https://github.com/manivelx/MRX-Desktop/actions/runs/46587710749) showed the same clean-exit/empty-log symptom.
+> **Latest inspected branch HEAD before this checklist update:** `88a6cc8e02e6c2db41c3275724ee42a120764dae`  
+> **Latest inspected CI:** [Run #973](https://github.com/manivelx/MRX-Desktop/actions/runs/46659198980) on `8711fcf` — Rust job passed all checks; Arch job passed Rust checks, Qt C++ build and zero-warning `qmllint --max-warnings 0`, then failed in deterministic Qt startup smoke. New diagnostic instrumentation is committed at `b898328` and `88a6cc8`; CI for these changes is pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
@@ -16,7 +16,8 @@ Latest CI evidence: Run #973 confirms the shell-side launch sentinel is written,
 - [x] Verify Arch accepts `qmllint --max-warnings 0`; Run #971 passed with zero warnings.
 - [x] Run #971 Xvfb smoke and capture the actual observed state: Qt process exited status 0; captured Qt log was empty; startup marker absent.
 - [x] Harden smoke diagnostics: explicitly set Qt debug/info/warning/critical logging rules, print all QT_* variables, and add a shell-side launch sentinel. Commit: `d1b4f3162f60ef3458a6f46af7bfa61e3b22d650`.
-- [ ] Instrument process entry, `QGuiApplication` construction, X11/QML initialization, and `app.exec()` return using diagnostics independent of Qt logging; optionally capture exit/write syscalls. Determine why the Qt host exits status 0 before the expected startup marker.
+- [x] Add direct `stderr` lifecycle markers at `main()` entry, after `QGuiApplication` construction, after X11 adapter validation, before `app.exec()`, and after its return. Commits: `b898328`, `88a6cc8`.
+- [ ] Run CI against the independent lifecycle markers and identify the exact process exit point; if the process exits before `main()`, add loader/syscall-level tracing.
 - [ ] Keep the startup assertion strict; do not weaken it.
 - [ ] Verify host startup and QML loading under Xvfb.
 - [ ] Verify graceful shutdown exits naturally with status 0.
@@ -128,6 +129,8 @@ Latest CI evidence: Run #973 confirms the shell-side launch sentinel is written,
 | [CI #973](https://github.com/manivelx/MRX-Desktop/actions/runs/46659198980) | Failed | Rust job fully passed. Arch job passed Rust checks, Qt build and zero-warning QML lint. The shell launch sentinel and controlled Qt logging environment were confirmed, but the Qt process exited status 0 almost immediately with no process remaining and no Qt output; later Arch tests skipped. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
+| `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
+| `88a6cc8` | Committed | Corrected diagnostic marker newline formatting. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

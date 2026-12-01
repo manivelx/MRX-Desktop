@@ -35,8 +35,9 @@ IpcClient::IpcClient(QObject *parent) : QObject(parent) {
 IpcClient::~IpcClient() {
     reconnectTimer_.stop();
     if (subscription_) {
-        subscription_->abort();
+        QLocalSocket *socket = subscription_;
         subscription_ = nullptr;
+        socket->abort();
     }
 }
 

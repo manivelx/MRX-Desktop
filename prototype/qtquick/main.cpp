@@ -262,15 +262,22 @@ int main(int argc, char **argv) {
     panel.show();
     x11.setPanelRole(panel.winId(), 76);
 
-    std::atomic<uint64_t> frames{0};
-    QObject::connect(&panel, &QQuickWindow::frameSwapped, &app, [&frames] { ++frames; });
-    QObject::connect(&popup, &QQuickWindow::frameSwapped, &app, [&frames] { ++frames; });
+    std::atomic<uint64_t> panelFrames{0};
+    std::atomic<uint64_t> popupFrames{0};
+    QObject::connect(&panel, &QQuickWindow::frameSwapped, &app,
+                     [&panelFrames] { ++panelFrames; });
+    QObject::connect(&popup, &QQuickWindow::frameSwapped, &app,
+                     [&popupFrames] { ++popupFrames; });
     QTimer report;
     report.setInterval(5000);
-    QObject::connect(&report, &QTimer::timeout, &app, [&frames, renderLoop] {
-        const auto count = frames.exchange(0);
-        qInfo() << "[MRX-PERF] renderLoop=" << renderLoop
-                << " visibleFrameSwapsPer5s=" << count;
+    QObject::connect(&report, &QTimer::timeout, &app,
+                     [&panelFrames, &popupFrames, &popup, renderLoop] {
+        const auto panelCount = panelFrames.exchange(0);
+        const auto popupCount = popupFrames.exchange(0);
+        qInfo() << "[MRX-PERF] requestedRenderLoop=" << renderLoop
+                << " panelFrameSwapsPer5s=" << panelCount
+                << " popupFrameSwapsPer5s=" << popupCount
+                << " popupVisible=" << popup.isVisible();
     });
     report.start();
 

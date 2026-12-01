@@ -13,6 +13,7 @@
 #include <QSurfaceFormat>
 #include <QTimer>
 #include <QDebug>
+#include <QLoggingCategory>
 #include <QSGRendererInterface>
 #include <atomic>
 #include <cstdint>
@@ -28,6 +29,21 @@
 
 #include <xcb/xcb.h>
 #include <xcb/xproto.h>
+
+void mrxQtMessageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message) {
+    const char *level = "INFO";
+    switch (type) {
+    case QtDebugMsg: level = "DEBUG"; break;
+    case QtInfoMsg: level = "INFO"; break;
+    case QtWarningMsg: level = "WARNING"; break;
+    case QtCriticalMsg: level = "CRITICAL"; break;
+    case QtFatalMsg: level = "FATAL"; break;
+    }
+    const char *category = context.category ? context.category : "default";
+    const QByteArray text = message.toLocal8Bit();
+    std::fprintf(stderr, "[QT][%s][%s] %s\\n", category, level, text.constData());
+    std::fflush(stderr);
+}
 
 namespace {
 
@@ -362,6 +378,9 @@ int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     std::fprintf(stderr, "[MRX-DIAG] QGuiApplication constructed\n");
     std::fflush(stderr);
+    // Make Qt runtime diagnostics deterministic in headless/Xvfb and interactive sessions.
+    QLoggingCategory::setFilterRules(QStringLiteral("*.debug=true\n*.info=true\n*.warning=true\n*.critical=true"));
+    qInstallMessageHandler(mrxQtMessageHandler);
     qInfo() << "[MRX-STARTUP] QGuiApplication constructed";
     QCoreApplication::setApplicationName("mrx-qtquick-probe");
     QQuickWindow::setDefaultAlphaBuffer(true);

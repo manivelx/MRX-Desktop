@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QDebug>
 #include <QSGRendererInterface>
+#include <QtGui/qnativeinterface.h>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -32,77 +33,125 @@ namespace {
 class X11SurfaceAdapter {
 public:
     X11SurfaceAdapter() {
-        connection_ = xcb_connect(nullptr, &screenNumber_);
-        if (!connection_ || xcb_connection_has_error(connection_)) {
-            qWarning() << "[MRX-X11] Could not open an XCB connection";
+        int screenNumber = 0;
+        xcb_connection_t *discovery = xcb_connect(nullptr, &screenNumber);
+        if (!discovery || xcb_connection_has_error(discovery)) {
+            qWarning() << "[MRX-X11] Could not open the startup atom-discovery connection";
+            if (discovery)
+                xcb_disconnect(discovery);
             return;
         }
-        const xcb_setup_t *setup = xcb_get_setup(connection_);
+
+        const xcb_setup_t *setup = xcb_get_setup(discovery);
         xcb_screen_iterator_t it = xcb_setup_roots_iterator(setup);
-        for (int i = 0; i < screenNumber_ && it.rem; ++i) xcb_screen_next(&it);
+        for (int i = 0; i < screenNumber && it.rem; ++i)
+            xcb_screen_next(&it);
         if (it.rem) {
-            screen_ = it.data;
-            screenWidth_ = screen_->width_in_pixels;
-            screenHeight_ = screen_->height_in_pixels;
+            screenWidth_ = it.data->width_in_pixels;
+            screenHeight_ = it.data->height_in_pixels;
         }
+
+        atoms_.strutPartial = internAtom(discovery, "_NET_WM_STRUT_PARTIAL");
+        atoms_.strutLegacy = internAtom(discovery, "_NET_WM_STRUT");
+        atoms_.desktop = internAtom(discovery, "_NET_WM_DESKTOP");
+        atoms_.state = internAtom(discovery, "_NET_WM_STATE");
+        atoms_.stateSticky = internAtom(discovery, "_NET_WM_STATE_STICKY");
+        atoms_.stateAbove = internAtom(discovery, "_NET_WM_STATE_ABOVE");
+        atoms_.stateSkipTaskbar = internAtom(discovery, "_NET_WM_STATE_SKIP_TASKBAR");
+        atoms_.stateSkipPager = internAtom(discovery, "_NET_WM_STATE_SKIP_PAGER");
+
+        const QByteArray selectionName =
+            QByteArray("_NET_WM_CM_S") + QByteArray::number(screenNumber);
+        const xcb_atom_t compositorSelection = internAtom(discovery, selectionName.constData());
+        if (compositorSelection != XCB_ATOM_NONE) {
+            std::unique_ptr<xcb_get_selection_owner_reply_t, decltype(&std::free)> owner(
+                xcb_get_selection_owner_reply(discovery,
+                    xcb_get_selection_owner(discovery, compositorSelection), nullptr),
+                &std::free);
+            compositingAvailable_ = owner && owner->owner != XCB_NONE;
+        }
+
+        valid_ = screenWidth_ > 0 && screenHeight_ > 0 &&
+                 atoms_.strutPartial != XCB_ATOM_NONE &&
+                 atoms_.strutLegacy != XCB_ATOM_NONE &&
+                 atoms_.desktop != XCB_ATOM_NONE &&
+                 atoms_.state != XCB_ATOM_NONE &&
+                 atoms_.stateSticky != XCB_ATOM_NONE &&
+                 atoms_.stateAbove != XCB_ATOM_NONE &&
+                 atoms_.stateSkipTaskbar != XCB_ATOM_NONE &&
+                 atoms_.stateSkipPager != XCB_ATOM_NONE;
+        xcb_disconnect(discovery);
     }
 
-    ~X11SurfaceAdapter() {
-        if (connection_) xcb_disconnect(connection_);
-    }
-
-    bool valid() const { return connection_ && !xcb_connection_has_error(connection_) && screen_; }
+    bool valid() const { return valid_; }
     int screenWidth() const { return screenWidth_; }
     int screenHeight() const { return screenHeight_; }
+    bool compositorAvailable() const { return compositingAvailable_; }
 
-    bool compositorAvailable() {
-        if (!valid())
+    bool setPanelRole(WId id, uint32_t panelHeight) const {
+        if (!valid_ || !id)
             return false;
-        const QByteArray selectionName =
-            QByteArray("_NET_WM_CM_S") + QByteArray::number(screenNumber_);
-        const xcb_atom_t selection = atom(selectionName.constData());
-        if (selection == XCB_ATOM_NONE)
-            return false;
-        std::unique_ptr<xcb_get_selection_owner_reply_t, decltype(&std::free)> reply(
-            xcb_get_selection_owner_reply(connection_,
-                xcb_get_selection_owner(connection_, selection), nullptr),
-            &std::free);
-        return reply && reply->owner != XCB_NONE;
-    }
 
-    void setPanelRole(WId id, uint32_t panelHeight) {
-        if (!valid() || !id) return;
+        auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+        if (!native || !native->connection()) {
+            qWarning() << "[MRX-X11] Qt did not expose its native XCB connection";
+            return false;
+        }
+
+        xcb_connection_t *connection = native->connection();
         const xcb_window_t window = static_cast<xcb_window_t>(id);
         const uint32_t strut[12] = {
             0, 0, panelHeight, 0,
             0, 0, 0, 0,
-            0, static_cast<uint32_t>(screenWidth_ > 0 ? screenWidth_ - 1 : 0),
+            0, static_cast<uint32_t>(screenWidth_ - 1),
             0, 0
         };
         const uint32_t legacyStrut[4] = {0, 0, panelHeight, 0};
-        xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window,
-            atom("_NET_WM_STRUT_PARTIAL"), XCB_ATOM_CARDINAL, 32, 12, strut);
-        xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window,
-            atom("_NET_WM_STRUT"), XCB_ATOM_CARDINAL, 32, 4, legacyStrut);
-        xcb_flush(connection_);
+        const uint32_t allDesktops = 0xffffffffu;
+        const xcb_atom_t states[4] = {
+            atoms_.stateSticky, atoms_.stateAbove,
+            atoms_.stateSkipTaskbar, atoms_.stateSkipPager
+        };
+
+        // These writes share Qt's XCB connection with create() and show(), so
+        // the server observes create -> EWMH properties -> map in request order.
+        xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window,
+            atoms_.strutPartial, XCB_ATOM_CARDINAL, 32, 12, strut);
+        xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window,
+            atoms_.strutLegacy, XCB_ATOM_CARDINAL, 32, 4, legacyStrut);
+        xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window,
+            atoms_.desktop, XCB_ATOM_CARDINAL, 32, 1, &allDesktops);
+        xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window,
+            atoms_.state, XCB_ATOM_ATOM, 32, 4, states);
+        return xcb_flush(connection) > 0;
     }
 
 private:
-    xcb_atom_t atom(const char *name) {
-        const auto cookie = xcb_intern_atom(connection_, 0,
+    struct Atoms {
+        xcb_atom_t strutPartial = XCB_ATOM_NONE;
+        xcb_atom_t strutLegacy = XCB_ATOM_NONE;
+        xcb_atom_t desktop = XCB_ATOM_NONE;
+        xcb_atom_t state = XCB_ATOM_NONE;
+        xcb_atom_t stateSticky = XCB_ATOM_NONE;
+        xcb_atom_t stateAbove = XCB_ATOM_NONE;
+        xcb_atom_t stateSkipTaskbar = XCB_ATOM_NONE;
+        xcb_atom_t stateSkipPager = XCB_ATOM_NONE;
+    };
+
+    static xcb_atom_t internAtom(xcb_connection_t *connection, const char *name) {
+        const auto cookie = xcb_intern_atom(connection, 0,
             static_cast<uint16_t>(std::strlen(name)), name);
         std::unique_ptr<xcb_intern_atom_reply_t, decltype(&std::free)> reply(
-            xcb_intern_atom_reply(connection_, cookie, nullptr), &std::free);
+            xcb_intern_atom_reply(connection, cookie, nullptr), &std::free);
         return reply ? reply->atom : XCB_ATOM_NONE;
     }
 
-    xcb_connection_t *connection_ = nullptr;
-    xcb_screen_t *screen_ = nullptr;
-    int screenNumber_ = 0;
+    Atoms atoms_;
     int screenWidth_ = 0;
     int screenHeight_ = 0;
+    bool valid_ = false;
+    bool compositingAvailable_ = false;
 };
-
 class PopupView final : public QQuickView {
 public:
     explicit PopupView(QQmlEngine *engine) : QQuickView(engine, nullptr) {}
@@ -258,6 +307,10 @@ int main(int argc, char **argv) {
     }
     panel.setGeometry(0, 0, x11.screenWidth(), 76);
     panel.create();
+    if (!x11.setPanelRole(panel.winId(), 76)) {
+        qCritical() << "[MRX-X11] Failed to publish pre-map dock properties";
+        return 6;
+    }
     QObject::connect(&panel, &QQuickWindow::sceneGraphInitialized,
                      &panel, [&panel] { logRenderer(&panel); }, Qt::DirectConnection);
 
@@ -322,7 +375,6 @@ int main(int argc, char **argv) {
     });
 
     panel.show();
-    x11.setPanelRole(panel.winId(), 76);
 
     std::atomic<uint64_t> panelFrames{0};
     std::atomic<uint64_t> popupFrames{0};

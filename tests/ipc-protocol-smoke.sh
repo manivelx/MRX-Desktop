@@ -13,42 +13,47 @@ for command_name in xvfb-run python3; do
 done
 
 RUNTIME="$(mktemp -d "${TMPDIR:-/tmp}/mrx-ipc-protocol.XXXXXX")"
+trap 'rm -rf "$RUNTIME"' EXIT INT TERM
 export XDG_RUNTIME_DIR="$RUNTIME/runtime"
 export MRX_CONFIG_HOME="$RUNTIME/config"
+export MRX_TEST_WM="$WM"
+export MRX_TEST_CTL="$CTL"
+export MRX_TEST_RUNTIME="$RUNTIME"
 mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
-trap 'rm -rf "$RUNTIME"' EXIT INT TERM
 
 # Leave a stale socket inode behind. The WM must safely replace it at startup.
 python3 - "$XDG_RUNTIME_DIR/mrx.sock" <<'PY'
 import socket, sys
-path=sys.argv[1]
 sock=socket.socket(socket.AF_UNIX)
-sock.bind(path)
+sock.bind(sys.argv[1])
 sock.close()
 PY
 
-xvfb-run -a -s "-screen 0 1280x1024x24" bash -Eeuo pipefail -c '
-  WM="$1"; CTL="$2"; RUNTIME="$3"
-  "$WM" >"$RUNTIME/wm.log" 2>&1 &
-  wm_pid=$!
-  cleanup() {
-    kill "$wm_pid" 2>/dev/null || true
-    wait "$wm_pid" 2>/dev/null || true
-  }
-  trap cleanup EXIT
-  ready=0
-  for _ in $(seq 1 100); do
-    if "$CTL" ping >/dev/null 2>&1; then ready=1; break; fi
-    if ! kill -0 "$wm_pid" 2>/dev/null; then cat "$RUNTIME/wm.log" >&2; exit 1; fi
-    sleep 0.1
-  done
-  [[ "$ready" == 1 ]] || { cat "$RUNTIME/wm.log" >&2; echo "WM IPC did not become ready" >&2; exit 1; }
-  [[ -S "$XDG_RUNTIME_DIR/mrx.sock" ]] || { echo "Stale socket was not replaced" >&2; exit 1; }
+xvfb-run -a -s "-screen 0 1280x1024x24" bash -Eeuo pipefail <<'MRX_TEST'
+WM="$MRX_TEST_WM"
+CTL="$MRX_TEST_CTL"
+RUNTIME="$MRX_TEST_RUNTIME"
+"$WM" >"$RUNTIME/wm.log" 2>&1 &
+wm_pid=$!
+cleanup() {
+  kill "$wm_pid" 2>/dev/null || true
+  wait "$wm_pid" 2>/dev/null || true
+}
+trap cleanup EXIT
+ready=0
+for _ in $(seq 1 100); do
+  if "$CTL" ping >/dev/null 2>&1; then ready=1; break; fi
+  if ! kill -0 "$wm_pid" 2>/dev/null; then cat "$RUNTIME/wm.log" >&2; exit 1; fi
+  sleep 0.1
+done
+[[ "$ready" == 1 ]] || { cat "$RUNTIME/wm.log" >&2; echo "WM IPC did not become ready" >&2; exit 1; }
+[[ -S "$XDG_RUNTIME_DIR/mrx.sock" ]] || { echo "Stale socket was not replaced" >&2; exit 1; }
 
-  python3 - "$XDG_RUNTIME_DIR/mrx.sock" <<'PY'
+python3 - "$XDG_RUNTIME_DIR/mrx.sock" <<'PY'
 import json, socket, sys, time
 path=sys.argv[1]
+NL=bytes([10])
 
 def exchange(payload, timeout=3.0):
     client=socket.socket(socket.AF_UNIX)
@@ -56,7 +61,7 @@ def exchange(payload, timeout=3.0):
     client.connect(path)
     client.sendall(payload)
     data=bytearray()
-    while b"\n" not in data:
+    while NL not in data:
         chunk=client.recv(4096)
         if not chunk:
             break
@@ -64,15 +69,15 @@ def exchange(payload, timeout=3.0):
         if len(data)>65536:
             raise AssertionError("server response exceeded 64 KiB")
     client.close()
-    assert data.endswith(b"\n"), data
-    return json.loads(data.split(b"\n",1)[0])
+    assert data.endswith(NL), data
+    return json.loads(data.split(NL,1)[0])
 
 def envelope(version, request_id, command="ping"):
     return json.dumps({
         "protocol_version":version,
         "request_id":request_id,
         "request":{"command":command}
-    },separators=(",",":")).encode()+b"\n"
+    },separators=(",",":")).encode()+NL
 
 # Partial writes must be reassembled into one complete newline-delimited frame.
 client=socket.socket(socket.AF_UNIX)
@@ -81,10 +86,10 @@ client.connect(path)
 frame=envelope(3,4101)
 client.sendall(frame[:7]); time.sleep(0.02); client.sendall(frame[7:])
 response=bytearray()
-while b"\n" not in response:
+while NL not in response:
     response.extend(client.recv(4096))
 client.close()
-parsed=json.loads(response.split(b"\n",1)[0])
+parsed=json.loads(response.split(NL,1)[0])
 assert parsed["ok"] and parsed["request_id"]==4101 and parsed["message"]=="pong", parsed
 print("PASS: IPC v3 accepts fragmented frames and correlates request IDs")
 
@@ -95,14 +100,18 @@ assert response.get("error",{}).get("code")=="unsupported_protocol_version", res
 print("PASS: unsupported IPC protocol versions are rejected with correlated errors")
 
 # Invalid JSON receives a bounded error response instead of crashing the WM.
-response=exchange(b'{"protocol_version":3,"request_id":4103,\n')
+response=exchange(b'{"protocol_version":3,"request_id":4103,'+NL)
 assert not response["ok"] and response["protocol_version"]==3, response
 print("PASS: malformed IPC JSON is rejected without terminating the WM")
 
 # Oversized frames are closed without parsing or unbounded allocation.
 client=socket.socket(socket.AF_UNIX); client.settimeout(3); client.connect(path)
-client.sendall(b'{"payload":"' + b"x"*65540 + b'"}\n')
-assert client.recv(1)==b"", "oversized request was not closed"
+client.sendall(b'{"payload":"' + b"x"*65540 + b'"}' + NL)
+try:
+    oversized_result=client.recv(1)
+except ConnectionResetError:
+    oversized_result=b""
+assert oversized_result==b"", "oversized request was not closed"
 client.close()
 print("PASS: oversized IPC request frames are rejected")
 
@@ -124,8 +133,6 @@ assert response["ok"] and response["request_id"]==4105, response
 print("PASS: IPC endpoint remains healthy after negative-path requests")
 PY
 
-  "$CTL" ping >/dev/null
-  echo "PASS: IPC v3 protocol negative-path smoke complete"
-' _ "$WM" "$CTL" "$RUNTIME"
-
-rm -rf "$RUNTIME"
+"$CTL" ping >/dev/null
+echo "PASS: IPC v3 protocol negative-path smoke complete"
+MRX_TEST

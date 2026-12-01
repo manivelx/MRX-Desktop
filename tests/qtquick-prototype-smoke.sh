@@ -239,6 +239,16 @@ xprop -id "$panel_id" _NET_WM_WINDOW_TYPE | grep -q "_NET_WM_WINDOW_TYPE_DOCK" |
     echo "Panel did not receive its pre-map EWMH dock type" >&2
     exit 1
 }
+xprop -id "$panel_id" _NET_WM_DESKTOP | grep -Eq '4294967295|0xffffffff' || {
+    xprop -id "$panel_id" _NET_WM_DESKTOP
+    echo "Panel was not assigned to all desktops before mapping" >&2
+    exit 1
+}
+xprop -id "$panel_id" _NET_WM_STATE | grep -q "_NET_WM_STATE_STICKY" || {
+    xprop -id "$panel_id" _NET_WM_STATE
+    echo "Panel did not retain its sticky EWMH state" >&2
+    exit 1
+}
 xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0' || {
     xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL
     echo "Panel strut was not published" >&2

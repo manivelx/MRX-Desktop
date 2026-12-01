@@ -29,15 +29,14 @@ namespace {
 class X11SurfaceAdapter {
 public:
     X11SurfaceAdapter() {
-        int screenNumber = 0;
-        connection_ = xcb_connect(nullptr, &screenNumber);
+        connection_ = xcb_connect(nullptr, &screenNumber_);
         if (!connection_ || xcb_connection_has_error(connection_)) {
             qWarning() << "[MRX-X11] Could not open an XCB connection";
             return;
         }
         const xcb_setup_t *setup = xcb_get_setup(connection_);
         xcb_screen_iterator_t it = xcb_setup_roots_iterator(setup);
-        for (int i = 0; i < screenNumber && it.rem; ++i) xcb_screen_next(&it);
+        for (int i = 0; i < screenNumber_ && it.rem; ++i) xcb_screen_next(&it);
         if (it.rem) {
             screen_ = it.data;
             screenWidth_ = screen_->width_in_pixels;
@@ -50,6 +49,21 @@ public:
 
     bool valid() const { return connection_ && !xcb_connection_has_error(connection_) && screen_; }
     int screenWidth() const { return screenWidth_; }
+
+    bool compositorAvailable() {
+        if (!valid())
+            return false;
+        const QByteArray selectionName =
+            QByteArray("_NET_WM_CM_S") + QByteArray::number(screenNumber_);
+        const xcb_atom_t selection = atom(selectionName.constData());
+        if (selection == XCB_ATOM_NONE)
+            return false;
+        std::unique_ptr<xcb_get_selection_owner_reply_t, decltype(&std::free)> reply(
+            xcb_get_selection_owner_reply(connection_,
+                xcb_get_selection_owner(connection_, selection), nullptr),
+            &std::free);
+        return reply && reply->owner != XCB_NONE;
+    }
 
     void setPanelRole(WId id, uint32_t panelHeight) {
         if (!valid() || !id) return;
@@ -76,6 +90,7 @@ private:
 
     xcb_connection_t *connection_ = nullptr;
     xcb_screen_t *screen_ = nullptr;
+    int screenNumber_ = 0;
     int screenWidth_ = 0;
 };
 
@@ -179,23 +194,25 @@ int main(int argc, char **argv) {
     // Keep the IPC object alive until after the shared QML engine is destroyed.
     IpcClient ipc;
     QQmlEngine engine;
+    X11SurfaceAdapter x11;
+    if (!x11.valid()) {
+        qCritical() << "[MRX-X11] XCB adapter unavailable; run inside an X11 session";
+        return 3;
+    }
+    const bool compositingAvailable = x11.compositorAvailable();
+    qInfo().noquote() << "[MRX-X11] compositor-selection-owner=" << compositingAvailable;
     const QVariantMap ipcProperties{
-        {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))}
+        {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
+        {QStringLiteral("compositingAvailable"), compositingAvailable}
     };
     QObject::connect(&ipc, &IpcClient::actionFailed, &app, [](const QString &message) {
         qWarning().noquote() << "[MRX-IPC]" << message;
     });
     ipc.start();
 
-    X11SurfaceAdapter x11;
-    if (!x11.valid()) {
-        qCritical() << "[MRX-X11] XCB adapter unavailable; run inside an X11 session";
-        return 3;
-    }
-
     QQuickView panel(&engine, nullptr);
     panel.setTitle("MRX Qt Quick Prototype Panel");
-    panel.setColor(Qt::transparent);
+    panel.setColor(compositingAvailable ? Qt::transparent : QColor("#111318"));
     panel.setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
                     Qt::Tool | Qt::WindowDoesNotAcceptFocus);
     // Qt's XCB platform plugin consumes this type hint while creating the native window.
@@ -214,7 +231,7 @@ int main(int argc, char **argv) {
 
     PopupView popup(&engine);
     popup.setTitle("MRX Qt Quick Prototype Popup");
-    popup.setColor(Qt::transparent);
+    popup.setColor(compositingAvailable ? Qt::transparent : QColor("#191b22"));
     if (popupMode == "popup") {
         popup.setFlags(Qt::Popup | Qt::FramelessWindowHint);
         popup.setOutsideDismissEnabled(true);

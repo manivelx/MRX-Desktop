@@ -3,6 +3,7 @@ import QtQuick
 Item {
     id: root
     required property var mrxIpc
+    required property bool compositingAvailable
     width: 1280
     height: 76
     signal popupRequested()
@@ -11,7 +12,7 @@ Item {
         anchors.fill: parent
         anchors.margins: 8
         radius: 22
-        color: "#ed111318"
+        color: root.compositingAvailable ? "#ed111318" : "#111318"
         border.width: 1
         border.color: "#36ffffff"
 

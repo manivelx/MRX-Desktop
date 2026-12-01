@@ -2,14 +2,14 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `88a6cc8e02e6c2db41c3275724ee42a120764dae`  
-> **Latest inspected CI:** [Run #973](https://github.com/manivelx/MRX-Desktop/actions/runs/46659198980) on `8711fcf` — Rust job passed all checks; Arch job passed Rust checks, Qt C++ build and zero-warning `qmllint --max-warnings 0`, then failed in deterministic Qt startup smoke. New diagnostic instrumentation is committed at `b898328` and `88a6cc8`; CI for these changes is pending.
+> **Latest inspected branch HEAD before this checklist update:** `897426aa4e729db87ab0c4abcb73193ecc8c4a90`  
+> **Latest inspected CI:** [Run #977](https://github.com/manivelx/MRX-Desktop/actions/runs/46676637654) on `f2bfb6e` — Rust job passed; Arch build and zero-warning QML lint passed. Independent stderr tracing proves `main()`, `QGuiApplication`, and X11 initialization all succeed; `app.exec()` then returns 0 immediately before the graceful-exit timer. The Qt event loop is quitting cleanly; the exact trigger is not yet established. Window-lifecycle tracing is now committed at `897426a`; its CI is pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Current blocker — Qt Quick host startup under Xvfb
 
-Latest CI evidence: Run #973 confirms the shell-side launch sentinel is written, `QT_QPA_PLATFORM=xcb`, `QT_DEBUG_PLUGINS=1`, `QT_LOGGING_CONF` is unset, and explicit debug/info/warning/critical logging rules are present. Nevertheless, the Qt executable exits with status 0 before the startup marker; `ps` finds no surviving process and the executable's captured stdout/stderr remains empty. Run #971 showed the same symptom before the sentinel/logging hardening. This narrows the issue to an immediate clean process exit or an output path below the shell harness; it does not prove a QPA/plugin failure. The next diagnostic must bypass Qt logging (e.g. direct stderr/syscall tracing around `main`, `QGuiApplication` construction and `app.exec()`) to identify the exact exit point. Keep the startup assertion strict.
+CI #977's direct stderr trace identifies the exact stage: `main()` entered, `QGuiApplication` constructed, X11 adapter valid, `app.exec()` entered, and `app.exec()` returned 0 immediately. The 1,200 ms timer did not fire. Therefore this is not a pre-main loader failure, Qt logging suppression, or XCB adapter initialization failure. The event loop is exiting cleanly before normal startup; investigate Qt window lifecycle and `quitOnLastWindowClosed` first. New instrumentation logs `lastWindowClosed`, `aboutToQuit`, panel visibility transitions and panel `closeEvent`, plus visibility state immediately after `show()`. Do not disable `quitOnLastWindowClosed` or weaken the startup assertion until the event/trigger is understood.
 
 - [x] Diagnose Run #969 CI failure: unsupported `qmllint --warnings-as-errors` option prevented the Xvfb smoke step from running.
 - [x] Replace the unsupported lint flag with documented `qmllint --max-warnings 0`; commit and CI verification pending.
@@ -17,7 +17,9 @@ Latest CI evidence: Run #973 confirms the shell-side launch sentinel is written,
 - [x] Run #971 Xvfb smoke and capture the actual observed state: Qt process exited status 0; captured Qt log was empty; startup marker absent.
 - [x] Harden smoke diagnostics: explicitly set Qt debug/info/warning/critical logging rules, print all QT_* variables, and add a shell-side launch sentinel. Commit: `d1b4f3162f60ef3458a6f46af7bfa61e3b22d650`.
 - [x] Add direct `stderr` lifecycle markers at `main()` entry, after `QGuiApplication` construction, after X11 adapter validation, before `app.exec()`, and after its return. Commits: `b898328`, `88a6cc8`.
-- [ ] Run CI against the independent lifecycle markers and identify the exact process exit point; if the process exits before `main()`, add loader/syscall-level tracing.
+- [x] Run CI against independent lifecycle markers. CI #977 proves `app.exec()` returns 0 immediately after successful main/QGuiApplication/X11 initialization; the timer does not fire.
+- [x] Add direct window-lifecycle diagnostics for panel closeEvent, visibility changes, `lastWindowClosed`, and `aboutToQuit`. Commit: `897426a`.
+- [ ] Run CI against window-lifecycle diagnostics and identify which event requests the clean event-loop exit.
 - [ ] Keep the startup assertion strict; do not weaken it.
 - [ ] Verify host startup and QML loading under Xvfb.
 - [ ] Verify graceful shutdown exits naturally with status 0.
@@ -127,10 +129,12 @@ Latest CI evidence: Run #973 confirms the shell-side launch sentinel is written,
 | [CI #969](https://github.com/manivelx/MRX-Desktop/actions/runs/46581410498) | Failed | Rust job passed; Arch Qt host compiled; `qmllint --warnings-as-errors` failed with `Unknown option`; Xvfb and subsequent Arch tests were skipped. |
 | [CI #971](https://github.com/manivelx/MRX-Desktop/actions/runs/46587710749) | Failed | Rust job fully passed. Arch job passed Rust checks, Qt build and zero-warning QML lint. Deterministic smoke saw host exit 0 with empty stdout/stderr and no startup marker; later Arch tests skipped. |
 | [CI #973](https://github.com/manivelx/MRX-Desktop/actions/runs/46659198980) | Failed | Rust job fully passed. Arch job passed Rust checks, Qt build and zero-warning QML lint. The shell launch sentinel and controlled Qt logging environment were confirmed, but the Qt process exited status 0 almost immediately with no process remaining and no Qt output; later Arch tests skipped. |
+| [CI #977](https://github.com/manivelx/MRX-Desktop/actions/runs/46676637654) | Failed | Rust job passed; Arch build and zero-warning QML lint passed. Direct stderr markers show `main()`, `QGuiApplication`, and X11 adapter all succeed; `app.exec()` returns 0 immediately before the graceful-exit timer. Window lifecycle remains under investigation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
 | `88a6cc8` | Committed | Corrected diagnostic marker newline formatting. |
+| `897426a` | Committed | Added panel closeEvent, visibility, lastWindowClosed and aboutToQuit tracing to identify the clean event-loop exit trigger. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

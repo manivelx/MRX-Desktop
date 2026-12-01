@@ -1,5 +1,7 @@
 #include <QGuiApplication>
 #include <QQuickView>
+#include <QQmlContext>
+#include "ipc_client.h"
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QOpenGLContext>
@@ -173,8 +175,14 @@ int main(int argc, char **argv) {
     QCoreApplication::setApplicationName("mrx-qtquick-probe");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
-    // One engine is shared by every shell surface; windows are destroyed before it.
+    // One engine and one asynchronous IPC client are shared by every shell surface.
     QQmlEngine engine;
+    IpcClient ipc;
+    engine.rootContext()->setContextProperty("mrxIpc", &ipc);
+    QObject::connect(&ipc, &IpcClient::actionFailed, &app, [](const QString &message) {
+        qWarning().noquote() << "[MRX-IPC]" << message;
+    });
+    ipc.start();
 
     X11SurfaceAdapter x11;
     if (!x11.valid()) {

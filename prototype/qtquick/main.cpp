@@ -193,6 +193,8 @@ private:
     bool outsideDismissEnabled_ = false;
 };
 
+} // namespace
+
 class PopupController final : public QObject {
     Q_OBJECT
 public:
@@ -245,6 +247,8 @@ private:
     QByteArray mode_;
     bool popupWasActive_ = false;
 };
+
+namespace {
 
 void logRenderer(QQuickWindow *window) {
     const auto api = window->rendererInterface()->graphicsApi();

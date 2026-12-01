@@ -79,8 +79,11 @@ public:
             0, static_cast<uint32_t>(screenWidth_ > 0 ? screenWidth_ - 1 : 0),
             0, 0
         };
+        const uint32_t legacyStrut[4] = {0, 0, panelHeight, 0};
         xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window,
             atom("_NET_WM_STRUT_PARTIAL"), XCB_ATOM_CARDINAL, 32, 12, strut);
+        xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, window,
+            atom("_NET_WM_STRUT"), XCB_ATOM_CARDINAL, 32, 4, legacyStrut);
         xcb_flush(connection_);
     }
 

@@ -407,6 +407,7 @@ done
 [[ "$socket_removed" == 1 ]] || { echo "MRX WM did not stop before stalled-command test" >&2; exit 1; }
 wait "$wm_pid"
 wm_pid=""
+snapshots_before_fake="$(grep -F -c "[MRX-IPC] snapshot" "$qt_log" 2>/dev/null || true)"
 
 python3 - "$XDG_RUNTIME_DIR/mrx.sock" "$runtime/snapshot-response.json" "$runtime/fake-ipc.log" <<'PY' >"$runtime/fake-ipc-server.log" 2>&1 &
 import json, os, socket, sys, threading, time
@@ -475,7 +476,7 @@ for _ in $(seq 1 50); do
     sleep 0.1
 done
 [[ "$fake_ready" == 1 ]] || { echo "Fake stalled IPC socket did not appear" >&2; exit 1; }
-wait_for_log_count "[MRX-IPC] snapshot" 3
+wait_for_log_count "[MRX-IPC] snapshot" "$((snapshots_before_fake + 1))"
 
 # Workspace 1 is the first chip. The fake peer records the request but never replies.
 xdotool mousemove 209 38 click 1
@@ -500,6 +501,7 @@ wait_for_log "[MRX-IPC] MRX IPC command timed out"
 kill -0 "$qt_pid"
 echo "PASS: stalled command response times out while Qt remains interactive and renders"
 
+snapshots_before_restore="$(grep -F -c "[MRX-IPC] snapshot" "$qt_log" 2>/dev/null || true)"
 kill "$fake_ipc_pid" 2>/dev/null || true
 wait "$fake_ipc_pid" 2>/dev/null || true
 fake_ipc_pid=""
@@ -521,7 +523,7 @@ for _ in $(seq 1 100); do
     sleep 0.1
 done
 [[ "$wm_ready" == 1 ]] || { echo "MRX WM IPC did not recover after stalled-command test" >&2; exit 1; }
-wait_for_log_count "[MRX-IPC] snapshot" 4
+wait_for_log_count "[MRX-IPC] snapshot" "$((snapshots_before_restore + 1))"
 echo "PASS: Qt IPC subscription recovers from stalled peer back to real WM"
 
 if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then

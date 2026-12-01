@@ -93,6 +93,31 @@ parsed=json.loads(response.split(NL,1)[0])
 assert parsed["ok"] and parsed["request_id"]==4101 and parsed["message"]=="pong", parsed
 print("PASS: IPC v3 accepts fragmented frames and correlates request IDs")
 
+# Subscription setup must be acknowledged before the first correlated snapshot.
+client=socket.socket(socket.AF_UNIX)
+client.settimeout(3)
+client.connect(path)
+client.sendall(envelope(3,4106,"subscribe"))
+buffer=bytearray()
+def read_frame():
+    while NL not in buffer:
+        chunk=client.recv(4096)
+        if not chunk:
+            raise AssertionError("subscription closed before expected frame")
+        buffer.extend(chunk)
+    index=buffer.index(NL)
+    frame=bytes(buffer[:index])
+    del buffer[:index+1]
+    return json.loads(frame)
+ack=read_frame()
+assert ack["ok"] and ack["request_id"]==4106 and ack["message"]=="subscription started", ack
+assert "snapshot" not in ack, ack
+event=read_frame()
+assert event["ok"] and event["request_id"]==4106 and event.get("snapshot"), event
+assert event.get("sequence",0)>0, event
+client.close()
+print("PASS: subscription acknowledgement precedes its initial correlated snapshot")
+
 # A valid but unsupported protocol version receives a structured rejection.
 response=exchange(envelope(999,4102))
 assert not response["ok"] and response["request_id"]==4102, response

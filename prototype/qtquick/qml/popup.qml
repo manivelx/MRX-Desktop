@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 
 Item {
+    id: root
     width: 360
     height: 280
     signal popupDismissed()

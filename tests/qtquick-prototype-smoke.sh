@@ -76,7 +76,7 @@ wait_for_count "[MRX-POPUP] dismissed= escape" 1
 xdotool mousemove 1010 40 click 1
 wait_for_count "[MRX-POPUP] shown mode= popup" 2
 xdotool mousemove 20 200 click 1
-wait_for_count "[MRX-POPUP] dismissed=outside-click" 1
+wait_for_count "[MRX-POPUP] dismissed= outside-click" 1
 
 if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$log"; then
     cat "$log"

@@ -5,7 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
-#include <QDebug>
+#include <QVariantMap>
 
 #include <memory>
 
@@ -117,6 +117,10 @@ void IpcClient::readSubscription() {
         if (newline < 0)
             break;
 
+        if (newline > kMaximumFrameBytes) {
+            resetSubscription(socket, QStringLiteral("MRX IPC event exceeded 64 KiB"));
+            return;
+        }
         const QByteArray frame = subscriptionBuffer_.left(newline);
         subscriptionBuffer_.remove(0, newline + 1);
         if (frame.isEmpty())
@@ -257,8 +261,11 @@ void IpcClient::sendCommand(const QJsonObject &request) {
     const auto buffer = std::make_shared<QByteArray>();
     const auto finished = std::make_shared<bool>(false);
 
-    connect(socket, &QLocalSocket::connected, socket, [socket, request, requestId] {
+    connect(socket, &QLocalSocket::connected, socket,
+            [this, socket, request, requestId, finished] {
         if (socket->write(encodeEnvelope(requestId, request)) < 0) {
+            *finished = true;
+            emit actionFailed(socket->errorString());
             socket->abort();
             return;
         }
@@ -280,6 +287,12 @@ void IpcClient::sendCommand(const QJsonObject &request) {
         const qsizetype newline = buffer->indexOf('\n');
         if (newline < 0 || *finished)
             return;
+        if (newline > kMaximumFrameBytes) {
+            *finished = true;
+            emit actionFailed(QStringLiteral("MRX IPC response exceeded 64 KiB"));
+            socket->abort();
+            return;
+        }
 
         *finished = true;
         const QByteArray frame = buffer->left(newline);

@@ -2,14 +2,14 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `745207e729ac3b58aaba4162d782ee5ced184a20`  
-> **Latest inspected CI:** [Run #986](https://github.com/manivelx/MRX-Desktop/actions/runs/46686299549) on `15eba86` — Rust job passed all checks. Arch Qt build and zero-warning QML lint passed; deterministic Qt startup and graceful exit passed. Interactive smoke still fails waiting for `[MRX-GL]`; direct stderr startup markers appear, but Qt category messages are absent. In response, the latest prototype commit installs an explicit Qt logging filter and stderr message handler; validation is pending.
+> **Latest inspected branch HEAD before this checklist update:** `70b7be59dc92864e5c4c8379bf5edf963e1d98a5`  
+> **Latest inspected CI:** [Run #986](https://github.com/manivelx/MRX-Desktop/actions/runs/46686299549) on `15eba86` — Rust job passed all checks. Arch Qt build and zero-warning QML lint passed; deterministic Qt startup and graceful exit passed. Interactive smoke still fails waiting for `[MRX-GL]`; direct stderr startup markers appear, but Qt category messages are absent. In response, prototype commit `745207e` installs an explicit Qt logging filter and stderr message handler, with correct newline termination. The canonical checklist was updated in `70b7be5`. Validation is pending: the connected GitHub Actions methods expose PR-triggered runs only, while this branch's CI is push-triggered; combined commit status currently returns no status entries for these commits.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Current blocker — Qt Quick renderer diagnostics under Xvfb
 
-CI #986 resolves the earlier startup/shutdown failure: the deterministic software-rendered host emits its direct startup marker, the 1,200 ms timer fires, and the process exits naturally with status 0. The interactive host also reaches `app.exec()`, creates and shows the panel, and the MRX WM receives its MapRequest. However, the smoke test times out waiting for `[MRX-GL]`. The captured log contains direct stderr diagnostics but no `qInfo()` output, even with explicit environment logging rules. Do not infer that the GL context itself failed until renderer callback/log visibility is established. The latest code now applies Qt logging filters in-process and installs a message handler that writes categorized Qt messages to stderr. Validate this change before changing renderer lifecycle or weakening assertions.
+CI #986 resolves the earlier startup/shutdown failure: the deterministic software-rendered host emits its direct startup marker, the 1,200 ms timer fires, and the process exits naturally with status 0. The interactive host also reaches `app.exec()`, creates and shows the panel, and the MRX WM receives its MapRequest. However, the smoke test times out waiting for `[MRX-GL]`. The captured log contains direct stderr diagnostics but no `qInfo()` output, even with explicit environment logging rules. Do not infer that the GL context itself failed until renderer callback/log visibility is established. Prototype commit `745207e` now applies Qt logging filters in-process and installs a message handler that writes categorized Qt messages to stderr. The message handler has been checked in source for severity/category output and newline termination. Validate this change in CI before changing renderer lifecycle or weakening assertions. The GitHub connector currently does not expose the push-triggered run listing, and combined status has returned no entries for the new commits; do not interpret that as a pass.
 
 - [x] Diagnose Run #969 CI failure: unsupported `qmllint --warnings-as-errors` option prevented the Xvfb smoke step from running.
 - [x] Replace the unsupported lint flag with documented `qmllint --max-warnings 0`; commit and CI verification pending.
@@ -24,6 +24,12 @@ CI #986 resolves the earlier startup/shutdown failure: the deterministic softwar
 - [ ] Keep the startup assertion strict; do not weaken it.
 - [x] Verify deterministic host startup and QML loading under Xvfb (CI #986 startup/shutdown check passed; interactive renderer check remains open).
 - [x] Verify graceful shutdown exits naturally with status 0 (CI #986).
+
+## Latest validation limitation
+
+- The workflow `.github/workflows/ci.yml` runs on push, pull request and manual dispatch.
+- The available GitHub workflow-run listing action only returns pull-request-triggered runs; no PR currently targets this branch. Combined commit status returned no status entries for commits `745207e` and `70b7be5`.
+- Therefore the logging-handler change is committed but its CI result cannot yet be verified through the connected GitHub actions interface. Do not mark it passed. Recheck GitHub Actions directly when run visibility is available.
 
 ## Phase 0 — Baseline and engineering hygiene
 

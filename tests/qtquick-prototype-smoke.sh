@@ -59,7 +59,7 @@ xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0' || {
 }
 
 # The System control is in the right-hand portion of the 1280px Xvfb panel.
-xdotool mousemove 1010 40 click 1
+xdotool mousemove 1080 40 click 1
 wait_for_count "[MRX-POPUP] shown mode= popup" 1
 wait_for_count "[MRX-POPUP] grabs pointer= true" 1
 
@@ -73,7 +73,7 @@ xwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {
 xdotool key Escape
 wait_for_count "[MRX-POPUP] dismissed= escape" 1
 
-xdotool mousemove 1010 40 click 1
+xdotool mousemove 1080 40 click 1
 wait_for_count "[MRX-POPUP] shown mode= popup" 2
 xdotool mousemove 20 200 click 1
 wait_for_count "[MRX-POPUP] dismissed= outside-click" 1

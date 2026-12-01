@@ -24,9 +24,9 @@ cmake --build build/qtquick-probe
 Run only inside an X11 test session. Prefer Xephyr or another disposable X server first; physical GPU validation must run in a dedicated/disposable X11 session with the MRX compositor available. Do not start this on the daily desktop session until the surface-role behavior is understood.
 
 ```bash
-./build/qtquick-probe/mrx-qtquick-probe --render-loop=auto
-./build/qtquick-probe/mrx-qtquick-probe --render-loop=basic
-./build/qtquick-probe/mrx-qtquick-probe --render-loop=threaded
+./build/qtquick-probe/mrx-qtquick-probe --render-loop=auto --popup-mode=popup
+./build/qtquick-probe/mrx-qtquick-probe --render-loop=basic --popup-mode=popup
+./build/qtquick-probe/mrx-qtquick-probe --render-loop=threaded --popup-mode=popup
 ```
 
 The host forces `QSG_RHI_BACKEND=opengl`. It does not force a specific OpenGL version. It reports GL vendor, renderer, version, maximum texture size and visible frame swaps. The prototype QML intentionally avoids shader effects and continuous idle animations. A renderer such as llvmpipe/softpipe/swrast is software rendering and fails the GPU acceleration gate. CI also runs a separate Xvfb smoke test using software GL; that test only validates QML/host startup and is not evidence of GT 740 acceleration.
@@ -56,4 +56,4 @@ Xvfb/Xephyr tests can validate basic host startup and X11 protocol calls but can
 
 ## Important limitations
 
-The prototype's EWMH panel strut is a simple single-monitor top reservation. It is not the production multi-monitor panel manager. Popup dismissal and focus policy are deliberately under test. No application-window capture, compositor selection, WM policy or session installation is included.
+The prototype's EWMH panel strut is a simple single-monitor top reservation. It is not the production multi-monitor panel manager. The default `popup` mode uses a Qt override-redirect popup and MRX-owned pointer/keyboard grabs, Escape handling and outside-click dismissal. If either grab fails, the popup closes and reports the failure; rerun with `--popup-mode=utility` to test the managed utility fallback, which dismisses on focus loss. Neither mode is accepted as production-ready until tested with the real MRX WM and compositor. No application-window capture, compositor selection, WM policy or session installation is included.

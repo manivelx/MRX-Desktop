@@ -4,9 +4,9 @@ Item {
     id: root
     required property var mrxIpc
     required property bool compositingAvailable
+    required property var popupController
     width: 1280
     height: 76
-    signal popupRequested()
 
     Rectangle {
         anchors.fill: parent
@@ -107,7 +107,7 @@ Item {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.popupRequested()
+                    onClicked: root.popupController.showPopup()
                 }
             }
         }

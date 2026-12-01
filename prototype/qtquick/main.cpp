@@ -1,5 +1,6 @@
 #include <QGuiApplication>
 #include <QQuickView>
+#include <QColor>
 #include <QVariant>
 #include <QVariantMap>
 #include "ipc_client.h"

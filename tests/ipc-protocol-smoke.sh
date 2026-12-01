@@ -55,7 +55,7 @@ def exchange(payload, timeout=3.0):
     client.connect(path)
     client.sendall(payload)
     data=bytearray()
-    while b"\\n" not in data:
+    while b"\n" not in data:
         chunk=client.recv(4096)
         if not chunk:
             break
@@ -63,15 +63,15 @@ def exchange(payload, timeout=3.0):
         if len(data)>65536:
             raise AssertionError("server response exceeded 64 KiB")
     client.close()
-    assert data.endswith(b"\\n"), data
-    return json.loads(data.split(b"\\n",1)[0])
+    assert data.endswith(b"\n"), data
+    return json.loads(data.split(b"\n",1)[0])
 
 def envelope(version, request_id, command="ping"):
     return json.dumps({
         "protocol_version":version,
         "request_id":request_id,
         "request":{"command":command}
-    },separators=(",",":")).encode()+b"\\n"
+    },separators=(",",":")).encode()+b"\n"
 
 # Partial writes must be reassembled into one complete newline-delimited frame.
 client=socket.socket(socket.AF_UNIX)
@@ -80,10 +80,10 @@ client.connect(path)
 frame=envelope(3,4101)
 client.sendall(frame[:7]); time.sleep(0.02); client.sendall(frame[7:])
 response=bytearray()
-while b"\\n" not in response:
+while b"\n" not in response:
     response.extend(client.recv(4096))
 client.close()
-parsed=json.loads(response.split(b"\\n",1)[0])
+parsed=json.loads(response.split(b"\n",1)[0])
 assert parsed["ok"] and parsed["request_id"]==4101 and parsed["message"]=="pong", parsed
 print("PASS: IPC v3 accepts fragmented frames and correlates request IDs")
 
@@ -100,7 +100,7 @@ print("PASS: malformed IPC JSON is rejected without terminating the WM")
 
 # Oversized frames are closed without parsing or unbounded allocation.
 client=socket.socket(socket.AF_UNIX); client.settimeout(3); client.connect(path)
-client.sendall(b'{"payload":"' + b"x"*65540 + b'"}\\n')
+client.sendall(b'{"payload":"' + b"x"*65540 + b'"}\n')
 assert client.recv(1)==b"", "oversized request was not closed"
 client.close()
 print("PASS: oversized IPC request frames are rejected")

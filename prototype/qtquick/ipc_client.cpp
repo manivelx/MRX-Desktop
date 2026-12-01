@@ -97,10 +97,10 @@ void IpcClient::connectSubscription() {
             [this, socket](QLocalSocket::LocalSocketError) {
         qWarning().noquote() << "[MRX-IPC] subscription socket error state="
                              << socket->state() << " error=" << socket->errorString();
-        if (subscription_ == socket &&
-            socket->state() == QLocalSocket::UnconnectedState) {
+        // QLocalSocket can report a failed connect while still in ConnectingState.
+        // Reset every current errored socket so the reconnect timer can retry.
+        if (subscription_ == socket)
             resetSubscription(socket, socket->errorString());
-        }
     });
 
     socket->connectToServer(socketPath(), QIODevice::ReadWrite);

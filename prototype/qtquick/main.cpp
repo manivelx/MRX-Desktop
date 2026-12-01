@@ -1,5 +1,7 @@
 #include <QGuiApplication>
 #include <QQuickView>
+#include <QByteArray>
+#include <QUrl>
 #include <QColor>
 #include <QVariant>
 #include <QVariantMap>
@@ -41,6 +43,7 @@ public:
         if (it.rem) {
             screen_ = it.data;
             screenWidth_ = screen_->width_in_pixels;
+            screenHeight_ = screen_->height_in_pixels;
         }
     }
 
@@ -50,6 +53,7 @@ public:
 
     bool valid() const { return connection_ && !xcb_connection_has_error(connection_) && screen_; }
     int screenWidth() const { return screenWidth_; }
+    int screenHeight() const { return screenHeight_; }
 
     bool compositorAvailable() {
         if (!valid())
@@ -93,6 +97,7 @@ private:
     xcb_screen_t *screen_ = nullptr;
     int screenNumber_ = 0;
     int screenWidth_ = 0;
+    int screenHeight_ = 0;
 };
 
 class PopupView final : public QQuickView {

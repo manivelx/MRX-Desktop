@@ -66,6 +66,10 @@ print_qt_diagnostics() {
     fi
     echo "----- complete Qt stdout/stderr: $log_file -----" >&2
     cat "$log_file" >&2 2>/dev/null || true
+    echo "----- MRX WM process -----" >&2
+    ps -o pid,ppid,stat,etime,args -p "$wm_pid" >&2 || true
+    echo "----- MRX WM stdout/stderr: $wm_log -----" >&2
+    cat "$wm_log" >&2 2>/dev/null || true
     echo "----- end Qt diagnostics -----" >&2
 }
 

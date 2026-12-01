@@ -153,6 +153,11 @@ void IpcClient::readSubscription() {
 
         const QJsonObject snapshot = response.value(QStringLiteral("snapshot")).toObject();
         if (snapshot.isEmpty()) {
+            // Subscribe first returns an acknowledgement; snapshot frames follow on this socket.
+            if (response.value(QStringLiteral("message")).toString() ==
+                QStringLiteral("subscription started")) {
+                continue;
+            }
             resetSubscription(socket, QStringLiteral("MRX IPC event did not contain a snapshot"));
             return;
         }

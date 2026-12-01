@@ -32,6 +32,7 @@ jobs:
       - run: bash ./tests/installer-sandbox.sh
       - run: bash ./tests/xvfb-server-check.sh
       - run: bash ./tests/xvfb-smoke.sh
+      - run: bash ./tests/ipc-protocol-smoke.sh
       - run: bash ./tests/xephyr-smoke.sh
       - run: cargo build --release --workspace
       - run: bash ./tests/package-release.sh
@@ -66,6 +67,7 @@ jobs:
         run: /usr/lib/qt6/bin/qmllint --max-warnings 0 prototype/qtquick/qml/panel.qml prototype/qtquick/qml/popup.qml
       - name: Smoke test Qt Quick host on Xvfb (software renderer)
         run: bash ./tests/qtquick-prototype-smoke.sh
+      - run: bash ./tests/ipc-protocol-smoke.sh
       - run: bash ./tests/static-check.sh
       - run: bash ./tests/mrx-shell-backend.sh
       - run: bash ./tests/diagnostics.sh

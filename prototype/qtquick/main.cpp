@@ -492,6 +492,8 @@ int main(int argc, char **argv) {
     });
     report.start();
 
+    std::fprintf(stderr, "[MRX] X11 prototype started\\n");
+    std::fflush(stderr);
     qInfo() << "[MRX] X11 prototype started; renderLoop=" << renderLoop
             << " popupMode=" << popupMode
             << " screen=" << x11.screenWidth() << "x" << x11.screenHeight()
@@ -499,6 +501,8 @@ int main(int argc, char **argv) {
     if (exitAfterMs > 0) {
         qInfo() << "[MRX-STARTUP] graceful exit scheduled after" << exitAfterMs << "ms";
         QTimer::singleShot(exitAfterMs, &app, [&app] {
+            std::fprintf(stderr, "[MRX-STARTUP] graceful exit timer fired\\n");
+            std::fflush(stderr);
             qInfo() << "[MRX-STARTUP] graceful exit timer fired";
             app.quit();
         });

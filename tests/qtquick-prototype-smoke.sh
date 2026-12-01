@@ -123,6 +123,7 @@ wait_for_log_count() {
 
 wait_for_log "[MRX] X11 prototype started"
 wait_for_log "[MRX-GL]"
+wait_for_log "[MRX-X11] compositor-selection-owner= false"
 wait_for_log "[MRX-IPC] snapshot"
 
 panel_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Panel$')"

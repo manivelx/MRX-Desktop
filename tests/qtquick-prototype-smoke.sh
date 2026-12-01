@@ -200,7 +200,15 @@ wait_for_log "[MRX-X11] compositor-selection-owner= false"
 wait_for_log "[MRX-IPC] snapshot"
 
 panel_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Panel$')"
-focused_window="$(xdotool getwindowfocus)"
+# Xvfb can report its root window (XID 1) as the focused window. Some
+# xdotool builds then fail while trying to read a WM name from that root XID.
+# Preserve the numeric focus result while ignoring only that secondary query error.
+focused_window="$(xdotool getwindowfocus 2>/dev/null || true)"
+[[ "$focused_window" =~ ^[0-9]+$ ]] || {
+    echo "Could not obtain a numeric X input-focus window ID: '$focused_window'" >&2
+    print_qt_diagnostics "$qt_log" "$qt_pid"
+    exit 1
+}
 [[ "$focused_window" != "$panel_id" ]] || {
     echo "Non-focusable panel unexpectedly owns X input focus" >&2
     exit 1

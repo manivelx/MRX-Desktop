@@ -29,6 +29,9 @@ export MRX_CONFIG_HOME="$runtime/config"
 export LIBGL_ALWAYS_SOFTWARE=1
 export QT_QPA_PLATFORM=xcb
 export QT_DEBUG_PLUGINS=1
+# Keep CI diagnostics deterministic even if the runner injects Qt logging rules.
+unset QT_LOGGING_CONF
+export QT_LOGGING_RULES='*.debug=true;*.info=true;*.warning=true;*.critical=true'
 mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 
@@ -55,6 +58,9 @@ print_qt_diagnostics() {
     echo "----- Qt startup diagnostics -----" >&2
     echo "QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-<unset>}" >&2
     echo "QT_DEBUG_PLUGINS=${QT_DEBUG_PLUGINS:-<unset>}" >&2
+    echo "QT_LOGGING_CONF=${QT_LOGGING_CONF:-<unset>}" >&2
+    echo "QT_LOGGING_RULES=${QT_LOGGING_RULES:-<unset>}" >&2
+    env | sort | grep '^QT_' >&2 || true
     if [[ -n "$process_id" ]]; then
         ps -o pid,ppid,stat,etime,args -p "$process_id" >&2 || true
     fi
@@ -87,7 +93,8 @@ done
 
 # Deterministic startup/shutdown test: this must exit naturally with status 0.
 exit_log="$runtime/qt-graceful-exit.log"
-"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility --exit-after-ms=1200 >"$exit_log" 2>&1 &
+printf '[MRX-SMOKE] launching deterministic Qt host: %s\\n' "$binary" >"$exit_log"
+"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility --exit-after-ms=1200 >>"$exit_log" 2>&1 &
 exit_pid=$!
 startup_seen=0
 for _ in $(seq 1 150); do

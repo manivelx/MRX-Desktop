@@ -138,7 +138,17 @@ private:
     bool outsideDismissEnabled_ = false;
 };
 
-void logOpenGL(QQuickWindow *window) {
+void logRenderer(QQuickWindow *window) {
+    const auto api = window->rendererInterface()->graphicsApi();
+    if (api == QSGRendererInterface::Software) {
+        qInfo().noquote() << "[MRX-RENDERER] API= Software";
+        return;
+    }
+    if (api != QSGRendererInterface::OpenGL) {
+        qWarning() << "[MRX-RENDERER] Unsupported API selected:" << api;
+        return;
+    }
+
     auto *context = QOpenGLContext::currentContext();
     if (!context) {
         qWarning() << "[MRX-GL] No current OpenGL context at sceneGraphInitialized";
@@ -168,10 +178,12 @@ void logOpenGL(QQuickWindow *window) {
 int main(int argc, char **argv) {
     QByteArray renderLoop = "auto";
     QByteArray popupMode = "popup";
+    QByteArray graphicsApi = "opengl";
     for (int i = 1; i < argc; ++i) {
         const QByteArray arg(argv[i]);
         if (arg.startsWith("--render-loop=")) renderLoop = arg.mid(14);
         else if (arg.startsWith("--popup-mode=")) popupMode = arg.mid(13);
+        else if (arg.startsWith("--graphics-api=")) graphicsApi = arg.mid(15);
     }
     if (renderLoop != "auto" && renderLoop != "basic" && renderLoop != "threaded") {
         qCritical() << "Invalid render loop. Use auto, basic or threaded.";
@@ -181,24 +193,35 @@ int main(int argc, char **argv) {
         qCritical() << "Invalid popup mode. Use popup or utility.";
         return 2;
     }
+    if (graphicsApi != "opengl" && graphicsApi != "software") {
+        qCritical() << "Invalid graphics API. Use opengl or software.";
+        return 2;
+    }
 
-    qputenv("QSG_RHI_BACKEND", "opengl");
+    if (graphicsApi == "opengl")
+        qputenv("QSG_RHI_BACKEND", "opengl");
+    else
+        qunsetenv("QSG_RHI_BACKEND");
     qputenv("QSG_INFO", "1");
     if (renderLoop != "auto") qputenv("QSG_RENDER_LOOP", renderLoop);
     else qunsetenv("QSG_RENDER_LOOP");
 
-    QSurfaceFormat format;
-    format.setRenderableType(QSurfaceFormat::OpenGL);
-    format.setProfile(QSurfaceFormat::NoProfile);
-    format.setAlphaBufferSize(8);
-    format.setDepthBufferSize(0);
-    format.setStencilBufferSize(8);
-    format.setSwapInterval(1);
-    QSurfaceFormat::setDefaultFormat(format);
+    if (graphicsApi == "opengl") {
+        QSurfaceFormat format;
+        format.setRenderableType(QSurfaceFormat::OpenGL);
+        format.setProfile(QSurfaceFormat::NoProfile);
+        format.setAlphaBufferSize(8);
+        format.setDepthBufferSize(0);
+        format.setStencilBufferSize(8);
+        format.setSwapInterval(1);
+        QSurfaceFormat::setDefaultFormat(format);
+    }
 
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName("mrx-qtquick-probe");
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    QQuickWindow::setDefaultAlphaBuffer(true);
+    QQuickWindow::setGraphicsApi(graphicsApi == "opengl"
+        ? QSGRendererInterface::OpenGL : QSGRendererInterface::Software);
 
     // Keep the IPC object alive until after the shared QML engine is destroyed.
     IpcClient ipc;
@@ -236,7 +259,7 @@ int main(int argc, char **argv) {
     panel.setGeometry(0, 0, x11.screenWidth(), 76);
     panel.create();
     QObject::connect(&panel, &QQuickWindow::sceneGraphInitialized,
-                     &panel, [&panel] { logOpenGL(&panel); }, Qt::DirectConnection);
+                     &panel, [&panel] { logRenderer(&panel); }, Qt::DirectConnection);
 
     PopupView popup(&engine);
     popup.setTitle("MRX Qt Quick Prototype Popup");
@@ -258,7 +281,7 @@ int main(int argc, char **argv) {
     popup.setTransientParent(&panel);
     popup.create();
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
-                     &popup, [&popup] { logOpenGL(&popup); }, Qt::DirectConnection);
+                     &popup, [&popup] { logRenderer(&popup); }, Qt::DirectConnection);
     popup.setDismissHandler([&popup](const char *reason) {
         qInfo().noquote() << "[MRX-POPUP] dismissed=" << reason;
         popup.setMouseGrabEnabled(false);

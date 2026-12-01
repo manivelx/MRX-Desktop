@@ -2,14 +2,15 @@
 
 > **Live phase:** Phase 1 — Qt Quick host startup and QML correctness  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `70b7be59dc92864e5c4c8379bf5edf963e1d98a5`  
-> **Latest inspected CI:** [Run #986](https://github.com/manivelx/MRX-Desktop/actions/runs/46686299549) on `15eba86` — Rust job passed all checks. Arch Qt build and zero-warning QML lint passed; deterministic Qt startup and graceful exit passed. Interactive smoke still fails waiting for `[MRX-GL]`; direct stderr startup markers appear, but Qt category messages are absent. In response, prototype commit `745207e` installs an explicit Qt logging filter and stderr message handler, with correct newline termination. The canonical checklist was updated in `70b7be5`. Validation is pending: the connected GitHub Actions methods expose PR-triggered runs only, while this branch's CI is push-triggered; combined commit status currently returns no status entries for these commits.
+> **Latest inspected branch HEAD before this checklist update:** `404f624f897b529d75d2fd074122009e82d9bb7b`  
+> **Latest inspected CI:** [Run #991](https://github.com/manivelx/MRX-Desktop/actions/runs/46692137297) on `fca9a61` — Rust job passed all checks; Arch Rust checks, Qt host build and zero-warning QML lint passed. Deterministic Qt startup/shutdown passed. Interactive smoke then failed in the focus probe: Xvfb returned root window XID 1 and the installed `xdotool getwindowfocus` attempted a failing property lookup (`BadWindow`). This occurs before the interactive renderer assertion, so renderer logging remains unverified. Commit `404f624` adjusts the probe to preserve and validate the numeric focus ID while tolerating only the secondary root-window name lookup error.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
-## Current blocker — Qt Quick renderer diagnostics under Xvfb
+## Current blocker — interactive Xvfb smoke and renderer evidence
 
-CI #986 resolves the earlier startup/shutdown failure: the deterministic software-rendered host emits its direct startup marker, the 1,200 ms timer fires, and the process exits naturally with status 0. The interactive host also reaches `app.exec()`, creates and shows the panel, and the MRX WM receives its MapRequest. However, the smoke test times out waiting for `[MRX-GL]`. The captured log contains direct stderr diagnostics but no `qInfo()` output, even with explicit environment logging rules. Do not infer that the GL context itself failed until renderer callback/log visibility is established. Prototype commit `745207e` now applies Qt logging filters in-process and installs a message handler that writes categorized Qt messages to stderr. The message handler has been checked in source for severity/category output and newline termination. Validate this change in CI before changing renderer lifecycle or weakening assertions. The GitHub connector currently does not expose the push-triggered run listing, and combined status has returned no entries for the new commits; do not interpret that as a pass.
+CI #991 confirms the Qt logging-handler change compiles, and the deterministic software-rendered host starts, loads QML and exits naturally with status 0. The interactive test did not yet reach its renderer assertion: it stopped at `xdotool getwindowfocus` after Xvfb reported root window XID 1 and xdotool raised `BadWindow` while querying a property on that root. Commit `404f624` now captures the numeric focus ID despite that secondary name-query failure, rejects an empty/non-numeric result, and still fails if the panel itself owns focus. Await the next CI run. If it passes this probe, inspect whether the `[MRX-GL]` marker is emitted; do not infer renderer success from the deterministic software path. Keep all renderer assertions strict. Push-triggered Actions runs are now accessible through the repository Actions API; use the actual run and job logs rather than assuming the connector limitation remains.
+
 
 - [x] Diagnose Run #969 CI failure: unsupported `qmllint --warnings-as-errors` option prevented the Xvfb smoke step from running.
 - [x] Replace the unsupported lint flag with documented `qmllint --max-warnings 0`; commit and CI verification pending.
@@ -22,14 +23,14 @@ CI #986 resolves the earlier startup/shutdown failure: the deterministic softwar
 - [x] Add panel XID, MRX WM ICCCM close-request/unmap/destroy logging, and print the WM log on Qt smoke failure. Commits: `f7cddcd`, `353746c`, `18722ef`.
 - [x] Run CI against X11/WM lifecycle diagnostics. CI #983 showed no WM close request or UnmapNotify; panel destruction timing matched the graceful timer, so the earlier close was normal shutdown.
 - [ ] Keep the startup assertion strict; do not weaken it.
-- [x] Verify deterministic host startup and QML loading under Xvfb (CI #986 startup/shutdown check passed; interactive renderer check remains open).
+- [x] Verify deterministic host startup and QML loading under Xvfb (CI #991 software startup/shutdown passed; interactive path stopped at focus probe before renderer assertion).
 - [x] Verify graceful shutdown exits naturally with status 0 (CI #986).
 
-## Latest validation limitation
+## Latest validation notes
 
-- The workflow `.github/workflows/ci.yml` runs on push, pull request and manual dispatch.
-- The available GitHub workflow-run listing action only returns pull-request-triggered runs; no PR currently targets this branch. Combined commit status returned no status entries for commits `745207e` and `70b7be5`.
-- Therefore the logging-handler change is committed but its CI result cannot yet be verified through the connected GitHub actions interface. Do not mark it passed. Recheck GitHub Actions directly when run visibility is available.
+- The repository Actions runs endpoint exposes push-triggered runs when fetched directly; latest inspected run is #991.
+- The combined commit-status endpoint still returned no status entries for `fca9a61`, but the Actions run and job logs provide authoritative execution evidence.
+- CI #991's Rust job passed. The Arch job passed Rust checks, Qt build and zero-warning QML lint, plus deterministic Qt startup/shutdown. Interactive testing stopped at the Xvfb root-focus/xdotool probe; the renderer check remains untested in this run.
 
 ## Phase 0 — Baseline and engineering hygiene
 
@@ -139,6 +140,7 @@ CI #986 resolves the earlier startup/shutdown failure: the deterministic softwar
 | [CI #977](https://github.com/manivelx/MRX-Desktop/actions/runs/46676637654) | Failed | Rust job passed; Arch build and zero-warning QML lint passed. Direct stderr markers show `main()`, `QGuiApplication`, and X11 adapter all succeed; `app.exec()` returns 0 immediately before the graceful-exit timer. Window lifecycle remains under investigation. |
 | [CI #979](https://github.com/manivelx/MRX-Desktop/actions/runs/46685033305) | Failed | Rust job passed; Arch build and zero-warning QML lint passed. A spontaneous panel closeEvent and `lastWindowClosed` were observed, but WM logs show no close request/unmap; MapRequest-to-DestroyNotify timing was ~1.207 s, consistent with the 1,200 ms graceful timer. `qInfo()` startup marker was absent. Added direct stderr markers and explicit default-category logging rules. |
 | [CI #986](https://github.com/manivelx/MRX-Desktop/actions/runs/46686299549) | Failed | Rust job passed all checks. Arch Qt build and zero-warning QML lint passed. Deterministic software-rendered startup/shutdown passed with status 0. Interactive host reached the event loop and panel MapRequest, but smoke timed out waiting for `[MRX-GL]`; captured stderr contains direct markers but no Qt category logs. |
+| [CI #991](https://github.com/manivelx/MRX-Desktop/actions/runs/46692137297) | Failed | Rust job passed all checks. Arch Qt build and zero-warning QML lint passed. Deterministic startup/shutdown passed. Interactive test stopped at `xdotool getwindowfocus`: Xvfb returned root XID 1 and xdotool raised `BadWindow` while querying a property on it; renderer assertion was not reached. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -150,6 +152,7 @@ CI #986 resolves the earlier startup/shutdown failure: the deterministic softwar
 | `00f3164` | Committed | Emit deterministic Qt startup and graceful-timer markers directly to stderr, independent of Qt logging. |
 | `cfcbb1a` | Committed | Explicitly enable Qt's `default` logging category in addition to wildcard rules. |
 | `745207e` | Committed | Added an explicit Qt logging filter and stderr message handler so runtime diagnostics are observable in Xvfb and interactive sessions; CI validation pending. |
+| `404f624` | Committed | Hardened the Xvfb focus probe against xdotool's secondary root-window property lookup failure while retaining a numeric focus-ID check and panel-focus rejection. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

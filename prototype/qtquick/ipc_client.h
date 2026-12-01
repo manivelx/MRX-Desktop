@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <QVariantList>
 
+class QJsonObject;
+
 class IpcClient final : public QObject {
     Q_OBJECT
 

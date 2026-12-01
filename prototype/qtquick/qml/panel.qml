@@ -7,7 +7,6 @@ Item {
     signal popupRequested()
 
     Rectangle {
-        id: panelSurface
         anchors.fill: parent
         anchors.margins: 8
         radius: 22

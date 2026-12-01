@@ -80,11 +80,13 @@ Use the existing v3 newline-delimited JSON protocol over the private local Unix 
 
 - Request the Qt Quick OpenGL RHI backend explicitly before creating any QQuickWindow.
 - Use the XCB QPA plugin on X11. Fail closed if the process is not in an X11 session; do not silently start a Wayland path.
-- Request a conservative desktop OpenGL context (baseline OpenGL 2.1) and record the actual GL vendor, renderer, version, extensions and Qt graphics API at runtime.
+- Request desktop OpenGL without forcing an unverified minimum version. Record the actual GL vendor, renderer, version, profile, extensions and Qt graphics API at runtime; choose a minimum only after testing the target GT 740.
 - Detect and report software rendering (llvmpipe, softpipe, swrast). A software fallback may be useful for recovery/testing but does not pass the hardware-acceleration gate.
 - Test both Qt render loops. Do not assume threaded rendering is automatically faster or stable on this driver. Qt documents that render-loop selection depends on platform/driver and that multiple visible QQuickWindows can change animation pacing behavior.
 - Keep the shell's visual effects within the verified feature set. Avoid expensive blur, large full-screen shader layers, continuously animated backgrounds and unnecessary offscreen layers.
-- Prefer a small number of long-lived shell windows. Measure the effect of separate popup windows on render-loop selection and frame pacing.
+- Use one shared `QQmlEngine` for shell surfaces. Create one panel surface per monitor and pool the system-center popup rather than constructing an engine per window. Measure the effect of multiple visible `QQuickWindow` instances on render-loop selection and frame pacing.
+- Keep the initial QML subset software-renderer compatible: basic Qt Quick primitives and controls only. Do not add `MultiEffect`, `ShaderEffect`, large offscreen layers or perpetual idle animations until separately justified and measured.
+- Do not assume `Qt::Popup` automatically grabs input or dismisses on Escape/outside click. MRX must implement and test those behaviors. Keep a managed utility fallback for environments where popup grabs fail.
 - Rounded corners and child clipping must be validated on actual rendered windows, not inferred from QML declarations.
 - Qt transparency is only surface alpha. Real desktop shadows and application-window composition belong to the independent compositor.
 
@@ -137,17 +139,17 @@ If a stop condition occurs, isolate the failing Qt/driver/X11 layer and run the 
 
 ## 8. Implementation phases after the hardware gate
 
-1. **Prototype and evidence:** build/run the disposable host; capture hardware and performance data; fix or reject the candidate.
-2. **Host foundation:** CMake build, Qt application lifecycle, logging, QML module layout, theme tokens and X11 adapter.
+1. **Prototype and evidence:** maintain the disposable Qt Quick probe, strengthen Xvfb interaction tests, and complete the physical GT 740 / NVIDIA 470 validation gate.
+2. **Host foundation (isolated):** shared-engine lifecycle, CMake/QML module layout, logging, software-compatible QML subset and the narrow X11 adapter. This work may proceed before hardware approval but must remain non-installed.
 3. **IPC client:** v3 handshake, request correlation, subscription, reconnection, error handling and tests.
-4. **Surface system:** panel/dock roles, struts, popups, transient windows, focus, monitor geometry and hotplug handling.
+4. **Surface system:** panel/dock roles, struts, popup modes, transient windows, focus, per-monitor geometry and hotplug handling.
 5. **Design system:** tokens, typography, icon strategy, radii, clipping, shadows, animation curves, hover/focus/pressed/disabled states and accessibility.
 6. **Shell components:** panel, launcher, workspace view, system center, notifications, settings, overview and session controls.
-7. **Integration:** map only supported MRX IPC actions; remove Quickshell runtime assumptions; preserve fallback/recovery behavior.
+7. **Production integration:** only after the physical hardware gate, map supported MRX IPC actions; remove Quickshell runtime assumptions; preserve fallback/recovery behavior.
 8. **Validation and packaging:** Xvfb/Xephyr CI, physical GT 740 test, long-run stability, licensing inventory, reproducible packages and rollback.
 
-No production UI component migration begins before Phase 1 passes.
+No production session integration, session installation or broad shell-component migration begins before the physical GT 740 hardware gate passes. Isolated host lifecycle, QML, IPC, adapter and Xvfb work may proceed on the prototype branch without changing the active desktop.
 
 ## 9. Current status
 
-The Rust WM, IPC v3, X11 protocol handling and isolated Composite/Damage probes remain the existing foundation. The current Quickshell shell is not yet production-validated on GT 740 / NVIDIA 470. The Qt prototype is intentionally isolated. The final production UI architecture remains conditional on physical validation.
+The Rust WM, IPC v3, X11 protocol handling and isolated Composite/Damage probes remain the existing foundation. The current Quickshell shell is not yet production-validated on GT 740 / NVIDIA 470. The Qt Quick prototype remains isolated and non-installed. It now shares one QML engine across its panel and popup, uses a basic software-compatible QML subset, and has explicit grab-based popup dismissal plus a utility fallback. The prototype still has known limitations: its strut adapter uses a separate XCB connection, its dock-type hint uses a Qt XCB platform property that must be validated against the supported Qt versions, and it is single-monitor only. These must be resolved or explicitly accepted before the hardware gate. The final production UI architecture remains conditional on physical validation.

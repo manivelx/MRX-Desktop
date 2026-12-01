@@ -341,16 +341,19 @@ int main(int argc, char **argv) {
     }
     const bool compositingAvailable = x11.compositorAvailable();
     qInfo().noquote() << "[MRX-X11] compositor-selection-owner=" << compositingAvailable;
-    const QVariantMap ipcProperties{
-        {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
-        {QStringLiteral("compositingAvailable"), compositingAvailable}
-    };
     QObject::connect(&ipc, &IpcClient::actionFailed, &app, [](const QString &message) {
         qWarning().noquote() << "[MRX-IPC]" << message;
     });
     ipc.start();
 
     QQuickView panel(&engine, nullptr);
+    PopupView popup(&engine);
+    auto *popupController = new PopupController(&popup, &panel, popupMode, &engine);
+    const QVariantMap ipcProperties{
+        {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
+        {QStringLiteral("compositingAvailable"), compositingAvailable},
+        {QStringLiteral("popupController"), QVariant::fromValue(static_cast<QObject *>(popupController))}
+    };
     panel.setTitle("MRX Qt Quick Prototype Panel");
     panel.setColor(compositingAvailable ? Qt::transparent : QColor("#111318"));
     panel.setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
@@ -373,7 +376,6 @@ int main(int argc, char **argv) {
     QObject::connect(&panel, &QQuickWindow::sceneGraphInitialized,
                      &panel, [&panel] { logRenderer(&panel); }, Qt::DirectConnection);
 
-    PopupView popup(&engine);
     popup.setTitle("MRX Qt Quick Prototype Popup");
     popup.setColor(compositingAvailable ? Qt::transparent : QColor("#191b22"));
     if (popupMode == "popup") {
@@ -394,44 +396,6 @@ int main(int argc, char **argv) {
     popup.create();
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
                      &popup, [&popup] { logRenderer(&popup); }, Qt::DirectConnection);
-    popup.setDismissHandler([&popup](const char *reason) {
-        qInfo().noquote() << "[MRX-POPUP] dismissed=" << reason;
-        popup.setMouseGrabEnabled(false);
-        popup.setKeyboardGrabEnabled(false);
-        popup.hide();
-    });
-    bool popupWasActive = false;
-    if (popupMode == "utility") {
-        QObject::connect(&popup, &QWindow::activeChanged, &popup, [&popup, &popupWasActive] {
-            if (popup.isActive()) {
-                popupWasActive = true;
-            } else if (popupWasActive && popup.isVisible()) {
-                popupWasActive = false;
-                qInfo() << "[MRX-POPUP] dismissed=focus-out";
-                popup.hide();
-            }
-        });
-    }
-    QObject::connect(panel.rootObject(), SIGNAL(popupRequested()), &popup, [&popup, &panel, &popupMode] {
-        popup.setPosition(qMax(8, panel.width() - popup.width() - 24), 88);
-        popup.show();
-        if (popupMode == "popup") {
-            const bool pointerGrabbed = popup.setMouseGrabEnabled(true);
-            const bool keyboardGrabbed = popup.setKeyboardGrabEnabled(true);
-            qInfo() << "[MRX-POPUP] grabs pointer=" << pointerGrabbed
-                    << " keyboard=" << keyboardGrabbed;
-            if (!pointerGrabbed || !keyboardGrabbed) {
-                popup.setMouseGrabEnabled(false);
-                popup.setKeyboardGrabEnabled(false);
-                qWarning() << "[MRX-POPUP] grab failed; closing. Retry with --popup-mode=utility.";
-                popup.hide();
-                return;
-            }
-        } else {
-            popup.requestActivate();
-        }
-        qInfo().noquote() << "[MRX-POPUP] shown mode=" << popupMode;
-    });
 
     panel.show();
 
@@ -460,3 +424,5 @@ int main(int argc, char **argv) {
             << " pid=" << QCoreApplication::applicationPid();
     return app.exec();
 }
+
+#include "main.moc"

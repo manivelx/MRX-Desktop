@@ -2,6 +2,7 @@ import QtQuick
 
 Item {
     id: root
+    required property var mrxIpc
     width: 1280
     height: 76
     signal popupRequested()
@@ -47,7 +48,7 @@ Item {
                 }
 
                 Repeater {
-                    model: mrxIpc.workspaces
+                    model: root.mrxIpc.workspaces
                     delegate: Rectangle {
                         property bool isActive: modelData.active
                         width: Math.max(28, workspaceLabel.implicitWidth + 16)
@@ -69,7 +70,7 @@ Item {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: mrxIpc.switchWorkspace(modelData.id)
+                            onClicked: root.mrxIpc.switchWorkspace(modelData.id)
                         }
                     }
                 }
@@ -82,7 +83,7 @@ Item {
                 height: 10
                 radius: 5
                 anchors.verticalCenter: parent.verticalCenter
-                color: mrxIpc.connected ? "#69b785" : "#e5b85c"
+                color: root.mrxIpc.connected ? "#69b785" : "#e5b85c"
             }
 
             Rectangle {

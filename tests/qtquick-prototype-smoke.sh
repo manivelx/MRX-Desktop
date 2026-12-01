@@ -349,6 +349,7 @@ wait_for_log_count "[MRX-POPUP] dismissed= escape" 27
 
 # Stop the WM while Qt stays alive, then restart it. The client must report
 # disconnect and automatically resubscribe without restarting the UI process.
+snapshots_before_first_restart="$(grep -F -c "[MRX-IPC] snapshot" "$qt_log" 2>/dev/null || true)"
 "$ctl" shutdown >/dev/null
 socket_removed=0
 for _ in $(seq 1 100); do
@@ -388,7 +389,7 @@ done
     echo "MRX WM IPC did not recover during reconnect test" >&2
     exit 1
 }
-wait_for_log_count "[MRX-IPC] snapshot" 2
+wait_for_log_count "[MRX-IPC] snapshot" "$((snapshots_before_first_restart + 1))"
 echo "PASS: Qt IPC client detects WM disconnect and automatically resubscribes after restart"
 
 # Replace the WM with a deterministic IPC peer that serves the current

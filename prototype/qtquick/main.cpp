@@ -190,7 +190,7 @@ int main(int argc, char **argv) {
     // Qt's XCB platform plugin consumes this type hint while creating the native window.
     panel.setProperty("_q_xcb_wm_window_type", 0x000004);
     panel.setResizeMode(QQuickView::SizeRootObjectToView);
-    panel.setSource(QUrl("qrc:/mrx/qml/panel.qml"));
+    panel.setSource(QUrl("qrc:/qt/qml/MRX/Probe/panel.qml"));
     if (panel.status() == QQuickView::Error) {
         qCritical() << panel.errors();
         return 4;
@@ -210,7 +210,7 @@ int main(int argc, char **argv) {
         popup.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     }
     popup.setResizeMode(QQuickView::SizeRootObjectToView);
-    popup.setSource(QUrl("qrc:/mrx/qml/popup.qml"));
+    popup.setSource(QUrl("qrc:/qt/qml/MRX/Probe/popup.qml"));
     if (popup.status() == QQuickView::Error) {
         qCritical() << popup.errors();
         return 5;

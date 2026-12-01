@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <memory>
 #include <functional>
+#include <utility>
 #include <QKeyEvent>
 #include <QMouseEvent>
 
@@ -242,7 +243,7 @@ int main(int argc, char **argv) {
             }
         });
     }
-    QObject::connect(panel.rootObject(), SIGNAL(popupRequested()), &popup, [&popup, &panel, &x11] {
+    QObject::connect(panel.rootObject(), SIGNAL(popupRequested()), &popup, [&popup, &panel, &x11, &popupMode] {
         popup.setPosition(qMax(8, panel.width() - popup.width() - 24), 88);
         popup.show();
         if (popupMode == "popup") {

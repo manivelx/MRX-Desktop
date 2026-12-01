@@ -163,7 +163,7 @@ fn stream_ipc_snapshots(
     let mut acknowledgement=Response::ok("subscription started");
     acknowledgement.request_id=Some(request_id);
     let mut acknowledgement_frame=serde_json::to_vec(&acknowledgement)?;
-    acknowledgement_frame.push(b'\\n');
+    acknowledgement_frame.push(b'\n');
     stream.write_all(&acknowledgement_frame)?;
     stream.flush()?;
 

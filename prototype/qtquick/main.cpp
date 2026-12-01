@@ -221,7 +221,7 @@ int main(int argc, char **argv) {
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
                      &popup, [&popup] { logOpenGL(&popup); }, Qt::DirectConnection);
     popup.setDismissHandler([&popup](const char *reason) {
-        qInfo() << "[MRX-POPUP] dismissed=" << reason;
+        qInfo().noquote() << "[MRX-POPUP] dismissed=" << reason;
         popup.setMouseGrabEnabled(false);
         popup.setKeyboardGrabEnabled(false);
         popup.hide();
@@ -256,7 +256,7 @@ int main(int argc, char **argv) {
         } else {
             popup.requestActivate();
         }
-        qInfo() << "[MRX-POPUP] shown mode=" << popupMode;
+        qInfo().noquote() << "[MRX-POPUP] shown mode=" << popupMode;
     });
 
     panel.show();

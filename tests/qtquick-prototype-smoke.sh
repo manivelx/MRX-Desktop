@@ -195,6 +195,14 @@ wait_for_log_count "[MRX-POPUP] shown mode= popup" 2
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
 
+# Reuse the same popup window repeatedly; no per-open QML/window allocation.
+for cycle in $(seq 1 25); do
+    xdotool mousemove 1110 38 click 1
+    wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((cycle + 2))"
+    xdotool key Escape
+    wait_for_log_count "[MRX-POPUP] dismissed= escape" "$((cycle + 1))"
+done
+
 if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
     cat "$qt_log"
     echo "QML runtime warning/error detected" >&2

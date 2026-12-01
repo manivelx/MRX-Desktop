@@ -494,6 +494,7 @@ fn discover_monitors(conn: &RustConnection, root: Window, width: u16, height: u1
 fn request_close(conn: &RustConnection, window: Window, wm_protocols: u32, wm_delete: u32) -> Result<()> {
     let reply = conn.get_property(false, window, wm_protocols, AtomEnum::ATOM, 0, 64)?.reply()?;
     let supports_delete = reply.value32().map(|mut atoms| atoms.any(|atom| atom == wm_delete)).unwrap_or(false);
+    info!(window, supports_delete, "processing ICCCM close request");
     if supports_delete {
         let event = xproto::ClientMessageEvent::new(
             32, window, wm_protocols,
@@ -1322,7 +1323,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
         restack_managed_clients(&conn,&s);
         if dock_removed { let _=publish_workarea(&conn,root,net_workarea,&s); }
         arrange(&conn,root,&s);
-     }, Some(Event::DestroyNotify(e))=>{let mut s=state.lock().unwrap();s.clients.remove(&e.window);s.size_hints.remove(&e.window);s.restore_geometry.remove(&e.window);s.docks.remove(&e.window);s.client_order.retain(|id|*id!=e.window);let _=publish_workarea(&conn,root,net_workarea,&s);if let Err(error)=publish_client_lists(&conn,root,clientlist,clientlist_stacking,&s){warn!(%error,"failed to publish EWMH client lists");}focus_most_recent(&conn,root,&mut s,wm_protocols,wm_take_focus,net_active_window);restack_managed_clients(&conn,&s);arrange(&conn,root,&s);}, Some(Event::ConfigureRequest(e))=>{
+     }, Some(Event::DestroyNotify(e))=>{info!(window=e.window,"received X11 DestroyNotify");let mut s=state.lock().unwrap();s.clients.remove(&e.window);s.size_hints.remove(&e.window);s.restore_geometry.remove(&e.window);s.docks.remove(&e.window);s.client_order.retain(|id|*id!=e.window);let _=publish_workarea(&conn,root,net_workarea,&s);if let Err(error)=publish_client_lists(&conn,root,clientlist,clientlist_stacking,&s){warn!(%error,"failed to publish EWMH client lists");}focus_most_recent(&conn,root,&mut s,wm_protocols,wm_take_focus,net_active_window);restack_managed_clients(&conn,&s);arrange(&conn,root,&s);}, Some(Event::ConfigureRequest(e))=>{
        let managed = state.lock().unwrap().clients.get(&e.window).cloned();
        if let Some(window) = managed {
          if window.floating && !window.fullscreen {

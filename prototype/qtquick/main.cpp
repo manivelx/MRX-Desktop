@@ -187,7 +187,7 @@ int main(int argc, char **argv) {
     }
 
     QQuickView panel(&engine, nullptr);
-    panel.setTitle("MRX Qt Quick Prototype — Panel");
+    panel.setTitle("MRX Qt Quick Prototype Panel");
     panel.setColor(Qt::transparent);
     panel.setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
                     Qt::Tool | Qt::WindowDoesNotAcceptFocus);
@@ -205,7 +205,7 @@ int main(int argc, char **argv) {
                      &panel, [&panel] { logOpenGL(&panel); }, Qt::DirectConnection);
 
     PopupView popup(&engine);
-    popup.setTitle("MRX Qt Quick Prototype — Popup");
+    popup.setTitle("MRX Qt Quick Prototype Popup");
     popup.setColor(Qt::transparent);
     if (popupMode == "popup") {
         popup.setFlags(Qt::Popup | Qt::FramelessWindowHint);

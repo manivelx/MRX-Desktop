@@ -175,11 +175,25 @@ int main(int argc, char **argv) {
     popup.create();
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
                      &popup, [&popup] { logOpenGL(&popup); }, Qt::DirectConnection);
-    QObject::connect(popup.rootObject(), SIGNAL(popupDismissed()), &popup, [&popup] { popup.hide(); });
+    QObject::connect(popup.rootObject(), SIGNAL(popupDismissed()), &popup, [&popup] {
+        qInfo() << "[MRX-POPUP] dismissed=escape";
+        popup.hide();
+    });
+    bool popupWasActive = false;
+    QObject::connect(&popup, &QWindow::activeChanged, &popup, [&popup, &popupWasActive] {
+        if (popup.isActive()) {
+            popupWasActive = true;
+        } else if (popupWasActive && popup.isVisible()) {
+            popupWasActive = false;
+            qInfo() << "[MRX-POPUP] dismissed=focus-out";
+            popup.hide();
+        }
+    });
     QObject::connect(panel.rootObject(), SIGNAL(popupRequested()), &popup, [&popup, &panel, &x11] {
         popup.setPosition(qMax(8, panel.width() - popup.width() - 24), 88);
         popup.show();
         popup.requestActivate();
+        qInfo() << "[MRX-POPUP] shown";
     });
 
     panel.show();

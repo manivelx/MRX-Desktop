@@ -4,17 +4,15 @@ This is a disposable, non-installed prototype. It does not replace Quickshell, c
 
 ## Purpose
 
-Validate Qt 6 Quick + QML on the actual GT 740 / NVIDIA 470 / CachyOS X11 stack before committing the production shell to Qt. It creates one panel-like window and one transient popup, requests the OpenGL RHI backend, records the actual GL renderer and reports frame swaps.
+Validate Qt 6 Quick + QML on the actual GT 740 / NVIDIA 470 / CachyOS X11 stack before committing the production shell to Qt. It creates one panel-like window and one transient popup using a shared QML engine, requests the OpenGL RHI backend, records the actual GL renderer and reports frame swaps.
 
 ## Build on CachyOS
 
 Install build dependencies using the system package manager after reviewing the package list:
 
 ```bash
-sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-declarative qt6-shadertools xcb-util
+sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-declarative xcb-util
 ```
-
-If the distribution splits QML runtime modules into additional packages, install the Qt Quick and Qt Quick Effects QML modules required by the imports.
 
 Build:
 
@@ -31,7 +29,7 @@ Run only inside an X11 test session. Prefer Xephyr or another disposable X serve
 ./build/qtquick-probe/mrx-qtquick-probe --render-loop=threaded
 ```
 
-The host forces `QSG_RHI_BACKEND=opengl`. It reports GL vendor, renderer, version, maximum texture size and visible frame swaps. A renderer such as llvmpipe/softpipe/swrast is software rendering and fails the GPU acceleration gate. CI also runs a separate Xvfb smoke test using software GL; that test only validates QML/host startup and is not evidence of GT 740 acceleration.
+The host forces `QSG_RHI_BACKEND=opengl`. It does not force a specific OpenGL version. It reports GL vendor, renderer, version, maximum texture size and visible frame swaps. The prototype QML intentionally avoids shader effects and continuous idle animations. A renderer such as llvmpipe/softpipe/swrast is software rendering and fails the GPU acceleration gate. CI also runs a separate Xvfb smoke test using software GL; that test only validates QML/host startup and is not evidence of GT 740 acceleration.
 
 ## Evidence collection
 

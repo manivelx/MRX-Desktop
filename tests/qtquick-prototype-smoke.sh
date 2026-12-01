@@ -164,7 +164,7 @@ print("PASS: QML workspace chip sends a monitor-targeted MRX IPC command")
 PY
 
 # The System control is in the right-hand portion of the 1280px Xvfb panel.
-xdotool mousemove 1080 38 click 1
+xdotool mousemove 1110 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= popup"
 wait_for_log "[MRX-POPUP] grabs pointer= true"
 
@@ -178,7 +178,7 @@ xwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
 
-xdotool mousemove 1080 38 click 1
+xdotool mousemove 1110 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" 2
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"

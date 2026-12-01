@@ -58,9 +58,12 @@ void IpcClient::start() {
 }
 
 void IpcClient::connectSubscription() {
-    if (subscription_)
+    if (subscription_) {
+        qInfo().noquote() << "[MRX-IPC] reconnect attempt skipped; subscription socket still exists";
         return;
+    }
 
+    qInfo().noquote() << "[MRX-IPC] connecting subscription socket=" << socketPath();
     auto *socket = new QLocalSocket(this);
     subscription_ = socket;
     subscriptionBuffer_.clear();
@@ -71,6 +74,7 @@ void IpcClient::connectSubscription() {
 
         reconnectTimer_.stop();
         reconnectDelayMs_ = 500;
+        qInfo().noquote() << "[MRX-IPC] subscription connected";
         setConnected(true);
         setStatus(QStringLiteral("Connected; waiting for MRX state"));
 
@@ -91,6 +95,8 @@ void IpcClient::connectSubscription() {
 
     connect(socket, &QLocalSocket::errorOccurred, this,
             [this, socket](QLocalSocket::LocalSocketError) {
+        qWarning().noquote() << "[MRX-IPC] subscription socket error state="
+                             << socket->state() << " error=" << socket->errorString();
         if (subscription_ == socket &&
             socket->state() == QLocalSocket::UnconnectedState) {
             resetSubscription(socket, socket->errorString());
@@ -233,8 +239,11 @@ void IpcClient::resetSubscription(QLocalSocket *socket, const QString &reason) {
 }
 
 void IpcClient::scheduleReconnect() {
-    if (reconnectTimer_.isActive())
+    if (reconnectTimer_.isActive()) {
+        qInfo() << "[MRX-IPC] reconnect already scheduled";
         return;
+    }
+    qInfo() << "[MRX-IPC] scheduling reconnect in" << reconnectDelayMs_ << "ms";
     reconnectTimer_.start(reconnectDelayMs_);
     reconnectDelayMs_ = qMin(reconnectDelayMs_ * 2, 10'000);
 }

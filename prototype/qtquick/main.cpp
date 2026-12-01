@@ -15,6 +15,9 @@
 #include <cstring>
 #include <cstdlib>
 #include <memory>
+#include <functional>
+#include <QKeyEvent>
+#include <QMouseEvent>
 
 #include <xcb/xcb.h>
 #include <xcb/xproto.h>
@@ -77,6 +80,41 @@ private:
     int screenHeight_ = 0;
 };
 
+class PopupView final : public QQuickView {
+public:
+    explicit PopupView(QQmlEngine *engine) : QQuickView(engine, nullptr) {}
+
+    void setDismissHandler(std::function<void(const char *)> handler) {
+        dismissHandler_ = std::move(handler);
+    }
+
+    void setOutsideDismissEnabled(bool enabled) { outsideDismissEnabled_ = enabled; }
+
+protected:
+    void keyPressEvent(QKeyEvent *event) override {
+        if (event->key() == Qt::Key_Escape) {
+            if (dismissHandler_) dismissHandler_("escape");
+            event->accept();
+            return;
+        }
+        QQuickView::keyPressEvent(event);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override {
+        if (outsideDismissEnabled_ &&
+            !geometry().contains(event->globalPosition().toPoint())) {
+            if (dismissHandler_) dismissHandler_("outside-click");
+            event->accept();
+            return;
+        }
+        QQuickView::mousePressEvent(event);
+    }
+
+private:
+    std::function<void(const char *)> dismissHandler_;
+    bool outsideDismissEnabled_ = false;
+};
+
 void logOpenGL(QQuickWindow *window) {
     auto *context = QOpenGLContext::currentContext();
     if (!context) {
@@ -106,12 +144,18 @@ void logOpenGL(QQuickWindow *window) {
 
 int main(int argc, char **argv) {
     QByteArray renderLoop = "auto";
+    QByteArray popupMode = "popup";
     for (int i = 1; i < argc; ++i) {
         const QByteArray arg(argv[i]);
         if (arg.startsWith("--render-loop=")) renderLoop = arg.mid(14);
+        else if (arg.startsWith("--popup-mode=")) popupMode = arg.mid(13);
     }
     if (renderLoop != "auto" && renderLoop != "basic" && renderLoop != "threaded") {
-        qCritical() << "Usage: mrx-qtquick-probe [--render-loop=auto|basic|threaded]";
+        qCritical() << "Invalid render loop. Use auto, basic or threaded.";
+        return 2;
+    }
+    if (popupMode != "popup" && popupMode != "utility") {
+        qCritical() << "Invalid popup mode. Use popup or utility.";
         return 2;
     }
 
@@ -160,10 +204,15 @@ int main(int argc, char **argv) {
     QObject::connect(&panel, &QQuickWindow::sceneGraphInitialized,
                      &panel, [&panel] { logOpenGL(&panel); }, Qt::DirectConnection);
 
-    QQuickView popup(&engine, nullptr);
+    PopupView popup(&engine);
     popup.setTitle("MRX Qt Quick Prototype — Popup");
     popup.setColor(Qt::transparent);
-    popup.setFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
+    if (popupMode == "popup") {
+        popup.setFlags(Qt::Popup | Qt::FramelessWindowHint);
+        popup.setOutsideDismissEnabled(true);
+    } else {
+        popup.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+    }
     popup.setResizeMode(QQuickView::SizeRootObjectToView);
     popup.setSource(QUrl("qrc:/mrx/qml/popup.qml"));
     if (popup.status() == QQuickView::Error) {
@@ -175,25 +224,43 @@ int main(int argc, char **argv) {
     popup.create();
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
                      &popup, [&popup] { logOpenGL(&popup); }, Qt::DirectConnection);
-    QObject::connect(popup.rootObject(), SIGNAL(popupDismissed()), &popup, [&popup] {
-        qInfo() << "[MRX-POPUP] dismissed=escape";
+    popup.setDismissHandler([&popup](const char *reason) {
+        qInfo() << "[MRX-POPUP] dismissed=" << reason;
+        popup.setMouseGrabEnabled(false);
+        popup.setKeyboardGrabEnabled(false);
         popup.hide();
     });
     bool popupWasActive = false;
-    QObject::connect(&popup, &QWindow::activeChanged, &popup, [&popup, &popupWasActive] {
-        if (popup.isActive()) {
-            popupWasActive = true;
-        } else if (popupWasActive && popup.isVisible()) {
-            popupWasActive = false;
-            qInfo() << "[MRX-POPUP] dismissed=focus-out";
-            popup.hide();
-        }
-    });
+    if (popupMode == "utility") {
+        QObject::connect(&popup, &QWindow::activeChanged, &popup, [&popup, &popupWasActive] {
+            if (popup.isActive()) {
+                popupWasActive = true;
+            } else if (popupWasActive && popup.isVisible()) {
+                popupWasActive = false;
+                qInfo() << "[MRX-POPUP] dismissed=focus-out";
+                popup.hide();
+            }
+        });
+    }
     QObject::connect(panel.rootObject(), SIGNAL(popupRequested()), &popup, [&popup, &panel, &x11] {
         popup.setPosition(qMax(8, panel.width() - popup.width() - 24), 88);
         popup.show();
-        popup.requestActivate();
-        qInfo() << "[MRX-POPUP] shown";
+        if (popupMode == "popup") {
+            const bool pointerGrabbed = popup.setMouseGrabEnabled(true);
+            const bool keyboardGrabbed = popup.setKeyboardGrabEnabled(true);
+            qInfo() << "[MRX-POPUP] grabs pointer=" << pointerGrabbed
+                    << " keyboard=" << keyboardGrabbed;
+            if (!pointerGrabbed || !keyboardGrabbed) {
+                popup.setMouseGrabEnabled(false);
+                popup.setKeyboardGrabEnabled(false);
+                qWarning() << "[MRX-POPUP] grab failed; closing. Retry with --popup-mode=utility.";
+                popup.hide();
+                return;
+            }
+        } else {
+            popup.requestActivate();
+        }
+        qInfo() << "[MRX-POPUP] shown mode=" << popupMode;
     });
 
     panel.show();
@@ -212,6 +279,7 @@ int main(int argc, char **argv) {
     report.start();
 
     qInfo() << "[MRX] X11 prototype started; renderLoop=" << renderLoop
+            << " popupMode=" << popupMode
             << " screen=" << x11.screenWidth() << "x" << x11.screenHeight()
             << " pid=" << QCoreApplication::applicationPid();
     return app.exec();

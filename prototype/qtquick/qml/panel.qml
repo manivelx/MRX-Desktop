@@ -42,6 +42,7 @@ Item {
                 spacing: 6
 
                 Text {
+                    width: 76
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Workspaces"
                     color: "#d4d4d8"

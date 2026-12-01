@@ -41,7 +41,7 @@ void mrxQtMessageHandler(QtMsgType type, const QMessageLogContext &context, cons
     }
     const char *category = context.category ? context.category : "default";
     const QByteArray text = message.toLocal8Bit();
-    std::fprintf(stderr, "[QT][%s][%s] %s\\n", category, level, text.constData());
+    std::fprintf(stderr, "[QT][%s][%s] %s\n", category, level, text.constData());
     std::fflush(stderr);
 }
 

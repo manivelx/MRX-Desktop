@@ -161,11 +161,17 @@ public:
     }
 
     void setOutsideDismissEnabled(bool enabled) { outsideDismissEnabled_ = enabled; }
+    void dismiss(const char *reason) {
+        if (dismissHandler_)
+            dismissHandler_(reason);
+        else
+            hide();
+    }
 
 protected:
     void keyPressEvent(QKeyEvent *event) override {
         if (event->key() == Qt::Key_Escape) {
-            if (dismissHandler_) dismissHandler_("escape");
+            dismiss("escape");
             event->accept();
             return;
         }
@@ -175,7 +181,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override {
         if (outsideDismissEnabled_ &&
             !geometry().contains(event->globalPosition().toPoint())) {
-            if (dismissHandler_) dismissHandler_("outside-click");
+            dismiss("outside-click");
             event->accept();
             return;
         }
@@ -185,6 +191,59 @@ protected:
 private:
     std::function<void(const char *)> dismissHandler_;
     bool outsideDismissEnabled_ = false;
+};
+
+class PopupController final : public QObject {
+    Q_OBJECT
+public:
+    PopupController(PopupView *popup, QQuickView *panel, QByteArray mode,
+                    QObject *parent = nullptr)
+        : QObject(parent), popup_(popup), panel_(panel), mode_(std::move(mode)) {
+        popup_->setDismissHandler([this](const char *reason) {
+            popup_->setMouseGrabEnabled(false);
+            popup_->setKeyboardGrabEnabled(false);
+            popup_->hide();
+            qInfo().noquote() << "[MRX-POPUP] dismissed=" << reason;
+        });
+
+        QObject::connect(popup_, &QWindow::activeChanged, this, [this] {
+            if (mode_ != "utility")
+                return;
+            if (popup_->isActive()) {
+                popupWasActive_ = true;
+            } else if (popupWasActive_ && popup_->isVisible()) {
+                popupWasActive_ = false;
+                popup_->dismiss("focus-out");
+            }
+        });
+    }
+
+    Q_INVOKABLE void showPopup() {
+        popup_->setPosition(qMax(8, panel_->width() - popup_->width() - 24), 88);
+        popup_->show();
+        if (mode_ == "popup") {
+            popup_->setOutsideDismissEnabled(true);
+            const bool pointerGrabbed = popup_->setMouseGrabEnabled(true);
+            const bool keyboardGrabbed = popup_->setKeyboardGrabEnabled(true);
+            qInfo().noquote() << "[MRX-POPUP] grabs pointer=" << pointerGrabbed
+                              << " keyboard=" << keyboardGrabbed;
+            if (!pointerGrabbed || !keyboardGrabbed) {
+                qWarning() << "[MRX-POPUP] grab failed; closing. Retry with --popup-mode=utility.";
+                popup_->dismiss("grab-failed");
+                return;
+            }
+        } else {
+            popup_->setOutsideDismissEnabled(false);
+            popup_->requestActivate();
+        }
+        qInfo().noquote() << "[MRX-POPUP] shown mode=" << mode_;
+    }
+
+private:
+    PopupView *popup_ = nullptr;
+    QQuickView *panel_ = nullptr;
+    QByteArray mode_;
+    bool popupWasActive_ = false;
 };
 
 void logRenderer(QQuickWindow *window) {

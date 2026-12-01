@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick Network)
 qt_standard_project_setup(REQUIRES 6.8)
 
 find_package(PkgConfig REQUIRED)
@@ -13,6 +13,8 @@ pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
 
 qt_add_executable(mrx-qtquick-probe
     main.cpp
+    ipc_client.cpp
+    ipc_client.h
 )
 
 set_source_files_properties(qml/panel.qml PROPERTIES
@@ -35,6 +37,7 @@ target_link_libraries(mrx-qtquick-probe PRIVATE
     Qt6::Gui
     Qt6::Qml
     Qt6::Quick
+    Qt6::Network
     PkgConfig::XCB
 )
 

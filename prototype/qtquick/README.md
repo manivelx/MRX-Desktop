@@ -6,7 +6,7 @@ This is a disposable, non-installed prototype. It does not replace Quickshell, c
 
 Validate Qt 6 Quick + QML on the actual GT 740 / NVIDIA 470 / CachyOS X11 stack before committing the production shell to Qt. It creates one panel-like window and one popup using a shared QML engine, packages QML as a compiled `MRX.Probe` module, subscribes asynchronously to MRX IPC v3, exposes monitor-local workspaces and sends workspace-switch requests. It detects the per-screen `_NET_WM_CM_Sn` selection at startup, uses opaque surfaces when no compositor is present, and supports both the OpenGL RHI backend and Qt Quick's built-in software renderer while recording the selected API, actual GL renderer and per-window frame swaps.
 
-The X11 adapter discovers EWMH atom IDs and the compositor selection owner through a short-lived startup connection, then closes it. All panel EWMH property writes use Qt's native XCB connection on the GUI thread. The panel is created, receives its initial dock/strut/desktop/state properties, and is mapped in that order on the same connection; the host never reads events from Qt's connection.
+The X11 adapter discovers EWMH atom IDs and the compositor selection owner through a short-lived startup connection, then closes it. All panel EWMH property writes use Qt's native XCB connection on the GUI thread. Qt documents `QNativeInterface::QX11Application` as a native interface but explicitly provides no source/binary compatibility guarantee for native interfaces, so this adapter must be revalidated on each supported Qt upgrade. The panel is created, receives its initial dock/strut/desktop/state properties, and is mapped in that order on the same connection; the host never reads events from Qt's connection.
 
 ## Build on CachyOS
 

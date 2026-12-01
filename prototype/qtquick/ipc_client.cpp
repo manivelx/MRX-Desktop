@@ -221,6 +221,7 @@ void IpcClient::resetSubscription(QLocalSocket *socket, const QString &reason) {
     subscription_ = nullptr;
     setConnected(false);
     setStatus(reason.isEmpty() ? QStringLiteral("MRX WM disconnected") : reason);
+    qWarning().noquote() << "[MRX-IPC] subscription reset:" << reason;
     socket->abort();
     socket->deleteLater();
     scheduleReconnect();

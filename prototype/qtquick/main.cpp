@@ -542,14 +542,6 @@ int main(int argc, char **argv) {
         std::fflush(stderr);
     });
 
-    QObject::connect(&app, &QGuiApplication::lastWindowClosed, &app, [] {
-        std::fprintf(stderr, "[MRX-DIAG] QGuiApplication lastWindowClosed emitted\\n");
-        std::fflush(stderr);
-    });
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [] {
-        std::fprintf(stderr, "[MRX-DIAG] QCoreApplication aboutToQuit emitted\\n");
-        std::fflush(stderr);
-    });
 
     PopupView popup(&engine);
     auto *popupController = new PopupController(&popup, popupMode, &engine);

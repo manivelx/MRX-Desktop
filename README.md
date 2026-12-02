@@ -1,28 +1,32 @@
-<p align="center">
-  <img src="./readme-banner.svg" alt="MRX Desktop — RUST X11 WINDOW MANAGER · IPC V3 · NATIVE DESKTOP SHELL" width="100%" />
-</p>
+<div align="center">
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Rust-171717?style=for-the-badge&labelColor=6366F1" alt="Rust" />
-  <img src="https://img.shields.io/badge/X11-171717?style=for-the-badge&labelColor=6366F1" alt="X11" />
-  <img src="https://img.shields.io/badge/IPC_v3-171717?style=for-the-badge&labelColor=6366F1" alt="IPC v3" />
-  <img src="https://img.shields.io/badge/Qt_Quick_%2F_QML-171717?style=for-the-badge&labelColor=6366F1" alt="Qt Quick / QML" />
-</p>
+# MRX Desktop
 
-<p align="center">
-  <a href="https://github.com/manivelx">GITHUB</a> · <a href="https://manivelx.github.io">PORTFOLIO</a>
-</p>
+**An experimental X11 desktop environment under active development, built with a Rust window manager and Quickshell.**
+
+[![CI](https://github.com/manivelx/MRX-Desktop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manivelx/MRX-Desktop/actions/workflows/ci.yml)
+[![Licenses: MIT + GPL-3.0](https://img.shields.io/badge/licenses-MIT%20%2B%20GPL--3.0-blue)](THIRD_PARTY_NOTICES.md)
+[![Platform](https://img.shields.io/badge/platform-Arch%20%7C%20CachyOS-1793D1?logo=arch-linux&logoColor=white)](#platform)
+[![Rust](https://img.shields.io/badge/core-Rust-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![X11](https://img.shields.io/badge/display-X11-blue)](#architecture)
+
+[Overview](#overview) · [Features](#features) · [Development status](#development-status) · [Installation](#installation) · [Configuration](#configuration) · [Roadmap](#roadmap) · [Shell X11 audit](docs/SHELL_AUDIT.md) · [Manual test checklist](docs/MANUAL_TEST_CHECKLIST.md) · [Validation](docs/VALIDATION.md)
+
+</div>
+
+> [!WARNING]
+ > **MRX is an unfinished project in active development. It is not a complete desktop environment and is not ready for daily use.** Automated tests cover parts of the Rust/X11 window manager and shell startup, but the complete desktop has not passed visual and interactive validation. Physical multi-monitor behavior, NVIDIA 470 / GT 740 compatibility, graphics performance, session reliability and installation on a disposable CachyOS system remain unverified. Keep your existing desktop session and recovery path intact.
 
 ---
 
 ## Overview
 
-MRX is an experimental desktop-environment project for Arch Linux and CachyOS, currently targeting X11. It is under active development: its window manager, shell integration, graphics path, installer and session behavior are incomplete. The project combines a purpose-built **Rust X11 window manager** with an evolving desktop-shell architecture. The selected direction is an **MRX-owned Qt Quick 6 / QML host**; Quickshell is not a mandatory runtime dependency. The earlier end4-pC / Quickshell X11 integration is a legacy experiment, not the target architecture.
+MRX is an experimental desktop-environment project for Arch Linux and CachyOS, currently targeting X11. It is under active development: its window manager, shell integration, graphics path, installer and session behavior are incomplete. The current implementation combines a purpose-built **Rust X11 window manager** with a **Quickshell/QML desktop shell** adapted from end4-pC for X11.
 
 The goal is a keyboard-first desktop with predictable window management, monitor-local workspaces, configurable behavior and a coherent shell experience.
 
 - **Rust owns policy:** window lifecycle, workspaces, monitor assignment, layouts and the authoritative state.
-- **The MRX-owned Qt Quick 6 / QML host is the selected presentation layer:** panels, bars, controls and desktop interaction remain separate from window-management policy.
+- **Quickshell owns presentation:** panels, bars, controls and desktop interaction.
 - **A local IPC contract connects them:** the shell should consume MRX state instead of guessing what another window manager is doing.
 
 The project is developed in public and in phases. Features listed below distinguish implementation from release readiness.
@@ -46,16 +50,16 @@ MRX is being developed in public, phase by phase. The repository includes implem
 
 - RandR 1.5 monitor discovery and topology refresh.
 - Monitor-local active workspaces with separate state per output.
-- Monitor-targeted workspace IPC for shell workspace-bar routing.
+- Monitor-targeted workspace IPC and Quickshell workspace-bar routing.
 - Client migration when a monitor disappears, with floating-window clamping.
 - Initial EWMH dock strut/workarea support.
 
 ### Desktop shell
 
-- **Selected architecture:** an MRX-owned Qt Quick 6 / QML shell host, independent of Quickshell.
-- The shell host will consume MRX monitor, workspace and window state through the versioned local IPC contract.
-- The earlier end4-pC / Quickshell X11 port remains a legacy integration experiment; its imported modules and compositor assumptions are not part of the mandatory runtime design.
-- The independent Qt Quick host and its full visual/interactive behavior remain architectural work, not a completed feature.
+- Quickshell/QML interface adapted from the supplied end4-pC X11 port, with MRX-specific monitor geometry, static wallpaper and screen-recording paths.
+- MRX-specific backend for monitor, workspace and window information.
+- Compatibility dispatch for a limited, explicit set of supported actions.
+- Imported upstream modules remain under audit; unsupported compositor actions are not claimed as implemented.
 
 ### Developer experience
 
@@ -77,8 +81,7 @@ MRX is not a finished desktop environment yet. The table reflects the implementa
 | Per-monitor workspaces | Implemented with monitor-aware IPC and shell routing |
 | Dock workareas | Initial partial/legacy strut support; complex panel geometry remains |
 | IPC | Protocol v3 request/reply, persistent change-only snapshot subscriptions, structured async operation results, health reporting and subscriber backpressure metrics |
-| Qt Quick 6 / QML host | Selected architecture; independent host implementation and full runtime validation remain incomplete |
-| Legacy Quickshell experiment | Existing adapter and imported modules retained as reference; not a mandatory runtime dependency |
+| Quickshell/QML | MRX IPC adapter plus X11 wallpaper/recording paths and mocked backend tests; complete shell runtime remains unverified |
 | Graphics/animations | Isolated XComposite/XDamage capture prototype passes Xvfb/Xephyr; production renderer and workspace animations remain future work |
 | Installer | Experimental; isolated temporary-home regression tests only |
 | NVIDIA 470 / GT 740 | Not tested |
@@ -88,7 +91,7 @@ See [Feature status](docs/FEATURE_STATUS.md), [Phase 1 status](docs/PHASE-1-STAT
 ## Architecture
 
 ```text
-               MRX-owned Qt Quick 6 / QML host
+                    Quickshell / QML
                            │
                     MRX shell adapter
                            │
@@ -121,7 +124,7 @@ The initial development target is:
 - CachyOS
 - X11
 - Stable Rust toolchain
-- Qt 6 Quick / QML development modules for the selected shell-host direction (host integration remains in development)
+- Quickshell and required Qt/QML modules for the shell
 
 Other distributions, Wayland sessions and GPU configurations are not currently supported claims.
 
@@ -197,7 +200,7 @@ Useful places to start:
 
 - `config/` — default configuration.
 - `session/` — session launcher and desktop entry.
-- `shell/services/MRXBackend.qml` — legacy QML shell-to-WM adapter reference; the selected host will use the stable MRX IPC contract.
+- `shell/services/MRXBackend.qml` — shell-to-WM adapter.
 - `docs/BUILDING.md` — build and dependency guidance.
 
 The keybinding viewer can display a user-provided `~/.config/mrx/sxhkdrc` reference file; it does not register those shortcuts with MRX. The Rust WM currently provides these built-in global bindings:
@@ -206,7 +209,7 @@ The keybinding viewer can display a user-provided `~/.config/mrx/sxhkdrc` refere
 - `Super+Left` / `Super+Right`: switch to the previous/next workspace.
 - `Super+Q`: politely close the focused window.
 
-Global shell shortcut registration and an editable MRX keybinding manager are not implemented yet. Imported end4/Hyprland shortcuts must not be assumed to work in an MRX session.
+Global Quickshell shortcut registration and an editable MRX keybinding manager are not implemented yet. Imported end4/Hyprland shortcuts must not be assumed to work in an MRX session.
 
 ## Development and testing
 
@@ -237,7 +240,7 @@ CI validates automated software behavior only; it does not establish full visual
 - **Phase 1 — Window manager:** ICCCM/EWMH correctness, RandR, workspaces, layouts and real-client validation.
 - **Phase 2 — Desktop core:** IPC events, typed settings, health and recovery.
 - **Phase 3 — Graphics:** capture, damage tracking, renderer and workspace animation feasibility.
-- **Phase 4 — Shell:** implement the independent Qt Quick 6 / QML host, MRX-backed actions, accessibility and visual consistency.
+- **Phase 4 — Shell:** complete QML audit, MRX-backed actions, accessibility and visual consistency.
 - **Phase 5 — Release:** installer/rollback, VM validation, diagnostics and reproducible artifacts.
 
 Follow the live checklists in [ROADMAP.md](ROADMAP.md). The phases are deliberately not marked complete until their acceptance criteria have evidence.

@@ -520,6 +520,7 @@ wait_for_log_count "[MRX-POPUP] shown mode= popup" 2
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
 
+if [[ "${MRX_QT_POPUP_STRESS:-0}" == "1" ]]; then
 # Stress the pooled popup for 1,000 open/close cycles.
 focus_before_stress="$focused_window"
 rss_before_kb="$(awk '/^VmRSS:/ { print $2; exit }' "/proc/$qt_pid/status")"
@@ -584,6 +585,9 @@ rss_growth_kb=$((rss_after_kb - rss_before_kb))
     exit 1
 }
 echo "PASS: 1,000 popup cycles reused one X11 window with stable focus, panel count and bounded RSS"
+else
+    echo "SKIP: 1,000-cycle popup stress (run workflow_dispatch: Qt Quick popup stress)"
+fi
 
 # Remove the right monitor while its panel-owned popup is open.
 shown_before_remove="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"

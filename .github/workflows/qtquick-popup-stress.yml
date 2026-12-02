@@ -1,0 +1,40 @@
+name: Qt Quick popup stress
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qtquick-popup-stress-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  popup-stress:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install Arch Linux Qt/X11 test dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel git curl pkgconf jq python \
+            libx11 libxcb libxrandr libxfixes libxcomposite libxdamage libxrender libxext libxinerama libxpresent \
+            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth xdotool mesa \
+            xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms libxkbcommon-x11 \
+            quickshell dbus procps-ng qt6-5compat qt6-positioning qt6-base qt6-declarative qt6-shadertools cmake ninja syntax-highlighting
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Build Rust WM and Qt Quick host
+        run: |
+          cargo build --workspace
+          cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/qtquick-probe --parallel
+      - name: Lint Qt Quick QML
+        run: /usr/lib/qt6/bin/qmllint --max-warnings 0 prototype/qtquick/qml/panel.qml prototype/qtquick/qml/popup.qml
+      - name: Run full Qt/Xvfb smoke with 1,000-cycle popup stress enabled
+        env:
+          MRX_QT_POPUP_STRESS: "1"
+        run: bash ./tests/qtquick-prototype-smoke.sh

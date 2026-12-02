@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `46386d5ac70e72c568b4df5d3bb5f52248c1ea45` (`test(qtquick): compare focus with Xlib sentinel safely`)  
-> **Latest inspected CI:** [Run #1070](https://github.com/manivelx/MRX-Desktop/actions/runs/46872957949) on `46386d5` — both Rust and Arch jobs passed. Arch passed Rust format/tests/Clippy/build, Qt Quick C++ build, zero-warning QML lint, 1,000-cycle popup stress (same XID, one popup/two panel windows, unchanged X input focus and RSS growth <=64 MiB), monitor removal while popup open and re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release and package validation.
+> **Latest inspected branch HEAD before this checklist update:** `acd3340da622c0a3ae765a68211ebfbc3c9ba913` (`docs(mrx): record 1000-cycle popup stress validation`)  
+> **Latest inspected CI:** [Run #1071](https://github.com/manivelx/MRX-Desktop/actions/runs/46873963969) on `acd3340` — both Rust and Arch jobs passed. Arch passed Qt Quick C++ build, zero-warning QML lint, 1,000-cycle popup stress, monitor removal/re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release and package validation.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
@@ -147,22 +147,21 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] Verify no compositor owner is detected and the no-compositor panel background is opaque `#111318` using X11 pixel sampling (CI #1035). The composited alpha path and actual GT 740 presentation remain pending.
 - [x] Verify panel does not steal focus and workspace-chip clicks preserve active application focus (CI #1023 and #1028).
 - [x] Use XFixes 2.0 ShapeInput to restrict panel input to QML interactive controls; verify blank panel areas pass pointer events through to an underlying X11 window while workspace controls still work (CI #1042).
-- [ ] Verify multi-monitor layout and monitor hotplug, including popup-open case.
+- [x] Verify two-monitor layout and monitor hotplug, including popup-open removal and re-add recovery (CI #1067).
 - [x] Validate Rust WM dock/strut/workarea/focus and monitor-local workspace/cross-monitor movement with the existing Xvfb integration suite (CI #1030).
 - [x] Verify the Qt popup is override-redirect and obtains pointer/keyboard grabs while MRX WM is running (CI #1028 and #1030).
 - [x] Assert popup WM_TRANSIENT_FOR points to the panel and the override-redirect popup is excluded from _NET_CLIENT_LIST_STACKING (CI #1035).
 - [ ] Verify actual popup topmost stacking order and focus behavior under MRX WM/compositor; current assertions do not prove visual stacking order.
 
-## Phase 4 — Popup and overlay lifecycle
-
-- [ ] Verify existing pointer/keyboard grab acquisition and release on target X server.
-- [ ] Verify Escape and outside-click dismissal.
+### Phase 4 — Popup and overlay lifecycle
+- [x] Verify pointer/keyboard grab acquisition and release under the isolated Xvfb X server (CI #1070).
+- [x] Verify Escape and outside-click dismissal under Xvfb (CI #1070).
 - [ ] Verify grab-failure path and utility-window fallback.
-- [ ] Verify transient parent, popup stacking and focus preservation.
-- [ ] Run dedicated 1,000-cycle popup stress test; verify pooled window reuse, no stale grabs/windows/focus leaks/resource growth.
-- [ ] Verify compositor and no-compositor behavior.
-- [ ] Verify monitor hotplug while popup is open.
-- [ ] Repeat with MRX compositor when available.
+- [x] Verify transient parent, popup reuse, X input focus preservation and monitor-removal dismissal under Xvfb (CI #1070). Visual topmost stacking under the MRX compositor remains unverified.
+- [x] Implement and execute the 1,000-cycle popup stress: same pooled XID, one popup/two panel windows, unchanged X input focus, RSS growth <=64 MiB (CI #1070).
+- [x] Verify no-compositor opaque panel fallback under Xvfb (CI #1035).
+- [x] Verify monitor hotplug while popup is open, including right-panel removal and re-add recovery (CI #1067).
+- [ ] Repeat popup/overlay acceptance with the MRX compositor when available.
 
 ## Phase 5 — Automated integration and regression
 
@@ -173,7 +172,7 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1042).
 - [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1042); these are software-rendered CI paths, not physical GPU validation.
 - [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1042).
-- [ ] Keep 1,000-cycle stress test as dedicated/manual test, not routine fast CI.
+- [x] Keep 1,000-cycle stress as a dedicated manual `workflow_dispatch` workflow, not routine fast CI. The same stress assertions passed in CI #1070 before extraction; manual workflow is `.github/workflows/qtquick-popup-stress.yml`.
 
 ## Phase 6 — Physical GT 740 acceptance
 

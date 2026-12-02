@@ -8,6 +8,10 @@
 #include "ipc_client.h"
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QQuickItem>
+#include <QRect>
+#include <QVector>
+#include <QtMath>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QSurfaceFormat>
@@ -30,6 +34,8 @@
 #include <X11/Xlib.h>
 #include <xcb/xcb.h>
 #include <xcb/xproto.h>
+#include <xcb/shape.h>
+#include <xcb/xfixes.h>
 
 void mrxQtMessageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message) {
     const char *level = "INFO";
@@ -64,6 +70,18 @@ public:
             connection_ = nullptr;
             return;
         }
+
+        const auto *xfixesExtension = xcb_get_extension_data(connection_, &xcb_xfixes_id);
+        if (xfixesExtension && xfixesExtension->present) {
+            std::unique_ptr<xcb_xfixes_query_version_reply_t, decltype(&std::free)> version(
+                xcb_xfixes_query_version_reply(connection_,
+                    xcb_xfixes_query_version(connection_, XCB_XFIXES_MAJOR_VERSION,
+                                             XCB_XFIXES_MINOR_VERSION), nullptr),
+                &std::free);
+            xfixesAvailable_ = version && version->major_version >= 2;
+        }
+        if (!xfixesAvailable_)
+            qWarning() << "[MRX-X11] XFixes 2.0 input-shape support is unavailable";
 
         const int screenNumber = DefaultScreen(native->display());
         const xcb_setup_t *setup = xcb_get_setup(connection_);
@@ -110,6 +128,49 @@ public:
     int screenWidth() const { return screenWidth_; }
     int screenHeight() const { return screenHeight_; }
     bool compositorAvailable() const { return compositingAvailable_; }
+
+    bool setPanelInputRegion(WId id, const QVector<QRect> &inputRects) const {
+        if (!valid_ || !xfixesAvailable_ || !connection_ || !id || inputRects.isEmpty())
+            return false;
+
+        QVector<xcb_rectangle_t> rectangles;
+        rectangles.reserve(inputRects.size());
+        for (const QRect &rect : inputRects) {
+            if (rect.isEmpty() || rect.x() < 0 || rect.y() < 0 ||
+                rect.x() > INT16_MAX || rect.y() > INT16_MAX ||
+                rect.width() > UINT16_MAX || rect.height() > UINT16_MAX)
+                continue;
+            rectangles.append(xcb_rectangle_t{
+                static_cast<int16_t>(rect.x()),
+                static_cast<int16_t>(rect.y()),
+                static_cast<uint16_t>(rect.width()),
+                static_cast<uint16_t>(rect.height())
+            });
+        }
+        if (rectangles.isEmpty())
+            return false;
+
+        const xcb_xfixes_region_t region = xcb_generate_id(connection_);
+        const auto createCookie = xcb_xfixes_create_region_checked(
+            connection_, region, static_cast<uint32_t>(rectangles.size()), rectangles.constData());
+        if (xcb_generic_error_t *error = xcb_request_check(connection_, createCookie)) {
+            qWarning() << "[MRX-X11] Failed to create panel input region, X error=" << error->error_code;
+            std::free(error);
+            return false;
+        }
+
+        const auto shapeCookie = xcb_xfixes_set_window_shape_region_checked(
+            connection_, static_cast<xcb_window_t>(id), XCB_SHAPE_SK_INPUT, 0, 0, region);
+        xcb_generic_error_t *shapeError = xcb_request_check(connection_, shapeCookie);
+        xcb_xfixes_destroy_region(connection_, region);
+        xcb_flush(connection_);
+        if (shapeError) {
+            qWarning() << "[MRX-X11] Failed to apply panel input region, X error=" << shapeError->error_code;
+            std::free(shapeError);
+            return false;
+        }
+        return true;
+    }
 
     bool setPanelRole(WId id, uint32_t panelHeight) const {
         if (!valid_ || !id)
@@ -174,6 +235,7 @@ private:
     int screenHeight_ = 0;
     bool valid_ = false;
     bool compositingAvailable_ = false;
+    bool xfixesAvailable_ = false;
 };
 class PopupView final : public QQuickView {
 public:
@@ -465,6 +527,47 @@ int main(int argc, char **argv) {
         return 6;
     }
     qInfo() << "[MRX-STARTUP] panel EWMH properties published before map";
+    auto updatePanelInputRegion = [&panel, &x11] {
+        QQuickItem *rootItem = panel.rootObject();
+        if (!rootItem)
+            return;
+
+        QVector<QRect> inputRects;
+        const qreal scale = panel.devicePixelRatio();
+        const QRect panelBounds(0, 0, qRound(panel.width() * scale),
+                                qRound(panel.height() * scale));
+        const auto items = rootItem->findChildren<QQuickItem *>();
+        for (QQuickItem *item : items) {
+            const QString name = item->objectName();
+            if (name != QStringLiteral("mrxWorkspaceInput") &&
+                name != QStringLiteral("mrxSystemInput"))
+                continue;
+            if (!item->isVisible())
+                continue;
+
+            const QRectF sceneRect = item->mapRectToScene(item->boundingRect());
+            const int left = qFloor(sceneRect.left() * scale);
+            const int top = qFloor(sceneRect.top() * scale);
+            const int right = qCeil(sceneRect.right() * scale);
+            const int bottom = qCeil(sceneRect.bottom() * scale);
+            const QRect rect = QRect(left, top, right - left, bottom - top)
+                                   .intersected(panelBounds);
+            if (!rect.isEmpty())
+                inputRects.append(rect);
+        }
+
+        if (inputRects.isEmpty()) {
+            qWarning() << "[MRX-X11] No interactive QML controls found for panel input region";
+            return;
+        }
+        if (!x11.setPanelInputRegion(panel.winId(), inputRects)) {
+            qWarning() << "[MRX-X11] Could not apply selective panel input region";
+            return;
+        }
+        qInfo() << "[MRX-X11] panel input region updated rectangles=" << inputRects.size();
+    };
+
+    updatePanelInputRegion();
     QObject::connect(&panel, &QQuickWindow::sceneGraphInitialized,
                      &panel, [&panel] { logRenderer(&panel); }, Qt::DirectConnection);
 
@@ -497,6 +600,10 @@ int main(int argc, char **argv) {
                  static_cast<int>(panel.visibility()));
     std::fflush(stderr);
     qInfo() << "[MRX-STARTUP] panel shown";
+    QTimer::singleShot(0, &panel, updatePanelInputRegion);
+    QObject::connect(&ipc, &IpcClient::snapshotChanged, &panel, [&panel, updatePanelInputRegion] {
+        QTimer::singleShot(0, &panel, updatePanelInputRegion);
+    });
 
     std::atomic<uint64_t> panelFrames{0};
     std::atomic<uint64_t> popupFrames{0};

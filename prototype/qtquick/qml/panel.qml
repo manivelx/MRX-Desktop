@@ -74,6 +74,7 @@ Item {
                         }
 
                         MouseArea {
+                            objectName: "mrxWorkspaceInput"
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: root.mrxIpc.switchWorkspace(workspaceDelegate.modelData.id)
@@ -107,6 +108,7 @@ Item {
                     font.pixelSize: 13
                 }
                 MouseArea {
+                    objectName: "mrxSystemInput"
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.popupController.showPopup()

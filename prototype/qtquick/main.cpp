@@ -527,7 +527,7 @@ int main(int argc, char **argv) {
         return 6;
     }
     qInfo() << "[MRX-STARTUP] panel EWMH properties published before map";
-    auto updatePanelInputRegion = [&panel, &x11] {
+    auto updatePanelInputRegion = [&panel, &x11, &ipc] {
         QQuickItem *rootItem = panel.rootObject();
         if (!rootItem)
             return;

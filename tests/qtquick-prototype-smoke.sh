@@ -8,7 +8,7 @@ ctl="$root/target/debug/mrxctl"
 for file in "$binary" "$wm" "$ctl"; do
     [[ -x "$file" ]] || { echo "Required executable is missing: $file" >&2; exit 1; }
 done
-for command_name in xvfb-run xdotool xprop xwininfo python3 timeout cc; do
+for command_name in xvfb-run xdotool xprop xwininfo python3 timeout cc xrandr; do
     command -v "$command_name" >/dev/null || {
         echo "Required test command is missing: $command_name" >&2
         exit 1
@@ -86,6 +86,9 @@ print_qt_diagnostics() {
     echo "----- end Qt diagnostics -----" >&2
 }
 
+xrandr --setmonitor MRX-LEFT 640/169x1024/270+0+0 none
+xrandr --setmonitor MRX-RIGHT 640/169x1024/270+640+0 none
+xrandr --listmonitors
 "$wm" >"$wm_log" 2>&1 &
 wm_pid=$!
 
@@ -107,6 +110,19 @@ done
     echo "Timed out waiting for MRX WM IPC" >&2
     exit 1
 }
+"$ctl" snapshot >"$runtime/wm-monitor-snapshot.json"
+python3 - "$runtime/wm-monitor-snapshot.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    snapshot = json.load(source)
+snapshot = snapshot.get("snapshot", snapshot)
+names = {monitor.get("name") for monitor in snapshot.get("monitors", [])}
+expected = {"MRX-LEFT", "MRX-RIGHT"}
+if not expected.issubset(names):
+    raise SystemExit(f"MRX WM did not expose both RandR monitor objects: {sorted(names)!r}")
+print("PASS: MRX WM snapshot exposes two explicit RandR monitor objects")
+PY
 probe_log="$runtime/input-probe.log"
 "$probe" >"$probe_log" 2>&1 &
 probe_pid=$!
@@ -227,6 +243,7 @@ wait_for_log "[MRX] X11 prototype started"
 wait_for_log "[MRX-GL]"
 wait_for_log "[MRX-X11] compositor-selection-owner= false"
 wait_for_log "[MRX-IPC] snapshot"
+wait_for_log "[MRX-SCREEN] initial count="
 wait_for_log "[MRX-X11] panel input region snapshot-ready"
 
 panel_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Panel$')"

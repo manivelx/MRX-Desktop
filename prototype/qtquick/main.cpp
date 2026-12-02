@@ -9,6 +9,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QQuickItem>
+#include <QScreen>
 #include <QRect>
 #include <QVector>
 #include <QtMath>
@@ -450,6 +451,21 @@ int main(int argc, char **argv) {
     QLoggingCategory::setFilterRules(QStringLiteral("*.debug=true\n*.info=true\n*.warning=true\n*.critical=true"));
     qInstallMessageHandler(mrxQtMessageHandler);
     qInfo() << "[MRX-STARTUP] QGuiApplication constructed";
+    const auto logScreen = [](const char *event, QScreen *screen) {
+        if (!screen)
+            return;
+        qInfo().noquote() << "[MRX-SCREEN]" << event << "name=" << screen->name()
+                          << "geometry=" << screen->geometry()
+                          << "dpr=" << screen->devicePixelRatio();
+    };
+    qInfo() << "[MRX-SCREEN] initial count=" << QGuiApplication::screens().size();
+    for (QScreen *screen : QGuiApplication::screens())
+        logScreen("initial", screen);
+    QObject::connect(&app, &QGuiApplication::screenAdded, &app,
+                     [logScreen](QScreen *screen) { logScreen("added", screen); });
+    QObject::connect(&app, &QGuiApplication::screenRemoved, &app,
+                     [logScreen](QScreen *screen) { logScreen("removed", screen); });
+
     QCoreApplication::setApplicationName("mrx-qtquick-probe");
     QQuickWindow::setDefaultAlphaBuffer(true);
     QQuickWindow::setGraphicsApi(graphicsApi == "opengl"

@@ -80,7 +80,11 @@ print_qt_diagnostics() {
     echo "----- complete Qt stdout/stderr: $log_file -----" >&2
     cat "$log_file" >&2 2>/dev/null || true
     echo "----- MRX WM process -----" >&2
-    ps -o pid,ppid,stat,etime,args -p "$wm_pid" >&2 || true
+    if [[ -n "$wm_pid" ]]; then
+        ps -o pid,ppid,stat,etime,args -p "$wm_pid" >&2 || true
+    else
+        echo "MRX WM process is not running (wm_pid is unset)" >&2
+    fi
     echo "----- MRX WM stdout/stderr: $wm_log -----" >&2
     cat "$wm_log" >&2 2>/dev/null || true
     echo "----- end Qt diagnostics -----" >&2
@@ -834,8 +838,9 @@ done
 }
 
 # A separate popup interaction must still be processed while the command socket is stalled.
+stalled_popup_shows_before="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
 xdotool mousemove 1719 38 click 1
-wait_for_log_count "[MRX-POPUP] shown mode= popup" 29
+wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((stalled_popup_shows_before + 1))"
 wait_for_log "[MRX-IPC] MRX IPC command timed out"
 kill -0 "$qt_pid"
 echo "PASS: stalled command response times out while Qt remains interactive and renders"

@@ -520,22 +520,50 @@ wait_for_log_count "[MRX-POPUP] shown mode= popup" 2
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
 
-# Reuse the same popup window repeatedly; no per-open QML/window allocation.
-for cycle in $(seq 1 25); do
-    xdotool mousemove 1719 38 click 1
-    wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((cycle + 2))"
+# Stress the pooled popup for 1,000 open/close cycles.
+focus_before_stress="$(xdotool getwindowfocus)"
+rss_before_kb="$(awk '/^VmRSS:/ { print $2; exit }' "/proc/$qt_pid/status")"
+xdotool mousemove 1719 38
+for cycle in $(seq 1 1000); do
+    xdotool click 1
+    sleep 0.01
     xdotool key Escape
-    wait_for_log_count "[MRX-POPUP] dismissed= escape" "$((cycle + 1))"
+    sleep 0.01
 done
-xdotool mousemove 1719 38 click 1
-wait_for_log_count "[MRX-POPUP] shown mode= popup" 28
+wait_for_log_count "[MRX-POPUP] shown mode= popup" 1002
+wait_for_log_count "[MRX-POPUP] dismissed= escape" 1001
+xdotool click 1
+wait_for_log_count "[MRX-POPUP] shown mode= popup" 1003
 popup_id_after="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
 [[ "$popup_id_after" == "$popup_id" ]] || {
     echo "Popup was recreated instead of reusing its pooled X11 window" >&2
     exit 1
 }
+mapfile -t popup_windows_after_stress < <(xdotool search --name '^MRX Qt Quick Prototype Popup$' 2>/dev/null || true)
+[[ "${#popup_windows_after_stress[@]}" -eq 1 && "${popup_windows_after_stress[0]}" == "$popup_id" ]] || {
+    printf 'Popup X11 window count grew during stress: %s\\n' "${#popup_windows_after_stress[@]}" >&2
+    printf '%s\\n' "${popup_windows_after_stress[@]}" >&2
+    exit 1
+}
+mapfile -t panels_after_stress < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+[[ "${#panels_after_stress[@]}" -eq 2 ]] || {
+    echo "Panel window count changed during popup stress" >&2
+    exit 1
+}
 xdotool key Escape
-wait_for_log_count "[MRX-POPUP] dismissed= escape" 27
+wait_for_log_count "[MRX-POPUP] dismissed= escape" 1002
+focus_after_stress="$(xdotool getwindowfocus)"
+[[ "$focus_after_stress" == "$focus_before_stress" ]] || {
+    printf 'Focus leaked across popup stress: before=%s after=%s\\n' "$focus_before_stress" "$focus_after_stress" >&2
+    exit 1
+}
+rss_after_kb="$(awk '/^VmRSS:/ { print $2; exit }' "/proc/$qt_pid/status")"
+rss_growth_kb=$((rss_after_kb - rss_before_kb))
+(( rss_growth_kb <= 65536 )) || {
+    printf 'Popup RSS grew by %s KiB over 1,000 cycles (limit 65536 KiB)\\n' "$rss_growth_kb" >&2
+    exit 1
+}
+echo "PASS: 1,000 popup cycles reused one X11 window with stable focus, panel count and bounded RSS"
 
 # Remove the right monitor while its panel-owned popup is open.
 shown_before_remove="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"

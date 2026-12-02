@@ -1,9 +1,9 @@
 # MRX Desktop — Development Checklist
 
-> **Live phase:** Phase 3 — X11 panel and Rust WM integration  
+> **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `af0b9c20150bd1f05b72ab345330203ddbba27e1` (`fix(qtquick): refresh monitor workspace controls after snapshots`)  
-> **Latest inspected CI:** [Run #1061](https://github.com/manivelx/MRX-Desktop/actions/runs/46868141648) on `af0b9c2` — both Rust and Arch jobs passed. Arch passed Rust format/tests/Clippy/build, Qt Quick C++ build, zero-warning QML lint, two-monitor Qt/Xvfb smoke, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release build and package-release validation. The smoke verifies two monitor-local panels, workspace controls and partial-strut x-ranges. CI uses software rendering; physical GT 740 and live physical hotplug acceptance remain pending.
+> **Latest inspected branch HEAD before this checklist update:** `7d50c5076a8ec0958393f9c48cd4e4f8bc73a216` (`test(qtquick): await post-geometry input-region refresh`)  
+> **Latest inspected CI:** [Run #1067](https://github.com/manivelx/MRX-Desktop/actions/runs/46871279854) on `7d50c50` — both Rust and Arch jobs passed. Arch passed Rust format/tests/Clippy/build, Qt Quick C++ build, zero-warning QML lint, full two-monitor Qt/Xvfb smoke including popup-open monitor removal and re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release build and package-release validation. Physical GT 740/NVIDIA 470 and real multi-output hotplug remain pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
@@ -30,6 +30,15 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 ## Latest validation notes
 
 - CI #1056 passed on commit `53332b5`: corrected System-popup click coordinates for the 1920px QML panel; both Rust and Arch jobs passed, including QML lint and the full Qt/Xvfb smoke. Physical GT 740 acceptance remains pending.
+
+## Latest validation — monitor hotplug and popup recovery
+
+- CI #1067 passed both Rust and Arch jobs on `7d50c50`.
+- The Qt/Xvfb smoke creates two RandR logical monitors and verifies two Qt panel windows, left/right placement, independent `_NET_WM_STRUT_PARTIAL` x-ranges, no incorrect root-wide legacy struts, root workarea, per-monitor workspace controls and popup transient parent/grabs/dismissal.
+- The live hotplug scenario opens the shared popup on `MRX-RIGHT`, deletes that RandR monitor, verifies `monitor-removed` popup dismissal and removal of only the right panel, then re-adds the monitor and verifies the panel is recreated, its final geometry/input region is ready, the same popup window is reused and its transient parent is rebound to the new right panel.
+- Rust unit test `adjacent_monitor_local_top_struts_reserve_each_monitor_independently` verifies left/right 960x1080 monitor workareas independently reserve 76px at the top.
+- Phase 3 software/Xvfb acceptance is complete: Qt panel-per-monitor, IPC monitor-local workspace actions, partial struts/workarea, RandR hotplug and popup-on-hotplug recovery are verified. This does not claim physical monitor or GT 740 acceptance; those remain Phase 6.
+- Phase 4 is now active. Existing smoke covers pointer/keyboard grab acquisition, Escape/outside-click dismissal, transient parent, stacking exclusion and popup reuse. The remaining explicit lifecycle gate is a 1,000-cycle stress test with stable window count, no stale grabs/focus leaks and bounded resource growth. MRX compositor repetition remains blocked until that compositor is available.
 
 ## Latest validation — per-monitor Qt panels
 

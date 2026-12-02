@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 3 — X11 panel and Rust WM integration  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `5d2c419666d4bac9d2872182e08665ac4f0e1a86` (`test(x11): record Qt screen topology with RandR monitors`)  
-> **Latest inspected CI:** [Run #1044](https://github.com/manivelx/MRX-Desktop/actions/runs/46857760068) on `5d2c419` — Rust job passed; Arch passed Rust format/tests/Clippy/build, Qt host build and zero-warning QML lint, then failed in the new multi-monitor smoke fixture. `xrandr --listmonitors` reported only the automatic `screen` monitor, so the WM snapshot did not contain the expected `MRX-LEFT`/`MRX-RIGHT` objects. The previous full workflow [#1043](https://github.com/manivelx/MRX-Desktop/actions/runs/46857039236) passed on both jobs. The #1044 failure is currently attributed to the Xvfb/RandR fixture; monitor-object creation is not yet independently verified. CI uses software rendering; physical GT 740 acceptance remains pending.
+> **Latest inspected branch HEAD before this checklist update:** `497e30b4fe99652354e61427c6e82850e6a0b44c` (`test(x11): restore verified RandR monitor fixture geometry`)  
+> **Latest inspected CI:** [Run #1048](https://github.com/manivelx/MRX-Desktop/actions/runs/46859397564) on `497e30b` is running. It restores the earlier proven 1920x1080 Xvfb framebuffer and two adjacent 960x1080 RandR logical monitors after #1044/#1047 showed that the smaller 1280x1024 fixture exposed only a single `screen` monitor. The #1048 result is not yet known. CI #1043 was the last fully passing workflow on both jobs. CI uses software rendering; physical GT 740 acceptance remains pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
@@ -30,6 +30,14 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 ## Latest validation notes
 
 ## Latest validation — multi-monitor fixture investigation
+
+- CI #1044 and #1047 failed at the first two-monitor smoke assertion. Their Xvfb server was configured at 1280x1024 and exposed one RandR output (`screen`); the requested 640x1024 synthetic monitor objects were not present after `xrandr --setmonitor`.
+- The extra #1047 diagnostics confirmed xrandr 1.5.4 and server RandR 1.6, but the log showed the Xvfb framebuffer maximum was also 1280x1024. RandR reported one output, `screen`.
+- Historical repository commits show the established virtual two-monitor setup used Xvfb at 1920x1080 and two adjacent 960x1080 logical monitors: `e736d66` configured the larger framebuffer; `07359e0` restored 1920x1080 before successful monitor-object testing; the earlier multi-monitor smoke asserted exact geometry and independent monitor-local workspaces.
+- Commit `497e30b` restores that known-good geometry and monitor setup in `tests/qtquick-prototype-smoke.sh`. CI #1048 is pending; success is not claimed until its Arch smoke step and both jobs finish.
+- Source review confirms the WM already selects RandR screen/CRTC/output/resource notifications, handles both RandR resource and screen-change events, and periodically reconciles monitor objects. No WM discovery defect is established by the failed fixture.
+- The Qt prototype still creates one panel at `(0, 0, screenWidth, 76)` and publishes one full-width strut. Its README explicitly documents that this is a single-monitor prototype reservation, not a production per-monitor panel manager. This remains implementation work even if the virtual monitor fixture passes.
+- Keep multi-monitor layout/hotplug, popup-open hotplug, popup stacking and focus acceptance unchecked until explicit tests prove them.
 
 - Branch HEAD `5d2c419666d4bac9d2872182e08665ac4f0e1a86` adds QScreen topology logging and a two-monitor smoke assertion.
 - CI #1044 failed only in the Arch Qt Quick smoke after Rust tests/Clippy/build, Qt host build and zero-warning QML lint passed. The test output showed exactly one RandR monitor (`screen`); MRX WM therefore correctly did not report the expected `MRX-LEFT` and `MRX-RIGHT` objects.

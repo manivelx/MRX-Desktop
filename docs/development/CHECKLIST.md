@@ -2,14 +2,14 @@
 
 > **Live phase:** Phase 3 — X11 panel and Rust WM integration  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `837a6cb06e8c2a2b40fac5d05a540d813111765b`  
-> **Latest inspected CI:** [Run #1035](https://github.com/manivelx/MRX-Desktop/actions/runs/46853210517) on `837a6cb` — both Rust and Arch jobs passed. The Arch smoke verified the no-compositor panel pixel is opaque `#111318`, popup transient-parent ownership and exclusion from WM-managed stacking, stalled-command responsiveness/recovery, and both graphics APIs. IPC v3 negative paths, Xvfb/Xephyr/Quickshell/installer/static regressions, release build and package checks passed. CI uses Mesa software rendering; physical GT 740 acceptance remains pending.
+> **Latest inspected branch HEAD before this checklist update:** `387c9f2a82d1744b358594d567d7ed457493cfd7`  
+> **Latest inspected CI:** [Run #1042](https://github.com/manivelx/MRX-Desktop/actions/runs/46856248930) on `387c9f2` — both Rust and Arch jobs passed. The Arch Qt Quick smoke verifies XFixes selective input regions: a blank panel area passes pointer input to an underlying X11 window while workspace controls remain interactive. Opaque fallback pixel, popup transient-parent/stacking exclusion, stalled-command responsiveness/recovery, IPC v3 negative paths, regressions, release build and package checks also passed. CI uses Mesa software rendering; physical GT 740 acceptance remains pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Latest validation — Qt Quick and IPC smoke
 
-CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus assertions. CI #1032 added popup transient-parent and WM-stacking-exclusion assertions. CI #1034 failed because my new opaque-pixel test was inserted with malformed shell syntax (`unexpected EOF while looking for matching ')'`); commit `837a6cb` repaired the script. CI #1035 passed and confirmed the opaque `#111318` pixel, popup ownership assertions, stalled-command responsiveness/recovery and existing regressions. All CI graphics paths use software rendering and do not validate GT 740/NVIDIA 470. Do not weaken any assertions.
+CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus assertions. CI #1035 passed the opaque `#111318` fallback and popup ownership checks. CI #1038-1039 caught a malformed panel-ID line in the newly expanded smoke harness; the script was rebuilt from the known-good version. CI #1040 then showed that QObject traversal missed dynamic Repeater workspace controls, leaving only the system button in the input region. The adapter now traverses QQuickItem visual children and requires a snapshot-ready workspace-control region; CI #1042 passed the blank-area click-through and workspace-control interaction tests. All CI graphics paths use software rendering and do not validate GT 740/NVIDIA 470. Do not weaken any assertions.
 
 
 
@@ -81,13 +81,13 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 
 ## Phase 3 — X11 panel and Rust WM integration
 
-- [x] Reuse Qt's native XCB connection for atom discovery, compositor-selection lookup and EWMH property writes. The adapter borrows the connection and never disconnects it or consumes Qt-owned events (CI #1035).
+- [x] Reuse Qt's native XCB connection for atom discovery, compositor-selection lookup and EWMH property writes. The adapter borrows the connection and never disconnects it or consumes Qt-owned events (CI #1042).
 - [x] Preserve create → EWMH properties → map/show ordering on Qt's shared XCB connection (source review and CI #1028 X11 smoke).
 - [x] Verify dock window type, partial/legacy struts, sticky/all-desktop and skip-taskbar/skip-pager (CI #1028).
 - [x] Verify root workarea reflects the panel strut (CI #1023 and #1028).
 - [x] Verify no compositor owner is detected and the no-compositor panel background is opaque `#111318` using X11 pixel sampling (CI #1035). The composited alpha path and actual GT 740 presentation remain pending.
 - [x] Verify panel does not steal focus and workspace-chip clicks preserve active application focus (CI #1023 and #1028).
-- [ ] Verify click-through outside interactive controls.
+- [x] Use XFixes 2.0 ShapeInput to restrict panel input to QML interactive controls; verify blank panel areas pass pointer events through to an underlying X11 window while workspace controls still work (CI #1042).
 - [ ] Verify multi-monitor layout and monitor hotplug, including popup-open case.
 - [x] Validate Rust WM dock/strut/workarea/focus and monitor-local workspace/cross-monitor movement with the existing Xvfb integration suite (CI #1030).
 - [x] Verify the Qt popup is override-redirect and obtains pointer/keyboard grabs while MRX WM is running (CI #1028 and #1030).
@@ -107,13 +107,13 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 
 ## Phase 5 — Automated integration and regression
 
-- [x] Run full CI after latest commits; CI #1035 passed on both Rust and Arch jobs.
+- [x] Run full CI after latest commits; CI #1042 passed on both Rust and Arch jobs.
 - [x] Pass Rust format, tests, Clippy, debug and release builds (CI #1028).
-- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1035).
-- [x] Pass Qt C++ build and warning-free qmllint (CI #1035).
-- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1035).
-- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1035); these are software-rendered CI paths, not physical GPU validation.
-- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1035).
+- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1042).
+- [x] Pass Qt C++ build and warning-free qmllint (CI #1042).
+- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1042).
+- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1042); these are software-rendered CI paths, not physical GPU validation.
+- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1042).
 - [ ] Keep 1,000-cycle stress test as dedicated/manual test, not routine fast CI.
 
 ## Phase 6 — Physical GT 740 acceptance
@@ -122,7 +122,7 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [ ] Record CachyOS, kernel, Qt, QPA and renderer versions.
 - [ ] Verify startup and sustained stability.
 - [ ] Verify panel, popup, focus, workspace and compositor behavior.
-- [ ] Verify click-through and monitor hotplug.
+- [ ] Verify multi-monitor panel layout and monitor hotplug while a popup is open.
 - [ ] Compare OpenGL and Qt software paths on target hardware.
 - [ ] Measure startup, idle CPU/RAM, frame pacing and interaction latency; set thresholds after baseline.
 - [ ] Document failures and limitations.
@@ -163,6 +163,11 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | [CI #1032](https://github.com/manivelx/MRX-Desktop/actions/runs/46852060724) | **Passed** | Both Rust and Arch jobs passed. Added popup transient-parent and WM-managed-stacking exclusion assertions; Qt smoke, stalled-command responsiveness/recovery, IPC negative paths, regressions, release and package checks passed. Mesa software rendering only; not GT 740 validation. |
 | [CI #1034](https://github.com/manivelx/MRX-Desktop/actions/runs/46852795512) | **Failed** | New opaque-fallback smoke insertion malformed a shell command substitution; `bash` reported `unexpected EOF while looking for matching ')'` before the interactive smoke began. Corrected in `837a6cb`. |
 | [CI #1035](https://github.com/manivelx/MRX-Desktop/actions/runs/46853210517) | **Passed** | Both Rust and Arch jobs passed. Opaque no-compositor panel pixel, popup transient-parent/stacking exclusion, stalled-command responsiveness/recovery, IPC negative paths, regression suite, release and package checks passed. Mesa software rendering only; not GT 740 validation. |
+| [CI #1038](https://github.com/manivelx/MRX-Desktop/actions/runs/46854887703) | **Failed** | First XFixes selective-input smoke harness edit truncated the panel-ID shell assignment; the interactive test did not start. Rebuilt the harness from the last known-good version. |
+| [CI #1039](https://github.com/manivelx/MRX-Desktop/actions/runs/46855300467) | **Failed** | The restored harness reached the no-compositor pixel assertion but sampled the panel before it was unobscured; fixed by lowering the underlying probe and waiting for the rendered opaque frame. |
+| [CI #1040](https://github.com/manivelx/MRX-Desktop/actions/runs/46855636161) | **Failed** | XFixes input region initially included only the system control because QObject traversal missed dynamic workspace Repeater items; fixed with visual child-item traversal and a snapshot-ready guard. |
+| [CI #1041](https://github.com/manivelx/MRX-Desktop/actions/runs/46856164723) | **Cancelled** | Superseded by the IPC snapshot capture correction before completion. |
+| [CI #1042](https://github.com/manivelx/MRX-Desktop/actions/runs/46856248930) | **Passed** | Both Rust and Arch jobs passed. XFixes blank-area click-through, workspace-control interaction, opaque fallback pixel, popup ownership, stalled-command responsiveness/recovery, IPC negative paths, regressions, release and package checks passed. Mesa software rendering only; not GT 740 validation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -191,6 +196,11 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | `39c9be8` | Committed | Added popup assertions for `WM_TRANSIENT_FOR` panel ownership and exclusion from `_NET_CLIENT_LIST_STACKING`; CI #1032 passed. |
 | `d90aa48` | Committed | First opaque-fallback pixel assertion insertion had malformed shell quoting; CI #1034 caught it before the interactive smoke. |
 | `837a6cb` | Committed | Rebuilt the smoke script from the last known-good version, added a balanced X11 pixel-sampling assertion for opaque `#111318`, and added explicit popup assertion pass markers; CI #1035 passed. |
+| `6c7e112` | Committed | Introduced the XFixes selective input-region adapter and QML control object names; the initial smoke-script insertion had a malformed panel-ID line (CI #1038). |
+| `7e2db0c` | Committed | Reconstructed the smoke script and added an underlying X11 input probe; CI #1039 exposed the panel pixel sampling order issue. |
+| `8bbff73` | Committed | Added probe lowering and pixel retries; CI #1040 showed QObject traversal missed dynamic workspace delegates. |
+| `8314538` | Committed | Switched to QQuickItem visual-child traversal and required workspace controls after the IPC snapshot; CI #1041 was superseded before completion. |
+| `387c9f2` | Committed | Captured IPC snapshot state in the input-region refresh lambda; CI #1042 passed selective click-through and workspace-control interaction. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

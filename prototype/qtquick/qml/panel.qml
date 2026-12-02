@@ -6,7 +6,7 @@ Item {
     required property var mrxIpc
     required property bool compositingAvailable
     required property var popupController
-    width: 1280
+    width: Qt.application.activeWindow ? Qt.application.activeWindow.width : 1280
     height: 76
 
     Rectangle {

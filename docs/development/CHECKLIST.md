@@ -189,7 +189,8 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | `d7b52a8` | Committed | Added X11 smoke assertions for panel skip-taskbar and skip-pager EWMH state. CI #1028 passed. |
 | `5c1e5cc` | Committed | Updated the live phase to Phase 3 and clarified that Xvfb verifies absence of a compositor selection owner, not visual opaque-surface appearance. CI #1030 passed. |
 | `39c9be8` | Committed | Added popup assertions for `WM_TRANSIENT_FOR` panel ownership and exclusion from `_NET_CLIENT_LIST_STACKING`; CI #1032 passed. |
-| `d90aa48` | Committed | First opaque-fallback pixel assertion insertion had malformed shell quoting; CI #1034 caught it before the interactive smoke. |\n| `837a6cb` | Committed | Rebuilt the smoke script from the last known-good version, added a balanced X11 pixel-sampling assertion for opaque `#111318`, and added explicit popup assertion pass markers; CI #1035 passed. |
+| `d90aa48` | Committed | First opaque-fallback pixel assertion insertion had malformed shell quoting; CI #1034 caught it before the interactive smoke. |
+| `837a6cb` | Committed | Rebuilt the smoke script from the last known-good version, added a balanced X11 pixel-sampling assertion for opaque `#111318`, and added explicit popup assertion pass markers; CI #1035 passed. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

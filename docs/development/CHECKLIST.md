@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 3 — X11 panel and Rust WM integration  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `497e30b4fe99652354e61427c6e82850e6a0b44c` (`test(x11): restore verified RandR monitor fixture geometry`)  
-> **Latest inspected CI:** [Run #1048](https://github.com/manivelx/MRX-Desktop/actions/runs/46859397564) on `497e30b` is running. It restores the earlier proven 1920x1080 Xvfb framebuffer and two adjacent 960x1080 RandR logical monitors after #1044/#1047 showed that the smaller 1280x1024 fixture exposed only a single `screen` monitor. The #1048 result is not yet known. CI #1043 was the last fully passing workflow on both jobs. CI uses software rendering; physical GT 740 acceptance remains pending.
+> **Latest inspected branch HEAD before this checklist update:** `9283facecdfd7006f1ed926b895c7355f716ad52` (`fix(qtquick): provide native panel width to QML`)  
+> **Latest inspected CI:** [Run #1054](https://github.com/manivelx/MRX-Desktop/actions/runs/46861109424) on `9283fac` is queued; no jobs have started. Run #1053 on the preceding commit had its Arch job cancelled by workflow concurrency; its Rust job is still active. The last completed Arch run on this worktree is #1052, which passed Rust/Qt C++ build but failed `qmllint` because the initial `Qt.application.activeWindow` width binding is not part of `QQmlApplication`. That expression has been replaced with a required `panelWidth` QML property supplied from C++ in commits `6b4fdc6` and `9283fac`; this change has not yet been validated by QML lint or Xvfb smoke. Earlier #1051 did prove RandR monitor refresh, exact geometries, EWMH workarea, Qt startup, opaque fallback, click-through, and workspace IPC; it then exposed the panel root width mismatch (actual input point was `(-1454,17)` outside the 112x38 system MouseArea). CI uses software rendering; physical GT 740 acceptance remains pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
@@ -28,6 +28,16 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] Verify graceful shutdown exits naturally with status 0 (CI #986).
 
 ## Latest validation notes
+
+## Latest validation — multi-monitor fixture and panel-coordinate investigation
+
+- CI #1050 on `8a9b510` proved the RandR monitor fixture after creation was moved to after WM IPC startup: Xvfb reports `MRX-LEFT` and `MRX-RIGHT` at the exact 960x1080 geometries, and the WM logs `RandR monitor topology refreshed count=2`.
+- The #1050 smoke also proved Qt startup, opaque no-compositor fallback (`#111318`), XFixes click-through in the blank panel area, and monitor-targeted QML workspace IPC. It failed only at the workarea assertion because the test still expected 1280x1024 dimensions. Actual correct root workarea was `0, 76, 1920, 1004`.
+- CI #1051 corrected the workarea expectation and passed those preceding checks. It then failed to open the System popup. Qt pointer diagnostics showed the click at panel-local `(-1454,17)` was outside `mrxSystemInput` (`112x38`). The host native panel was 1920px wide while `panel.qml` root remained 1280px wide. This is an implementation defect, not just a stale test coordinate.
+- Commit `3c041f6` attempted `Qt.application.activeWindow` as a QML width source; CI #1052's `qmllint --max-warnings 0` correctly rejected `activeWindow` as a missing QQmlApplication property.
+- Commits `6b4fdc6` and `9283fac` replace the invalid QML API with required `panelWidth` and inject `x11.screenWidth()` into the panel's initial QML properties from C++. This is the intended host/QML size contract; branch-tip CI #1054 is queued and has not yet executed. Do not mark it validated until the Arch qmllint and Qt/Xvfb smoke steps pass.
+- Phase 3 remains open. After the panel width/popup regression is resolved, remaining work includes true per-monitor panel instances and geometry/hotplug (including a popup open across hotplug), and acceptance of popup transient-parent/override-redirect/stacking/focus/grab behavior. The existing Qt prototype still uses one panel and one root-wide strut; README documents it as single-monitor prototype behavior.
+- The prototype's CI rendering uses Mesa/software. Physical GT 740/NVIDIA 470 acceptance and any claims about proprietary-driver rendering remain pending.
 
 ## Latest validation — multi-monitor fixture investigation
 

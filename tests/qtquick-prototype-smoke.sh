@@ -331,6 +331,18 @@ xwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {
     echo "Qt::Popup did not create an override-redirect X11 window" >&2
     exit 1
 }
+printf -v panel_hex '0x%x' "$panel_id"
+printf -v popup_hex '0x%x' "$popup_id"
+xprop -id "$popup_id" WM_TRANSIENT_FOR | grep -qi "$panel_hex" || {
+    xprop -id "$popup_id" WM_TRANSIENT_FOR
+    echo "Qt popup did not publish its panel transient parent" >&2
+    exit 1
+}
+if xprop -root _NET_CLIENT_LIST_STACKING | grep -qi "$popup_hex"; then
+    xprop -root _NET_CLIENT_LIST_STACKING
+    echo "Override-redirect popup was incorrectly added to the WM-managed stacking list" >&2
+    exit 1
+fi
 
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"

@@ -86,9 +86,23 @@ print_qt_diagnostics() {
     echo "----- end Qt diagnostics -----" >&2
 }
 
-xrandr --setmonitor MRX-LEFT 640/169x1024/270+0+0 none
-xrandr --setmonitor MRX-RIGHT 640/169x1024/270+640+0 none
-xrandr --listmonitors
+# Record the RandR server's capabilities and outputs before creating logical monitors.
+# Keep each command's stderr/exit status visible: xrandr can accept a command while
+# the server still exposes only its automatic root monitor.
+xrandr --version
+xrandr --query
+xrandr --verbose --listmonitors
+if ! xrandr --verbose --setmonitor MRX-LEFT 640/169x1024/270+0+0 none; then
+    echo "Could not create the MRX-LEFT RandR monitor object" >&2
+    exit 1
+fi
+xrandr --verbose --listmonitors
+if ! xrandr --verbose --setmonitor MRX-RIGHT 640/169x1024/270+640+0 none; then
+    echo "Could not create the MRX-RIGHT RandR monitor object" >&2
+    exit 1
+fi
+xrandr --verbose --listmonitors
+xrandr --listactivemonitors
 "$wm" >"$wm_log" 2>&1 &
 wm_pid=$!
 

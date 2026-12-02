@@ -574,6 +574,14 @@ int main(int argc, char **argv) {
     std::atomic<uint64_t> panelFrames{0};
     std::atomic<uint64_t> popupFrames{0};
     QHash<QString, PanelView *> panels;
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app,
+                     [&panels, popupController] {
+        const QStringList names = panels.keys();
+        for (const QString &name : names) {
+            popupController->unregisterPanel(name);
+            delete panels.take(name);
+        }
+    });
     auto updatePanelInputRegion = [&x11, &ipc](PanelView *panel) {
         if (!panel)
             return;
@@ -623,10 +631,17 @@ int main(int argc, char **argv) {
             qWarning() << "[MRX-X11] Could not apply selective panel input region";
             return;
         }
-        qInfo() << "[MRX-X11] panel input region snapshot-ready monitor="
-                << rootItem->property("monitorName").toString()
-                << "workspaceControls=" << workspaceControls
-                << "rectangles=" << inputRects.size();
+        if (ipc.sequence() > 0) {
+            qInfo().noquote() << "[MRX-X11] panel input region snapshot-ready monitor="
+                              << rootItem->property("monitorName").toString()
+                              << "workspaceControls=" << workspaceControls
+                              << "rectangles=" << inputRects.size();
+        } else {
+            qInfo().noquote() << "[MRX-X11] panel input region initial monitor="
+                              << rootItem->property("monitorName").toString()
+                              << "systemControls=" << systemControls
+                              << "rectangles=" << inputRects.size();
+        }
     };
 
     auto createPanel = [&](const QString &monitorName, const QRect &geometry) -> PanelView * {

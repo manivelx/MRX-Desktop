@@ -54,7 +54,7 @@ Item {
                 }
 
                 Repeater {
-                    model: root.mrxIpc.workspacesForMonitor(root.monitorName)
+                    model: root.mrxIpc.sequence > 0 ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
                     delegate: Rectangle {
                         id: workspaceDelegate
                         required property var modelData

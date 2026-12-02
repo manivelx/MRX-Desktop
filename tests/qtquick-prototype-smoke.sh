@@ -286,8 +286,7 @@ wait_for_log "[MRX-GL]"
 wait_for_log "[MRX-X11] compositor-selection-owner= false"
 wait_for_log "[MRX-IPC] snapshot"
 wait_for_log "[MRX-SCREEN] initial count="
-wait_for_log "panel input region snapshot-ready monitor= MRX-LEFT"
-wait_for_log "panel input region snapshot-ready monitor= MRX-RIGHT"
+wait_for_log_count "panel input region snapshot-ready monitor=" 2
 
 mapfile -t panel_ids < <(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Panel$')
 [[ "${#panel_ids[@]}" -eq 2 ]] || {

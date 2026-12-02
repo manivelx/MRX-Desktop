@@ -2,14 +2,14 @@
 
 > **Live phase:** Phase 3 — X11 panel and Rust WM integration  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `5c1e5ccb7892d156872697244009125a9dff22d1`  
-> **Latest inspected CI:** [Run #1030](https://github.com/manivelx/MRX-Desktop/actions/runs/46851301959) on `5c1e5cc` — both Rust and Arch jobs passed. It reran the full workflow; Arch passed Qt build, zero-warning QML lint, the Qt Quick/X11/IPC smoke, IPC v3 negative-path tests, Xvfb/Xephyr/Quickshell/installer/static regressions, release build and package tests. Logs reconfirm stalled-command timeout and UI responsiveness, recovery to the real WM, live RandR monitor refresh, independent monitor workspaces, dock/strut workarea and focus behavior. CI used Mesa software rendering; physical GT 740 acceptance remains pending.
+> **Latest inspected branch HEAD before this checklist update:** `39c9be88631cecb346f68691923ab31577ac7c94`  
+> **Latest inspected CI:** [Run #1032](https://github.com/manivelx/MRX-Desktop/actions/runs/46852060724) on `39c9be8` — both Rust and Arch jobs passed. The Arch Qt Quick/X11 smoke passed with explicit popup transient-parent and WM-stacking-exclusion assertions, stalled-command responsiveness and recovery, WM disconnect/restart, and both graphics APIs. IPC v3 negative paths, Xvfb/Xephyr/Quickshell/installer/static regressions, release build and package checks passed. CI uses Mesa software rendering; physical GT 740 acceptance remains pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Latest validation — Qt Quick and IPC smoke
 
-CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus assertions. CI #1030 reran the full Rust and Arch workflow successfully. The logs also confirm live RandR monitor refresh, monitor-local workspaces, dock workarea restoration, stalled-command timeout while popup interaction remained responsive, and recovery to the real Rust WM. Both runs use software rendering and do not validate GT 740/NVIDIA 470. Do not weaken any assertions.
+CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus assertions; CI #1030 reconfirmed the full Rust/Arch workflow. CI #1032 added and passed popup assertions proving WM_TRANSIENT_FOR points to the panel and the override-redirect popup is excluded from the WM-managed stacking list. It also passed stalled-command responsiveness/recovery and all existing regressions. All CI graphics paths use software rendering and do not validate GT 740/NVIDIA 470. Do not weaken any assertions.
 
 
 
@@ -81,7 +81,7 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 
 ## Phase 3 — X11 panel and Rust WM integration
 
-- [x] Reuse Qt's native XCB connection for atom discovery, compositor-selection lookup and EWMH property writes. The adapter borrows the connection and never disconnects it or consumes Qt-owned events (CI #1030).
+- [x] Reuse Qt's native XCB connection for atom discovery, compositor-selection lookup and EWMH property writes. The adapter borrows the connection and never disconnects it or consumes Qt-owned events (CI #1032).
 - [x] Preserve create → EWMH properties → map/show ordering on Qt's shared XCB connection (source review and CI #1028 X11 smoke).
 - [x] Verify dock window type, partial/legacy struts, sticky/all-desktop and skip-taskbar/skip-pager (CI #1028).
 - [x] Verify root workarea reflects the panel strut (CI #1023 and #1028).
@@ -91,7 +91,8 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [ ] Verify multi-monitor layout and monitor hotplug, including popup-open case.
 - [x] Validate Rust WM dock/strut/workarea/focus and monitor-local workspace/cross-monitor movement with the existing Xvfb integration suite (CI #1030).
 - [x] Verify the Qt popup is override-redirect and obtains pointer/keyboard grabs while MRX WM is running (CI #1028 and #1030).
-- [ ] Add explicit assertions for popup stacking and transient-parent/focus interaction with MRX WM.
+- [x] Assert popup WM_TRANSIENT_FOR points to the panel and the override-redirect popup is excluded from _NET_CLIENT_LIST_STACKING (CI #1032).
+- [ ] Verify actual popup topmost stacking order and focus behavior under MRX WM/compositor; current assertions do not prove visual stacking order.
 
 ## Phase 4 — Popup and overlay lifecycle
 
@@ -106,13 +107,13 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 
 ## Phase 5 — Automated integration and regression
 
-- [x] Run full CI after latest commits; CI #1030 passed on both Rust and Arch jobs.
+- [x] Run full CI after latest commits; CI #1032 passed on both Rust and Arch jobs.
 - [x] Pass Rust format, tests, Clippy, debug and release builds (CI #1028).
-- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1030).
-- [x] Pass Qt C++ build and warning-free qmllint (CI #1030).
-- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1030).
-- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1030); these are software-rendered CI paths, not physical GPU validation.
-- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1030).
+- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1032).
+- [x] Pass Qt C++ build and warning-free qmllint (CI #1032).
+- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1032).
+- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1032); these are software-rendered CI paths, not physical GPU validation.
+- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1032).
 - [ ] Keep 1,000-cycle stress test as dedicated/manual test, not routine fast CI.
 
 ## Phase 6 — Physical GT 740 acceptance
@@ -159,6 +160,7 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | [CI #1028](https://github.com/manivelx/MRX-Desktop/actions/runs/46850016701) | **Passed** | Both Rust and Arch jobs passed. Arch Qt build, zero-warning QML lint, Qt-owned XCB adapter smoke, EWMH dock/strut/workarea/focus and skip-taskbar/skip-pager assertions, stalled-command responsiveness/recovery, IPC v3 negative paths, regression suite, release and package checks passed. Mesa llvmpipe/software API only; not GT 740 validation. |
 | [CI #1029](https://github.com/manivelx/MRX-Desktop/actions/runs/46850724332) | **Passed** | Both Rust and Arch jobs passed. Full workflow rerun after documentation updates; Qt build, zero-warning QML lint, interactive Qt Quick/X11/IPC smoke, IPC negative paths, regressions, release build and package checks all passed. Mesa software rendering only; not GT 740 validation. |
 | [CI #1030](https://github.com/manivelx/MRX-Desktop/actions/runs/46851301959) | **Passed** | Both Rust and Arch jobs passed. Full workflow rerun; logs reconfirmed stalled-command responsiveness/recovery, RandR monitor refresh, monitor-local workspace state, dock/strut/workarea and focus behavior. Qt smoke, IPC negative paths, regressions, release and package checks passed. Mesa software rendering only; not GT 740 validation. |
+| [CI #1032](https://github.com/manivelx/MRX-Desktop/actions/runs/46852060724) | **Passed** | Both Rust and Arch jobs passed. Added popup transient-parent and WM-managed-stacking exclusion assertions; Qt smoke, stalled-command responsiveness/recovery, IPC negative paths, regressions, release and package checks passed. Mesa software rendering only; not GT 740 validation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -184,6 +186,7 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | `128e427` | Committed | Reused Qt's borrowed native XCB connection for startup atom/compositor discovery and EWMH writes; removed the independent discovery connection. CI #1028 passed. |
 | `d7b52a8` | Committed | Added X11 smoke assertions for panel skip-taskbar and skip-pager EWMH state. CI #1028 passed. |
 | `5c1e5cc` | Committed | Updated the live phase to Phase 3 and clarified that Xvfb verifies absence of a compositor selection owner, not visual opaque-surface appearance. CI #1030 passed. |
+| `39c9be8` | Committed | Added popup assertions for `WM_TRANSIENT_FOR` panel ownership and exclusion from `_NET_CLIENT_LIST_STACKING`; CI #1032 passed. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

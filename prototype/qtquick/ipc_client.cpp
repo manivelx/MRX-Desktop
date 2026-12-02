@@ -177,17 +177,27 @@ void IpcClient::readSubscription() {
 }
 
 void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
-    const QJsonArray monitors = snapshot.value(QStringLiteral("monitors")).toArray();
+    const QJsonArray monitorArray = snapshot.value(QStringLiteral("monitors")).toArray();
     QJsonObject focusedMonitor;
-    for (const QJsonValue &value : monitors) {
+    QVariantList monitorList;
+    for (const QJsonValue &value : monitorArray) {
         const QJsonObject monitor = value.toObject();
-        if (monitor.value(QStringLiteral("focused")).toBool()) {
+        QVariantMap item;
+        item.insert(QStringLiteral("name"), monitor.value(QStringLiteral("name")).toString());
+        item.insert(QStringLiteral("x"), monitor.value(QStringLiteral("x")).toInt());
+        item.insert(QStringLiteral("y"), monitor.value(QStringLiteral("y")).toInt());
+        item.insert(QStringLiteral("width"), monitor.value(QStringLiteral("width")).toInt());
+        item.insert(QStringLiteral("height"), monitor.value(QStringLiteral("height")).toInt());
+        item.insert(QStringLiteral("focused"), monitor.value(QStringLiteral("focused")).toBool());
+        item.insert(QStringLiteral("active_workspace"),
+                    monitor.value(QStringLiteral("active_workspace")).toInt(1));
+        monitorList.append(item);
+        if (monitor.value(QStringLiteral("focused")).toBool())
             focusedMonitor = monitor;
-            break;
-        }
     }
-    if (focusedMonitor.isEmpty() && !monitors.isEmpty())
-        focusedMonitor = monitors.first().toObject();
+    if (focusedMonitor.isEmpty() && !monitorArray.isEmpty())
+        focusedMonitor = monitorArray.first().toObject();
+    monitors_ = monitorList;
 
     activeMonitor_ = focusedMonitor.value(QStringLiteral("name")).toString();
     activeWorkspace_ = focusedMonitor.value(QStringLiteral("active_workspace"))
@@ -196,22 +206,23 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
     windowCount_ = snapshot.value(QStringLiteral("windows")).toArray().size();
     sequence_ = static_cast<qulonglong>(qMax<qint64>(0, sequence));
 
-    QVariantList visibleWorkspaces;
     const QJsonArray allWorkspaces = snapshot.value(QStringLiteral("workspaces")).toArray();
+    allWorkspaces_.clear();
+    QVariantList visibleWorkspaces;
+    allWorkspaces_.reserve(allWorkspaces.size());
     visibleWorkspaces.reserve(allWorkspaces.size());
     for (const QJsonValue &value : allWorkspaces) {
         const QJsonObject workspace = value.toObject();
         const QString monitor = workspace.value(QStringLiteral("monitor")).toString();
-        if (!activeMonitor_.isEmpty() && monitor != activeMonitor_)
-            continue;
-
         QVariantMap item;
         item.insert(QStringLiteral("id"), workspace.value(QStringLiteral("id")).toInt());
         item.insert(QStringLiteral("name"), workspace.value(QStringLiteral("name")).toString());
         item.insert(QStringLiteral("active"), workspace.value(QStringLiteral("active")).toBool());
         item.insert(QStringLiteral("windows"), workspace.value(QStringLiteral("windows")).toInt());
         item.insert(QStringLiteral("monitor"), monitor);
-        visibleWorkspaces.append(item);
+        allWorkspaces_.append(item);
+        if (monitor == activeMonitor_)
+            visibleWorkspaces.append(item);
     }
     workspaces_ = visibleWorkspaces;
 
@@ -220,9 +231,22 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
                   : QStringLiteral("Connected · %1").arg(activeMonitor_));
     qInfo().noquote() << "[MRX-IPC] snapshot sequence=" << sequence_
                       << " monitor=" << activeMonitor_
+                      << " monitorCount=" << monitors_.size()
                       << " workspace=" << activeWorkspace_
                       << " windows=" << windowCount_;
     emit snapshotChanged();
+}
+
+QVariantList IpcClient::workspacesForMonitor(const QString &monitor) const {
+    QVariantList result;
+    if (monitor.isEmpty())
+        return result;
+    for (const QVariant &value : allWorkspaces_) {
+        const QVariantMap workspace = value.toMap();
+        if (workspace.value(QStringLiteral("monitor")).toString() == monitor)
+            result.append(workspace);
+    }
+    return result;
 }
 
 void IpcClient::resetSubscription(QLocalSocket *socket, const QString &reason) {
@@ -263,18 +287,22 @@ void IpcClient::setStatus(const QString &status) {
 }
 
 void IpcClient::switchWorkspace(int id) {
+    switchWorkspaceOnMonitor(activeMonitor_, id);
+}
+
+void IpcClient::switchWorkspaceOnMonitor(const QString &monitor, int id) {
     if (id < 1) {
         emit actionFailed(QStringLiteral("Workspace IDs start at 1"));
         return;
     }
-    if (activeMonitor_.isEmpty()) {
-        emit actionFailed(QStringLiteral("No active monitor is available yet"));
+    if (monitor.trimmed().isEmpty()) {
+        emit actionFailed(QStringLiteral("A monitor name is required"));
         return;
     }
 
     const QJsonObject request{
         {QStringLiteral("command"), QStringLiteral("switch_workspace_on_monitor")},
-        {QStringLiteral("monitor"), activeMonitor_},
+        {QStringLiteral("monitor"), monitor},
         {QStringLiteral("id"), id},
     };
     sendCommand(request);

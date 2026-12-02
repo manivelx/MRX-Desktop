@@ -7,6 +7,7 @@ Item {
     required property bool compositingAvailable
     required property var popupController
     required property int panelWidth
+    required property string monitorName
     width: panelWidth
     height: 76
 
@@ -53,7 +54,7 @@ Item {
                 }
 
                 Repeater {
-                    model: root.mrxIpc.workspaces
+                    model: root.mrxIpc.workspacesForMonitor(root.monitorName)
                     delegate: Rectangle {
                         id: workspaceDelegate
                         required property var modelData
@@ -78,7 +79,7 @@ Item {
                             objectName: "mrxWorkspaceInput"
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.mrxIpc.switchWorkspace(workspaceDelegate.modelData.id)
+                            onClicked: root.mrxIpc.switchWorkspaceOnMonitor(root.monitorName, workspaceDelegate.modelData.id)
                         }
                     }
                 }
@@ -112,7 +113,7 @@ Item {
                     objectName: "mrxSystemInput"
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.popupController.showPopup()
+                    onClicked: root.popupController.showPopup(root.monitorName)
                 }
             }
         }

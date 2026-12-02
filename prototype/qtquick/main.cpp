@@ -30,6 +30,8 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QCloseEvent>
+#include <QHash>
+#include <QSet>
 #include <cstdio>
 
 #include <X11/Xlib.h>
@@ -173,8 +175,9 @@ public:
         return true;
     }
 
-    bool setPanelRole(WId id, uint32_t panelHeight) const {
-        if (!valid_ || !id)
+    bool setPanelRole(WId id, const QRect &geometry) const {
+        if (!valid_ || !id || geometry.width() <= 0 || geometry.height() <= 0 ||
+            screenWidth_ <= 0 || screenHeight_ <= 0)
             return false;
 
         if (!connection_ || xcb_connection_has_error(connection_)) {
@@ -182,15 +185,28 @@ public:
             return false;
         }
 
-        xcb_connection_t *connection = connection_;
-        const xcb_window_t window = static_cast<xcb_window_t>(id);
+        const int startX = qBound(0, geometry.x(), screenWidth_ - 1);
+        const int endX = qBound(0, geometry.x() + geometry.width() - 1, screenWidth_ - 1);
+        if (startX > endX)
+            return false;
+
+        // EWMH partial top struts are root-relative. MRX WM converts this
+        // root edge into a monitor-local reservation using the monitor origin.
+        const uint32_t top = static_cast<uint32_t>(
+            qBound(0, geometry.y() + geometry.height(), screenHeight_));
         const uint32_t strut[12] = {
-            0, 0, panelHeight, 0,
+            0, 0, top, 0,
             0, 0, 0, 0,
-            0, static_cast<uint32_t>(screenWidth_ - 1),
+            static_cast<uint32_t>(startX), static_cast<uint32_t>(endX),
             0, 0
         };
-        const uint32_t legacyStrut[4] = {0, 0, panelHeight, 0};
+        // Legacy struts cannot express a monitor-local horizontal range.
+        const uint32_t legacyTop =
+            (startX == 0 && endX == screenWidth_ - 1 && geometry.y() == 0)
+                ? static_cast<uint32_t>(geometry.height()) : 0;
+        const uint32_t legacyStrut[4] = {0, 0, legacyTop, 0};
+        xcb_connection_t *connection = connection_;
+        const xcb_window_t window = static_cast<xcb_window_t>(id);
         const uint32_t allDesktops = 0xffffffffu;
         const xcb_atom_t states[4] = {
             atoms_.stateSticky, atoms_.stateAbove,
@@ -301,13 +317,13 @@ protected:
 class PopupController final : public QObject {
     Q_OBJECT
 public:
-    PopupController(PopupView *popup, QQuickView *panel, QByteArray mode,
-                    QObject *parent = nullptr)
-        : QObject(parent), popup_(popup), panel_(panel), mode_(std::move(mode)) {
+    PopupController(PopupView *popup, QByteArray mode, QObject *parent = nullptr)
+        : QObject(parent), popup_(popup), mode_(std::move(mode)) {
         popup_->setDismissHandler([this](const char *reason) {
             popup_->setMouseGrabEnabled(false);
             popup_->setKeyboardGrabEnabled(false);
             popup_->hide();
+            activeMonitor_.clear();
             qInfo().noquote() << "[MRX-POPUP] dismissed=" << reason;
         });
 
@@ -323,8 +339,32 @@ public:
         });
     }
 
-    Q_INVOKABLE void showPopup() {
-        popup_->setPosition(qMax(8, panel_->width() - popup_->width() - 24), 88);
+    void registerPanel(const QString &monitorName, QQuickView *panel) {
+        if (!monitorName.isEmpty() && panel)
+            panels_.insert(monitorName, panel);
+    }
+
+    void unregisterPanel(const QString &monitorName) {
+        if (activeMonitor_ == monitorName) {
+            if (popup_->isVisible())
+                popup_->dismiss("monitor-removed");
+            popup_->setTransientParent(nullptr);
+            activeMonitor_.clear();
+        }
+        panels_.remove(monitorName);
+    }
+
+    Q_INVOKABLE void showPopup(const QString &monitorName) {
+        QQuickView *panel = panels_.value(monitorName, nullptr);
+        if (!panel || !panel->isVisible()) {
+            qWarning().noquote() << "[MRX-POPUP] no visible panel for monitor" << monitorName;
+            return;
+        }
+        activeMonitor_ = monitorName;
+        popup_->setTransientParent(panel);
+        popup_->setPosition(
+            panel->geometry().x() + qMax(8, panel->width() - popup_->width() - 24),
+            panel->geometry().y() + panel->height() + 12);
         popup_->show();
         if (mode_ == "popup") {
             popup_->setOutsideDismissEnabled(true);
@@ -341,13 +381,15 @@ public:
             popup_->setOutsideDismissEnabled(false);
             popup_->requestActivate();
         }
-        qInfo().noquote() << "[MRX-POPUP] shown mode=" << mode_;
+        qInfo().noquote() << "[MRX-POPUP] shown mode=" << mode_
+                          << " monitor=" << monitorName;
     }
 
 private:
     PopupView *popup_ = nullptr;
-    QQuickView *panel_ = nullptr;
     QByteArray mode_;
+    QHash<QString, QQuickView *> panels_;
+    QString activeMonitor_;
     bool popupWasActive_ = false;
 };
 
@@ -500,59 +542,57 @@ int main(int argc, char **argv) {
         std::fflush(stderr);
     });
 
-    PanelView panel(&engine);
-    QObject::connect(&panel, &QWindow::visibleChanged, &app, [&panel](bool visible) {
-        std::fprintf(stderr, "[MRX-DIAG] panel visibleChanged=%d exposed=%d\\n",
-                     visible ? 1 : 0, panel.isExposed() ? 1 : 0);
+    QObject::connect(&app, &QGuiApplication::lastWindowClosed, &app, [] {
+        std::fprintf(stderr, "[MRX-DIAG] QGuiApplication lastWindowClosed emitted\\n");
         std::fflush(stderr);
     });
-    QObject::connect(&panel, &QWindow::visibilityChanged, &app, [](QWindow::Visibility visibility) {
-        std::fprintf(stderr, "[MRX-DIAG] panel visibilityChanged=%d\\n", static_cast<int>(visibility));
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [] {
+        std::fprintf(stderr, "[MRX-DIAG] QCoreApplication aboutToQuit emitted\\n");
         std::fflush(stderr);
     });
+
     PopupView popup(&engine);
-    auto *popupController = new PopupController(&popup, &panel, popupMode, &engine);
+    auto *popupController = new PopupController(&popup, popupMode, &engine);
     const QVariantMap popupProperties{
         {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
         {QStringLiteral("compositingAvailable"), compositingAvailable}
     };
-    QVariantMap panelProperties = popupProperties;
-    panelProperties.insert(QStringLiteral("panelWidth"), x11.screenWidth());
-    panelProperties.insert(QStringLiteral("popupController"),
-        QVariant::fromValue(static_cast<QObject *>(popupController)));
-    panel.setTitle("MRX Qt Quick Prototype Panel");
-    panel.setColor(compositingAvailable ? Qt::transparent : QColor("#111318"));
-    panel.setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
-                    Qt::Tool | Qt::WindowDoesNotAcceptFocus);
-    // Qt's XCB platform plugin consumes this type hint while creating the native window.
-    panel.setProperty("_q_xcb_wm_window_type", 0x000004);
-    panel.setResizeMode(QQuickView::SizeRootObjectToView);
-    panel.setInitialProperties(panelProperties);
-    panel.setSource(QUrl("qrc:/qt/qml/MRX/Probe/panel.qml"));
-    qInfo() << "[MRX-STARTUP] panel QML source status=" << panel.status();
-    if (panel.status() == QQuickView::Error) {
-        qCritical() << panel.errors();
-        return 4;
+    popup.setTitle("MRX Qt Quick Prototype Popup");
+    popup.setColor(compositingAvailable ? Qt::transparent : QColor("#191b22"));
+    if (popupMode == "popup") {
+        popup.setFlags(Qt::Popup | Qt::FramelessWindowHint);
+        popup.setOutsideDismissEnabled(true);
+    } else {
+        popup.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     }
-    panel.setGeometry(0, 0, x11.screenWidth(), 76);
-    panel.create();
-    qInfo() << "[MRX-STARTUP] panel native window created";
-    std::fprintf(stderr, "[MRX-DIAG] panel XID=%llu\\n", static_cast<unsigned long long>(panel.winId()));
-    std::fflush(stderr);
-    if (!x11.setPanelRole(panel.winId(), 76)) {
-        qCritical() << "[MRX-X11] Failed to publish pre-map dock properties";
-        return 6;
+    popup.setResizeMode(QQuickView::SizeRootObjectToView);
+    popup.setInitialProperties(popupProperties);
+    popup.setSource(QUrl("qrc:/qt/qml/MRX/Probe/popup.qml"));
+    qInfo() << "[MRX-STARTUP] popup QML source status=" << popup.status();
+    if (popup.status() == QQuickView::Error) {
+        qCritical() << popup.errors();
+        return 5;
     }
-    qInfo() << "[MRX-STARTUP] panel EWMH properties published before map";
-    auto updatePanelInputRegion = [&panel, &x11, &ipc] {
-        QQuickItem *rootItem = panel.rootObject();
+    popup.resize(360, 280);
+    popup.create();
+    qInfo() << "[MRX-STARTUP] reusable popup native window created";
+    QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
+                     &popup, [&popup] { logRenderer(&popup); }, Qt::DirectConnection);
+
+    std::atomic<uint64_t> panelFrames{0};
+    std::atomic<uint64_t> popupFrames{0};
+    QHash<QString, PanelView *> panels;
+    auto updatePanelInputRegion = [&x11, &ipc](PanelView *panel) {
+        if (!panel)
+            return;
+        QQuickItem *rootItem = panel->rootObject();
         if (!rootItem)
             return;
 
         QVector<QRect> inputRects;
-        const qreal scale = panel.devicePixelRatio();
-        const QRect panelBounds(0, 0, qRound(panel.width() * scale),
-                                qRound(panel.height() * scale));
+        const qreal scale = panel->devicePixelRatio();
+        const QRect panelBounds(0, 0, qRound(panel->width() * scale),
+                                qRound(panel->height() * scale));
         int workspaceControls = 0;
         int systemControls = 0;
         std::function<void(QQuickItem *)> collectInputItems = [&](QQuickItem *parentItem) {
@@ -581,65 +621,153 @@ int main(int argc, char **argv) {
 
         if (systemControls == 0 || (ipc.sequence() > 0 && workspaceControls == 0)) {
             qWarning() << "[MRX-X11] Missing interactive QML controls for panel input region"
+                       << "monitor=" << rootItem->property("monitorName").toString()
                        << "workspaceControls=" << workspaceControls
                        << "systemControls=" << systemControls
                        << "snapshotSequence=" << ipc.sequence();
             return;
         }
-        if (!x11.setPanelInputRegion(panel.winId(), inputRects)) {
+        if (!x11.setPanelInputRegion(panel->winId(), inputRects)) {
             qWarning() << "[MRX-X11] Could not apply selective panel input region";
             return;
         }
-        if (ipc.sequence() > 0) {
-            qInfo() << "[MRX-X11] panel input region snapshot-ready workspaceControls="
-                    << workspaceControls << "rectangles=" << inputRects.size();
-        } else {
-            qInfo() << "[MRX-X11] panel input region initial rectangles=" << inputRects.size();
+        qInfo() << "[MRX-X11] panel input region snapshot-ready monitor="
+                << rootItem->property("monitorName").toString()
+                << "workspaceControls=" << workspaceControls
+                << "rectangles=" << inputRects.size();
+    };
+
+    auto createPanel = [&](const QString &monitorName, const QRect &geometry) -> PanelView * {
+        auto *panel = new PanelView(&engine);
+        QObject::connect(panel, &QWindow::visibleChanged, &app, [panel](bool visible) {
+            std::fprintf(stderr, "[MRX-DIAG] panel visibleChanged=%d exposed=%d\\n",
+                         visible ? 1 : 0, panel->isExposed() ? 1 : 0);
+            std::fflush(stderr);
+        });
+        QObject::connect(panel, &QWindow::visibilityChanged, &app,
+                         [](QWindow::Visibility visibility) {
+            std::fprintf(stderr, "[MRX-DIAG] panel visibilityChanged=%d\\n",
+                         static_cast<int>(visibility));
+            std::fflush(stderr);
+        });
+
+        QVariantMap panelProperties = popupProperties;
+        panelProperties.insert(QStringLiteral("panelWidth"), geometry.width());
+        panelProperties.insert(QStringLiteral("monitorName"), monitorName);
+        panelProperties.insert(QStringLiteral("popupController"),
+            QVariant::fromValue(static_cast<QObject *>(popupController)));
+        panel->setTitle("MRX Qt Quick Prototype Panel");
+        panel->setColor(compositingAvailable ? Qt::transparent : QColor("#111318"));
+        panel->setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
+                        Qt::Tool | Qt::WindowDoesNotAcceptFocus);
+        panel->setProperty("_q_xcb_wm_window_type", 0x000004);
+        panel->setResizeMode(QQuickView::SizeRootObjectToView);
+        panel->setInitialProperties(panelProperties);
+        panel->setSource(QUrl("qrc:/qt/qml/MRX/Probe/panel.qml"));
+        if (panel->status() == QQuickView::Error) {
+            qCritical() << "[MRX-STARTUP] panel QML failed for monitor" << monitorName
+                        << panel->errors();
+            delete panel;
+            return nullptr;
+        }
+        panel->setGeometry(geometry);
+        panel->create();
+        qInfo() << "[MRX-STARTUP] panel native window created monitor="
+                << monitorName << "geometry=" << geometry;
+        if (!x11.setPanelRole(panel->winId(), geometry)) {
+            qCritical() << "[MRX-X11] Failed to publish monitor-local dock/strut properties"
+                        << monitorName << geometry;
+            delete panel;
+            return nullptr;
+        }
+        qInfo() << "[MRX-STARTUP] panel EWMH properties published before map monitor="
+                << monitorName;
+        QObject::connect(panel, &QQuickWindow::sceneGraphInitialized,
+                         panel, [panel] { logRenderer(panel); }, Qt::DirectConnection);
+        QObject::connect(panel, &QQuickWindow::frameSwapped, &app,
+                         [&panelFrames] { ++panelFrames; });
+        popupController->registerPanel(monitorName, panel);
+        panels.insert(monitorName, panel);
+        panel->show();
+        QTimer::singleShot(0, panel, [panel, updatePanelInputRegion] {
+            updatePanelInputRegion(panel);
+        });
+        qInfo() << "[MRX-STARTUP] panel shown monitor=" << monitorName;
+        return panel;
+    };
+
+    auto syncPanels = [&]() {
+        QVariantList monitorList = ipc.monitors();
+        if (monitorList.isEmpty()) {
+            QScreen *screen = QGuiApplication::primaryScreen();
+            if (screen) {
+                const QRect geometry = screen->geometry();
+                monitorList.append(QVariantMap{
+                    {QStringLiteral("name"), screen->name()},
+                    {QStringLiteral("x"), geometry.x()},
+                    {QStringLiteral("y"), geometry.y()},
+                    {QStringLiteral("width"), geometry.width()},
+                    {QStringLiteral("height"), geometry.height()}
+                });
+            }
+        }
+
+        QSet<QString> wanted;
+        for (const QVariant &value : monitorList) {
+            const QVariantMap monitor = value.toMap();
+            const QString name = monitor.value(QStringLiteral("name")).toString();
+            const int x = monitor.value(QStringLiteral("x")).toInt();
+            const int y = monitor.value(QStringLiteral("y")).toInt();
+            const int width = monitor.value(QStringLiteral("width")).toInt();
+            const int height = monitor.value(QStringLiteral("height")).toInt();
+            if (name.isEmpty() || width <= 0 || height < 76)
+                continue;
+            wanted.insert(name);
+            const QRect geometry(x, y, width, 76);
+            PanelView *panel = panels.value(name, nullptr);
+            if (!panel) {
+                createPanel(name, geometry);
+                continue;
+            }
+            if (panel->geometry() != geometry) {
+                panel->setGeometry(geometry);
+                if (QQuickItem *rootItem = panel->rootObject()) {
+                    rootItem->setProperty("panelWidth", width);
+                    rootItem->setProperty("monitorName", name);
+                }
+                if (!x11.setPanelRole(panel->winId(), geometry)) {
+                    qWarning() << "[MRX-X11] Failed to refresh panel strut after monitor geometry change"
+                               << name << geometry;
+                }
+                QTimer::singleShot(0, panel, [panel, updatePanelInputRegion] {
+                    updatePanelInputRegion(panel);
+                });
+                qInfo() << "[MRX-SCREEN] panel geometry updated monitor=" << name
+                        << "geometry=" << geometry;
+            }
+        }
+
+        const QStringList existing = panels.keys();
+        for (const QString &name : existing) {
+            if (wanted.contains(name))
+                continue;
+            PanelView *panel = panels.take(name);
+            popupController->unregisterPanel(name);
+            panel->hide();
+            panel->deleteLater();
+            qInfo() << "[MRX-SCREEN] panel removed monitor=" << name;
         }
     };
 
-    updatePanelInputRegion();
-    QObject::connect(&panel, &QQuickWindow::sceneGraphInitialized,
-                     &panel, [&panel] { logRenderer(&panel); }, Qt::DirectConnection);
-
-    popup.setTitle("MRX Qt Quick Prototype Popup");
-    popup.setColor(compositingAvailable ? Qt::transparent : QColor("#191b22"));
-    if (popupMode == "popup") {
-        popup.setFlags(Qt::Popup | Qt::FramelessWindowHint);
-        popup.setOutsideDismissEnabled(true);
-    } else {
-        popup.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
-    }
-    popup.setResizeMode(QQuickView::SizeRootObjectToView);
-    popup.setInitialProperties(popupProperties);
-    popup.setSource(QUrl("qrc:/qt/qml/MRX/Probe/popup.qml"));
-    qInfo() << "[MRX-STARTUP] popup QML source status=" << popup.status();
-    if (popup.status() == QQuickView::Error) {
-        qCritical() << popup.errors();
-        return 5;
-    }
-    popup.resize(360, 280);
-    popup.setTransientParent(&panel);
-    popup.create();
-    qInfo() << "[MRX-STARTUP] reusable popup native window created";
-    QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
-                     &popup, [&popup] { logRenderer(&popup); }, Qt::DirectConnection);
-
-    panel.show();
-    std::fprintf(stderr, "[MRX-DIAG] panel.show returned visible=%d exposed=%d visibility=%d\\n",
-                 panel.isVisible() ? 1 : 0, panel.isExposed() ? 1 : 0,
-                 static_cast<int>(panel.visibility()));
-    std::fflush(stderr);
-    qInfo() << "[MRX-STARTUP] panel shown";
-    QTimer::singleShot(0, &panel, updatePanelInputRegion);
-    QObject::connect(&ipc, &IpcClient::snapshotChanged, &panel, [&panel, updatePanelInputRegion] {
-        QTimer::singleShot(0, &panel, updatePanelInputRegion);
+    QObject::connect(&ipc, &IpcClient::snapshotChanged, &app, [&] {
+        syncPanels();
+        for (PanelView *panel : panels)
+            QTimer::singleShot(0, panel, [panel, updatePanelInputRegion] {
+                updatePanelInputRegion(panel);
+            });
     });
-
-    std::atomic<uint64_t> panelFrames{0};
-    std::atomic<uint64_t> popupFrames{0};
-    QObject::connect(&panel, &QQuickWindow::frameSwapped, &app,
-                     [&panelFrames] { ++panelFrames; });
+    syncPanels();
+    qInfo() << "[MRX-STARTUP] monitor-aware Qt panel manager started";
     QObject::connect(&popup, &QQuickWindow::frameSwapped, &app,
                      [&popupFrames] { ++popupFrames; });
     QTimer report;

@@ -17,6 +17,7 @@ class IpcClient final : public QObject {
     Q_PROPERTY(QString activeMonitor READ activeMonitor NOTIFY snapshotChanged)
     Q_PROPERTY(int activeWorkspace READ activeWorkspace NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList workspaces READ workspaces NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantList monitors READ monitors NOTIFY snapshotChanged)
     Q_PROPERTY(int windowCount READ windowCount NOTIFY snapshotChanged)
     Q_PROPERTY(QString compositor READ compositor NOTIFY snapshotChanged)
     Q_PROPERTY(qulonglong sequence READ sequence NOTIFY snapshotChanged)
@@ -30,6 +31,7 @@ public:
     QString activeMonitor() const { return activeMonitor_; }
     int activeWorkspace() const { return activeWorkspace_; }
     QVariantList workspaces() const { return workspaces_; }
+    QVariantList monitors() const { return monitors_; }
     int windowCount() const { return windowCount_; }
     QString compositor() const { return compositor_; }
     qulonglong sequence() const { return sequence_; }
@@ -37,6 +39,8 @@ public:
     void start();
 
     Q_INVOKABLE void switchWorkspace(int id);
+    Q_INVOKABLE void switchWorkspaceOnMonitor(const QString &monitor, int id);
+    Q_INVOKABLE QVariantList workspacesForMonitor(const QString &monitor) const;
 
 signals:
     void connectedChanged();
@@ -68,6 +72,8 @@ private:
     QString activeMonitor_;
     int activeWorkspace_ = 1;
     QVariantList workspaces_;
+    QVariantList allWorkspaces_;
+    QVariantList monitors_;
     int windowCount_ = 0;
     QString compositor_;
     qulonglong sequence_ = 0;

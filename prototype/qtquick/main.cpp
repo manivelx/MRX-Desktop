@@ -517,6 +517,7 @@ int main(int argc, char **argv) {
         {QStringLiteral("compositingAvailable"), compositingAvailable}
     };
     QVariantMap panelProperties = popupProperties;
+    panelProperties.insert(QStringLiteral("panelWidth"), x11.screenWidth());
     panelProperties.insert(QStringLiteral("popupController"),
         QVariant::fromValue(static_cast<QObject *>(popupController)));
     panel.setTitle("MRX Qt Quick Prototype Panel");

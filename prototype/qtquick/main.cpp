@@ -677,8 +677,8 @@ int main(int argc, char **argv) {
             delete panel;
             return nullptr;
         }
-        panel->setGeometry(geometry);
         panel->create();
+        panel->setGeometry(geometry);
         qInfo() << "[MRX-STARTUP] panel native window created monitor="
                 << monitorName << "geometry=" << geometry;
         if (!x11.setPanelRole(panel->winId(), geometry)) {

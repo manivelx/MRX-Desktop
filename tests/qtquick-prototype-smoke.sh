@@ -565,9 +565,11 @@ fi
 echo "PASS: removing a monitor dismisses its popup and removes only its panel"
 
 # Re-add the right monitor; the panel and popup controller must register again.
+right_input_regions_before_readd="$(grep -F -c "[MRX-X11] panel input region snapshot-ready monitor= MRX-RIGHT" "$qt_log" 2>/dev/null || true)"
 xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
 wait_for_regex 'monitorCount=[[:space:]]+2'
 wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 3
+wait_for_log_count "[MRX-X11] panel input region snapshot-ready monitor= MRX-RIGHT" "$((right_input_regions_before_readd + 1))"
 restored_panel_count=0
 for _ in $(seq 1 50); do
     mapfile -t restored_panel_ids < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)

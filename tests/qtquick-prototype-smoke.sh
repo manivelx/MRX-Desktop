@@ -230,11 +230,14 @@ wait_for_log "[MRX-IPC] snapshot"
 wait_for_log "[MRX-X11] panel input region updated rectangles="
 
 panel_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Panel$')"
+probe_id="$(awk '/^WINDOW / { print $2; exit }' "$probe_log")"
+xdotool windowlower "$probe_id"
 python3 - "$panel_id" <<'PY'
 import ctypes
 import ctypes.util
-import sys
 
+import sys
+import time
 library = ctypes.util.find_library("X11")
 if not library:
     raise SystemExit("libX11 is unavailable")
@@ -252,21 +255,23 @@ x11.XDestroyImage.argtypes = [ctypes.c_void_p]
 display = x11.XOpenDisplay(None)
 if not display:
     raise SystemExit("Could not open X display for opaque-fallback pixel check")
-image = x11.XGetImage(display, int(sys.argv[1]), 640, 38, 1, 1,
-                      ctypes.c_ulong(-1).value, 2)
-if not image:
-    raise SystemExit("Could not capture panel background pixel")
-try:
-    pixel = x11.XGetPixel(image, 0, 0)
-finally:
-    x11.XDestroyImage(image)
-rgb = ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff)
+rgb = (0, 0, 0)
+for _ in range(50):
+    image = x11.XGetImage(display, int(sys.argv[1]), 640, 38, 1, 1,
+                          ctypes.c_ulong(-1).value, 2)
+    if image:
+        try:
+            pixel = x11.XGetPixel(image, 0, 0)
+        finally:
+            x11.XDestroyImage(image)
+        rgb = ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff)
+        if rgb == (0x11, 0x13, 0x18):
+            break
+    time.sleep(0.1)
 if rgb != (0x11, 0x13, 0x18):
     raise SystemExit(f"No-compositor panel background is not opaque #111318: {rgb!r}")
 print("PASS: no-compositor panel background pixel is opaque #111318")
 PY
-probe_id="$(awk '/^WINDOW / { print $2; exit }' "$probe_log")"
-xdotool windowlower "$probe_id"
 xdotool mousemove 640 38 click 1
 CLICK_THROUGH_READY=0
 for _ in $(seq 1 30); do

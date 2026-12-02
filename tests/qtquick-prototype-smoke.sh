@@ -86,14 +86,6 @@ print_qt_diagnostics() {
     echo "----- end Qt diagnostics -----" >&2
 }
 
-# Create the same virtual RandR 1.5 monitor objects exercised by the established
-# MRX Xvfb integration suite. A 1920x1080 framebuffer is required for the
-# two adjacent 960x1080 logical monitor geometries.
-xrandr --version
-xrandr --query
-xrandr --setmonitor MRX-LEFT 960/254x1080/286+0+0 none
-xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
-xrandr --listmonitors
 "$wm" >"$wm_log" 2>&1 &
 wm_pid=$!
 
@@ -115,6 +107,51 @@ done
     echo "Timed out waiting for MRX WM IPC" >&2
     exit 1
 }
+
+# Match the established MRX multi-monitor integration test: create the RandR
+# 1.5 monitor objects after WM startup so RESOURCE_CHANGE reaches the live loop.
+xrandr --version
+xrandr --query
+xrandr --setmonitor MRX-LEFT 960/254x1080/286+0+0 none
+xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
+xrandr --listmonitors
+MONITORS_READY=0
+for _ in $(seq 1 30); do
+    "$ctl" snapshot >"$runtime/wm-monitor-snapshot.json"
+    if python3 - "$runtime/wm-monitor-snapshot.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    snapshot = json.load(source)
+snapshot = snapshot.get("snapshot", snapshot)
+names = {monitor.get("name") for monitor in snapshot.get("monitors", [])}
+raise SystemExit(0 if names == {"MRX-LEFT", "MRX-RIGHT"} else 1)
+PY
+    then
+        MONITORS_READY=1
+        break
+    fi
+    sleep 0.1
+done
+[[ "$MONITORS_READY" == 1 ]] || {
+    echo "MRX WM did not expose exactly the two explicit RandR monitor objects" >&2
+    xrandr --listmonitors >&2 || true
+    cat "$wm_log" >&2 || true
+    exit 1
+}
+python3 - "$runtime/wm-monitor-snapshot.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    snapshot = json.load(source)
+snapshot = snapshot.get("snapshot", snapshot)
+monitors = {monitor["name"]: monitor for monitor in snapshot["monitors"]}
+assert (monitors["MRX-LEFT"]["x"], monitors["MRX-LEFT"]["y"],
+        monitors["MRX-LEFT"]["width"], monitors["MRX-LEFT"]["height"]) == (0, 0, 960, 1080), monitors
+assert (monitors["MRX-RIGHT"]["x"], monitors["MRX-RIGHT"]["y"],
+        monitors["MRX-RIGHT"]["width"], monitors["MRX-RIGHT"]["height"]) == (960, 0, 960, 1080), monitors
+print("PASS: live RandR resource changes refresh two independent monitor geometries")
+PY
 "$ctl" snapshot >"$runtime/wm-monitor-snapshot.json"
 python3 - "$runtime/wm-monitor-snapshot.json" <<'PY'
 import json

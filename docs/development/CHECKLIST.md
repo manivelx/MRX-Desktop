@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `acd3340da622c0a3ae765a68211ebfbc3c9ba913` (`docs(mrx): record 1000-cycle popup stress validation`)  
-> **Latest inspected CI:** [Run #1071](https://github.com/manivelx/MRX-Desktop/actions/runs/46873963969) on `acd3340` — both Rust and Arch jobs passed. Arch passed Qt Quick C++ build, zero-warning QML lint, 1,000-cycle popup stress, monitor removal/re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release and package validation.
+> **Latest inspected branch HEAD before this checklist update:** `0915f10efa45afe0ba6c14ee6a5ea00774717e42` (`test(qtquick): make popup count and failure diagnostics dynamic`)  
+> **Latest inspected CI:** [Run #1073](https://github.com/manivelx/MRX-Desktop/actions/runs/46911679888) on `0915f10` — both Rust and Arch jobs passed. Arch passed Qt Quick C++ build, zero-warning QML lint, regular Qt/Xvfb smoke with 1,000-cycle stress correctly skipped, monitor removal/re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release and package validation.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
@@ -30,6 +30,13 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 ## Latest validation notes
 
 - CI #1056 passed on commit `53332b5`: corrected System-popup click coordinates for the 1920px QML panel; both Rust and Arch jobs passed, including QML lint and the full Qt/Xvfb smoke. Physical GT 740 acceptance remains pending.
+
+## Latest validation — manual popup stress separation
+
+- CI #1072 exposed a stale fixed popup-show count after the 1,000-cycle stress block was gated out of the routine smoke. It also exposed a secondary diagnostic `ps -p` call with an empty WM PID after the WM had intentionally stopped.
+- Commit `0915f10` makes the stalled-IPC popup assertion calculate its expected count from the live log and makes WM diagnostics explicitly handle an unset PID.
+- CI #1073 passed both Rust and Arch jobs. The regular Arch Qt/Xvfb smoke passed with the stress block correctly skipped, while retaining monitor hotplug removal/re-add recovery and the stalled-command popup responsiveness test.
+- The 1,000-cycle stress assertions were previously executed successfully in CI #1070. They now live behind `MRX_QT_POPUP_STRESS=1` and in `.github/workflows/qtquick-popup-stress.yml` (`workflow_dispatch`) so routine CI remains fast. The extracted manual workflow still needs one manual dispatch to verify its wiring.
 
 ## Latest validation — 1,000-cycle popup lifecycle stress
 
@@ -162,6 +169,7 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] Verify no-compositor opaque panel fallback under Xvfb (CI #1035).
 - [x] Verify monitor hotplug while popup is open, including right-panel removal and re-add recovery (CI #1067).
 - [ ] Repeat popup/overlay acceptance with the MRX compositor when available.
+- [ ] Run the new `Qt Quick popup stress` workflow once via GitHub Actions `workflow_dispatch` to verify the extracted manual entrypoint. The 1,000-cycle assertions themselves passed in CI #1070 before extraction.
 
 ## Phase 5 — Automated integration and regression
 

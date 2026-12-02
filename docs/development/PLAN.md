@@ -69,7 +69,7 @@ CI, Xvfb, Mesa llvmpipe and software rendering provide useful functional coverag
 ### Phase 4 — Popup and overlay lifecycle
 - Existing code already implements Escape/outside-click dismissal, explicit pointer/keyboard grabs, grab-failure handling and utility fallback. Test and harden; do not rewrite without evidence.
 - Verify grab acquisition/release, stacking, transient parent, focus, fallback and compositor/no-compositor behavior.
-- Run a dedicated 1,000-cycle stress test. Assert pooled native window reuse and no stale grabs, extra windows, focus leaks or steadily growing resources.
+- Keep the 1,000-cycle stress test in the dedicated `.github/workflows/qtquick-popup-stress.yml` `workflow_dispatch` workflow, not routine fast CI. Assert pooled native window reuse and no stale grabs, extra windows, focus leaks or steadily growing resources; rerun after popup lifecycle changes.
 - Test monitor hotplug while popup is open.
 - Repeat with the MRX compositor when available. Picom is allowed only as a disposable external test harness with isolated configuration.
 

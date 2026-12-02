@@ -537,6 +537,76 @@ popup_id_after="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt
 xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" 27
 
+# Remove the right monitor while its panel-owned popup is open.
+shown_before_remove="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
+xdotool mousemove 1719 38 click 1
+wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_before_remove + 1))"
+xrandr --delmonitor MRX-RIGHT
+wait_for_log "[MRX-POPUP] dismissed= monitor-removed"
+wait_for_log "[MRX-SCREEN] panel removed monitor="
+wait_for_regex 'monitorCount=[[:space:]]+1'
+remaining_panel_count=0
+for _ in $(seq 1 50); do
+    mapfile -t remaining_panel_ids < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+    remaining_panel_count="${#remaining_panel_ids[@]}"
+    if [[ "$remaining_panel_count" -eq 1 ]]; then break; fi
+    sleep 0.1
+done
+[[ "$remaining_panel_count" -eq 1 ]] || {
+    printf 'Expected one panel after right-monitor removal, found %s\n' "$remaining_panel_count" >&2
+    exit 1
+}
+left_x="$(xwininfo -id "${remaining_panel_ids[0]}" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+[[ "$left_x" == "0" ]] || { echo "Left panel moved after right-monitor removal" >&2; exit 1; }
+if xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Popup$' >/dev/null 2>&1; then
+    echo "Popup remained visible after its owning monitor was removed" >&2
+    exit 1
+fi
+echo "PASS: removing a monitor dismisses its popup and removes only its panel"
+
+# Re-add the right monitor; the panel and popup controller must register again.
+xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
+wait_for_regex 'monitorCount=[[:space:]]+2'
+wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 3
+restored_panel_count=0
+for _ in $(seq 1 50); do
+    mapfile -t restored_panel_ids < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+    restored_panel_count="${#restored_panel_ids[@]}"
+    if [[ "$restored_panel_count" -eq 2 ]]; then break; fi
+    sleep 0.1
+done
+[[ "$restored_panel_count" -eq 2 ]] || {
+    printf 'Expected two panels after right-monitor re-addition, found %s\n' "$restored_panel_count" >&2
+    exit 1
+}
+restored_right_panel_id=""
+for candidate in "${restored_panel_ids[@]}"; do
+    panel_x="$(xwininfo -id "$candidate" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+    if [[ "$panel_x" == "960" ]]; then restored_right_panel_id="$candidate"; fi
+done
+[[ -n "$restored_right_panel_id" ]] || { echo "Right panel was not recreated at x=960" >&2; exit 1; }
+panel_id="$restored_right_panel_id"
+xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0.*960, 1919, 0, 0' || {
+    xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL
+    echo "Recreated right panel did not restore its monitor-local strut" >&2
+    exit 1
+}
+shown_after_readd="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
+xdotool mousemove 1719 38 click 1
+wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_after_readd + 1))"
+popup_id_after_hotplug="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
+[[ "$popup_id_after_hotplug" == "$popup_id" ]] || { echo "Popup window was not reused after monitor re-addition" >&2; exit 1; }
+printf -v panel_hex '0x%x' "$panel_id"
+xprop -id "$popup_id" WM_TRANSIENT_FOR | grep -qi "$panel_hex" || {
+    xprop -id "$popup_id" WM_TRANSIENT_FOR
+    echo "Reopened popup did not rebind to the recreated right panel" >&2
+    exit 1
+}
+escape_before_hotplug="$(grep -F -c "[MRX-POPUP] dismissed= escape" "$qt_log" 2>/dev/null || true)"
+xdotool key Escape
+wait_for_log_count "[MRX-POPUP] dismissed= escape" "$((escape_before_hotplug + 1))"
+echo "PASS: re-added monitor recreates panel and rebinds the shared popup"
+
 # Stop the WM while Qt stays alive, then restart it. The client must report
 # disconnect and automatically resubscribe without restarting the UI process.
 snapshots_before_first_restart="$(grep -F -c "[MRX-IPC] snapshot" "$qt_log" 2>/dev/null || true)"

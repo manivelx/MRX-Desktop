@@ -1953,6 +1953,20 @@ mod monitor_tests {
     }
 
     #[test]
+    fn adjacent_monitor_local_top_struts_reserve_each_monitor_independently() {
+        let left = MonitorInfo { name: "MRX-LEFT".into(), x: 0, y: 0, width: 960, height: 1080, focused: true, active_workspace: 1 };
+        let right = MonitorInfo { name: "MRX-RIGHT".into(), x: 960, y: 0, width: 960, height: 1080, focused: false, active_workspace: 1 };
+        let docks = BTreeMap::from([
+            (1, DockStrut { top: 76, top_start_x: 0, top_end_x: 959, ..Default::default() }),
+            (2, DockStrut { top: 76, top_start_x: 960, top_end_x: 1919, ..Default::default() }),
+        ]);
+        let left_area = monitor_workarea(&left, &docks, 1920, 1080);
+        let right_area = monitor_workarea(&right, &docks, 1920, 1080);
+        assert_eq!((left_area.x, left_area.y, left_area.width, left_area.height), (0, 76, 960, 1004));
+        assert_eq!((right_area.x, right_area.y, right_area.width, right_area.height), (960, 76, 960, 1004));
+    }
+
+    #[test]
     fn multiple_docks_on_same_and_intersecting_edges_use_maximum_reservations() {
         let monitor=MonitorInfo{name:"DP-1".into(),x:0,y:0,width:1920,height:1080,focused:true,active_workspace:1};
         let docks=BTreeMap::from([

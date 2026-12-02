@@ -2,14 +2,14 @@
 
 > **Live phase:** Phase 2 — IPC v3 integration  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `3fe8ca9e66031db04edb64f7cf5da2d5a6ba6f07`  
-> **Latest inspected CI:** [Run #1006](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219) on `3fe8ca9` — both Rust and Arch jobs passed. Arch passed Rust checks, Qt host build, zero-warning QML lint, full Qt Quick/X11/IPC smoke including WM disconnect/restart/resubscription, IPC v3 negative-path tests, Xvfb/Xephyr/Quickshell/installer/static regressions, release build and package tests. CI used Mesa software rendering; physical GT 740 acceptance remains pending.
+> **Latest inspected branch HEAD before this checklist update:** `ea243a0c6727f98576f3da6a24d8ed87ad56be53`  
+> **Latest inspected CI:** [Run #1023](https://github.com/manivelx/MRX-Desktop/actions/runs/46847143270) on `ea243a0` — both Rust and Arch jobs passed. Arch passed Qt host build, zero-warning QML lint, full Qt Quick/X11/IPC smoke including WM disconnect/restart/resubscription, stalled-command timeout while popup interaction remained responsive, recovery from the stalled peer to the real WM, IPC v3 negative-path tests, Xvfb/Xephyr/Quickshell/installer/static regressions, release build and package tests. CI used Mesa software rendering; physical GT 740 acceptance remains pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Latest validation — Qt Quick and IPC smoke
 
-CI #1006 passed the full interactive Arch smoke. The Qt host starts and shuts down cleanly; renderer initialization, strict panel non-focus assertion, EWMH dock/struts/workarea, monitor-targeted workspace IPC, popup grabs/dismissal/reuse, and QML runtime warning/error checks pass in OpenGL/llvmpipe and Qt software API modes. The same smoke deliberately shuts down and restarts the Rust WM while Qt remains alive; Qt detects the disconnect and automatically resubscribes to the restarted WM without restarting the UI process. CI uses software rendering and does not validate GT 740/NVIDIA 470. Do not weaken any assertions.
+CI #1023 passed both Rust and Arch jobs. The Arch interactive smoke also proved that a workspace command whose IPC peer accepts the request but withholds its response times out without blocking Qt: a popup interaction was processed while the command was pending, and the live UI resubscribed after restoring the real Rust WM. The same run passed WM disconnect/restart/resubscription, renderer initialization, panel focus/EWMH checks, monitor-targeted workspace IPC, popup grabs/dismissal/reuse, QML runtime warning/error checks in OpenGL/llvmpipe and Qt software API modes, and IPC v3 negative-path tests. CI uses software rendering and does not validate GT 740/NVIDIA 470. Do not weaken any assertions.
 
 
 
@@ -73,9 +73,9 @@ CI #1006 passed the full interactive Arch smoke. The Qt host starts and shuts do
 - [x] Verify asynchronous IPC connection and explicit subscription acknowledgement (Qt QLocalSocket; correlated ack precedes initial snapshot; CI #1006).
 - [x] Verify snapshot reception/application and request correlation (initial subscription snapshot, sequence, request IDs, monitor-targeted workspace command; CI #1006).
 - [x] Verify 64 KiB frame limit and malformed/oversized frame rejection (CI #1006).
-- [x] Verify stalled-client read timeout/isolation, disconnect, Qt automatic reconnection after WM restart, and stale-socket replacement (CI #1006).
+- [x] Verify stalled-client read timeout/isolation, disconnect, Qt automatic reconnection after WM restart, and stale-socket replacement (CI #1006; reconnection and negative-path coverage revalidated in #1023).
 - [x] Verify monitor-local workspace display and switching against the Rust WM (existing Xvfb integration and Qt workspace-chip smoke; CI #1006).
-- [ ] Stall/unavailable command endpoint; prove GUI input/rendering remains responsive and verify command timeout/recovery. Current CI proves a stalled IPC client does not block healthy requests and the Qt UI reconnects after WM restart; it does not yet simulate a command connection that accepts but withholds its response.
+- [x] Stall/unavailable command endpoint; prove GUI input remains responsive, verify command timeout and recovery. CI #1023 replaced the WM with a fake IPC peer that acknowledged subscription/snapshot but withheld the workspace-command response; the command timed out, the popup opened while it was pending, and the live Qt client received a fresh snapshot after the real Rust WM was restored.
 
 ## Phase 3 — X11 panel and Rust WM integration
 
@@ -150,7 +150,7 @@ CI #1006 passed the full interactive Arch smoke. The Qt host starts and shuts do
 | [CI #1001](https://github.com/manivelx/MRX-Desktop/actions/runs/46696276648) | Passed | Both Rust and Arch jobs passed. Added IPC v3 negative-path smoke for fragmented frames, request IDs, unsupported versions, malformed/oversized frames, stalled clients, stale socket replacement and endpoint health. |
 | [CI #1004](https://github.com/manivelx/MRX-Desktop/actions/runs/46697013243) | Passed | Both jobs passed. Added explicit subscription acknowledgement before the initial correlated snapshot; protocol smoke and existing `mrxctl subscribe`/Qt flows passed. |
 | [CI #1005](https://github.com/manivelx/MRX-Desktop/actions/runs/46697678501) | Failed | Reconnect assertion passed, but generic IPC error filter treated the intentionally induced `MRX WM disconnected` reset as a fatal transport error. Corrected in `3fe8ca9`. |
-| [CI #1006](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219) | **Passed** | Both Rust and Arch jobs passed. Qt smoke proved disconnect/restart/resubscription; IPC v3 negative-path tests passed; all existing regressions and release/package checks passed. CI uses software rendering, not GT 740 validation. |
+| [CI #1006](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219) | **Passed** | Both Rust and Arch jobs passed. Qt smoke proved disconnect/restart/resubscription; IPC v3 negative-path tests passed; all existing regressions and release/package checks passed. CI uses software rendering, not GT 740 validation. |\n| [CI #1023](https://github.com/manivelx/MRX-Desktop/actions/runs/46847143270) | **Passed** | Both Rust and Arch jobs passed. Arch Qt Quick/X11 smoke passed, including stalled command timeout while popup input remained responsive and live subscription recovery after restoring the real WM. IPC v3 negative-path tests, QML lint, existing regressions, release build and package checks passed. Mesa llvmpipe/software API only; not GT 740 validation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -171,7 +171,7 @@ CI #1006 passed the full interactive Arch smoke. The Qt host starts and shuts do
 | `3b21284` | Committed | Added an integration assertion for acknowledgement-before-initial-snapshot ordering and correlation. |
 | `52db371` | Committed | Corrected the Rust newline byte delimiter for the subscription acknowledgement; CI #1004 passed on both jobs. |
 | `cac0fae` | Committed | Added Qt IPC disconnect/restart/resubscription smoke coverage. |
-| `3fe8ca9` | Committed | Adjusted the Qt smoke error filter to permit deliberate reconnect transport resets while preserving fatal protocol checks; CI #1006 passed. |
+| `3fe8ca9` | Committed | Adjusted the Qt smoke error filter to permit deliberate reconnect transport resets while preserving fatal protocol checks; CI #1006 passed. |\n| `ea243a0` | Committed | Narrowed the initial Qt smoke IPC failure filter to fatal protocol errors so expected transient reconnect socket errors do not produce false positives; CI #1023 passed. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

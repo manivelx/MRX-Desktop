@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `7d50c5076a8ec0958393f9c48cd4e4f8bc73a216` (`test(qtquick): await post-geometry input-region refresh`)  
-> **Latest inspected CI:** [Run #1067](https://github.com/manivelx/MRX-Desktop/actions/runs/46871279854) on `7d50c50` — both Rust and Arch jobs passed. Arch passed Rust format/tests/Clippy/build, Qt Quick C++ build, zero-warning QML lint, full two-monitor Qt/Xvfb smoke including popup-open monitor removal and re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release build and package-release validation. Physical GT 740/NVIDIA 470 and real multi-output hotplug remain pending.
+> **Latest inspected branch HEAD before this checklist update:** `46386d5ac70e72c568b4df5d3bb5f52248c1ea45` (`test(qtquick): compare focus with Xlib sentinel safely`)  
+> **Latest inspected CI:** [Run #1070](https://github.com/manivelx/MRX-Desktop/actions/runs/46872957949) on `46386d5` — both Rust and Arch jobs passed. Arch passed Rust format/tests/Clippy/build, Qt Quick C++ build, zero-warning QML lint, 1,000-cycle popup stress (same XID, one popup/two panel windows, unchanged X input focus and RSS growth <=64 MiB), monitor removal while popup open and re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release and package validation.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
@@ -30,6 +30,16 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 ## Latest validation notes
 
 - CI #1056 passed on commit `53332b5`: corrected System-popup click coordinates for the 1920px QML panel; both Rust and Arch jobs passed, including QML lint and the full Qt/Xvfb smoke. Physical GT 740 acceptance remains pending.
+
+## Latest validation — 1,000-cycle popup lifecycle stress
+
+- CI #1070 passed both Rust and Arch jobs on `46386d5`.
+- The Arch Qt/Xvfb smoke completed 1,000 popup open/close cycles using the pooled native popup. It asserted the same popup XID, exactly one popup X11 window, exactly two panel windows, unchanged X input focus before/after, and RSS growth no greater than 65,536 KiB.
+- The first attempt failed before the stress loop because `xdotool getwindowfocus` attempted a property query on X11's `PointerRoot` sentinel (window ID 1). The test now obtains focus directly with Xlib `XGetInputFocus`, preserving the sentinel correctly.
+- The same passing run retained monitor hotplug coverage: popup dismissal and right-panel removal while `MRX-RIGHT` is deleted, followed by panel recreation and popup transient-parent rebinding after it is re-added.
+- Phase 4 software lifecycle gates are now verified under Xvfb: pointer/keyboard grab acquisition and release, Escape/outside-click dismissal, transient parent, override-redirect stacking exclusion, no-compositor fallback, popup pooling, 1,000-cycle stability and monitor hotplug recovery.
+- Phase 4 remains active only for repeating the popup/overlay acceptance with the MRX compositor when it becomes available. Do not use Picom as a substitute for the MRX compositor; it remains only a disposable external harness if needed.
+- Phase 6 remains pending: physical GT 740 / NVIDIA 470 / CachyOS X11 acceptance and real multi-output hardware testing. CI software rendering is not hardware acceptance.
 
 ## Latest validation — monitor hotplug and popup recovery
 

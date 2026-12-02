@@ -461,8 +461,8 @@ assert snapshot["active_workspace"] == 2, snapshot
 print("PASS: QML workspace chip sends a monitor-targeted MRX IPC command")
 PY
 
-# The System control is in the right-hand portion of the 1280px Xvfb panel.
-xdotool mousemove 1110 38 click 1
+# The System control is near the right edge of the 1920px Xvfb panel.
+xdotool mousemove 1719 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= popup"
 wait_for_log "[MRX-POPUP] grabs pointer= true"
 
@@ -490,19 +490,19 @@ echo "PASS: override-redirect popup is excluded from WM-managed stacking"
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
 
-xdotool mousemove 1110 38 click 1
+xdotool mousemove 1719 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" 2
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
 
 # Reuse the same popup window repeatedly; no per-open QML/window allocation.
 for cycle in $(seq 1 25); do
-    xdotool mousemove 1110 38 click 1
+    xdotool mousemove 1719 38 click 1
     wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((cycle + 2))"
     xdotool key Escape
     wait_for_log_count "[MRX-POPUP] dismissed= escape" "$((cycle + 1))"
 done
-xdotool mousemove 1110 38 click 1
+xdotool mousemove 1719 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" 28
 popup_id_after="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
 [[ "$popup_id_after" == "$popup_id" ]] || {
@@ -682,7 +682,7 @@ done
 }
 
 # A separate popup interaction must still be processed while the command socket is stalled.
-xdotool mousemove 1110 38 click 1
+xdotool mousemove 1719 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" 29
 wait_for_log "[MRX-IPC] MRX IPC command timed out"
 kill -0 "$qt_pid"

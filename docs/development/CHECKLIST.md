@@ -70,6 +70,8 @@ CI #1023 passed both Rust and Arch jobs. The Arch interactive smoke also proved 
 
 ## Phase 2 — IPC v3 integration
 
+**Status: Complete in CI #1023.** All Phase 2 acceptance checks below passed; this is software/Xvfb evidence, not physical GT 740 acceptance.
+
 - [x] Verify asynchronous IPC connection and explicit subscription acknowledgement (Qt QLocalSocket; correlated ack precedes initial snapshot; CI #1006).
 - [x] Verify snapshot reception/application and request correlation (initial subscription snapshot, sequence, request IDs, monitor-targeted workspace command; CI #1006).
 - [x] Verify 64 KiB frame limit and malformed/oversized frame rejection (CI #1006).
@@ -102,13 +104,13 @@ CI #1023 passed both Rust and Arch jobs. The Arch interactive smoke also proved 
 
 ## Phase 5 — Automated integration and regression
 
-- [x] Run full CI after latest commits; record CI #1006 success on both Rust and Arch jobs.
-- [x] Pass Rust format, tests, Clippy, debug and release builds (CI #1006).
-- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1006).
-- [x] Pass Qt C++ build and warning-free qmllint (CI #1006).
-- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1006).
-- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1006); these are software-rendered CI paths, not physical GPU validation.
-- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1006).
+- [x] Run full CI after latest commits; CI #1023 passed on both Rust and Arch jobs.
+- [x] Pass Rust format, tests, Clippy, debug and release builds (CI #1023).
+- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1023).
+- [x] Pass Qt C++ build and warning-free qmllint (CI #1023).
+- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1023).
+- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1023); these are software-rendered CI paths, not physical GPU validation.
+- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1023).
 - [ ] Keep 1,000-cycle stress test as dedicated/manual test, not routine fast CI.
 
 ## Phase 6 — Physical GT 740 acceptance
@@ -150,7 +152,8 @@ CI #1023 passed both Rust and Arch jobs. The Arch interactive smoke also proved 
 | [CI #1001](https://github.com/manivelx/MRX-Desktop/actions/runs/46696276648) | Passed | Both Rust and Arch jobs passed. Added IPC v3 negative-path smoke for fragmented frames, request IDs, unsupported versions, malformed/oversized frames, stalled clients, stale socket replacement and endpoint health. |
 | [CI #1004](https://github.com/manivelx/MRX-Desktop/actions/runs/46697013243) | Passed | Both jobs passed. Added explicit subscription acknowledgement before the initial correlated snapshot; protocol smoke and existing `mrxctl subscribe`/Qt flows passed. |
 | [CI #1005](https://github.com/manivelx/MRX-Desktop/actions/runs/46697678501) | Failed | Reconnect assertion passed, but generic IPC error filter treated the intentionally induced `MRX WM disconnected` reset as a fatal transport error. Corrected in `3fe8ca9`. |
-| [CI #1006](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219) | **Passed** | Both Rust and Arch jobs passed. Qt smoke proved disconnect/restart/resubscription; IPC v3 negative-path tests passed; all existing regressions and release/package checks passed. CI uses software rendering, not GT 740 validation. |\n| [CI #1023](https://github.com/manivelx/MRX-Desktop/actions/runs/46847143270) | **Passed** | Both Rust and Arch jobs passed. Arch Qt Quick/X11 smoke passed, including stalled command timeout while popup input remained responsive and live subscription recovery after restoring the real WM. IPC v3 negative-path tests, QML lint, existing regressions, release build and package checks passed. Mesa llvmpipe/software API only; not GT 740 validation. |
+| [CI #1006](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219) | **Passed** | Both Rust and Arch jobs passed. Qt smoke proved disconnect/restart/resubscription; IPC v3 negative-path tests passed; all existing regressions and release/package checks passed. CI uses software rendering, not GT 740 validation. |
+| [CI #1023](https://github.com/manivelx/MRX-Desktop/actions/runs/46847143270) | **Passed** | Both Rust and Arch jobs passed. Arch Qt Quick/X11 smoke passed, including stalled command timeout while popup input remained responsive and live subscription recovery after restoring the real WM. IPC v3 negative-path tests, QML lint, existing regressions, release build and package checks passed. Mesa llvmpipe/software API only; not GT 740 validation. |\n| [CI #1023](https://github.com/manivelx/MRX-Desktop/actions/runs/46847143270) | **Passed** | Both Rust and Arch jobs passed. Arch Qt Quick/X11 smoke passed, including stalled command timeout while popup input remained responsive and live subscription recovery after restoring the real WM. IPC v3 negative-path tests, QML lint, existing regressions, release build and package checks passed. Mesa llvmpipe/software API only; not GT 740 validation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -171,7 +174,8 @@ CI #1023 passed both Rust and Arch jobs. The Arch interactive smoke also proved 
 | `3b21284` | Committed | Added an integration assertion for acknowledgement-before-initial-snapshot ordering and correlation. |
 | `52db371` | Committed | Corrected the Rust newline byte delimiter for the subscription acknowledgement; CI #1004 passed on both jobs. |
 | `cac0fae` | Committed | Added Qt IPC disconnect/restart/resubscription smoke coverage. |
-| `3fe8ca9` | Committed | Adjusted the Qt smoke error filter to permit deliberate reconnect transport resets while preserving fatal protocol checks; CI #1006 passed. |\n| `ea243a0` | Committed | Narrowed the initial Qt smoke IPC failure filter to fatal protocol errors so expected transient reconnect socket errors do not produce false positives; CI #1023 passed. |
+| `3fe8ca9` | Committed | Adjusted the Qt smoke error filter to permit deliberate reconnect transport resets while preserving fatal protocol checks; CI #1006 passed. |
+| `ea243a0` | Committed | Narrowed the initial Qt smoke IPC failure filter to fatal protocol errors so expected transient reconnect socket errors do not produce false positives; CI #1023 passed. |\n| `ea243a0` | Committed | Narrowed the initial Qt smoke IPC failure filter to fatal protocol errors so expected transient reconnect socket errors do not produce false positives; CI #1023 passed. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

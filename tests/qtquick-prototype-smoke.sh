@@ -20,7 +20,7 @@ trap 'rm -rf "$runtime"' EXIT
 probe="$runtime/x11-input-probe"
 cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-input-probe.c" -lX11 -o "$probe"
 
-xvfb-run -a -s "-screen 0 1280x1024x24" bash -s -- "$binary" "$wm" "$ctl" "$runtime" "$probe" <<'MRX_SMOKE_SCRIPT'
+xvfb-run -a -s "-screen 0 1920x1080x24" bash -s -- "$binary" "$wm" "$ctl" "$runtime" "$probe" <<'MRX_SMOKE_SCRIPT'
 set -Eeuo pipefail
 binary="$1"
 wm="$2"
@@ -86,23 +86,14 @@ print_qt_diagnostics() {
     echo "----- end Qt diagnostics -----" >&2
 }
 
-# Record the RandR server's capabilities and outputs before creating logical monitors.
-# Keep each command's stderr/exit status visible: xrandr can accept a command while
-# the server still exposes only its automatic root monitor.
+# Create the same virtual RandR 1.5 monitor objects exercised by the established
+# MRX Xvfb integration suite. A 1920x1080 framebuffer is required for the
+# two adjacent 960x1080 logical monitor geometries.
 xrandr --version
 xrandr --query
-xrandr --verbose --listmonitors
-if ! xrandr --verbose --setmonitor MRX-LEFT 640/169x1024/270+0+0 none; then
-    echo "Could not create the MRX-LEFT RandR monitor object" >&2
-    exit 1
-fi
-xrandr --verbose --listmonitors
-if ! xrandr --verbose --setmonitor MRX-RIGHT 640/169x1024/270+640+0 none; then
-    echo "Could not create the MRX-RIGHT RandR monitor object" >&2
-    exit 1
-fi
-xrandr --verbose --listmonitors
-xrandr --listactivemonitors
+xrandr --setmonitor MRX-LEFT 960/254x1080/286+0+0 none
+xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
+xrandr --listmonitors
 "$wm" >"$wm_log" 2>&1 &
 wm_pid=$!
 

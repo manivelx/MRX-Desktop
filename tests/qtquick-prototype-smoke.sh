@@ -521,7 +521,7 @@ xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
 
 # Stress the pooled popup for 1,000 open/close cycles.
-focus_before_stress="$(xdotool getwindowfocus)"
+focus_before_stress="$focused_window"
 rss_before_kb="$(awk '/^VmRSS:/ { print $2; exit }' "/proc/$qt_pid/status")"
 xdotool mousemove 1719 38
 for cycle in $(seq 1 1000); do
@@ -552,7 +552,27 @@ mapfile -t panels_after_stress < <(xdotool search --onlyvisible --name '^MRX Qt 
 }
 xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" 1002
-focus_after_stress="$(xdotool getwindowfocus)"
+focus_after_stress="$(python3 - <<'PY'
+import ctypes
+import ctypes.util
+x11 = ctypes.cdll.LoadLibrary(ctypes.util.find_library("X11"))
+x11.XOpenDisplay.restype = ctypes.c_void_p
+x11.XGetInputFocus.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_int)]
+x11.XGetInputFocus.restype = ctypes.c_int
+x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+x11.XCloseDisplay.restype = ctypes.c_int
+display = x11.XOpenDisplay(None)
+if not display: raise SystemExit("XOpenDisplay failed")
+focused = ctypes.c_ulong()
+revert_to = ctypes.c_int()
+try:
+    if not x11.XGetInputFocus(display, ctypes.byref(focused), ctypes.byref(revert_to)):
+        raise SystemExit("XGetInputFocus failed")
+    print(focused.value)
+finally:
+    x11.XCloseDisplay(display)
+PY
+)"
 [[ "$focus_after_stress" == "$focus_before_stress" ]] || {
     printf 'Focus leaked across popup stress: before=%s after=%s\\n' "$focus_before_stress" "$focus_after_stress" >&2
     exit 1

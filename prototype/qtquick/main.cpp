@@ -536,35 +536,49 @@ int main(int argc, char **argv) {
         const qreal scale = panel.devicePixelRatio();
         const QRect panelBounds(0, 0, qRound(panel.width() * scale),
                                 qRound(panel.height() * scale));
-        const auto items = rootItem->findChildren<QQuickItem *>();
-        for (QQuickItem *item : items) {
-            const QString name = item->objectName();
-            if (name != QStringLiteral("mrxWorkspaceInput") &&
-                name != QStringLiteral("mrxSystemInput"))
-                continue;
-            if (!item->isVisible())
-                continue;
+        int workspaceControls = 0;
+        int systemControls = 0;
+        std::function<void(QQuickItem *)> collectInputItems = [&](QQuickItem *parentItem) {
+            const QString name = parentItem->objectName();
+            if ((name == QStringLiteral("mrxWorkspaceInput") ||
+                 name == QStringLiteral("mrxSystemInput")) && parentItem->isVisible()) {
+                const QRectF sceneRect = parentItem->mapRectToScene(parentItem->boundingRect());
+                const int left = qFloor(sceneRect.left() * scale);
+                const int top = qFloor(sceneRect.top() * scale);
+                const int right = qCeil(sceneRect.right() * scale);
+                const int bottom = qCeil(sceneRect.bottom() * scale);
+                const QRect rect = QRect(left, top, right - left, bottom - top)
+                                       .intersected(panelBounds);
+                if (!rect.isEmpty()) {
+                    inputRects.append(rect);
+                    if (name == QStringLiteral("mrxWorkspaceInput"))
+                        ++workspaceControls;
+                    else
+                        ++systemControls;
+                }
+            }
+            for (QQuickItem *child : parentItem->childItems())
+                collectInputItems(child);
+        };
+        collectInputItems(rootItem);
 
-            const QRectF sceneRect = item->mapRectToScene(item->boundingRect());
-            const int left = qFloor(sceneRect.left() * scale);
-            const int top = qFloor(sceneRect.top() * scale);
-            const int right = qCeil(sceneRect.right() * scale);
-            const int bottom = qCeil(sceneRect.bottom() * scale);
-            const QRect rect = QRect(left, top, right - left, bottom - top)
-                                   .intersected(panelBounds);
-            if (!rect.isEmpty())
-                inputRects.append(rect);
-        }
-
-        if (inputRects.isEmpty()) {
-            qWarning() << "[MRX-X11] No interactive QML controls found for panel input region";
+        if (systemControls == 0 || (ipc.sequence() > 0 && workspaceControls == 0)) {
+            qWarning() << "[MRX-X11] Missing interactive QML controls for panel input region"
+                       << "workspaceControls=" << workspaceControls
+                       << "systemControls=" << systemControls
+                       << "snapshotSequence=" << ipc.sequence();
             return;
         }
         if (!x11.setPanelInputRegion(panel.winId(), inputRects)) {
             qWarning() << "[MRX-X11] Could not apply selective panel input region";
             return;
         }
-        qInfo() << "[MRX-X11] panel input region updated rectangles=" << inputRects.size();
+        if (ipc.sequence() > 0) {
+            qInfo() << "[MRX-X11] panel input region snapshot-ready workspaceControls="
+                    << workspaceControls << "rectangles=" << inputRects.size();
+        } else {
+            qInfo() << "[MRX-X11] panel input region initial rectangles=" << inputRects.size();
+        }
     };
 
     updatePanelInputRegion();

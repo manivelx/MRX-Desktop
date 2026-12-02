@@ -227,7 +227,7 @@ wait_for_log "[MRX] X11 prototype started"
 wait_for_log "[MRX-GL]"
 wait_for_log "[MRX-X11] compositor-selection-owner= false"
 wait_for_log "[MRX-IPC] snapshot"
-wait_for_log "[MRX-X11] panel input region updated rectangles="
+wait_for_log "[MRX-X11] panel input region snapshot-ready"
 
 panel_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Panel$')"
 probe_id="$(awk '/^WINDOW / { print $2; exit }' "$probe_log")"

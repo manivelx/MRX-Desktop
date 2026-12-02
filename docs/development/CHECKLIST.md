@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 3 — X11 panel and Rust WM integration  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `387c9f2a82d1744b358594d567d7ed457493cfd7`  
-> **Latest inspected CI:** [Run #1042](https://github.com/manivelx/MRX-Desktop/actions/runs/46856248930) on `387c9f2` — both Rust and Arch jobs passed. The Arch Qt Quick smoke verifies XFixes selective input regions: a blank panel area passes pointer input to an underlying X11 window while workspace controls remain interactive. Opaque fallback pixel, popup transient-parent/stacking exclusion, stalled-command responsiveness/recovery, IPC v3 negative paths, regressions, release build and package checks also passed. CI uses Mesa software rendering; physical GT 740 acceptance remains pending.
+> **Latest inspected branch HEAD before this checklist update:** `5d2c419666d4bac9d2872182e08665ac4f0e1a86` (`test(x11): record Qt screen topology with RandR monitors`)  
+> **Latest inspected CI:** [Run #1044](https://github.com/manivelx/MRX-Desktop/actions/runs/46857760068) on `5d2c419` — Rust job passed; Arch passed Rust format/tests/Clippy/build, Qt host build and zero-warning QML lint, then failed in the new multi-monitor smoke fixture. `xrandr --listmonitors` reported only the automatic `screen` monitor, so the WM snapshot did not contain the expected `MRX-LEFT`/`MRX-RIGHT` objects. The previous full workflow [#1043](https://github.com/manivelx/MRX-Desktop/actions/runs/46857039236) passed on both jobs. The #1044 failure is currently attributed to the Xvfb/RandR fixture; monitor-object creation is not yet independently verified. CI uses software rendering; physical GT 740 acceptance remains pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
@@ -28,6 +28,17 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] Verify graceful shutdown exits naturally with status 0 (CI #986).
 
 ## Latest validation notes
+
+## Latest validation — multi-monitor fixture investigation
+
+- Branch HEAD `5d2c419666d4bac9d2872182e08665ac4f0e1a86` adds QScreen topology logging and a two-monitor smoke assertion.
+- CI #1044 failed only in the Arch Qt Quick smoke after Rust tests/Clippy/build, Qt host build and zero-warning QML lint passed. The test output showed exactly one RandR monitor (`screen`); MRX WM therefore correctly did not report the expected `MRX-LEFT` and `MRX-RIGHT` objects.
+- CI #1043 passed both Rust and Arch jobs on the preceding commit. CI #1044 must not be counted as a successful Phase 3 validation.
+- The `xrandr --setmonitor` syntax accepts `none` as an output list, but this failure log does not show RandR version, full output query, or command errors. The fixture failure is not yet root-caused. Next action: capture RandR version, output resources, command exit status, and monitor list immediately after each `--setmonitor`; adapt only the fixture once the observed server behavior is clear.
+- Source review confirms the WM already selects RandR `SCREEN_CHANGE`, `CRTC_CHANGE`, `OUTPUT_CHANGE`, and `RESOURCE_CHANGE` notifications; it handles `RandrNotify` and `RandrScreenChangeNotify`, and periodically reconciles RandR 1.5 monitor objects. No WM monitor-discovery defect is established by CI #1044.
+- The Qt prototype README still states that the current EWMH strut is single-monitor-only and is not a production multi-monitor panel manager. Phase 3 therefore still requires per-monitor Qt panel layout/hotplug work; the new monitor assertion alone would not complete the phase.
+- Do not weaken the two-monitor assertion, and do not mark monitor layout/hotplug or popup stacking as complete.
+
 
 - CI #1006 ([run](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219)) completed successfully on branch commit `3fe8ca9`; both Rust and Arch jobs passed.
 - CI #1006 validates Qt disconnect/restart/resubscription: the smoke stopped the Rust WM while Qt stayed alive, observed the subscription reset, restarted the WM, and received a fresh correlated snapshot without restarting Qt.

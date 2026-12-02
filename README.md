@@ -1,21 +1,17 @@
-<div align="center">
+<p align="center">
+  <img src="./readme-banner.svg" alt="MRX Desktop — RUST X11 WINDOW MANAGER · IPC V3 · NATIVE DESKTOP SHELL" width="100%" />
+</p>
 
-# MRX Desktop
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-171717?style=for-the-badge&labelColor=6366F1" alt="Rust" />
+  <img src="https://img.shields.io/badge/X11-171717?style=for-the-badge&labelColor=6366F1" alt="X11" />
+  <img src="https://img.shields.io/badge/IPC_v3-171717?style=for-the-badge&labelColor=6366F1" alt="IPC v3" />
+  <img src="https://img.shields.io/badge/Qt_Quick_%2F_QML-171717?style=for-the-badge&labelColor=6366F1" alt="Qt Quick / QML" />
+</p>
 
-**An experimental X11 desktop environment under active development, built with a Rust window manager and Quickshell.**
-
-[![CI](https://github.com/manivelx/MRX-Desktop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manivelx/MRX-Desktop/actions/workflows/ci.yml)
-[![Licenses: MIT + GPL-3.0](https://img.shields.io/badge/licenses-MIT%20%2B%20GPL--3.0-blue)](THIRD_PARTY_NOTICES.md)
-[![Platform](https://img.shields.io/badge/platform-Arch%20%7C%20CachyOS-1793D1?logo=arch-linux&logoColor=white)](#platform)
-[![Rust](https://img.shields.io/badge/core-Rust-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![X11](https://img.shields.io/badge/display-X11-blue)](#architecture)
-
-[Overview](#overview) · [Features](#features) · [Development status](#development-status) · [Installation](#installation) · [Configuration](#configuration) · [Roadmap](#roadmap) · [Shell X11 audit](docs/SHELL_AUDIT.md) · [Manual test checklist](docs/MANUAL_TEST_CHECKLIST.md) · [Validation](docs/VALIDATION.md)
-
-</div>
-
-> [!WARNING]
- > **MRX is an unfinished project in active development. It is not a complete desktop environment and is not ready for daily use.** Automated tests cover parts of the Rust/X11 window manager and shell startup, but the complete desktop has not passed visual and interactive validation. Physical multi-monitor behavior, NVIDIA 470 / GT 740 compatibility, graphics performance, session reliability and installation on a disposable CachyOS system remain unverified. Keep your existing desktop session and recovery path intact.
+<p align="center">
+  <a href="https://github.com/manivelx">GITHUB</a> · <a href="https://manivelx.github.io">PORTFOLIO</a>
+</p>
 
 ---
 

@@ -267,6 +267,16 @@ xprop -id "$panel_id" _NET_WM_STATE | grep -q "_NET_WM_STATE_STICKY" || {
     echo "Panel did not retain its sticky EWMH state" >&2
     exit 1
 }
+xprop -id "$panel_id" _NET_WM_STATE | grep -q "_NET_WM_STATE_SKIP_TASKBAR" || {
+    xprop -id "$panel_id" _NET_WM_STATE
+    echo "Panel did not retain its skip-taskbar EWMH state" >&2
+    exit 1
+}
+xprop -id "$panel_id" _NET_WM_STATE | grep -q "_NET_WM_STATE_SKIP_PAGER" || {
+    xprop -id "$panel_id" _NET_WM_STATE
+    echo "Panel did not retain its skip-pager EWMH state" >&2
+    exit 1
+}
 xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0' || {
     xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL
     echo "Panel strut was not published" >&2

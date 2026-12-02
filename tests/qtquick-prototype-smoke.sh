@@ -431,7 +431,7 @@ xprop -id "$panel_id" _NET_WM_STRUT | grep -Eq '0, 0, 76, 0' || {
 
 WORKAREA_READY=0
 for _ in $(seq 1 50); do
-    if xprop -root _NET_WORKAREA 2>/dev/null | grep -Eq '0, 76, 1280, 948'; then
+    if xprop -root _NET_WORKAREA 2>/dev/null | grep -Eq '0, 76, 1920, 1004'; then
         WORKAREA_READY=1
         break
     fi

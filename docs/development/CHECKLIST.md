@@ -1,15 +1,15 @@
 # MRX Desktop — Development Checklist
 
-> **Live phase:** Phase 2 — IPC v3 integration  
+> **Live phase:** Phase 3 — X11 panel and Rust WM integration  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `d7b52a8e6b6c2906d9fb372985b396cb21a551cd`  
-> **Latest inspected CI:** [Run #1028](https://github.com/manivelx/MRX-Desktop/actions/runs/46850016701) on `d7b52a8` — both Rust and Arch jobs passed. Arch passed the Qt host build, zero-warning QML lint, full Qt Quick/X11/IPC smoke, Qt-owned XCB connection integration, EWMH dock/strut/workarea/focus checks including skip-taskbar and skip-pager, stalled-command timeout while popup interaction remained responsive, recovery to the real WM, IPC v3 negative-path tests, Xvfb/Xephyr/Quickshell/installer/static regressions, release build and package tests. CI used Mesa software rendering; physical GT 740 acceptance remains pending.
+> **Latest inspected branch HEAD before this checklist update:** `5f53a0a0ed1ac56d1dff17c611fedf3c413c856d`  
+> **Latest inspected CI:** [Run #1029](https://github.com/manivelx/MRX-Desktop/actions/runs/46850724332) on `5f53a0a` — both Rust and Arch jobs passed. It reran the full workflow after the Phase 3 X11 adapter and checklist/README updates. Arch passed Qt build, zero-warning QML lint, the Qt Quick/X11/IPC smoke (including the Qt-owned XCB connection and EWMH assertions), IPC v3 negative-path tests, Xvfb/Xephyr/Quickshell/installer/static regressions, release build and package tests. CI used Mesa software rendering; physical GT 740 acceptance remains pending.
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Latest validation — Qt Quick and IPC smoke
 
-CI #1028 passed both Rust and Arch jobs. The Arch interactive smoke verified the Qt host borrows Qt's native XCB connection for atom discovery and EWMH writes, preserves dock/strut/workarea/focus behavior, and publishes sticky, all-desktop, skip-taskbar and skip-pager state. It also proved that a workspace command whose IPC peer accepts the request but withholds its response times out without blocking Qt: popup interaction still succeeds while the command is pending, and the live UI resubscribes after restoring the real Rust WM. WM disconnect/restart, renderer initialization, monitor-targeted workspace IPC, popup grabs/dismissal/reuse, QML runtime checks in OpenGL/llvmpipe and Qt software API modes, and IPC v3 negative-path tests passed. CI uses software rendering and does not validate GT 740/NVIDIA 470. Do not weaken any assertions.
+CI #1028 validated the Qt-owned XCB adapter and the full interactive X11/IPC smoke. CI #1029 reran the full Rust and Arch workflow successfully on the documentation update. The Arch smoke verified dock/strut/workarea/focus behavior, sticky/all-desktop/skip-taskbar/skip-pager state, stalled-command timeout while popup interaction remained responsive, and recovery to the real Rust WM. Both runs use software rendering and do not validate GT 740/NVIDIA 470. Do not weaken any assertions.
 
 
 
@@ -81,7 +81,7 @@ CI #1028 passed both Rust and Arch jobs. The Arch interactive smoke verified the
 
 ## Phase 3 — X11 panel and Rust WM integration
 
-- [x] Reuse Qt's native XCB connection for atom discovery, compositor-selection lookup and EWMH property writes. The adapter borrows the connection and never disconnects it or consumes Qt-owned events (CI #1028).
+- [x] Reuse Qt's native XCB connection for atom discovery, compositor-selection lookup and EWMH property writes. The adapter borrows the connection and never disconnects it or consumes Qt-owned events (CI #1029).
 - [x] Preserve create → EWMH properties → map/show ordering on Qt's shared XCB connection (source review and CI #1028 X11 smoke).
 - [x] Verify dock window type, partial/legacy struts, sticky/all-desktop and skip-taskbar/skip-pager (CI #1028).
 - [x] Verify root workarea reflects the panel strut (CI #1023 and #1028).
@@ -104,13 +104,13 @@ CI #1028 passed both Rust and Arch jobs. The Arch interactive smoke verified the
 
 ## Phase 5 — Automated integration and regression
 
-- [x] Run full CI after latest commits; CI #1028 passed on both Rust and Arch jobs.
+- [x] Run full CI after latest commits; CI #1029 passed on both Rust and Arch jobs.
 - [x] Pass Rust format, tests, Clippy, debug and release builds (CI #1028).
-- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1028).
-- [x] Pass Qt C++ build and warning-free qmllint (CI #1028).
-- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1028).
-- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1028); these are software-rendered CI paths, not physical GPU validation.
-- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1028).
+- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1029).
+- [x] Pass Qt C++ build and warning-free qmllint (CI #1029).
+- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1029).
+- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1029); these are software-rendered CI paths, not physical GPU validation.
+- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1029).
 - [ ] Keep 1,000-cycle stress test as dedicated/manual test, not routine fast CI.
 
 ## Phase 6 — Physical GT 740 acceptance
@@ -155,6 +155,7 @@ CI #1028 passed both Rust and Arch jobs. The Arch interactive smoke verified the
 | [CI #1006](https://github.com/manivelx/MRX-Desktop/actions/runs/46698239219) | **Passed** | Both Rust and Arch jobs passed. Qt smoke proved disconnect/restart/resubscription; IPC v3 negative-path tests passed; all existing regressions and release/package checks passed. CI uses software rendering, not GT 740 validation. |
 | [CI #1023](https://github.com/manivelx/MRX-Desktop/actions/runs/46847143270) | **Passed** | Both Rust and Arch jobs passed. Arch Qt Quick/X11 smoke passed, including stalled command timeout while popup input remained responsive and live subscription recovery after restoring the real WM. IPC v3 negative-path tests, QML lint, existing regressions, release build and package checks passed. Mesa llvmpipe/software API only; not GT 740 validation. |
 | [CI #1028](https://github.com/manivelx/MRX-Desktop/actions/runs/46850016701) | **Passed** | Both Rust and Arch jobs passed. Arch Qt build, zero-warning QML lint, Qt-owned XCB adapter smoke, EWMH dock/strut/workarea/focus and skip-taskbar/skip-pager assertions, stalled-command responsiveness/recovery, IPC v3 negative paths, regression suite, release and package checks passed. Mesa llvmpipe/software API only; not GT 740 validation. |
+| [CI #1029](https://github.com/manivelx/MRX-Desktop/actions/runs/46850724332) | **Passed** | Both Rust and Arch jobs passed. Full workflow rerun after documentation updates; Qt build, zero-warning QML lint, interactive Qt Quick/X11/IPC smoke, IPC negative paths, regressions, release build and package checks all passed. Mesa software rendering only; not GT 740 validation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |

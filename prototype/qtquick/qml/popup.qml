@@ -5,6 +5,16 @@ Item {
     id: root
     required property var mrxIpc
     required property bool compositingAvailable
+    required property string monitorName
+    readonly property var workspaceList: root.mrxIpc.sequence > 0
+                                         ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
+    readonly property int monitorActiveWorkspace: {
+        for (let i = 0; i < workspaceList.length; ++i) {
+            if (workspaceList[i].active)
+                return workspaceList[i].id
+        }
+        return 1
+    }
     width: 360
     height: 280
 
@@ -77,7 +87,7 @@ Item {
 
                 Text {
                     anchors.right: parent.right
-                    text: root.mrxIpc.connected ? root.mrxIpc.activeMonitor : "Waiting for WM"
+                    text: root.mrxIpc.connected ? root.monitorName : "Waiting for WM"
                     color: MRXTheme.textMuted
                     font.pixelSize: MRXTheme.textMeta
                 }
@@ -90,10 +100,11 @@ Item {
                 flow: Flow.LeftToRight
 
                 Repeater {
-                    model: root.mrxIpc.sequence > 0 ? root.mrxIpc.workspaces : []
+                    model: root.workspaceList
 
                     delegate: MRXButton {
                         required property var modelData
+                        objectName: "mrxSystemCenterWorkspace"
                         width: 88
                         height: 30
                         label: modelData.name
@@ -105,7 +116,7 @@ Item {
                         pressedColor: MRXTheme.accent
                         outlineColor: modelData.active ? MRXTheme.accent : MRXTheme.borderStrong
                         foregroundColor: modelData.active ? MRXTheme.background : MRXTheme.textPrimary
-                        onClicked: root.mrxIpc.switchWorkspaceOnMonitor(root.mrxIpc.activeMonitor, modelData.id)
+                        onClicked: root.mrxIpc.switchWorkspaceOnMonitor(root.monitorName, modelData.id)
                     }
                 }
             }
@@ -156,7 +167,7 @@ Item {
 
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: root.mrxIpc.connected ? String(root.mrxIpc.activeWorkspace) : "—"
+                            text: root.mrxIpc.connected ? String(root.monitorActiveWorkspace) : "—"
                             color: MRXTheme.textPrimary
                             font.pixelSize: MRXTheme.textTitle
                             font.weight: Font.DemiBold

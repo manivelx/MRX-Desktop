@@ -649,7 +649,8 @@ int main(int argc, char **argv) {
     auto *popupController = new PopupController(&popup, popupMode, &engine);
     const QVariantMap popupProperties{
         {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
-        {QStringLiteral("compositingAvailable"), compositingAvailable}
+        {QStringLiteral("compositingAvailable"), compositingAvailable},
+        {QStringLiteral("monitorName"), QString()}
     };
     popup.setTitle("MRX Qt Quick Prototype Popup");
     popup.setColor(compositingAvailable ? Qt::transparent : QColor("#191b22"));

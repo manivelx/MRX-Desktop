@@ -34,6 +34,8 @@ probe="$5"
 grab_probe="$6"
 shape_probe="$7"
 export XDG_RUNTIME_DIR="$runtime/runtime"
+export XDG_DATA_HOME="$runtime/data"
+export XDG_DATA_DIRS="$runtime/system-data"
 export MRX_CONFIG_HOME="$runtime/config"
 export LIBGL_ALWAYS_SOFTWARE=1
 export QT_QPA_PLATFORM=xcb
@@ -41,8 +43,19 @@ export QT_DEBUG_PLUGINS=1
 # Keep CI diagnostics deterministic even if the runner injects Qt logging rules.
 unset QT_LOGGING_CONF
 export QT_LOGGING_RULES='default.debug=true;default.info=true;default.warning=true;default.critical=true;*.debug=true;*.info=true;*.warning=true;*.critical=true'
-mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
+mkdir -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME/applications" "$XDG_DATA_DIRS" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
+cat > "$XDG_DATA_HOME/applications/mrx-smoke-editor.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=MRX Smoke Editor
+GenericName=Text Editor
+Comment=Qt Quick launcher fixture
+Exec=/usr/bin/true
+Icon=accessories-text-editor
+Categories=Utility;TextEditor;
+Keywords=notes;code;
+DESKTOP
 
 wm_log="$runtime/wm.log"
 qt_log="$runtime/qt.log"
@@ -557,6 +570,30 @@ PY
 
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
+
+# The Apps panel control opens the same pooled popup in launcher mode.
+xdotool mousemove 1602 38 click 1
+wait_for_log "[MRX-POPUP] shown mode= popup page= launcher"
+wait_for_log "[MRX-IPC] applications received count= 1"
+xwininfo -id "$popup_id" | grep -q "Width: 420" || {
+    xwininfo -id "$popup_id"
+    echo "Launcher popup did not resize to 420px width" >&2
+    exit 1
+}
+xwininfo -id "$popup_id" | grep -q "Height: 500" || {
+    xwininfo -id "$popup_id"
+    echo "Launcher popup did not resize to 500px height" >&2
+    exit 1
+}
+xdotool mousemove --window "$popup_id" 200 77 click 1
+xdotool type --clearmodifiers "Smoke"
+wait_for_log "[MRX-IPC] application search results count= 1"
+xdotool mousemove --window "$popup_id" 200 155 click 1
+wait_for_log "[MRX-IPC] application launch completed:"
+wait_for_log "[MRX-IPC] process records received count= 1"
+xdotool key Escape
+wait_for_log "[MRX-POPUP] dismissed= escape"
+echo "PASS: Qt Quick launcher searches and launches a real XDG application"
 
 xdotool mousemove 1719 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" 2

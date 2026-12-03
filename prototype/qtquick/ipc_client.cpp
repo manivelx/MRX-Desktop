@@ -312,6 +312,7 @@ void IpcClient::loadApplications() {
     const QJsonObject request{{QStringLiteral("command"), QStringLiteral("list_applications")}};
     sendCommand(request, [this](const QJsonObject &response) {
         applications_ = response.value(QStringLiteral("applications")).toArray().toVariantList();
+        qInfo().noquote() << "[MRX-IPC] applications received count=" << applications_.size();
         emit applicationsChanged();
     });
 }
@@ -327,6 +328,7 @@ void IpcClient::searchApplications(const QString &query) {
     };
     sendCommand(request, [this](const QJsonObject &response) {
         applications_ = response.value(QStringLiteral("applications")).toArray().toVariantList();
+        qInfo().noquote() << "[MRX-IPC] application search results count=" << applications_.size();
         emit applicationsChanged();
     });
 }
@@ -335,6 +337,7 @@ void IpcClient::loadProcesses() {
     const QJsonObject request{{QStringLiteral("command"), QStringLiteral("list_processes")}};
     sendCommand(request, [this](const QJsonObject &response) {
         processes_ = response.value(QStringLiteral("processes")).toArray().toVariantList();
+        qInfo().noquote() << "[MRX-IPC] process records received count=" << processes_.size();
         emit processesChanged();
     });
 }
@@ -379,6 +382,7 @@ void IpcClient::pollOperation(qulonglong operationId, int attempt) {
                 pollOperation(operationId, attempt + 1);
             });
         } else if (status == QStringLiteral("succeeded")) {
+            qInfo().noquote() << "[MRX-IPC] application launch completed:" << message;
             emit actionCompleted(message);
             loadProcesses();
         } else {

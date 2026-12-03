@@ -35,6 +35,7 @@
 #include <cstdio>
 
 #include <X11/Xlib.h>
+#include <X11/extensions/Xrender.h>
 #include <xcb/xcb.h>
 #include <xcb/xproto.h>
 #include <xcb/shape.h>
@@ -68,6 +69,7 @@ public:
 
         // Borrow Qt's connection; never disconnect or independently consume its events.
         connection_ = native->connection();
+        display_ = native->display();
         if (xcb_connection_has_error(connection_)) {
             qWarning() << "[MRX-X11] Qt's native XCB connection is already in an error state";
             connection_ = nullptr;
@@ -127,6 +129,30 @@ public:
                  atoms_.stateSkipPager != XCB_ATOM_NONE;
     }
 
+    bool windowHasAlphaVisual(WId id, const char *role) const {
+        if (!display_ || !id) {
+            qWarning() << "[MRX-X11] Cannot inspect surface visual for" << role;
+            return false;
+        }
+        XWindowAttributes attributes{};
+        if (!XGetWindowAttributes(display_, static_cast<Window>(id), &attributes)) {
+            qWarning() << "[MRX-X11] XGetWindowAttributes failed for" << role;
+            return false;
+        }
+        XRenderPictFormat *format = XRenderFindVisualFormat(display_, attributes.visual);
+        const unsigned int alphaMask =
+            format && format->type == PictTypeDirect ? format->direct.alphaMask : 0;
+        const bool hasAlpha = alphaMask != 0;
+        qInfo() << "[MRX-X11] surface visual"
+                << "role=" << role
+                << "xid=" << static_cast<quint64>(id)
+                << "depth=" << attributes.depth
+                << "visual=0x" << Qt::hex << XVisualIDFromVisual(attributes.visual)
+                << "alpha-mask=0x" << alphaMask
+                << "has-alpha=" << hasAlpha << Qt::dec;
+        return hasAlpha;
+    }
+
     bool valid() const { return valid_; }
     int screenWidth() const { return screenWidth_; }
     int screenHeight() const { return screenHeight_; }
@@ -180,8 +206,6 @@ public:
         // With no compositor, an opaque rectangular X11 window would expose
         // square corners even though the QML surface itself is rounded. Use
         // the XFixes bounding region to reveal the desktop outside the surface.
-        if (compositingAvailable_)
-            return true;
         if (!valid_ || !xfixesAvailable_ || !connection_ || !id ||
             windowWidth <= 0 || windowHeight <= 0 || margin < 0 || radius <= 0)
             return false;
@@ -322,6 +346,7 @@ private:
     }
 
     xcb_connection_t *connection_ = nullptr; // Borrowed from QGuiApplication.
+    Display *display_ = nullptr; // Borrowed from QGuiApplication.
     Atoms atoms_;
     int screenWidth_ = 0;
     int screenHeight_ = 0;
@@ -642,9 +667,16 @@ int main(int argc, char **argv) {
     }
     popup.resize(360, 280);
     popup.create();
-    if (!x11.setRoundedWindowShape(popup.winId(), popup.width(), popup.height(), 6, 24)) {
-        qCritical() << "[MRX-X11] Could not preserve rounded popup corners without a compositor";
-        return 6;
+    const bool popupHasAlphaVisual = x11.windowHasAlphaVisual(popup.winId(), "popup");
+    const bool popupNeedsOpaqueShape = !compositingAvailable || !popupHasAlphaVisual;
+    if (popupNeedsOpaqueShape) {
+        popup.setColor(QColor("#191b22"));
+        if (popup.rootObject())
+            popup.rootObject()->setProperty("compositingAvailable", false);
+        if (!x11.setRoundedWindowShape(popup.winId(), popup.width(), popup.height(), 6, 24)) {
+            qCritical() << "[MRX-X11] Could not preserve rounded popup corners in opaque fallback";
+            return 6;
+        }
     }
     qInfo() << "[MRX-STARTUP] reusable popup native window created";
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
@@ -758,11 +790,18 @@ int main(int argc, char **argv) {
         }
         panel->setGeometry(geometry);
         panel->create();
-        if (!x11.setRoundedWindowShape(panel->winId(), panel->width(), panel->height(), 8, 22)) {
-            qCritical() << "[MRX-X11] Could not preserve rounded panel corners without a compositor"
-                        << monitorName;
-            delete panel;
-            return nullptr;
+        const bool panelHasAlphaVisual = x11.windowHasAlphaVisual(panel->winId(), "panel");
+        const bool panelNeedsOpaqueShape = !compositingAvailable || !panelHasAlphaVisual;
+        if (panelNeedsOpaqueShape) {
+            panel->setColor(QColor("#111318"));
+            if (panel->rootObject())
+                panel->rootObject()->setProperty("compositingAvailable", false);
+            if (!x11.setRoundedWindowShape(panel->winId(), panel->width(), panel->height(), 8, 22)) {
+                qCritical() << "[MRX-X11] Could not preserve rounded panel corners in opaque fallback"
+                            << monitorName;
+                delete panel;
+                return nullptr;
+            }
         }
         qInfo() << "[MRX-STARTUP] panel native window created monitor="
                 << monitorName << "geometry=" << geometry;

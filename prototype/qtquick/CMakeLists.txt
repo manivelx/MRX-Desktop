@@ -11,6 +11,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
 pkg_check_modules(XCB_XFIXES REQUIRED IMPORTED_TARGET xcb-xfixes)
+pkg_check_modules(XRENDER REQUIRED IMPORTED_TARGET xrender)
 
 qt_add_executable(mrx-qtquick-probe
     main.cpp
@@ -48,6 +49,7 @@ target_link_libraries(mrx-qtquick-probe PRIVATE
     Qt6::Network
     PkgConfig::XCB
     PkgConfig::XCB_XFIXES
+    PkgConfig::XRENDER
 )
 
 target_compile_options(mrx-qtquick-probe PRIVATE

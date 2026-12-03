@@ -33,6 +33,14 @@
 - Extended the Xvfb no-compositor smoke to query the actual X Shape bounding rectangles and assert that the top-left square corner is excluded while the panel centre remains included. This checks the window shape rather than inferring it from a single colour sample.
 - Pending CI validation. This specifically addresses opaque no-compositor fallback; it does not yet prove ARGB alpha visuals or compositor-present transparency on the NVIDIA 470 target.
 
+## Surface alpha and opaque fallback hardening — 2026-12-03
+
+- Added XRender visual inspection for every created panel and popup: log X11 depth, visual ID, and whether the selected visual exposes a non-zero alpha mask.
+- When a compositor is present but Qt does not obtain an alpha-capable visual, explicitly switch that surface to its opaque palette and apply the rounded XFixes bounding region rather than leave a rectangular/black-corner surface.
+- When an alpha-capable visual is available with a compositor, retain the transparent window path. When no compositor exists, retain the shaped opaque fallback.
+- Added the explicit XRender development dependency to the isolated Qt Quick prototype and Ubuntu CI build dependencies; Arch already installs the XRender package.
+- Pending CI compilation, QML lint and Xvfb smoke. The compositor-present ARGB path still requires visual acceptance with a real compositor and the GT 740/NVIDIA 470 driver.
+
 ## Product direction update — 2026-12-03
 
 - Plan updated in commit `075f5c2` to make the product goal explicit: build a complete Nought-inspired MRX desktop, with performance engineered throughout implementation. Hardware measurements are later optimization/release evidence, not a reason to defer feature development.

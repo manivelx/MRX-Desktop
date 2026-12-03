@@ -4,6 +4,7 @@
 //! settings model can be tested without starting a graphical session.
 
 pub mod applications;
+pub mod desktop_exec;
 pub mod layout;
 
 use serde::{Deserialize, Serialize};

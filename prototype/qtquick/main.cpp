@@ -512,6 +512,8 @@ private:
 private:
     PopupView *popup_ = nullptr;
     QByteArray mode_;
+    X11SurfaceAdapter *x11_ = nullptr;
+    bool opaqueShapeFallback_ = false;
     QHash<QString, QQuickView *> panels_;
     QString activeMonitor_;
     bool popupWasActive_ = false;

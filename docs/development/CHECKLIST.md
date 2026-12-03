@@ -7,7 +7,7 @@
 
 ## Compositor-backed ARGB visual regression — 2026-12-03
 
-- Added `tests/x11-root-pixel-check.c`, a compiled Xlib helper that reads the actual root-window pixel after compositing and compares it with a bounded RGB tolerance. This avoids the earlier ctypes/XShape ABI problem.
+- Added `tests/x11-root-pixel-check.c`, a compiled Xlib helper that reads the actual composited desktop pixel from the XComposite overlay and compares it with a bounded RGB tolerance. This avoids the earlier ctypes/XShape ABI problem.
 - Added `tests/qtquick-compositor-smoke.sh`. It starts an isolated Xvfb, MRX WM and real XRender compositor (`xcompmgr -a`), gives the root window a known `#123456` background, and requires the Qt host to detect the compositor and create alpha-capable X11 surfaces.
 - The test checks real composited root pixels for the panel and System Center popup: transparent rounded corners must reveal the known desktop colour, while inset translucent fills must match their expected alpha blend. It also rejects accidental selection of the opaque fallback in the compositor-present/ARGB-capable path.
 - Added `xcompmgr` to both CI environments and made the compositor-backed visual test a required step immediately after the existing no-compositor Qt/Xvfb smoke.

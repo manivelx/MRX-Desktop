@@ -573,7 +573,7 @@ wait_for_log "[MRX-POPUP] dismissed= escape"
 
 # The Apps panel control opens the same pooled popup in launcher mode.
 xdotool mousemove --window "$right_panel_id" 666 38 click 1
-wait_for_log "[MRX-POPUP] shown mode= popup page= launcher"
+wait_for_log "[MRX-POPUP] shown mode= popup  page= launcher"
 wait_for_log "[MRX-IPC] applications received count= 1"
 xwininfo -id "$popup_id" | grep -q "Width: 420" || {
     xwininfo -id "$popup_id"

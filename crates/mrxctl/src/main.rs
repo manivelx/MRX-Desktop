@@ -111,6 +111,10 @@ fn main() -> Result<()> {
 
     let request = match command.as_str() {
         "snapshot" => Request::Snapshot,
+        "apps" => Request::ListApplications,
+        "search-apps" => Request::SearchApplications {
+            query: args.next().context("application search query required")?,
+        },
         "ping" => Request::Ping,
         "health" => Request::Health,
         "shutdown" => Request::Shutdown,
@@ -165,7 +169,7 @@ fn main() -> Result<()> {
         },
         _ => {
             println!(
-                "mrxctl snapshot|subscribe|ping|health|shutdown|operation <id>|workspace <1-9|next|previous> [monitor]|focus <xid>|close <xid>|move <xid> <workspace>|move-monitor <xid> <monitor> <workspace>|set <key> <json-value>|reload|undo|reset|profile import|export <name>"
+                "mrxctl snapshot|subscribe|apps|search-apps <query>|ping|health|shutdown|operation <id>|workspace <1-9|next|previous> [monitor]|focus <xid>|close <xid>|move <xid> <workspace>|move-monitor <xid> <monitor> <workspace>|set <key> <json-value>|reload|undo|reset|profile import|export <name>"
             );
             return Ok(());
         }

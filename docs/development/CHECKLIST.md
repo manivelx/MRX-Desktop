@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD:** `1fdf4de04771ea08a500441b44f662895cd0216e` (`test: remove duplicate post-smoke X11 test tail`)  
-> **Latest inspected CI:** [Run #1133](https://github.com/manivelx/MRX-Desktop/actions/runs/47164276478) on `1fdf4de` — both Rust and Arch jobs passed. Arch passed Qt Quick build, strict QML lint, interactive Xvfb smoke, IPC/static/backend/diagnostics/capability/installer checks, Xvfb/Xephyr/Quickshell smoke, release build and package-release validation. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
+> **Latest inspected branch HEAD:** `5e3627704a4213319a2d20afe6a00fb9432ab5cb` (XDG application catalog foundation)  
+> **Latest inspected CI:** [Run #1144](https://github.com/manivelx/MRX-Desktop/actions/runs/47166795478) on `5e36277` — both Rust and Arch jobs passed. Rust/Arch formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, IPC, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
 
 ## CI failure investigation — 2026-12-03
 
@@ -442,10 +442,23 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 ## Next milestone — Rust-owned application catalog and launcher
 
 - [ ] Inspect and specify the XDG application discovery/parser boundary before adding UI controls. Rust owns discovery, filtering, validation, command resolution and launch policy; Qt Quick is a presentation client over IPC.
-- [ ] Implement deterministic XDG application directory precedence and desktop-file ID handling, including duplicate resolution, Hidden tombstones, NoDisplay, OnlyShowIn/NotShowIn, TryExec and localized metadata.
+- [x] Implement the initial XDG catalog stage: XDG data-home/data-dir precedence, recursive desktop-file IDs, duplicate resolution, Hidden tombstones, NoDisplay, OnlyShowIn/NotShowIn, TryExec filtering, localized metadata selection and non-fatal diagnostics. Full specification conformance and dedicated TryExec/locale edge-case tests remain follow-up work.
 - [ ] Implement a Desktop Entry Exec tokenizer and field-code expander that produces argv directly. Never invoke a shell or sh -c; reject malformed or unsupported entries explicitly.
 - [ ] Add unit tests for malformed files, escaping/quoting, field codes, duplicate IDs, hidden entries, environment visibility, executable resolution and hostile command strings.
 - [ ] Add versioned IPC discovery/search/launch requests with bounded input, structured errors and asynchronous process lifecycle reporting.
 - [ ] Supervise launched processes without blocking the WM event loop; define ownership/reaping and failure semantics before exposing launch.
 - [ ] Add Qt Quick launcher only after the Rust catalog and launch API have real tested behavior.
 - [ ] Keep all work on mrx/ui-qtquick-prototype; do not alter protected branches or the user's live desktop.
+
+
+## Rust application catalog foundation — 2026-12-03
+
+- [x] Added the platform-neutral `mrx_core::applications` module; it has no Qt/X11 dependency and is called independently of the presentation layer.
+- [x] Added XDG application directory discovery using XDG_DATA_HOME followed by XDG_DATA_DIRS, recursive desktop-file ID generation, deterministic sorting and first-root precedence.
+- [x] Implemented Hidden tombstones, NoDisplay, OnlyShowIn/NotShowIn, TryExec executable filtering, localized Name/GenericName/Comment/Keywords lookup, string escape decoding and metadata extraction.
+- [x] Invalid/unreadable desktop entries are skipped with diagnostics instead of aborting the entire catalog scan. Symlinks are not followed during recursive traversal.
+- [x] Preserved Exec values verbatim; they are not shell-parsed or executed by the catalog layer. Safe argv parsing, field-code expansion, IPC and process supervision remain pending.
+- [x] Tests cover nested desktop-file IDs, duplicate precedence, Hidden tombstones, NoDisplay/desktop visibility, malformed metadata, string escapes, Exec syntax preservation and executable-file resolution.
+- [x] CI [#1144](https://github.com/manivelx/MRX-Desktop/actions/runs/47166795478), run ID 47166795478, passed on commit `5e3627704a4213319a2d20afe6a00fb9432ab5cb`: both Rust and Arch jobs succeeded, including formatting, full workspace tests, Clippy with warnings denied, debug/release builds, Qt Quick build/QML lint/Xvfb smoke, IPC and all existing integration/package checks.
+- [ ] Add explicit TryExec, locale fallback, symlink-root, duplicate-key and DBusActivatable tests/semantics before calling the catalog fully spec-complete.
+- [ ] Implement Desktop Entry Exec tokenization/field-code expansion and prove that no shell is invoked.

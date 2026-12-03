@@ -1029,6 +1029,7 @@ shown_before_retry="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/de
 xdotool mousemove --window "$right_panel_id" 780 38
 sleep 0.1
 xdotool click 1
+wait_for_log_count "[MRX-POPUP] grabs pointer=" "$((grab_attempts_before_retry + 1))"
 wait_for_regex '\[MRX-POPUP\] grabs pointer=[[:space:]]+true[[:space:]]+keyboard=[[:space:]]+true'
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_before_retry + 1))"
 xdotool key Escape

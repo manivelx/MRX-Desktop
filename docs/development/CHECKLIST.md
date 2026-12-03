@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD:** `5e3627704a4213319a2d20afe6a00fb9432ab5cb` (XDG application catalog foundation)  
-> **Latest inspected CI:** [Run #1144](https://github.com/manivelx/MRX-Desktop/actions/runs/47166795478) on `5e36277` — both Rust and Arch jobs passed. Rust/Arch formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, IPC, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
+> **Latest inspected branch HEAD:** `e990463b3c968bfa800a80b247fd7748dfebe196` (safe Desktop Entry Exec parser foundation)  
+> **Latest inspected CI:** [Run #1151](https://github.com/manivelx/MRX-Desktop/actions/runs/47167790803) on `e990463` — both Rust and Arch jobs passed. Formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, IPC, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
 
 ## CI failure investigation — 2026-12-03
 
@@ -462,3 +462,17 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] CI [#1144](https://github.com/manivelx/MRX-Desktop/actions/runs/47166795478), run ID 47166795478, passed on commit `5e3627704a4213319a2d20afe6a00fb9432ab5cb`: both Rust and Arch jobs succeeded, including formatting, full workspace tests, Clippy with warnings denied, debug/release builds, Qt Quick build/QML lint/Xvfb smoke, IPC and all existing integration/package checks.
 - [ ] Add explicit TryExec, locale fallback, symlink-root, duplicate-key and DBusActivatable tests/semantics before calling the catalog fully spec-complete.
 - [ ] Implement Desktop Entry Exec tokenization/field-code expansion and prove that no shell is invoked.
+
+
+## Safe Desktop Entry Exec parser — 2026-12-03
+
+- [x] Added `mrx_core::desktop_exec` as a separate Rust module, independent of Qt and X11.
+- [x] Tokenizes Desktop Entry Exec values with double-quote and backslash handling; preserves argument boundaries rather than constructing a shell command string.
+- [x] Expands `%f`, `%F`, `%u`, `%U`, `%i`, `%c`, `%k` and `%%`; deprecated field codes are ignored and unknown/incomplete codes are rejected.
+- [x] Rejects unescaped shell metacharacters, embedded multi-argument field codes, unterminated quotes and invalid escapes.
+- [x] Resolves the executable as an absolute executable path or a name found in non-empty PATH entries; relative paths containing a slash are rejected.
+- [x] Returns `OsString` argv for direct `std::process::Command` use. This is parser-only: no application is launched yet, and process supervision/IPC are not implemented.
+- [x] Tests cover quoting, spaces in arguments, single/multiple file and URL expansion, icon/name field codes, shell metacharacter rejection, unsupported field codes and relative executable path rejection.
+- [x] CI [#1151](https://github.com/manivelx/MRX-Desktop/actions/runs/47167790803), run ID 47167790803, passed on commit `e990463b3c968bfa800a80b247fd7748dfebe196`; both Rust and Arch jobs succeeded, including format, workspace tests, Clippy, debug/release builds, Qt/QML/Xvfb, IPC and package checks.
+- [ ] Add dedicated tests for TryExec filtering, locale fallback, duplicate keys, DBusActivatable semantics, non-UTF-8 file arguments and additional Desktop Entry specification edge cases.
+- [ ] Integrate the catalog and argv parser behind bounded IPC requests; add asynchronous process supervision/reaping and structured launch errors before building launcher UI.

@@ -18,40 +18,166 @@ Item {
 
         Column {
             anchors.fill: parent
-            anchors.margins: MRXTheme.space6
-            spacing: MRXTheme.space3
+            anchors.margins: 18
+            spacing: 6
+
+            Row {
+                width: parent.width
+                height: 28
+                spacing: 8
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "System Center"
+                    color: MRXTheme.textPrimary
+                    font.pixelSize: MRXTheme.textSection
+                    font.weight: Font.DemiBold
+                }
+
+                Item { width: 1; height: 1 }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.mrxIpc.connected ? "● CONNECTED" : "● OFFLINE"
+                    color: root.mrxIpc.connected ? MRXTheme.positive : MRXTheme.warning
+                    font.pixelSize: MRXTheme.textMeta
+                    font.weight: Font.DemiBold
+                }
+            }
 
             Text {
-                text: "MRX System Center"
-                color: MRXTheme.textPrimary
-                font.pixelSize: MRXTheme.textSection
-                font.weight: Font.DemiBold
-            }
-            Text {
-                text: root.mrxIpc.connected && root.mrxIpc.activeMonitor.length > 0
-                      ? root.mrxIpc.compositor + " · " + root.mrxIpc.activeMonitor
+                width: parent.width
+                height: 16
+                text: root.mrxIpc.connected
+                      ? root.mrxIpc.activeMonitor + "  ·  " + root.mrxIpc.compositor
                       : root.mrxIpc.status
                 color: MRXTheme.textSecondary
                 font.pixelSize: MRXTheme.textSmall
+                elide: Text.ElideRight
             }
+
             Rectangle {
                 width: parent.width
                 height: 1
                 color: MRXTheme.borderSubtle
             }
-            Text {
-                text: root.mrxIpc.connected
-                      ? "Workspace " + root.mrxIpc.activeWorkspace + " · " + root.mrxIpc.windowCount + " windows"
-                      : "Waiting for the Rust window manager"
-                color: MRXTheme.textPrimary
-                wrapMode: Text.WordWrap
-                font.pixelSize: MRXTheme.textBody
+
+            Row {
+                width: parent.width
+                height: 14
+
+                Text {
+                    text: "WORKSPACES"
+                    color: MRXTheme.textMuted
+                    font.pixelSize: MRXTheme.textMeta
+                    font.weight: Font.DemiBold
+                }
+
+                Item { width: 1; height: 1 }
+
+                Text {
+                    anchors.right: parent.right
+                    text: root.mrxIpc.connected ? root.mrxIpc.activeMonitor : "Waiting for WM"
+                    color: MRXTheme.textMuted
+                    font.pixelSize: MRXTheme.textMeta
+                }
             }
+
+            Flow {
+                width: parent.width
+                height: 68
+                spacing: 8
+                flow: Flow.LeftToRight
+
+                Repeater {
+                    model: root.mrxIpc.sequence > 0 ? root.mrxIpc.workspaces : []
+
+                    delegate: MRXButton {
+                        required property var modelData
+                        width: 88
+                        height: 30
+                        label: modelData.name
+                        enabled: root.mrxIpc.connected
+                        cornerRadius: MRXTheme.radiusSmall
+                        horizontalPadding: 8
+                        buttonColor: modelData.active ? MRXTheme.accent : MRXTheme.interactive
+                        hoverColor: modelData.active ? MRXTheme.accent : MRXTheme.interactiveHover
+                        pressedColor: MRXTheme.accent
+                        outlineColor: modelData.active ? MRXTheme.accent : MRXTheme.borderStrong
+                        foregroundColor: modelData.active ? MRXTheme.background : MRXTheme.textPrimary
+                        onClicked: root.mrxIpc.switchWorkspaceOnMonitor(root.mrxIpc.activeMonitor, modelData.id)
+                    }
+                }
+            }
+
+            Row {
+                width: parent.width
+                height: 48
+                spacing: 8
+
+                MRXSurface {
+                    width: (parent.width - 8) / 2
+                    height: parent.height
+                    surfaceRadius: MRXTheme.radiusMedium
+                    surfaceColor: MRXTheme.interactive
+                    surfaceBorderColor: MRXTheme.borderSubtle
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: root.mrxIpc.connected ? String(root.mrxIpc.windowCount) : "—"
+                            color: MRXTheme.textPrimary
+                            font.pixelSize: MRXTheme.textTitle
+                            font.weight: Font.DemiBold
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "OPEN WINDOWS"
+                            color: MRXTheme.textMuted
+                            font.pixelSize: MRXTheme.textMeta
+                        }
+                    }
+                }
+
+                MRXSurface {
+                    width: (parent.width - 8) / 2
+                    height: parent.height
+                    surfaceRadius: MRXTheme.radiusMedium
+                    surfaceColor: MRXTheme.interactive
+                    surfaceBorderColor: MRXTheme.borderSubtle
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: root.mrxIpc.connected ? String(root.mrxIpc.activeWorkspace) : "—"
+                            color: MRXTheme.textPrimary
+                            font.pixelSize: MRXTheme.textTitle
+                            font.weight: Font.DemiBold
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "ACTIVE WORKSPACE"
+                            color: MRXTheme.textMuted
+                            font.pixelSize: MRXTheme.textMeta
+                        }
+                    }
+                }
+            }
+
             Text {
-                text: "Use Escape or click outside to dismiss this popup."
+                width: parent.width
+                height: 14
+                text: "Choose a workspace · Esc to close"
                 color: MRXTheme.textMuted
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
+                font.pixelSize: MRXTheme.textMeta
             }
         }
     }

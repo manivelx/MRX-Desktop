@@ -532,7 +532,7 @@ echo "PASS: override-redirect popup is excluded from WM-managed stacking"
 
 # The popup is opened from the right-hand panel. Its workspace controls must
 # target that monitor, not whichever monitor currently owns keyboard focus.
-xdotool mousemove --window "$popup_id" 132 122 click 1
+xdotool mousemove --window "$popup_id" 132 103 click 1
 python3 - "$ctl" <<'PY'
 import json
 import subprocess

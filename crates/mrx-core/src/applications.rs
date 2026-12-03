@@ -4,6 +4,7 @@
 //! validates menu-visible application metadata; launching is a separate,
 //! stricter stage and must never interpret Exec through a shell.
 
+use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     env,
@@ -25,6 +26,42 @@ pub struct ApplicationEntry {
     pub terminal: bool,
     pub categories: Vec<String>,
     pub keywords: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ApplicationSummary {
+    pub desktop_file_id: String,
+    pub name: String,
+    pub generic_name: Option<String>,
+    pub comment: Option<String>,
+    pub icon: Option<String>,
+    pub categories: Vec<String>,
+}
+
+impl ApplicationEntry {
+    pub fn matches_query(&self, query: &str) -> bool {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return true;
+        }
+        std::iter::once(self.name.as_str())
+            .chain(self.generic_name.as_deref())
+            .chain(self.comment.as_deref())
+            .chain(self.categories.iter().map(String::as_str))
+            .chain(self.keywords.iter().map(String::as_str))
+            .any(|field| field.to_lowercase().contains(&query))
+    }
+
+    pub fn summary(&self) -> ApplicationSummary {
+        ApplicationSummary {
+            desktop_file_id: self.desktop_file_id.clone(),
+            name: self.name.clone(),
+            generic_name: self.generic_name.clone(),
+            comment: self.comment.clone(),
+            icon: self.icon.clone(),
+            categories: self.categories.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

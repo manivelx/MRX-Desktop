@@ -44,12 +44,12 @@ Item {
             anchors.margins: 18
             spacing: 5
 
-            Row {
+            Item {
                 width: parent.width
                 height: 24
-                spacing: 8
 
                 Text {
+                    anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     text: "System Center"
                     color: MRXTheme.textPrimary
@@ -57,9 +57,8 @@ Item {
                     font.weight: Font.DemiBold
                 }
 
-                Item { width: 1; height: 1 }
-
                 Text {
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.mrxIpc.connected ? "● CONNECTED" : "● OFFLINE"
                     color: root.mrxIpc.connected ? MRXTheme.positive : MRXTheme.warning
@@ -85,21 +84,22 @@ Item {
                 color: MRXTheme.borderSubtle
             }
 
-            Row {
+            Item {
                 width: parent.width
                 height: 14
 
                 Text {
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
                     text: "WORKSPACES"
                     color: MRXTheme.textMuted
                     font.pixelSize: MRXTheme.textMeta
                     font.weight: Font.DemiBold
                 }
 
-                Item { width: 1; height: 1 }
-
                 Text {
                     anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
                     text: root.mrxIpc.connected ? root.monitorName : "Waiting for WM"
                     color: MRXTheme.textMuted
                     font.pixelSize: MRXTheme.textMeta
@@ -303,7 +303,8 @@ Item {
                 clip: true
                 spacing: 4
                 model: root.mrxIpc.applications
-                currentIndex: count > 0 ? 0 : -1
+                currentIndex: -1
+                Component.onCompleted: currentIndex = root.mrxIpc.applications.length > 0 ? 0 : -1
                 keyNavigationEnabled: true
                 boundsBehavior: Flickable.StopAtBounds
                 Keys.onUpPressed: {

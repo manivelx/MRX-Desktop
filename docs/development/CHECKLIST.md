@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD:** `e990463b3c968bfa800a80b247fd7748dfebe196` (safe Desktop Entry Exec parser foundation)  
-> **Latest inspected CI:** [Run #1151](https://github.com/manivelx/MRX-Desktop/actions/runs/47167790803) on `e990463` — both Rust and Arch jobs passed. Formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, IPC, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
+> **Latest inspected branch HEAD:** `e2d7eb0741cfa67ddfa06ba66d90252e87b89042` (application catalog IPC list/search)  
+> **Latest inspected CI:** [Run #1159](https://github.com/manivelx/MRX-Desktop/actions/runs/47168866548) on `e2d7eb0` — both Rust and Arch jobs passed. Formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, IPC application-list/search smoke, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
 
 ## CI failure investigation — 2026-12-03
 
@@ -445,7 +445,8 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] Implement the initial XDG catalog stage: XDG data-home/data-dir precedence, recursive desktop-file IDs, duplicate resolution, Hidden tombstones, NoDisplay, OnlyShowIn/NotShowIn, TryExec filtering, localized metadata selection and non-fatal diagnostics. Full specification conformance and dedicated TryExec/locale edge-case tests remain follow-up work.
 - [ ] Implement a Desktop Entry Exec tokenizer and field-code expander that produces argv directly. Never invoke a shell or sh -c; reject malformed or unsupported entries explicitly.
 - [ ] Add unit tests for malformed files, escaping/quoting, field codes, duplicate IDs, hidden entries, environment visibility, executable resolution and hostile command strings.
-- [ ] Add versioned IPC discovery/search/launch requests with bounded input, structured errors and asynchronous process lifecycle reporting.
+- [x] Add versioned IPC application discovery/search requests with a bounded 256-byte query and typed application-summary responses; serve filesystem discovery from IPC worker threads, not the WM event loop.
+- [ ] Add launch IPC with structured validation/errors and asynchronous process lifecycle reporting.
 - [ ] Supervise launched processes without blocking the WM event loop; define ownership/reaping and failure semantics before exposing launch.
 - [ ] Add Qt Quick launcher only after the Rust catalog and launch API have real tested behavior.
 - [ ] Keep all work on mrx/ui-qtquick-prototype; do not alter protected branches or the user's live desktop.
@@ -476,3 +477,14 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] CI [#1151](https://github.com/manivelx/MRX-Desktop/actions/runs/47167790803), run ID 47167790803, passed on commit `e990463b3c968bfa800a80b247fd7748dfebe196`; both Rust and Arch jobs succeeded, including format, workspace tests, Clippy, debug/release builds, Qt/QML/Xvfb, IPC and package checks.
 - [ ] Add dedicated tests for TryExec filtering, locale fallback, duplicate keys, DBusActivatable semantics, non-UTF-8 file arguments and additional Desktop Entry specification edge cases.
 - [ ] Integrate the catalog and argv parser behind bounded IPC requests; add asynchronous process supervision/reaping and structured launch errors before building launcher UI.
+
+
+## Application catalog IPC — 2026-12-03
+
+- [x] Added versioned `list_applications` and `search_applications` IPC request variants plus a typed optional `applications` response field.
+- [x] Search input is bounded to 256 bytes during envelope validation.
+- [x] Application discovery and filtering run in the existing IPC client worker, keeping filesystem scans off the X11 WM event loop.
+- [x] Added `mrxctl apps` and `mrxctl search-apps <query>` commands.
+- [x] Extended IPC smoke coverage with an isolated XDG_DATA_HOME fixture; verifies stable desktop-file ID, name, and text-editor search results.
+- [x] CI [#1159](https://github.com/manivelx/MRX-Desktop/actions/runs/47168866548), run ID 47168866548, passed on commit `e2d7eb0741cfa67ddfa06ba66d90252e87b89042`; both Rust and Arch jobs succeeded, including the new IPC fixture tests.
+- [ ] Add launch IPC and supervised process lifecycle state. The launcher UI remains intentionally deferred until this backend is complete.

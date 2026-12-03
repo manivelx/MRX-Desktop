@@ -455,14 +455,26 @@ public:
     }
 
     Q_INVOKABLE void showPopup(const QString &monitorName) {
+        showPage(monitorName, QStringLiteral("system"), QSize(360, 280));
+    }
+
+    Q_INVOKABLE void showLauncher(const QString &monitorName) {
+        showPage(monitorName, QStringLiteral("launcher"), QSize(420, 500));
+    }
+
+private:
+    void showPage(const QString &monitorName, const QString &page, const QSize &size) {
         QQuickView *panel = panels_.value(monitorName, nullptr);
         if (!panel || !panel->isVisible()) {
             qWarning().noquote() << "[MRX-POPUP] no visible panel for monitor" << monitorName;
             return;
         }
         activeMonitor_ = monitorName;
-        if (popup_->rootObject())
+        if (popup_->rootObject()) {
             popup_->rootObject()->setProperty("monitorName", monitorName);
+            popup_->rootObject()->setProperty("page", page);
+        }
+        popup_->resize(size);
         popup_->setTransientParent(panel);
         popup_->setPosition(
             panel->geometry().x() + qMax(8, panel->width() - popup_->width() - 24),
@@ -483,7 +495,7 @@ public:
             popup_->setOutsideDismissEnabled(false);
             popup_->requestActivate();
         }
-        qInfo().noquote() << "[MRX-POPUP] shown mode=" << mode_
+        qInfo().noquote() << "[MRX-POPUP] shown page=" << page << " mode=" << mode_
                           << " monitor=" << monitorName;
     }
 

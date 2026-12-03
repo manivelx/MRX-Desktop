@@ -28,6 +28,17 @@
 - [ ] Keep the compositor independent; integrate its effects only through documented X11 contracts and validate compositor-present/absent behavior.
 - [ ] Run physical GT 740/NVIDIA 470 acceptance and performance tuning after a meaningful end-to-end shell exists; measurements must inform tuning, not block ongoing implementation.
 
+## Initial design-system implementation — 2026-12-03
+
+- [x] Add the MRX UI design-system contract at `docs/UI-DESIGN-SYSTEM.md`: visual tokens, typography, geometry, transparency/compositor ownership, motion, interaction, accessibility, visual regression matrix, performance rules and licensing/provenance.
+- [x] Add centralized QML token singleton at `prototype/qtquick/qml/MRXTheme.qml`.
+- [x] Register MRXTheme as a QML singleton in the Qt Quick module.
+- [x] Refactor the existing panel and popup to consume shared palette, border, radius, spacing and typography tokens without changing their behavior.
+- [ ] Validate singleton registration, QML lint and runtime loading in CI. Do not mark this slice complete until CI passes.
+- [ ] Add reusable MRXSurface/MRXButton primitives and migrate the panel/system-centre composition.
+- [ ] Add visual tests for transparent and opaque rounded surfaces; current token refactor does not itself prove alpha/black-corner correctness.
+- [ ] Inspect Qt window clear-color/surface-format setup and the actual compositor path before changing transparency behavior; do not paper over black corners with a full-window opaque rectangle.
+
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Latest validation — Qt Quick and IPC smoke

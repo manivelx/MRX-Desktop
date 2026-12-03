@@ -909,7 +909,7 @@ wait_for_log "[MRX-GL]"
 wait_for_log "[MRX-IPC] snapshot"
 wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 2
 wait_for_log_count "[MRX-X11] panel input region snapshot-ready monitor=" 2
-xdotool mousemove 1785 38 click 1
+xdotool mousemove 1719 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= utility"
 mapfile -t utility_popup_ids < <(timeout 5s xdotool search --sync --onlyvisible --name "^MRX Qt Quick Prototype Popup$")
 [[ "${#utility_popup_ids[@]}" -eq 1 ]] || { echo "Expected exactly one utility popup window" >&2; exit 1; }
@@ -930,7 +930,7 @@ if xdotool search --onlyvisible --name "^MRX Qt Quick Prototype Popup$" >/dev/nu
     exit 1
 fi
 echo "PASS: utility fallback dismisses when focus leaves the popup"
-xdotool mousemove 1785 38 click 1
+xdotool mousemove 1719 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= utility" 2
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"

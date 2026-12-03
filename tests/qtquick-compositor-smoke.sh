@@ -18,7 +18,7 @@ done
 runtime="$(mktemp -d)"
 trap 'rm -rf "$runtime"' EXIT
 pixel_probe="$runtime/x11-root-pixel-check"
-cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-root-pixel-check.c" -lX11 -o "$pixel_probe"
+cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-root-pixel-check.c" -lX11 -lXcomposite -o "$pixel_probe"
 
 xvfb-run -a -s "-screen 0 1920x1080x24" bash -s -- "$binary" "$wm" "$ctl" "$runtime" "$pixel_probe" <<'MRX_COMPOSITOR_SCRIPT'
 set -Eeuo pipefail

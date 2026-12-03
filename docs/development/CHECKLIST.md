@@ -163,7 +163,8 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 ### Phase 4 — Popup and overlay lifecycle
 - [x] Verify pointer/keyboard grab acquisition and release under the isolated Xvfb X server (CI #1070).
 - [x] Verify Escape and outside-click dismissal under Xvfb (CI #1070).
-- [ ] Verify grab-failure path and utility-window fallback. Interactive utility-mode coverage has been added to the Xvfb smoke; CI validation is pending.
+- [ ] Verify the grab-failure path with a deterministic competing-grab test; do not add a production-only test hook solely to force failure.
+- [x] Verify utility-window fallback under Xvfb: non-override-redirect utility window, no explicit pointer/keyboard grabs, focus-out dismissal, and Escape dismissal (CI #1079).
 - [x] Verify transient parent, popup reuse, X input focus preservation and monitor-removal dismissal under Xvfb (CI #1070). Visual topmost stacking under the MRX compositor remains unverified.
 - [x] Implement and execute the 1,000-cycle popup stress: same pooled XID, one popup/two panel windows, unchanged X input focus, RSS growth <=64 MiB (CI #1070).
 - [x] Verify no-compositor opaque panel fallback under Xvfb (CI #1035).
@@ -173,13 +174,13 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 
 ## Phase 5 — Automated integration and regression
 
-- [x] Run full CI after latest commits; CI #1042 passed on both Rust and Arch jobs.
+- [x] Run full CI after latest commits; CI #1079 passed on both Rust and Arch jobs.
 - [x] Pass Rust format, tests, Clippy, debug and release builds (CI #1028).
-- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1042).
-- [x] Pass Qt C++ build and warning-free qmllint (CI #1042).
-- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1042).
-- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1042); these are software-rendered CI paths, not physical GPU validation.
-- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1042).
+- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1079).
+- [x] Pass Qt C++ build and warning-free qmllint (CI #1079).
+- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1079), including utility fallback focus-out and Escape dismissal.
+- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1079); these are software-rendered CI paths, not physical GPU validation.
+- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1079).
 - [x] Keep 1,000-cycle stress as a dedicated manual `workflow_dispatch` workflow, not routine fast CI. The same stress assertions passed in CI #1070 before extraction; manual workflow is `.github/workflows/qtquick-popup-stress.yml`.
 
 ## Phase 6 — Physical GT 740 acceptance
@@ -234,6 +235,12 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | [CI #1040](https://github.com/manivelx/MRX-Desktop/actions/runs/46855636161) | **Failed** | XFixes input region initially included only the system control because QObject traversal missed dynamic workspace Repeater items; fixed with visual child-item traversal and a snapshot-ready guard. |
 | [CI #1041](https://github.com/manivelx/MRX-Desktop/actions/runs/46856164723) | **Cancelled** | Superseded by the IPC snapshot capture correction before completion. |
 | [CI #1042](https://github.com/manivelx/MRX-Desktop/actions/runs/46856248930) | **Passed** | Both Rust and Arch jobs passed. XFixes blank-area click-through, workspace-control interaction, opaque fallback pixel, popup ownership, stalled-command responsiveness/recovery, IPC negative paths, regressions, release and package checks passed. Mesa software rendering only; not GT 740 validation. |
+| [CI #1074](https://github.com/manivelx/MRX-Desktop/actions/runs/46912419077) | **Passed** | Both Rust and Arch jobs passed after the dedicated popup-stress workflow split. Qt build, QML lint, routine Xvfb smoke, existing regressions, release and package checks passed. |
+| [CI #1075](https://github.com/manivelx/MRX-Desktop/actions/runs/47097196464) | **Failed** | First utility-mode interaction test was inserted with a malformed popup-window search command; smoke timed out before the utility popup was shown. Reconstructed the smoke script from the last known-good version. |
+| [CI #1076](https://github.com/manivelx/MRX-Desktop/actions/runs/47097707448) | **Failed** | The initial reconstruction retained the malformed shell splice and an incorrect utility-control hit target; utility popup activation was not observed. Corrected the test block and validated its exact committed contents. |
+| [CI #1077](https://github.com/manivelx/MRX-Desktop/actions/runs/47098282227) | **Cancelled** | Superseded by the corrected utility-fallback smoke test. |
+| [CI #1078](https://github.com/manivelx/MRX-Desktop/actions/runs/47098379096) | **Failed** | Utility-mode app and both panels started; the click target did not activate the System control, so the popup was never shown. Corrected the target to the known working Xvfb hit point and waited for both panel input regions to be ready. |
+| [CI #1079](https://github.com/manivelx/MRX-Desktop/actions/runs/47098857749) | **Passed** | Both Rust and Arch jobs passed. Interactive utility fallback test confirmed a non-override-redirect utility window, no explicit popup grabs, dismissal after focus moved to another X11 window, and Escape dismissal. Full QML/Xvfb, IPC, static, Xvfb/Xephyr/Quickshell, release and package checks passed. Mesa llvmpipe only; not GT 740 validation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -267,6 +274,14 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | `8bbff73` | Committed | Added probe lowering and pixel retries; CI #1040 showed QObject traversal missed dynamic workspace delegates. |
 | `8314538` | Committed | Switched to QQuickItem visual-child traversal and required workspace controls after the IPC snapshot; CI #1041 was superseded before completion. |
 | `387c9f2` | Committed | Captured IPC snapshot state in the input-region refresh lambda; CI #1042 passed selective click-through and workspace-control interaction. |
+| `c616f24` | Committed | Moved the 1,000-cycle popup stress out of routine smoke and added the dedicated manual `workflow_dispatch` workflow. |
+| `0915f10` | Committed | Made the stalled-IPC popup-count assertion dynamic and hardened missing-WM-PID diagnostics; CI #1073 passed. |
+| `37fba22` | Committed | Recorded the popup stress workflow separation and latest CI evidence. |
+| `26df6a5` | Superseded | First attempt to add interactive utility fallback coverage; malformed shell splice caught by CI #1075. |
+| `e35f732` | Superseded | Adjusted utility test coordinates; malformed insertion still caught by CI #1076. |
+| `783c0c6` | Cancelled | Intermediate reconstruction superseded before completion. |
+| `6a69855` | Superseded | Rebuilt the utility test block and added input-region readiness; CI #1078 exposed an incorrect hit target. |
+| `a6ebdb4` | Committed | Corrected the utility control hit target; CI #1079 passed the utility fallback interaction and full regression suite. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

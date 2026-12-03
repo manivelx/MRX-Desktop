@@ -1022,6 +1022,18 @@ if xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Popup$' >/dev/nu
     echo "Popup remained visible after the keyboard-grab failure path" >&2
     exit 1
 fi
+# Retry normal popup activation after the competing client releases its keyboard grab.
+# This proves the failed attempt did not leave a stale pointer grab behind.
+grab_attempts_before_retry="$(grep -F -c "[MRX-POPUP] grabs pointer=" "$qt_log" 2>/dev/null || true)"
+shown_before_retry="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
+xdotool mousemove --window "$right_panel_id" 780 38
+sleep 0.1
+xdotool click 1
+wait_for_regex '\[MRX-POPUP\] grabs pointer=[[:space:]]+true[[:space:]]+keyboard=[[:space:]]+true'
+wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_before_retry + 1))"
+xdotool key Escape
+wait_for_log "[MRX-POPUP] dismissed= escape"
+
 echo "PASS: pointer grab succeeds, competing keyboard grab fails, and popup closes safely"
 
 # Re-run the same QML against Qt Quick's built-in software graphics API.

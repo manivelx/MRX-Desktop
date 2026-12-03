@@ -9,20 +9,20 @@ This plan defines the agreed scope and phase order. The checklist is the live ex
 
 ## 1. Objective
 
-Build MRX as a reliable, performant, maintainable X11 desktop environment for Arch Linux/CachyOS. Keep the window manager and core desktop authority in Rust, keep UI concerns outside the WM core, and validate behavior on actual target hardware before approving production architecture.
+Build MRX as a complete, polished, high-performance X11 desktop environment for Arch Linux/CachyOS. Use Nought / Nothing OS as a visual and feature reference, not as code to copy. Keep the window manager, desktop policy and system services in Rust; keep rich presentation outside the WM core. Implement the desktop deliberately now; use measurement to guide optimization and hardware acceptance, not as a reason to postpone building the product.
 
 ## 2. Provisional architecture
 
 - Rust window manager/core remains authoritative.
 - Preserve IPC protocol v3 and compatibility.
-- Current UI candidate: Qt Quick 6 / QML hosted by a small MRX-owned C++ application. This is a prototype decision, not production approval.
+- UI implementation direction: continue the existing isolated MRX-owned Qt Quick 6 / QML host prototype. Rust remains the desktop core and authority; the small C++ host is a presentation/runtime boundary, not a replacement for the Rust architecture. Keep the host and UI framework replaceable behind a stable MRX shell API. Production acceptance still requires real X11/GPU validation.
 - One shared `QQmlEngine`; panel per monitor; one reusable popup; overlays on demand.
 - Narrow, isolated XCB adapter for X11-specific surface roles and EWMH behavior.
 - Compositor remains independent of the UI host.
 - Retain a viable software-rendering fallback; avoid unnecessary idle animation and shader-heavy effects.
 - GUI and IPC operations must remain non-blocking, with observable failures.
 
-Reconsider Qt Quick against alternatives only when reproducible evidence shows a material stability, compatibility, performance, or maintainability problem.
+Do not reopen framework selection casually. Continue implementing with the existing Qt Quick prototype and fix demonstrated defects. Reconsider the framework only if reproducible evidence establishes a material blocker that cannot reasonably be fixed in the X11 adapter, compositor, QML or host.
 
 ## 3. Target hardware and acceptance
 
@@ -33,7 +33,47 @@ Primary target:
 - CachyOS LTS kernel 6.18.x
 - AMD Ryzen 7 8700F, 32 GB DDR5
 
-CI, Xvfb, Mesa llvmpipe and software rendering provide useful functional coverage but do not prove GT 740/NVIDIA 470 compatibility or performance. Physical acceptance is mandatory and separate.
+CI, Xvfb, Mesa llvmpipe and software rendering provide useful functional coverage but do not prove GT 740/NVIDIA 470 compatibility or performance. Physical acceptance remains mandatory, but it is a later release gate—not a prerequisite for continuing isolated UI, feature, visual-system and performance-engineering work.
+
+
+
+## 4A. Product direction — Nought-inspired MRX desktop
+
+Nought is the design and interaction reference. MRX must become an original, cohesive desktop rather than a thin end-4 port or a collection of imported widgets.
+
+### Experience goals
+- Recreate the visual language and interaction quality: restrained Nothing-inspired typography, monochrome surfaces, red accent used intentionally, rounded geometry, clear hierarchy, deliberate motion and responsive layouts.
+- Deliver a consistent shell across panel, launcher, system centre, notifications, widgets, settings and overlays.
+- Make keyboard, pointer, touchpad and accessibility behavior coherent; every visible control must have a real MRX-backed action or a clearly disabled/unsupported state.
+- Preserve useful Nought feature concepts: launcher/search, quick settings/control centre, Glyph-style visualisations, notification centre, widgets, clipboard, screenshots/OCR, wallpaper tools, process/session controls and configurable settings.
+- Build original MRX components and assets. Audit provenance and licences before reusing any upstream implementation or artwork.
+
+### Rendering correctness and visual defect policy
+- Treat black rectangular backgrounds around rounded panels, cards, popup edges or arrows as release-blocking visual defects—not acceptable fallbacks.
+- Validate ARGB visuals, alpha premultiplication, clipping, corner hit-testing, popup transparency, shadows, blur, stacking and compositor interaction independently.
+- Distinguish UI-surface alpha from desktop-wide composition: Qt/QML draws MRX-owned surfaces; the independent compositor owns application-window shadows, blur and desktop composition.
+- Provide a clean opaque fallback only when transparency is genuinely unavailable; it must preserve rounded geometry and must never expose black square corners.
+- Test both compositor-present and compositor-absent paths, plus popup grab failure and utility fallback.
+- Maintain screenshot-based visual regression cases for the major surfaces and edge conditions.
+
+### Performance-by-design requirements
+- Performance work begins during implementation; benchmarking is not a gate before feature development.
+- One shared QML engine; reuse panel/popup infrastructure; lazy-create expensive pages and widgets.
+- Keep Rust system services and desktop policy out of the GUI event loop. Use asynchronous IPC and bounded work queues.
+- Avoid busy polling, unnecessary process spawning, perpetual idle animations, excessive blur, large offscreen layers and redundant texture uploads.
+- Animate only what communicates state or improves feedback; stop or reduce animation when hidden, occluded or idle.
+- Use bounded caches, explicit object lifetimes, predictable teardown and recovery paths.
+- Keep renderer and effects capability-aware, with graceful degradation that preserves layout and usability.
+- Establish performance budgets as implementation targets, then validate and tune them with repeatable measurements. Do not claim superiority over Hyprland until measured.
+
+### Product delivery order
+1. Finish the host, X11 surface and popup correctness foundation already under development.
+2. Establish MRX design tokens, typography, icons, layout primitives, animation rules and accessibility contracts.
+3. Implement the persistent shell surfaces: panels, launcher, system centre, notifications and workspace/overview interactions.
+4. Implement feature modules: widgets, Glyph-style visualisations, clipboard, screenshots/OCR, wallpaper and session/settings integrations.
+5. Integrate the independent compositor and solve alpha, rounded-corner, shadow and popup edge cases.
+6. Run full visual/interactive regression, then physical GT 740 acceptance and performance tuning.
+7. Package only after recovery, rollback, licence and hardware release gates pass.
 
 ## 4. Delivery phases
 
@@ -81,12 +121,12 @@ CI, Xvfb, Mesa llvmpipe and software rendering provide useful functional coverag
 - Tests must not modify the user's host desktop configuration.
 - Set CPU/RAM/latency/frame-pacing thresholds only after a reproducible hardware baseline.
 
-### Phase 6 — Physical GT 740 acceptance
-- Test on actual GT 740 / NVIDIA 470 / CachyOS X11.
+### Phase 6 — Physical GT 740 acceptance and tuning
+- Test on actual GT 740 / NVIDIA 470 / CachyOS X11 when the integrated shell is ready for a meaningful end-to-end run.
 - Record kernel, driver, Qt, QPA, graphics API and renderer.
-- Measure startup, idle CPU/RAM, frame pacing, interaction latency and sustained stability.
-- Test panel, popup, focus, workspace switching, click-through, hotplug and compositor interaction.
-- Compare OpenGL and Qt software paths on real hardware.
+- Measure startup, idle CPU/RAM, frame pacing, interaction latency and sustained stability; use results to tune the implementation rather than to decide whether to start building it.
+- Test panel, popup, focus, workspace switching, click-through, hotplug, transparency and compositor interaction.
+- Compare accelerated and software recovery paths on real hardware.
 - Do not infer hardware acceptance from CI or llvmpipe.
 
 ### Phase 7 — Production-readiness review

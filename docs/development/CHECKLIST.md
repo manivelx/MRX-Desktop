@@ -5,6 +5,29 @@
 > **Latest inspected branch HEAD before this checklist update:** `0915f10efa45afe0ba6c14ee6a5ea00774717e42` (`test(qtquick): make popup count and failure diagnostics dynamic`)  
 > **Latest inspected CI:** [Run #1073](https://github.com/manivelx/MRX-Desktop/actions/runs/46911679888) on `0915f10` — both Rust and Arch jobs passed. Arch passed Qt Quick C++ build, zero-warning QML lint, regular Qt/Xvfb smoke with 1,000-cycle stress correctly skipped, monitor removal/re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release and package validation.
 
+## Product direction update — 2026-12-03
+
+- Plan updated in commit `075f5c2` to make the product goal explicit: build a complete Nought-inspired MRX desktop, with performance engineered throughout implementation. Hardware measurements are later optimization/release evidence, not a reason to defer feature development.
+- Nought is a visual/interaction reference only. MRX components, assets and integrations must be original or have individually reviewed provenance/licensing.
+- Continue the existing Qt Quick 6/QML prototype on `mrx/ui-qtquick-prototype`; preserve Rust WM/core authority and IPC v3. Do not introduce a framework switch without a reproducible blocker.
+- Explicit visual quality requirement: black square corners/backgrounds around rounded panels, cards, popups or arrows are defects. Add targeted ARGB/alpha-premultiplication, clipping, corner-hit-test, popup placement, shadow/blur, stacking and compositor-on/off regression coverage.
+- Performance is a design constraint now: shared QML engine, reusable surfaces, lazy pages/widgets, asynchronous IPC, bounded queues/caches, no busy polling, no unnecessary child processes, no perpetual idle animation and capability-aware effects. Do not claim MRX beats Hyprland until later measurements support it.
+- Preserve all existing user desktop configuration: BSPWM/sxhkd, SDDM Ryoku Orbital, Quickshell X11 lock screen, Picom config, NVIDIA 470, kernel, EDID and boot configuration.
+- The latest recorded popup lifecycle evidence remains CI #1085/#1088/#1089; utility fallback and competing keyboard-grab failure/recovery are covered. The 1,000-cycle stress passed in CI #1070 and remains in the manual workflow. These are Xvfb/software-rendering results.
+- No production UI feature, compositor integration, GT 740 acceptance or Hyprland performance comparison is newly marked complete by this planning update.
+
+### Next implementation sequence
+
+- [ ] Reconcile the exact current working-branch HEAD and latest workflow status before source edits; do not touch `main` or `development`.
+- [ ] Audit the current prototype's panel, popup, QML module structure, theme tokens and X11 adapter; capture the current behavior as a baseline.
+- [ ] Create the MRX design-system specification: typography, spacing, surfaces, borders, radii, icon rules, motion curves, focus/hover/pressed/disabled states and accessibility.
+- [ ] Build reusable MRX visual primitives and a Nought-inspired panel/system-centre shell without copying upstream implementation.
+- [ ] Add screenshot/visual-regression fixtures for rounded transparent surfaces, opaque fallback, black-corner failure, popup alignment, shadows and multiple monitors.
+- [ ] Implement launcher, control centre, notification centre and settings as MRX-owned modules with working MRX/Rust-backed actions.
+- [ ] Add widget/Glyph-style modules, clipboard, screenshot/OCR and wallpaper integrations in staged feature slices.
+- [ ] Keep the compositor independent; integrate its effects only through documented X11 contracts and validate compositor-present/absent behavior.
+- [ ] Run physical GT 740/NVIDIA 470 acceptance and performance tuning after a meaningful end-to-end shell exists; measurements must inform tuning, not block ongoing implementation.
+
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
 ## Latest validation — Qt Quick and IPC smoke

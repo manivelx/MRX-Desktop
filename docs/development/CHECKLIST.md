@@ -5,6 +5,12 @@
 > **Latest inspected branch HEAD before this checklist update:** `0915f10efa45afe0ba6c14ee6a5ea00774717e42` (`test(qtquick): make popup count and failure diagnostics dynamic`)  
 > **Latest inspected CI:** [Run #1073](https://github.com/manivelx/MRX-Desktop/actions/runs/46911679888) on `0915f10` — both Rust and Arch jobs passed. Arch passed Qt Quick C++ build, zero-warning QML lint, regular Qt/Xvfb smoke with 1,000-cycle stress correctly skipped, monitor removal/re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release and package validation.
 
+## CI failure investigation — 2026-12-03
+
+- CI #1100 failed in the Arch job at QML lint after the Qt Quick C++ build succeeded. The Rust job passed; downstream Arch checks were skipped.
+- Root cause from the job log: `panel.qml` and `popup.qml` referenced the `MRXTheme` singleton without explicitly importing its owning `MRX.Probe` module. qmllint therefore reported the singleton's properties as missing. This is a module-resolution defect, not a warning to suppress.
+- Corrective change: add an explicit `import MRX.Probe 1.0` to both QML files. Pending fresh CI to verify the import is accepted, singleton properties resolve, and the runtime smoke succeeds.
+
 ## Product direction update — 2026-12-03
 
 - Plan updated in commit `075f5c2` to make the product goal explicit: build a complete Nought-inspired MRX desktop, with performance engineered throughout implementation. Hardware measurements are later optimization/release evidence, not a reason to defer feature development.

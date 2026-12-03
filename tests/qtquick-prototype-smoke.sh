@@ -605,7 +605,7 @@ if [[ "${MRX_QT_POPUP_STRESS:-0}" == "1" ]]; then
 # Stress the pooled popup for 1,000 open/close cycles.
 focus_before_stress="$focused_window"
 rss_before_kb="$(awk '/^VmRSS:/ { print $2; exit }' "/proc/$qt_pid/status")"
-xdotool mousemove 1719 38
+xdotool mousemove --window "$right_panel_id" 783 38
 for cycle in $(seq 1 1000); do
     xdotool click 1
     sleep 0.01
@@ -727,7 +727,7 @@ right_panel_y="$(xwininfo -id "$restored_right_panel_id" | awk '/Absolute upper-
 [[ "$right_panel_y" == "180" ]] || { echo "Right panel was not recreated at its nonzero y=180 origin (y=$right_panel_y)" >&2; exit 1; }
 panel_id="$restored_right_panel_id"
 shown_after_readd="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove 1719 218 click 1
+xdotool mousemove --window "$restored_right_panel_id" 783 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_after_readd + 1))"
 popup_id_after_hotplug="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
 [[ "$popup_id_after_hotplug" == "$popup_id" ]] || { echo "Popup window was not reused after monitor re-addition" >&2; exit 1; }

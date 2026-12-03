@@ -306,6 +306,17 @@ Item {
                 currentIndex: count > 0 ? 0 : -1
                 keyNavigationEnabled: true
                 boundsBehavior: Flickable.StopAtBounds
+                Keys.onUpPressed: {
+                    if (currentIndex <= 0)
+                        searchInput.forceActiveFocus()
+                    else
+                        currentIndex -= 1
+                }
+                Keys.onReturnPressed: {
+                    const app = root.mrxIpc.applications[currentIndex]
+                    if (app)
+                        root.mrxIpc.launchApplication(app.desktop_file_id)
+                }
 
                 delegate: Rectangle {
                     id: applicationDelegate

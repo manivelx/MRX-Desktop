@@ -721,10 +721,12 @@ int main(int argc, char **argv) {
                                 qRound(panel->height() * scale));
         int workspaceControls = 0;
         int systemControls = 0;
+        int launcherControls = 0;
         std::function<void(QQuickItem *)> collectInputItems = [&](QQuickItem *parentItem) {
             const QString name = parentItem->objectName();
             if ((name == QStringLiteral("mrxWorkspaceInput") ||
-                 name == QStringLiteral("mrxSystemInput")) && parentItem->isVisible()) {
+                 name == QStringLiteral("mrxSystemInput") ||
+                 name == QStringLiteral("mrxLauncherInput")) && parentItem->isVisible()) {
                 const QRectF sceneRect = parentItem->mapRectToScene(parentItem->boundingRect());
                 const int left = qFloor(sceneRect.left() * scale);
                 const int top = qFloor(sceneRect.top() * scale);
@@ -736,6 +738,8 @@ int main(int argc, char **argv) {
                     inputRects.append(rect);
                     if (name == QStringLiteral("mrxWorkspaceInput"))
                         ++workspaceControls;
+                    else if (name == QStringLiteral("mrxLauncherInput"))
+                        ++launcherControls;
                     else
                         ++systemControls;
                 }
@@ -745,11 +749,13 @@ int main(int argc, char **argv) {
         };
         collectInputItems(rootItem);
 
-        if (systemControls == 0 || (ipc.sequence() > 0 && workspaceControls == 0)) {
+        if (systemControls == 0 || launcherControls == 0 ||
+            (ipc.sequence() > 0 && workspaceControls == 0)) {
             qWarning() << "[MRX-X11] Missing interactive QML controls for panel input region"
                        << "monitor=" << rootItem->property("monitorName").toString()
                        << "workspaceControls=" << workspaceControls
                        << "systemControls=" << systemControls
+                       << "launcherControls=" << launcherControls
                        << "snapshotSequence=" << ipc.sequence();
             return;
         }
@@ -766,6 +772,7 @@ int main(int argc, char **argv) {
             qInfo().noquote() << "[MRX-X11] panel input region initial monitor="
                               << rootItem->property("monitorName").toString()
                               << "systemControls=" << systemControls
+                              << "launcherControls=" << launcherControls
                               << "rectangles=" << inputRects.size();
         }
     };

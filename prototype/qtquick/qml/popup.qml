@@ -1,4 +1,5 @@
 import QtQuick
+import MRX.Probe 1.0
 
 Item {
     id: root

@@ -495,7 +495,7 @@ private:
             popup_->setOutsideDismissEnabled(false);
             popup_->requestActivate();
         }
-        qInfo().noquote() << "[MRX-POPUP] shown page=" << page << " mode=" << mode_
+        qInfo().noquote() << "[MRX-POPUP] shown mode=" << mode_ << " page=" << page
                           << " monitor=" << monitorName;
     }
 

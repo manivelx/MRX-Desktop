@@ -3,6 +3,7 @@
 //! This crate deliberately contains no X11 or Qt code so the protocol and
 //! settings model can be tested without starting a graphical session.
 
+pub mod applications;
 pub mod layout;
 
 use serde::{Deserialize, Serialize};

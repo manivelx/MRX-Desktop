@@ -360,9 +360,9 @@ impl RequestEnvelope {
             anyhow::ensure!(
                 !desktop_file_id.is_empty()
                     && desktop_file_id.len() <= 255
-                    && desktop_file_id.bytes().all(|byte| {
-                        byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
-                    }),
+                    && !desktop_file_id.contains('/')
+                    && !desktop_file_id.contains('\\')
+                    && !desktop_file_id.chars().any(char::is_control),
                 "invalid desktop-file ID"
             );
         }

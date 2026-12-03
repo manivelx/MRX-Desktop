@@ -910,25 +910,10 @@ wait_for_log "[MRX-IPC] snapshot"
 wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 2
 xdotool mousemove 1840 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= utility"
-utility_popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility >"$qt_log" 2>&1 &
-qt_pid=$!
-wait_for_log "[MRX-RENDERER] API= Software"
-wait_for_log "[MRX-IPC] snapshot"
-if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
-    cat "$qt_log"
-    echo "QML runtime warning/error detected in software mode" >&2
-    exit 1
-fi
-if grep -E '\[MRX-IPC\].*(mismatch|exceeded|Invalid|disconnected|reset)' "$qt_log"; then
-    cat "$qt_log"
-    echo "MRX IPC failed in software mode" >&2
-    exit 1
-fi
-
-echo "Qt Quick + MRX IPC + X11/Xvfb smoke passed (OpenGL/llvmpipe and Qt software API; not GT 740 validation)."
-MRX_SMOKE_SCRIPT
-)"
-xwininfo -id "$utility_popup_id" | grep -q 'Override Redirect State: no' || {
+mapfile -t utility_popup_ids < <(timeout 5s xdotool search --sync --onlyvisible --name "^MRX Qt Quick Prototype Popup$")
+[[ "${#utility_popup_ids[@]}" -eq 1 ]] || { echo "Expected exactly one utility popup window" >&2; exit 1; }
+utility_popup_id="${utility_popup_ids[0]}"
+xwininfo -id "$utility_popup_id" | grep -q "Override Redirect State: no" || {
     xwininfo -id "$utility_popup_id"
     echo "Utility fallback unexpectedly created an override-redirect popup" >&2
     exit 1
@@ -939,27 +924,10 @@ if grep -Fq "[MRX-POPUP] grabs pointer=" "$qt_log"; then
 fi
 xdotool windowfocus --sync "$probe_id"
 wait_for_log "[MRX-POPUP] dismissed= focus-out"
-if xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Popup"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility >"$qt_log" 2>&1 &
-qt_pid=$!
-wait_for_log "[MRX-RENDERER] API= Software"
-wait_for_log "[MRX-IPC] snapshot"
-if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
-    cat "$qt_log"
-    echo "QML runtime warning/error detected in software mode" >&2
-    exit 1
-fi
-if grep -E '\[MRX-IPC\].*(mismatch|exceeded|Invalid|disconnected|reset)' "$qt_log"; then
-    cat "$qt_log"
-    echo "MRX IPC failed in software mode" >&2
-    exit 1
-fi
-
-echo "Qt Quick + MRX IPC + X11/Xvfb smoke passed (OpenGL/llvmpipe and Qt software API; not GT 740 validation)."
-MRX_SMOKE_SCRIPT
- >/dev/null 2>&1; then
+if xdotool search --onlyvisible --name "^MRX Qt Quick Prototype Popup$" >/dev/null 2>&1; then
     echo "Utility popup remained visible after focus moved to another X11 window" >&2
     exit 1
-fi
+}
 echo "PASS: utility fallback dismisses when focus leaves the popup"
 xdotool mousemove 1840 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= utility" 2

@@ -190,6 +190,50 @@ assert response["ok"], response
 matches=response.get("applications",[])
 assert len(matches)==1 and matches[0]["desktop_file_id"]=="mrx-smoke-editor.desktop", matches
 print("PASS: IPC application search matches localized metadata and categories")
+
+launch=json.dumps({
+    "protocol_version":3,
+    "request_id":4109,
+    "request":{"command":"launch_application","desktop_file_id":"mrx-smoke-editor.desktop"}
+},separators=(",",":")).encode()+NL
+response=exchange(launch)
+assert response["ok"] and response.get("operation"), response
+operation=response["operation"]
+assert operation["kind"]=="launch_application", operation
+operation_id=operation["id"]
+for attempt in range(40):
+    poll=json.dumps({
+        "protocol_version":3,
+        "request_id":4110+attempt,
+        "request":{"command":"get_operation","id":operation_id}
+    },separators=(",",":")).encode()+NL
+    operation_response=exchange(poll)
+    operation=operation_response.get("operation",{})
+    if operation.get("status") in ("succeeded","failed"):
+        break
+    time.sleep(0.05)
+assert operation.get("status")=="succeeded", operation
+assert "pid " in operation.get("message",""), operation
+print("PASS: IPC launches a discovered application through the Rust Exec argv parser")
+
+for attempt in range(40):
+    processes=exchange(envelope(3,4200+attempt,"list_processes")).get("processes",[])
+    launched=[process for process in processes if process["desktop_file_id"]=="mrx-smoke-editor.desktop"]
+    if launched and launched[0]["status"]=="exited":
+        break
+    time.sleep(0.05)
+assert launched and launched[0]["status"]=="exited", processes
+assert launched[0]["exit_code"]==0, launched
+print("PASS: WM supervises and reaps launched application processes")
+
+missing=json.dumps({
+    "protocol_version":3,
+    "request_id":4250,
+    "request":{"command":"launch_application","desktop_file_id":"missing.desktop"}
+},separators=(",",":")).encode()+NL
+response=exchange(missing)
+assert not response["ok"] and response.get("error",{}).get("code")=="application_not_found", response
+print("PASS: IPC rejects unknown application IDs without spawning a process")
 PY
 
 "$CTL" ping >/dev/null

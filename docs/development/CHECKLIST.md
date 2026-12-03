@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD before this checklist update:** `0915f10efa45afe0ba6c14ee6a5ea00774717e42` (`test(qtquick): make popup count and failure diagnostics dynamic`)  
-> **Latest inspected CI:** [Run #1073](https://github.com/manivelx/MRX-Desktop/actions/runs/46911679888) on `0915f10` — both Rust and Arch jobs passed. Arch passed Qt Quick C++ build, zero-warning QML lint, regular Qt/Xvfb smoke with 1,000-cycle stress correctly skipped, monitor removal/re-add recovery, IPC/static/backend/diagnostics/capability/installer tests, Xvfb/Xephyr/Quickshell integration, release and package validation.
+> **Latest inspected branch HEAD:** `1fdf4de04771ea08a500441b44f662895cd0216e` (`test: remove duplicate post-smoke X11 test tail`)  
+> **Latest inspected CI:** [Run #1133](https://github.com/manivelx/MRX-Desktop/actions/runs/47164276478) on `1fdf4de` — both Rust and Arch jobs passed. Arch passed Qt Quick build, strict QML lint, interactive Xvfb smoke, IPC/static/backend/diagnostics/capability/installer checks, Xvfb/Xephyr/Quickshell smoke, release build and package-release validation. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
 
 ## CI failure investigation — 2026-12-03
 
@@ -428,3 +428,24 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - Previous smoke script did not accept exit code 124 as success; its gap was missing deterministic graceful shutdown and insufficient failure diagnostics.
 - Early GT 740 probe is useful but does not replace final hardware acceptance.
 - Qt Quick remains a provisional prototype candidate; do not declare production architecture approved.
+
+
+## CI #1133 acceptance — 2026-12-03
+
+- [x] Fixed the duplicated post-success X11 smoke tail that reran assertions against a popup XID already destroyed by the completed smoke sequence.
+- [x] Confirmed the smoke script has one MRX_SMOKE_SCRIPT terminator and one final success marker.
+- [x] CI [#1133](https://github.com/manivelx/MRX-Desktop/actions/runs/47164276478), run ID 47164276478, completed successfully on commit 1fdf4de04771ea08a500441b44f662895cd0216e.
+- [x] Rust job passed formatting, workspace tests, Clippy with warnings denied, debug/release builds, static checks and backend/integration tests.
+- [x] Arch job passed Qt Quick C++ build, strict zero-warning QML lint, Qt/Xvfb interactive smoke, IPC protocol smoke, static/backend/diagnostics/capability/installer checks, Xvfb/Xephyr/Quickshell integration, release build and package-release checks.
+- [ ] Physical GT 740 / NVIDIA 470 / CachyOS X11 acceptance remains pending; this CI uses Xvfb/software rendering and does not establish hardware acceleration, transparency or performance acceptance.
+
+## Next milestone — Rust-owned application catalog and launcher
+
+- [ ] Inspect and specify the XDG application discovery/parser boundary before adding UI controls. Rust owns discovery, filtering, validation, command resolution and launch policy; Qt Quick is a presentation client over IPC.
+- [ ] Implement deterministic XDG application directory precedence and desktop-file ID handling, including duplicate resolution, Hidden tombstones, NoDisplay, OnlyShowIn/NotShowIn, TryExec and localized metadata.
+- [ ] Implement a Desktop Entry Exec tokenizer and field-code expander that produces argv directly. Never invoke a shell or sh -c; reject malformed or unsupported entries explicitly.
+- [ ] Add unit tests for malformed files, escaping/quoting, field codes, duplicate IDs, hidden entries, environment visibility, executable resolution and hostile command strings.
+- [ ] Add versioned IPC discovery/search/launch requests with bounded input, structured errors and asynchronous process lifecycle reporting.
+- [ ] Supervise launched processes without blocking the WM event loop; define ownership/reaping and failure semantics before exposing launch.
+- [ ] Add Qt Quick launcher only after the Rust catalog and launch API have real tested behavior.
+- [ ] Keep all work on mrx/ui-qtquick-prototype; do not alter protected branches or the user's live desktop.

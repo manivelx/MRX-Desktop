@@ -18,6 +18,10 @@ qt_add_executable(mrx-qtquick-probe
     ipc_client.h
 )
 
+set_source_files_properties(qml/MRXTheme.qml PROPERTIES
+    QT_QML_SINGLETON_TYPE TRUE
+)
+
 set_source_files_properties(qml/panel.qml PROPERTIES
     QT_RESOURCE_ALIAS panel.qml
 )
@@ -29,6 +33,7 @@ qt_add_qml_module(mrx-qtquick-probe
     URI MRX.Probe
     VERSION 1.0
     QML_FILES
+        qml/MRXTheme.qml
         qml/panel.qml
         qml/popup.qml
 )

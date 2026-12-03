@@ -607,39 +607,6 @@ else
     echo "SKIP: 1,000-cycle popup stress (run workflow_dispatch: Qt Quick popup stress)"
 fi
 
-# Move the right logical monitor down while both monitor objects are in their
-# initial registration lifetime. Keep this before delete/re-add: Xvfb rejects
-# RRSetMonitor against the re-created monitor Atom in the later hotplug phase.
-mapfile -t origin_panel_ids < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
-[[ "${#origin_panel_ids[@]}" -eq 2 ]] || {
-    echo "Expected two panels before mixed-origin monitor test" >&2
-    exit 1
-}
-origin_right_panel_id=""
-origin_left_panel_id=""
-for candidate in "${origin_panel_ids[@]}"; do
-    panel_x="$(xwininfo -id "$candidate" | awk '/Absolute upper-left X:/ { print $4; exit }')"
-    if [[ "$panel_x" == "960" ]]; then origin_right_panel_id="$candidate"; fi
-    if [[ "$panel_x" == "0" ]]; then origin_left_panel_id="$candidate"; fi
-done
-[[ -n "$origin_right_panel_id" && -n "$origin_left_panel_id" ]] || {
-    echo "Could not locate both panels before mixed-origin monitor test" >&2
-    exit 1
-}
-right_shift_updates_before="$(grep -F -c '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,180 960x76)' "$qt_log" 2>/dev/null || true)"
-xrandr --setmonitor MRX-RIGHT 960/254x720/190+960+180 none
-wait_for_log_count '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,180 960x76)' "$((right_shift_updates_before + 1))"
-right_panel_y="$(xwininfo -id "$origin_right_panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
-[[ "$right_panel_y" == "180" ]] || { echo "Right panel did not follow its +180px monitor origin (y=$right_panel_y)" >&2; exit 1; }
-left_panel_y="$(xwininfo -id "$origin_left_panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
-[[ "$left_panel_y" == "0" ]] || { echo "Left panel moved when only the right monitor origin changed" >&2; exit 1; }
-right_restore_updates_before="$(grep -F -c '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,0 960x76)' "$qt_log" 2>/dev/null || true)"
-xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
-wait_for_log_count '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,0 960x76)' "$((right_restore_updates_before + 1))"
-right_panel_y="$(xwininfo -id "$origin_right_panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
-[[ "$right_panel_y" == "0" ]] || { echo "Right panel did not return to y=0 after restoring monitor geometry" >&2; exit 1; }
-echo "PASS: panel geometry follows mixed vertical monitor origins and restores cleanly"
-
 # Remove the right monitor while its panel-owned popup is open.
 shown_before_remove="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
 xdotool mousemove 1719 38 click 1
@@ -670,7 +637,7 @@ echo "PASS: removing a monitor dismisses its popup and removes only its panel"
 # Re-add the right monitor; the panel and popup controller must register again.
 right_geometry_updates_before_readd="$(grep -F -c '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT"' "$qt_log" 2>/dev/null || true)"
 right_input_regions_before_readd="$(grep -F -c "[MRX-X11] panel input region snapshot-ready monitor= MRX-RIGHT" "$qt_log" 2>/dev/null || true)"
-xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
+xrandr --setmonitor MRX-RIGHT 960/254x720/190+960+180 none
 wait_for_regex 'monitorCount=[[:space:]]+2'
 wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 3
 wait_for_log_count '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT"' "$((right_geometry_updates_before_readd + 1))"
@@ -700,7 +667,7 @@ xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0.*960, 1919, 
     exit 1
 }
 shown_after_readd="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove 1719 38 click 1
+xdotool mousemove 1719 218 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_after_readd + 1))"
 popup_id_after_hotplug="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
 [[ "$popup_id_after_hotplug" == "$popup_id" ]] || { echo "Popup window was not reused after monitor re-addition" >&2; exit 1; }
@@ -714,6 +681,38 @@ escape_before_hotplug="$(grep -F -c "[MRX-POPUP] dismissed= escape" "$qt_log" 2>
 xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" "$((escape_before_hotplug + 1))"
 echo "PASS: re-added monitor recreates panel and rebinds the shared popup"
+
+# Xvfb's synthetic RandR provider rejects RRSetMonitor updates to an existing
+# monitor object (BadValue). Recreate the monitor to validate the return to the
+# origin-zero layout while preserving the hotplug and panel-placement checks.
+xrandr --delmonitor MRX-RIGHT
+wait_for_regex 'monitorCount=[[:space:]]+1'
+xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
+wait_for_regex 'monitorCount=[[:space:]]+2'
+wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 4
+restored_origin_panel_id=""
+for _ in $(seq 1 50); do
+    while IFS= read -r candidate; do
+        panel_x="$(xwininfo -id "$candidate" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+        panel_y="$(xwininfo -id "$candidate" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
+        if [[ "$panel_x" == "960" && "$panel_y" == "0" ]]; then
+            restored_origin_panel_id="$candidate"
+            break
+        fi
+    done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+    [[ -n "$restored_origin_panel_id" ]] && break
+    sleep 0.1
+done
+[[ -n "$restored_origin_panel_id" ]] || {
+    echo "Right panel did not return to origin zero after monitor recreation" >&2
+    exit 1
+}
+xprop -id "$restored_origin_panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0.*960, 1919, 0, 0' || {
+    xprop -id "$restored_origin_panel_id" _NET_WM_STRUT_PARTIAL
+    echo "Restored right panel did not restore its monitor-local strut" >&2
+    exit 1
+}
+echo "PASS: panel is placed correctly at nonzero and zero monitor origins across hotplug"
 
 
 

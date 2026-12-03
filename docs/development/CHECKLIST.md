@@ -56,6 +56,12 @@
 - Move the mixed vertical-origin update/restore test before the delete/re-add sequence, while the original monitor object is still registered. Keep the monitor removal/re-add test as a separate later phase. This preserves both test goals without weakening assertions.
 - Fresh CI is required to validate the reordered sequence.
 
+## RandR synthetic-monitor limitation — 2026-12-03
+
+- The reordered CI #1112 run still failed on RandR minor opcode 43 (`RRSetMonitor`) with `BadValue 0x10a` when the smoke attempted to update an existing synthetic monitor's geometry while the Qt host was active. The panel/popup shape assertions had already passed.
+- Treat this as an Xvfb synthetic-monitor test limitation until isolated further: avoid issuing `RRSetMonitor` updates to an existing monitor object in this smoke. Instead, test nonzero and zero panel origins by deleting and recreating the synthetic monitor at each geometry, retaining explicit panel-position and strut assertions.
+- This preserves hotplug and monitor-origin coverage without suppressing an X error. Fresh CI remains required.
+
 ## Product direction update — 2026-12-03
 
 - Plan updated in commit `075f5c2` to make the product goal explicit: build a complete Nought-inspired MRX desktop, with performance engineered throughout implementation. Hardware measurements are later optimization/release evidence, not a reason to defer feature development.

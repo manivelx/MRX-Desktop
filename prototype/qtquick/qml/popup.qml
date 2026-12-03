@@ -7,6 +7,8 @@ Item {
     required property var mrxIpc
     required property bool compositingAvailable
     required property string monitorName
+    property string page: "system"
+    property string launcherMessage: ""
     readonly property var workspaceList: root.mrxIpc.sequence > 0
                                          ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
     readonly property int monitorActiveWorkspace: {
@@ -16,8 +18,17 @@ Item {
         }
         return 1
     }
-    width: 360
-    height: 280
+    width: page === "launcher" ? 420 : 360
+    height: page === "launcher" ? 500 : 280
+
+    onPageChanged: {
+        if (page === "launcher") {
+            launcherMessage = ""
+            searchInput.text = ""
+            mrxIpc.loadApplications()
+            searchInput.forceActiveFocus()
+        }
+    }
 
     MRXSurface {
         anchors.fill: parent
@@ -28,6 +39,7 @@ Item {
         surfaceBorderColor: MRXTheme.borderStrong
 
         Column {
+            visible: root.page === "system"
             anchors.fill: parent
             anchors.margins: 18
             spacing: 5
@@ -190,6 +202,210 @@ Item {
                 text: "Choose a workspace · Esc to close"
                 color: MRXTheme.textMuted
                 font.pixelSize: MRXTheme.textMeta
+            }
+        }
+
+        Column {
+            id: launcherColumn
+            visible: root.page === "launcher"
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 8
+
+            Row {
+                width: parent.width
+                height: 24
+                spacing: 8
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Application Launcher"
+                    color: MRXTheme.textPrimary
+                    font.pixelSize: MRXTheme.textSection
+                    font.weight: Font.DemiBold
+                }
+
+                Item { width: 1; height: 1 }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.mrxIpc.connected ? "● READY" : "● OFFLINE"
+                    color: root.mrxIpc.connected ? MRXTheme.positive : MRXTheme.warning
+                    font.pixelSize: MRXTheme.textMeta
+                    font.weight: Font.DemiBold
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 42
+                radius: MRXTheme.radiusMedium
+                color: MRXTheme.interactive
+                border.width: 1
+                border.color: MRXTheme.borderStrong
+
+                TextInput {
+                    id: searchInput
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: MRXTheme.textPrimary
+                    selectionColor: MRXTheme.accent
+                    selectedTextColor: MRXTheme.background
+                    font.pixelSize: MRXTheme.textBody
+                    clip: true
+                    focus: root.page === "launcher"
+                    activeFocusOnTab: true
+                    selectByMouse: true
+                    placeholderText: "Search installed applications…"
+                    onTextChanged: searchDebounce.restart()
+                    Keys.onDownPressed: {
+                        if (applicationList.count > 0) {
+                            applicationList.currentIndex = 0
+                            applicationList.forceActiveFocus()
+                        }
+                    }
+                    Keys.onReturnPressed: {
+                        if (applicationList.count > 0) {
+                            const app = root.mrxIpc.applications[applicationList.currentIndex]
+                            if (app)
+                                root.mrxIpc.launchApplication(app.desktop_file_id)
+                        }
+                    }
+                }
+            }
+
+            Text {
+                width: parent.width
+                height: 14
+                text: root.launcherMessage.length > 0
+                      ? root.launcherMessage
+                      : String(root.mrxIpc.applications.length) + " applications · XDG desktop entries"
+                color: MRXTheme.textSecondary
+                font.pixelSize: MRXTheme.textMeta
+                elide: Text.ElideRight
+            }
+
+            ListView {
+                id: applicationList
+                width: parent.width
+                height: parent.height - 124
+                clip: true
+                spacing: 4
+                model: root.mrxIpc.applications
+                currentIndex: count > 0 ? 0 : -1
+                keyNavigationEnabled: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                delegate: Rectangle {
+                    required property var modelData
+                    width: applicationList.width
+                    height: 54
+                    radius: MRXTheme.radiusMedium
+                    color: applicationList.currentIndex === index
+                           ? MRXTheme.interactiveHover : MRXTheme.interactive
+                    border.width: 1
+                    border.color: applicationList.currentIndex === index
+                                  ? MRXTheme.borderStrong : MRXTheme.borderSubtle
+
+                    Rectangle {
+                        width: 34
+                        height: 34
+                        radius: 11
+                        anchors.left: parent.left
+                        anchors.leftMargin: 9
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: MRXTheme.elevated
+                        border.width: 1
+                        border.color: MRXTheme.borderSubtle
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: String(applicationDelegate.modelData.name || "A").charAt(0).toUpperCase()
+                            color: MRXTheme.textPrimary
+                            font.pixelSize: MRXTheme.textBody
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    Column {
+                        id: applicationDelegate
+                        anchors.left: parent.left
+                        anchors.leftMargin: 54
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
+
+                        Text {
+                            width: parent.width
+                            text: applicationDelegate.modelData.name
+                            color: MRXTheme.textPrimary
+                            font.pixelSize: MRXTheme.textBody
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            width: parent.width
+                            text: applicationDelegate.modelData.generic_name
+                                  || applicationDelegate.modelData.comment || "Application"
+                            color: MRXTheme.textMuted
+                            font.pixelSize: MRXTheme.textMeta
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: applicationList.currentIndex = index
+                        onClicked: {
+                            root.launcherMessage = "Starting " + applicationDelegate.modelData.name
+                            root.mrxIpc.launchApplication(applicationDelegate.modelData.desktop_file_id)
+                        }
+                    }
+                }
+            }
+
+            Text {
+                width: parent.width
+                height: 14
+                visible: root.mrxIpc.applications.length === 0
+                text: root.mrxIpc.connected ? "No matching applications" : "Waiting for MRX WM"
+                color: MRXTheme.textMuted
+                font.pixelSize: MRXTheme.textMeta
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            Text {
+                width: parent.width
+                height: 12
+                text: "Type to search · ↑ ↓ to navigate · Enter to launch"
+                color: MRXTheme.textMuted
+                font.pixelSize: MRXTheme.textMeta
+            }
+        }
+
+        Timer {
+            id: searchDebounce
+            interval: 140
+            repeat: false
+            onTriggered: root.mrxIpc.searchApplications(searchInput.text)
+        }
+
+        Connections {
+            target: root.mrxIpc
+            function onActionCompleted(message) {
+                root.launcherMessage = message
+            }
+            function onActionFailed(message) {
+                root.launcherMessage = message
+            }
+            function onApplicationsChanged() {
+                applicationList.currentIndex = root.mrxIpc.applications.length > 0 ? 0 : -1
             }
         }
     }

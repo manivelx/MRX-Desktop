@@ -10,45 +10,45 @@ Item {
     Rectangle {
         anchors.fill: parent
         anchors.margins: 6
-        radius: 24
-        color: root.compositingAvailable ? "#f0191b22" : "#191b22"
+        radius: MRXTheme.radiusPopup
+        color: root.compositingAvailable ? MRXTheme.elevatedTranslucent : MRXTheme.elevated
         border.width: 1
-        border.color: "#42ffffff"
+        border.color: MRXTheme.borderStrong
 
         Column {
             anchors.fill: parent
-            anchors.margins: 24
-            spacing: 14
+            anchors.margins: MRXTheme.space6
+            spacing: MRXTheme.space3
 
             Text {
                 text: "MRX System Center"
-                color: "#fafafa"
-                font.pixelSize: 19
+                color: MRXTheme.textPrimary
+                font.pixelSize: MRXTheme.textSection
                 font.weight: Font.DemiBold
             }
             Text {
                 text: root.mrxIpc.connected && root.mrxIpc.activeMonitor.length > 0
                       ? root.mrxIpc.compositor + " · " + root.mrxIpc.activeMonitor
                       : root.mrxIpc.status
-                color: "#b8bac4"
-                font.pixelSize: 12
+                color: MRXTheme.textSecondary
+                font.pixelSize: MRXTheme.textSmall
             }
             Rectangle {
                 width: parent.width
                 height: 1
-                color: "#30ffffff"
+                color: MRXTheme.borderSubtle
             }
             Text {
                 text: root.mrxIpc.connected
                       ? "Workspace " + root.mrxIpc.activeWorkspace + " · " + root.mrxIpc.windowCount + " windows"
                       : "Waiting for the Rust window manager"
-                color: "#e4e4e7"
+                color: MRXTheme.textPrimary
                 wrapMode: Text.WordWrap
-                font.pixelSize: 13
+                font.pixelSize: MRXTheme.textBody
             }
             Text {
                 text: "Use Escape or click outside to dismiss this popup."
-                color: "#a1a1aa"
+                color: MRXTheme.textMuted
                 wrapMode: Text.WordWrap
                 font.pixelSize: 12
             }

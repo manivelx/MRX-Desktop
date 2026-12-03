@@ -1091,7 +1091,6 @@ fi
 
 echo "Qt Quick + MRX IPC + X11/Xvfb smoke passed (OpenGL/llvmpipe and Qt software API; not GT 740 validation)."
 MRX_SMOKE_SCRIPT
-)"
 "$shape_probe" "$popup_id" 360 280
 echo "PASS: no-compositor popup bounding shape clips square corners and preserves its centre"
 xwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {

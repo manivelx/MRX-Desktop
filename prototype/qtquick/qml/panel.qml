@@ -14,10 +14,10 @@ Item {
     Rectangle {
         anchors.fill: parent
         anchors.margins: 8
-        radius: 22
-        color: root.compositingAvailable ? "#ed111318" : "#111318"
+        radius: MRXTheme.radiusPanel
+        color: root.compositingAvailable ? MRXTheme.panelTranslucent : MRXTheme.panel
         border.width: 1
-        border.color: "#36ffffff"
+        border.color: MRXTheme.borderStrong
 
         Row {
             anchors.fill: parent
@@ -29,8 +29,8 @@ Item {
                 width: 44
                 anchors.verticalCenter: parent.verticalCenter
                 text: "MRX"
-                color: "#f4f4f5"
-                font.pixelSize: 19
+                color: MRXTheme.textPrimary
+                font.pixelSize: MRXTheme.textSection
                 font.weight: Font.DemiBold
             }
 
@@ -38,7 +38,7 @@ Item {
                 width: 1
                 height: 28
                 anchors.verticalCenter: parent.verticalCenter
-                color: "#35ffffff"
+                color: MRXTheme.borderSubtle
             }
 
             Row {
@@ -49,8 +49,8 @@ Item {
                     width: 76
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Workspaces"
-                    color: "#d4d4d8"
-                    font.pixelSize: 13
+                    color: MRXTheme.textSecondary
+                    font.pixelSize: MRXTheme.textBody
                 }
 
                 Repeater {
@@ -62,16 +62,16 @@ Item {
                         width: Math.max(28, workspaceLabel.implicitWidth + 16)
                         height: 30
                         radius: 10
-                        color: isActive ? "#e5b85c" : "#24272f"
+                        color: isActive ? MRXTheme.warning : MRXTheme.interactive
                         border.width: 1
-                        border.color: isActive ? "#e5b85c" : "#36ffffff"
+                        border.color: isActive ? MRXTheme.warning : MRXTheme.borderStrong
 
                         Text {
                             id: workspaceLabel
                             anchors.centerIn: parent
                             text: workspaceDelegate.modelData.name
-                            color: workspaceDelegate.modelData.active ? "#17191f" : "#d4d4d8"
-                            font.pixelSize: 12
+                            color: workspaceDelegate.modelData.active ? MRXTheme.background : MRXTheme.textSecondary
+                            font.pixelSize: MRXTheme.textSmall
                             font.weight: workspaceDelegate.modelData.active ? Font.DemiBold : Font.Normal
                         }
 
@@ -92,12 +92,12 @@ Item {
                 height: 10
                 radius: 5
                 anchors.verticalCenter: parent.verticalCenter
-                color: root.mrxIpc.connected ? "#69b785" : "#e5b85c"
+                color: root.mrxIpc.connected ? MRXTheme.positive : MRXTheme.warning
             }
 
             Rectangle {
                 radius: 15
-                color: "#24272f"
+                color: MRXTheme.interactive
                 border.color: "#36ffffff"
                 width: 112
                 height: 38

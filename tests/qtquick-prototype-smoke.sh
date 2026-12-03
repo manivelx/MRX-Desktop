@@ -908,7 +908,7 @@ qt_pid=$!
 wait_for_log "[MRX-GL]"
 wait_for_log "[MRX-IPC] snapshot"
 wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 2
-xdotool mousemove 1719 38 click 1
+xdotool mousemove 1840 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= utility"
 utility_popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility >"$qt_log" 2>&1 &
 qt_pid=$!
@@ -961,7 +961,7 @@ MRX_SMOKE_SCRIPT
     exit 1
 fi
 echo "PASS: utility fallback dismisses when focus leaves the popup"
-xdotool mousemove 1719 38 click 1
+xdotool mousemove 1840 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= utility" 2
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"

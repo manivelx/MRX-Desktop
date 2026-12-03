@@ -677,7 +677,7 @@ wait_for_log_count "[MRX-POPUP] dismissed= escape" "$((escape_before_hotplug + 1
 echo "PASS: re-added monitor recreates panel and rebinds the shared popup"
 # Move the right logical monitor down to create a mixed vertical-origin layout.
 # The left panel must remain at y=0 while the right panel follows its monitor.
-right_shift_updates_before="$(grep -F -c '"[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,180 960x76)"' "$qt_log" 2>/dev/null || true)"
+right_shift_updates_before="$(grep -F -c '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,180 960x76)' "$qt_log" 2>/dev/null || true)"
 xrandr --setmonitor MRX-RIGHT 960/254x720/190+960+180 none
 wait_for_log_count '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,180 960x76)' "$((right_shift_updates_before + 1))"
 right_panel_y="$(xwininfo -id "$restored_right_panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
@@ -690,7 +690,7 @@ done
 [[ -n "$left_panel_id" ]] || { echo "Could not locate left panel during mixed-origin test" >&2; exit 1; }
 left_panel_y="$(xwininfo -id "$left_panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
 [[ "$left_panel_y" == "0" ]] || { echo "Left panel moved when only the right monitor origin changed" >&2; exit 1; }
-right_restore_updates_before="$(grep -F -c '"[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,0 960x76)"' "$qt_log" 2>/dev/null || true)"
+right_restore_updates_before="$(grep -F -c '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,0 960x76)' "$qt_log" 2>/dev/null || true)"
 xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
 wait_for_log_count '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,0 960x76)' "$((right_restore_updates_before + 1))"
 right_panel_y="$(xwininfo -id "$restored_right_panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"

@@ -682,11 +682,12 @@ echo "PASS: re-added monitor recreates panel and rebinds the shared popup"
 # Xvfb's synthetic RandR provider rejects RRSetMonitor updates to an existing
 # monitor object (BadValue). Recreate the monitor to validate the return to the
 # origin-zero layout while preserving the hotplug and panel-placement checks.
+origin_restore_updates_before="$(grep -F -c '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,0 960x76)' "$qt_log" 2>/dev/null || true)"
 xrandr --delmonitor MRX-RIGHT
 wait_for_regex 'monitorCount=[[:space:]]+1'
 xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
 wait_for_regex 'monitorCount=[[:space:]]+2'
-wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 4
+wait_for_log_count '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,0 960x76)' "$((origin_restore_updates_before + 1))"
 restored_origin_panel_id=""
 for _ in $(seq 1 50); do
     while IFS= read -r candidate; do

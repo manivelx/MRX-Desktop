@@ -61,6 +61,7 @@
 - The reordered CI #1112 run still failed on RandR minor opcode 43 (`RRSetMonitor`) with `BadValue 0x10a` when the smoke attempted to update an existing synthetic monitor's geometry while the Qt host was active. The panel/popup shape assertions had already passed.
 - Treat this as an Xvfb synthetic-monitor test limitation until isolated further: avoid issuing `RRSetMonitor` updates to an existing monitor object in this smoke. Instead, test nonzero and zero panel origins by deleting and recreating the synthetic monitor at each geometry, retaining explicit panel-position and strut assertions.
 - This preserves hotplug and monitor-origin coverage without suppressing an X error. Fresh CI remains required.
+- CI #1115 confirmed that the second monitor re-add restores the existing panel surface by updating its geometry rather than emitting another `panel shown` event. The test now waits for the actual monitor-local geometry-update event instead of assuming a new panel object is always created. The panel-position and strut assertions remain intact.
 
 ## Product direction update — 2026-12-03
 

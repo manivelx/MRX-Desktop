@@ -917,7 +917,20 @@ wait_for_log "[MRX-GL]"
 wait_for_log "[MRX-IPC] snapshot"
 wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 2
 wait_for_log_count "[MRX-X11] panel input region snapshot-ready monitor=" 2
-xdotool mousemove 1719 38 click 1
+right_panel_id=""
+for _ in $(seq 1 50); do
+    while IFS= read -r panel_id; do
+        panel_x="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+        if [[ "$panel_x" == 960 ]]; then right_panel_id="$panel_id"; break; fi
+    done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+    [[ -n "$right_panel_id" ]] && break
+    sleep 0.1
+done
+[[ -n "$right_panel_id" ]] || { echo "Could not locate the right-hand MRX panel" >&2; exit 1; }
+xdotool mousemove --window "$right_panel_id" 780 38
+sleep 0.1
+xdotool click 1
+
 wait_for_log "[MRX-POPUP] shown mode= utility"
 mapfile -t utility_popup_ids < <(timeout 5s xdotool search --sync --onlyvisible --name "^MRX Qt Quick Prototype Popup$")
 [[ "${#utility_popup_ids[@]}" -eq 1 ]] || { echo "Expected exactly one utility popup window" >&2; exit 1; }
@@ -938,7 +951,20 @@ if xdotool search --onlyvisible --name "^MRX Qt Quick Prototype Popup$" >/dev/nu
     exit 1
 fi
 echo "PASS: utility fallback dismisses when focus leaves the popup"
-xdotool mousemove 1719 38 click 1
+right_panel_id=""
+for _ in $(seq 1 50); do
+    while IFS= read -r panel_id; do
+        panel_x="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+        if [[ "$panel_x" == 960 ]]; then right_panel_id="$panel_id"; break; fi
+    done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+    [[ -n "$right_panel_id" ]] && break
+    sleep 0.1
+done
+[[ -n "$right_panel_id" ]] || { echo "Could not locate the right-hand MRX panel" >&2; exit 1; }
+xdotool mousemove --window "$right_panel_id" 780 38
+sleep 0.1
+xdotool click 1
+
 wait_for_log_count "[MRX-POPUP] shown mode= utility" 2
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
@@ -973,7 +999,20 @@ for _ in $(seq 1 50); do
     sleep 0.1
 done
 [[ "$grab_ready" == 1 ]] || { cat "$grab_log" >&2; echo "Timed out waiting for X11 keyboard grab" >&2; exit 1; }
-xdotool mousemove 1719 38 click 1
+right_panel_id=""
+for _ in $(seq 1 50); do
+    while IFS= read -r panel_id; do
+        panel_x="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+        if [[ "$panel_x" == 960 ]]; then right_panel_id="$panel_id"; break; fi
+    done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+    [[ -n "$right_panel_id" ]] && break
+    sleep 0.1
+done
+[[ -n "$right_panel_id" ]] || { echo "Could not locate the right-hand MRX panel" >&2; exit 1; }
+xdotool mousemove --window "$right_panel_id" 780 38
+sleep 0.1
+xdotool click 1
+
 wait_for_regex '\[MRX-POPUP\] grabs pointer=[[:space:]]+true[[:space:]]+keyboard=[[:space:]]+false'
 wait_for_log "[MRX-POPUP] dismissed= grab-failed"
 kill "$grab_pid" 2>/dev/null || true

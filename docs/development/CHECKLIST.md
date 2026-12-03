@@ -42,6 +42,12 @@
 - Follow-up build audit: explicitly link the X11 client library for the new `XGetWindowAttributes`/visual inspection calls rather than relying on Qt's transitive link dependencies. This is part of the current unvalidated alpha-diagnostics slice.
 - Pending CI compilation, QML lint and Xvfb smoke. The compositor-present ARGB path still requires visual acceptance with a real compositor and the GT 740/NVIDIA 470 driver.
 
+## Rounded-shape test harness correction — 2026-12-03
+
+- CI #1109 passed the Qt Quick build and strict QML lint, and the Xvfb host/opaque-background checks reached the new rounded-shape assertion.
+- The application did not trigger the failure: the inline Python/ctypes XShape probe segfaulted (exit 139) while inspecting the panel window. Replace that probe with a small compiled C helper linked to X11/Xext to avoid ctypes ABI/lifetime ambiguity.
+- The C helper will assert all four window corners are outside the X Shape bounding region and the centre is inside, for both panel and popup. Runtime assertion remains pending until a fresh CI run passes.
+
 ## Product direction update — 2026-12-03
 
 - Plan updated in commit `075f5c2` to make the product goal explicit: build a complete Nought-inspired MRX desktop, with performance engineered throughout implementation. Hardware measurements are later optimization/release evidence, not a reason to defer feature development.

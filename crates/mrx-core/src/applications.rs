@@ -467,7 +467,7 @@ mod tests {
         let parsed = parse_key_file(
             "[Desktop Entry]\nType=Application\nName=Base\nName[sr@latin]=Localized\nExec=example\\ app %c\n",
         ).unwrap();
-        assert_eq!(parsed.get("Exec").unwrap(), r"example\\ app %c");
+        assert_eq!(parsed.get("Exec").unwrap(), r"example\ app %c");
         assert_eq!(parsed.get("Name[sr@latin]").unwrap(), "Localized");
     }
 

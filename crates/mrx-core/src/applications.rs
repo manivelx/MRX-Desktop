@@ -24,6 +24,7 @@ pub struct ApplicationEntry {
     pub exec: String,
     pub try_exec: Option<String>,
     pub terminal: bool,
+    pub dbus_activatable: bool,
     pub categories: Vec<String>,
     pub keywords: Vec<String>,
 }
@@ -253,6 +254,7 @@ fn parse_desktop_file(
         exec,
         try_exec,
         terminal: parse_boolean(keys.get("Terminal"))?,
+        dbus_activatable: parse_boolean(keys.get("DBusActivatable"))?,
         categories: parse_list(keys.get("Categories"))?,
         keywords: localized_list(&keys, "Keywords"),
     }))

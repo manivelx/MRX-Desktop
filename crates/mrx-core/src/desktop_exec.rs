@@ -53,7 +53,7 @@ pub fn expand_exec(exec: &str, context: &ExecContext<'_>) -> anyhow::Result<Vec<
 }
 
 fn tokenize(exec: &str) -> anyhow::Result<Vec<String>> {
-    const RESERVED: &str = "'><~|&;$*?#()\\x60";
+    const RESERVED: &str = "'><~|&;$*?#()\x60";
     let mut result = Vec::new();
     let mut current = String::new();
     let mut quoted = false;

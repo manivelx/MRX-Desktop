@@ -5,6 +5,15 @@
 > **Latest inspected branch HEAD:** `a17046039e14f232d0aade8a161c6bb446933462` (Rust application launch and process supervision)  
 > **Latest inspected CI:** [Run #1172](https://github.com/manivelx/MRX-Desktop/actions/runs/47170357163) on `a170460` — both Rust and Arch jobs passed. Formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, application discovery/search/launch/reaping IPC smoke, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
 
+## Compositor-backed ARGB visual regression — 2026-12-03
+
+- Added `tests/x11-root-pixel-check.c`, a compiled Xlib helper that reads the actual root-window pixel after compositing and compares it with a bounded RGB tolerance. This avoids the earlier ctypes/XShape ABI problem.
+- Added `tests/qtquick-compositor-smoke.sh`. It starts an isolated Xvfb, MRX WM and real XRender compositor (`xcompmgr -a`), gives the root window a known `#123456` background, and requires the Qt host to detect the compositor and create alpha-capable X11 surfaces.
+- The test checks real composited root pixels for the panel and System Center popup: transparent rounded corners must reveal the known desktop colour, while inset translucent fills must match their expected alpha blend. It also rejects accidental selection of the opaque fallback in the compositor-present/ARGB-capable path.
+- Added `xcompmgr` to both CI environments and made the compositor-backed visual test a required step immediately after the existing no-compositor Qt/Xvfb smoke.
+- Commits: `d623ba2` (root pixel probe), `441d5d1` (compositor smoke), `0d4af77` (CI integration).
+- **Not yet validated:** wait for fresh CI. Do not mark alpha/transparency acceptance complete until the compositor-backed test passes. This remains software-rendered Xvfb evidence; physical GT 740/NVIDIA 470 and the independent MRX compositor remain separate acceptance targets.
+
 ## CI #1196 failure correction and QML runtime cleanup — 2026-12-03
 
 - CI #1196 passed the Rust job, Qt Quick C++ build and strict QML lint, and its Arch smoke passed the two-monitor hotplug removal/re-add path, popup dismissal, panel recreation and transient-parent rebinding.

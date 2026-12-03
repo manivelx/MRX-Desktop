@@ -34,6 +34,8 @@ qt_add_qml_module(mrx-qtquick-probe
     VERSION 1.0
     QML_FILES
         qml/MRXTheme.qml
+        qml/MRXSurface.qml
+        qml/MRXButton.qml
         qml/panel.qml
         qml/popup.qml
 )

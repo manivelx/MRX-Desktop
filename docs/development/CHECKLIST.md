@@ -17,6 +17,15 @@
 - Keep the explicit `import MRX.Probe 1.0` declarations. Update the strict lint invocation to include `-I build/qtquick-probe`; keep `--max-warnings 0` and verify with a fresh Arch CI run. Do not suppress missing-import or missing-property diagnostics.
 - The QML singleton/refactor remains unvalidated until the updated lint and Xvfb runtime smoke both pass.
 
+## Reusable QML primitives — 2026-12-03
+
+- [x] Add `MRXSurface.qml` as the shared token-backed rounded surface primitive.
+- [x] Add `MRXButton.qml` as a reusable keyboard- and pointer-operable button with accessible role/name, hover/pressed/disabled presentation and no idle animation.
+- [x] Register both primitives in the `MRX.Probe` QML module.
+- [x] Refactor the panel shell surface, System action and popup surface to use the shared primitives while retaining the existing `mrxSystemInput` input-region hook.
+- [ ] Validate QML lint and the complete Xvfb interactive smoke on the current commit. The CI import-path adjustment is still awaiting verification.
+- [ ] Add dedicated alpha/corner visual regression coverage; component reuse does not establish transparency correctness.
+
 ## Product direction update — 2026-12-03
 
 - Plan updated in commit `075f5c2` to make the product goal explicit: build a complete Nought-inspired MRX desktop, with performance engineered throughout implementation. Hardware measurements are later optimization/release evidence, not a reason to defer feature development.

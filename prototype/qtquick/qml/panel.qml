@@ -12,13 +12,13 @@ Item {
     width: panelWidth
     height: 76
 
-    Rectangle {
+    MRXSurface {
         anchors.fill: parent
         anchors.margins: 8
-        radius: MRXTheme.radiusPanel
-        color: root.compositingAvailable ? MRXTheme.panelTranslucent : MRXTheme.panel
-        border.width: 1
-        border.color: MRXTheme.borderStrong
+        surfaceRadius: MRXTheme.radiusPanel
+        surfaceColor: root.compositingAvailable ? MRXTheme.panelTranslucent : MRXTheme.panel
+        surfaceBorderWidth: 1
+        surfaceBorderColor: MRXTheme.borderStrong
 
         Row {
             anchors.fill: parent
@@ -96,26 +96,12 @@ Item {
                 color: root.mrxIpc.connected ? MRXTheme.positive : MRXTheme.warning
             }
 
-            Rectangle {
-                radius: 15
-                color: MRXTheme.interactive
-                border.color: "#36ffffff"
+            MRXButton {
                 width: 112
                 height: 38
                 anchors.verticalCenter: parent.verticalCenter
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "System  ⌄"
-                    color: "#f4f4f5"
-                    font.pixelSize: 13
-                }
-                MouseArea {
-                    objectName: "mrxSystemInput"
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.popupController.showPopup(root.monitorName)
-                }
+                label: "System  ⌄"
+                onClicked: root.popupController.showPopup(root.monitorName)
             }
         }
     }

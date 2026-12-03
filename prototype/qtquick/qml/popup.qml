@@ -8,13 +8,13 @@ Item {
     width: 360
     height: 280
 
-    Rectangle {
+    MRXSurface {
         anchors.fill: parent
         anchors.margins: 6
-        radius: MRXTheme.radiusPopup
-        color: root.compositingAvailable ? MRXTheme.elevatedTranslucent : MRXTheme.elevated
-        border.width: 1
-        border.color: MRXTheme.borderStrong
+        surfaceRadius: MRXTheme.radiusPopup
+        surfaceColor: root.compositingAvailable ? MRXTheme.elevatedTranslucent : MRXTheme.elevated
+        surfaceBorderWidth: 1
+        surfaceBorderColor: MRXTheme.borderStrong
 
         Column {
             anchors.fill: parent

@@ -355,7 +355,7 @@ pub fn resolve_executable(command: &str) -> Option<PathBuf> {
 ///
 /// The resulting arguments are passed directly to std::process::Command. This
 /// function never invokes a shell and never performs shell expansion.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ExecContext<'a> {
     pub name: &'a str,
     pub icon: Option<&'a str>,
@@ -532,6 +532,71 @@ mod tests {
         ).unwrap();
         assert_eq!(parsed.get("Exec").unwrap(), r"example\\ app %c");
         assert_eq!(parsed.get("Name[sr@latin]").unwrap(), "Localized");
+    }
+
+    #[test]
+    fn expands_exec_field_codes_without_shell_interpretation() {
+        let tree = TestTree::new();
+        let executable = tree.0.join("launcher");
+        fs::write(&executable, "#!/bin/sh\\n").unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+        let files = vec![PathBuf::from("/tmp/input file.txt")];
+        let urls = vec!["https://example.test/item".to_owned()];
+        let desktop_file = tree.0.join("example.desktop");
+        let context = ExecContext {
+            name: "Example App",
+            icon: Some("example-icon"),
+            desktop_file: &desktop_file,
+            files: &files,
+            urls: &urls,
+        };
+        let exec = format!(
+            "\"{}\" --title \"%c\" --file %f --url %u %i %%",
+            executable.display()
+        );
+        let argv = expand_exec(&exec, &context).unwrap();
+        let values = argv.iter().map(|value| value.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        assert_eq!(values[0], executable.to_string_lossy());
+        assert_eq!(&values[1..], [
+            "--title",
+            "Example App",
+            "--file",
+            "/tmp/input file.txt",
+            "--url",
+            "https://example.test/item",
+            "--icon",
+            "example-icon",
+            "%",
+        ]);
+    }
+
+    #[test]
+    fn expands_multi_argument_codes_and_rejects_shell_syntax() {
+        let tree = TestTree::new();
+        let executable = tree.0.join("launcher");
+        fs::write(&executable, "#!/bin/sh\\n").unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+        let files = vec![PathBuf::from("/tmp/one"), PathBuf::from("/tmp/two")];
+        let urls = vec!["https://one.test".to_owned(), "https://two.test".to_owned()];
+        let desktop_file = tree.0.join("example.desktop");
+        let context = ExecContext {
+            name: "Example",
+            icon: None,
+            desktop_file: &desktop_file,
+            files: &files,
+            urls: &urls,
+        };
+        let argv = expand_exec(
+            &format!("{} %F %U", executable.display()),
+            &context,
+        ).unwrap();
+        assert_eq!(argv.len(), 5);
+        assert_eq!(argv[1].to_string_lossy(), "/tmp/one");
+        assert_eq!(argv[2].to_string_lossy(), "/tmp/two");
+        assert_eq!(argv[3].to_string_lossy(), "https://one.test");
+        assert_eq!(argv[4].to_string_lossy(), "https://two.test");
+        assert!(expand_exec(&format!("{}; touch /tmp/pwned", executable.display()), &context).is_err());
+        assert!(expand_exec(&format!("{} %Z", executable.display()), &context).is_err());
     }
 
     #[test]

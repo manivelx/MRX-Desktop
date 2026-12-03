@@ -353,6 +353,12 @@ impl RequestEnvelope {
             self.protocol_version,
             IPC_PROTOCOL_VERSION
         );
+        match &self.request {
+            Request::SearchApplications { query } => {
+                anyhow::ensure!(query.len() <= 256, "application search query exceeds 256 bytes");
+            }
+            _ => {}
+        }
         Ok(())
     }
 }
@@ -362,6 +368,8 @@ impl RequestEnvelope {
 pub enum Request {
     Snapshot,
     Subscribe,
+    ListApplications,
+    SearchApplications { query: String },
     SwitchWorkspace { id: u32 },
     SwitchWorkspaceOnMonitor { monitor: String, id: u32 },
     SwitchRelative { direction: String },
@@ -394,6 +402,8 @@ pub struct Response {
     pub settings: Option<Settings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<BTreeMap<String, serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applications: Option<Vec<applications::ApplicationSummary>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<OperationResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -450,7 +460,7 @@ pub struct OperationResult {
 
 impl Response {
     pub fn ok(message: impl Into<String>) -> Self {
-        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: true, message: message.into(), snapshot: None, settings: None, data: None, operation: None, error: None, health: None, sequence: None }
+        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: true, message: message.into(), snapshot: None, settings: None, data: None, applications: None, operation: None, error: None, health: None, sequence: None }
     }
 
     pub fn err(message: impl Into<String>) -> Self {
@@ -461,6 +471,12 @@ impl Response {
         let error=OperationError{code:code.into(),message:message.into(),retryable};
         let mut response=Self::err(error.message.clone());
         response.error=Some(error);
+        response
+    }
+
+    pub fn with_applications(applications: Vec<applications::ApplicationSummary>) -> Self {
+        let mut response = Self::ok("applications");
+        response.applications = Some(applications);
         response
     }
 
@@ -615,6 +631,30 @@ mod tests {
             r#"{"name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"focused":true}"#
         ).unwrap();
         assert_eq!(monitor.active_workspace, 1);
+    }
+
+    #[test]
+    fn application_catalog_requests_round_trip_and_validate_bounds() {
+        for request in [
+            Request::ListApplications,
+            Request::SearchApplications { query: "browser".into() },
+        ] {
+            let envelope = RequestEnvelope {
+                protocol_version: IPC_PROTOCOL_VERSION,
+                request_id: 812,
+                request,
+            };
+            envelope.validate().unwrap();
+            let encoded = serde_json::to_string(&envelope).unwrap();
+            let decoded: RequestEnvelope = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(decoded, envelope);
+        }
+        let oversized = RequestEnvelope {
+            protocol_version: IPC_PROTOCOL_VERSION,
+            request_id: 813,
+            request: Request::SearchApplications { query: "x".repeat(257) },
+        };
+        assert!(oversized.validate().is_err());
     }
 
     #[test]

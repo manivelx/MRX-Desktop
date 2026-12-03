@@ -1268,7 +1268,9 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
          }
        },
        Action::LaunchApplication{desktop_file_id,name,argv}=>{
-         if argv.is_empty() {
+         if s.process_children.len()>=128 {
+           failure=Some(OperationError{code:"process_limit_reached".into(),message:"MRX is already supervising 128 launched applications".into(),retryable:true});
+         } else if argv.is_empty() {
            failure=Some(OperationError{code:"empty_application_command".into(),message:"application command resolved to an empty argv".into(),retryable:false});
          } else {
            let mut command=Command::new(&argv[0]);

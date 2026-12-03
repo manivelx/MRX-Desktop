@@ -16,7 +16,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - name: Install X11 build dependencies
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrender-dev libxcb1-dev libxcb-randr0-dev libxcb-xfixes0-dev libxcb-composite0-dev libxcb-damage0-dev libxcb-present-dev libxcb-glx0-dev pkg-config xvfb x11-utils x11-xserver-utils xfonts-base xserver-xephyr jq
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrender-dev libxcb1-dev libxcb-randr0-dev libxcb-xfixes0-dev libxcb-composite0-dev libxcb-damage0-dev libxcb-present-dev libxcb-glx0-dev pkg-config xvfb x11-utils x11-xserver-utils xfonts-base xserver-xephyr xcompmgr jq
       - uses: Swatinem/rust-cache@v2
       - name: Format and check Rust workspace
         run: |
@@ -46,7 +46,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel git curl pkgconf jq python \
             libx11 libxcb libxrandr libxfixes libxcomposite libxdamage libxrender libxext libxinerama libxpresent \
-            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth xdotool mesa xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms libxkbcommon-x11 \
+            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth xdotool xcompmgr mesa xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms libxkbcommon-x11 \
             quickshell dbus procps-ng qt6-5compat qt6-positioning qt6-base qt6-declarative qt6-shadertools cmake ninja syntax-highlighting
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -67,6 +67,8 @@ jobs:
         run: /usr/lib/qt6/bin/qmllint --max-warnings 0 -I build/qtquick-probe prototype/qtquick/qml/panel.qml prototype/qtquick/qml/popup.qml
       - name: Smoke test Qt Quick host on Xvfb (software renderer)
         run: bash ./tests/qtquick-prototype-smoke.sh
+      - name: Verify compositor-present ARGB alpha and rounded transparency
+        run: bash ./tests/qtquick-compositor-smoke.sh
       - run: bash ./tests/ipc-protocol-smoke.sh
       - run: bash ./tests/static-check.sh
       - run: bash ./tests/mrx-shell-backend.sh

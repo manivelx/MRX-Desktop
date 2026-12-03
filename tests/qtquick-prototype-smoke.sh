@@ -585,7 +585,7 @@ xwininfo -id "$popup_id" | grep -q "Height: 500" || {
     echo "Launcher popup did not resize to 500px height" >&2
     exit 1
 }
-"$SHAPE_PROBE" "$popup_id" 420 500
+"$shape_probe" "$popup_id" 420 500
 xdotool mousemove --window "$popup_id" 200 77 click 1
 xdotool type --clearmodifiers "Smoke"
 wait_for_log "[MRX-IPC] application search results count= 1"

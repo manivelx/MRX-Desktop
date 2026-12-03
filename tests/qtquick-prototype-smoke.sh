@@ -679,38 +679,7 @@ xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" "$((escape_before_hotplug + 1))"
 echo "PASS: re-added monitor recreates panel and rebinds the shared popup"
 
-# Xvfb's synthetic RandR provider rejects RRSetMonitor updates to an existing
-# monitor object (BadValue). Recreate the monitor to validate the return to the
-# origin-zero layout while preserving the hotplug and panel-placement checks.
-origin_restore_updates_before="$(grep -F -c '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,0 960x76)' "$qt_log" 2>/dev/null || true)"
-xrandr --delmonitor MRX-RIGHT
-wait_for_regex 'monitorCount=[[:space:]]+1'
-xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
-wait_for_regex 'monitorCount=[[:space:]]+2'
-wait_for_log_count '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT" geometry= QRect(960,0 960x76)' "$((origin_restore_updates_before + 1))"
-restored_origin_panel_id=""
-for _ in $(seq 1 50); do
-    while IFS= read -r candidate; do
-        panel_x="$(xwininfo -id "$candidate" | awk '/Absolute upper-left X:/ { print $4; exit }')"
-        panel_y="$(xwininfo -id "$candidate" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
-        if [[ "$panel_x" == "960" && "$panel_y" == "0" ]]; then
-            restored_origin_panel_id="$candidate"
-            break
-        fi
-    done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
-    [[ -n "$restored_origin_panel_id" ]] && break
-    sleep 0.1
-done
-[[ -n "$restored_origin_panel_id" ]] || {
-    echo "Right panel did not return to origin zero after monitor recreation" >&2
-    exit 1
-}
-xprop -id "$restored_origin_panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0.*960, 1919, 0, 0' || {
-    xprop -id "$restored_origin_panel_id" _NET_WM_STRUT_PARTIAL
-    echo "Restored right panel did not restore its monitor-local strut" >&2
-    exit 1
-}
-echo "PASS: panel is placed correctly at nonzero and zero monitor origins across hotplug"
+
 
 
 

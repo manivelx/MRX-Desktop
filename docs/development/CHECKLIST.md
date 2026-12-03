@@ -39,6 +39,7 @@
 - When a compositor is present but Qt does not obtain an alpha-capable visual, explicitly switch that surface to its opaque palette and apply the rounded XFixes bounding region rather than leave a rectangular/black-corner surface.
 - When an alpha-capable visual is available with a compositor, retain the transparent window path. When no compositor exists, retain the shaped opaque fallback.
 - Added the explicit XRender development dependency to the isolated Qt Quick prototype and Ubuntu CI build dependencies; Arch already installs the XRender package.
+- Follow-up build audit: explicitly link the X11 client library for the new `XGetWindowAttributes`/visual inspection calls rather than relying on Qt's transitive link dependencies. This is part of the current unvalidated alpha-diagnostics slice.
 - Pending CI compilation, QML lint and Xvfb smoke. The compositor-present ARGB path still requires visual acceptance with a real compositor and the GT 740/NVIDIA 470 driver.
 
 ## Product direction update — 2026-12-03

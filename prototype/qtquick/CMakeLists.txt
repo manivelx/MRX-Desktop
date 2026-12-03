@@ -12,6 +12,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
 pkg_check_modules(XCB_XFIXES REQUIRED IMPORTED_TARGET xcb-xfixes)
 pkg_check_modules(XRENDER REQUIRED IMPORTED_TARGET xrender)
+pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11)
 
 qt_add_executable(mrx-qtquick-probe
     main.cpp
@@ -50,6 +51,7 @@ target_link_libraries(mrx-qtquick-probe PRIVATE
     PkgConfig::XCB
     PkgConfig::XCB_XFIXES
     PkgConfig::XRENDER
+    PkgConfig::X11
 )
 
 target_compile_options(mrx-qtquick-probe PRIVATE

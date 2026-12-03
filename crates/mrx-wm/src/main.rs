@@ -274,6 +274,19 @@ fn handle_ipc_connection(mut stream: UnixStream, state: &Arc<Mutex<State>>, tx: 
                         })
                     },
                     Request::Shutdown => enqueue_operation(state,tx,"shutdown",Action::Shutdown),
+                    Request::ListApplications => {
+                        let catalog = mrx_core::applications::discover_applications();
+                        let applications = catalog.entries.iter().map(|entry| entry.summary()).collect();
+                        Response::with_applications(applications)
+                    }
+                    Request::SearchApplications { query } => {
+                        let catalog = mrx_core::applications::discover_applications();
+                        let applications = catalog.entries.iter()
+                            .filter(|entry| entry.matches_query(&query))
+                            .map(|entry| entry.summary())
+                            .collect();
+                        Response::with_applications(applications)
+                    }
                     Request::Snapshot => {
                         let mut response = Response::ok("snapshot");
                         response.snapshot = Some(snapshot(&state.lock().unwrap()));

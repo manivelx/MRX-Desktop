@@ -301,10 +301,11 @@ Item {
                 delegate: Rectangle {
                     id: applicationDelegate
                     required property var modelData
+                    required property int index
                     width: applicationList.width
                     height: 54
                     radius: MRXTheme.radiusMedium
-                    color: applicationList.currentIndex === index
+                    color: applicationList.currentIndex === applicationDelegate.index
                            ? MRXTheme.interactiveHover : MRXTheme.interactive
                     border.width: 1
                     border.color: applicationList.currentIndex === index
@@ -361,7 +362,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: applicationList.currentIndex = index
+                        onEntered: applicationList.currentIndex = applicationDelegate.index
                         onClicked: {
                             root.launcherMessage = "Starting " + applicationDelegate.modelData.name
                             root.mrxIpc.launchApplication(applicationDelegate.modelData.desktop_file_id)

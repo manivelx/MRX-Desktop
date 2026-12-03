@@ -461,6 +461,8 @@ public:
             return;
         }
         activeMonitor_ = monitorName;
+        if (popup_->rootObject())
+            popup_->rootObject()->setProperty("monitorName", monitorName);
         popup_->setTransientParent(panel);
         popup_->setPosition(
             panel->geometry().x() + qMax(8, panel->width() - popup_->width() - 24),

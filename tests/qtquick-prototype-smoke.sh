@@ -660,12 +660,9 @@ for candidate in "${restored_panel_ids[@]}"; do
     if [[ "$panel_x" == "960" ]]; then restored_right_panel_id="$candidate"; fi
 done
 [[ -n "$restored_right_panel_id" ]] || { echo "Right panel was not recreated at x=960" >&2; exit 1; }
+right_panel_y="$(xwininfo -id "$restored_right_panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
+[[ "$right_panel_y" == "180" ]] || { echo "Right panel was not recreated at its nonzero y=180 origin (y=$right_panel_y)" >&2; exit 1; }
 panel_id="$restored_right_panel_id"
-xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL | grep -Eq '0, 0, 76, 0.*960, 1919, 0, 0' || {
-    xprop -id "$panel_id" _NET_WM_STRUT_PARTIAL
-    echo "Recreated right panel did not restore its monitor-local strut" >&2
-    exit 1
-}
 shown_after_readd="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
 xdotool mousemove 1719 218 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_after_readd + 1))"

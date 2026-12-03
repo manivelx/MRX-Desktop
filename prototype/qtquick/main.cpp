@@ -175,6 +175,81 @@ public:
         return true;
     }
 
+    bool setRoundedWindowShape(WId id, int windowWidth, int windowHeight,
+                               int margin, int radius) const {
+        // With no compositor, an opaque rectangular X11 window would expose
+        // square corners even though the QML surface itself is rounded. Use
+        // the XFixes bounding region to reveal the desktop outside the surface.
+        if (compositingAvailable_)
+            return true;
+        if (!valid_ || !xfixesAvailable_ || !connection_ || !id ||
+            windowWidth <= 0 || windowHeight <= 0 || margin < 0 || radius <= 0)
+            return false;
+
+        const int shapeWidth = windowWidth - margin * 2;
+        const int shapeHeight = windowHeight - margin * 2;
+        if (shapeWidth <= 0 || shapeHeight <= 0 || radius * 2 > shapeWidth ||
+            radius * 2 > shapeHeight || windowWidth > UINT16_MAX ||
+            windowHeight > UINT16_MAX)
+            return false;
+
+        QVector<xcb_rectangle_t> rectangles;
+        rectangles.reserve(shapeHeight);
+        const double radiusSquared = static_cast<double>(radius) * radius;
+        for (int row = 0; row < shapeHeight; ++row) {
+            const int distanceToEdge = qMin(row, shapeHeight - 1 - row);
+            int inset = 0;
+            if (distanceToEdge < radius) {
+                const double vertical = radius - (distanceToEdge + 0.5);
+                const double horizontal = radius -
+                    qSqrt(qMax(0.0, radiusSquared - vertical * vertical));
+                inset = qBound(0, qCeil(horizontal), radius);
+            }
+            const int left = margin + inset;
+            const int width = shapeWidth - inset * 2;
+            if (width <= 0)
+                continue;
+            rectangles.append(xcb_rectangle_t{
+                static_cast<int16_t>(left),
+                static_cast<int16_t>(margin + row),
+                static_cast<uint16_t>(width),
+                1
+            });
+        }
+        if (rectangles.isEmpty())
+            return false;
+
+        const xcb_xfixes_region_t region = xcb_generate_id(connection_);
+        const auto createCookie = xcb_xfixes_create_region_checked(
+            connection_, region, static_cast<uint32_t>(rectangles.size()),
+            rectangles.constData());
+        if (xcb_generic_error_t *error = xcb_request_check(connection_, createCookie)) {
+            qWarning() << "[MRX-X11] Failed to create rounded fallback region, X error="
+                       << error->error_code;
+            std::free(error);
+            return false;
+        }
+
+        const auto shapeCookie = xcb_xfixes_set_window_shape_region_checked(
+            connection_, static_cast<xcb_window_t>(id), XCB_SHAPE_SK_BOUNDING,
+            0, 0, region);
+        xcb_generic_error_t *shapeError = xcb_request_check(connection_, shapeCookie);
+        xcb_xfixes_destroy_region(connection_, region);
+        xcb_flush(connection_);
+        if (shapeError) {
+            qWarning() << "[MRX-X11] Failed to apply rounded fallback shape, X error="
+                       << shapeError->error_code;
+            std::free(shapeError);
+            return false;
+        }
+        qInfo() << "[MRX-X11] applied rounded opaque fallback shape"
+                << "window=" << static_cast<quint64>(id)
+                << "size=" << windowWidth << "x" << windowHeight
+                << "margin=" << margin << "radius=" << radius
+                << "scanlines=" << rectangles.size();
+        return true;
+    }
+
     bool setPanelRole(WId id, const QRect &geometry) const {
         if (!valid_ || !id || geometry.width() <= 0 || geometry.height() <= 0 ||
             screenWidth_ <= 0 || screenHeight_ <= 0)
@@ -567,6 +642,10 @@ int main(int argc, char **argv) {
     }
     popup.resize(360, 280);
     popup.create();
+    if (!x11.setRoundedWindowShape(popup.winId(), popup.width(), popup.height(), 6, 24)) {
+        qCritical() << "[MRX-X11] Could not preserve rounded popup corners without a compositor";
+        return 6;
+    }
     qInfo() << "[MRX-STARTUP] reusable popup native window created";
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
                      &popup, [&popup] { logRenderer(&popup); }, Qt::DirectConnection);
@@ -679,6 +758,12 @@ int main(int argc, char **argv) {
         }
         panel->setGeometry(geometry);
         panel->create();
+        if (!x11.setRoundedWindowShape(panel->winId(), panel->width(), panel->height(), 8, 22)) {
+            qCritical() << "[MRX-X11] Could not preserve rounded panel corners without a compositor"
+                        << monitorName;
+            delete panel;
+            return nullptr;
+        }
         qInfo() << "[MRX-STARTUP] panel native window created monitor="
                 << monitorName << "geometry=" << geometry;
         if (!x11.setPanelRole(panel->winId(), geometry)) {

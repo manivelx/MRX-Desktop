@@ -363,6 +363,51 @@ if rgb != (0x11, 0x13, 0x18):
     raise SystemExit(f"No-compositor panel background is not opaque #111318: {rgb!r}")
 print("PASS: no-compositor panel background pixel is opaque #111318")
 PY
+python3 - "$panel_id" <<'PY'
+import ctypes
+import ctypes.util
+import sys
+
+x11_name = ctypes.util.find_library("X11")
+xext_name = ctypes.util.find_library("Xext")
+if not x11_name or not xext_name:
+    raise SystemExit("X11/Xext libraries are required for the rounded-shape assertion")
+x11 = ctypes.CDLL(x11_name)
+xext = ctypes.CDLL(xext_name)
+x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+x11.XOpenDisplay.restype = ctypes.c_void_p
+x11.XFree.argtypes = [ctypes.c_void_p]
+xext.XShapeGetRectangles.argtypes = [
+    ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
+    ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+]
+class XRectangle(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short),
+                ("width", ctypes.c_ushort), ("height", ctypes.c_ushort)]
+xext.XShapeGetRectangles.restype = ctypes.POINTER(XRectangle)
+display = x11.XOpenDisplay(None)
+if not display:
+    raise SystemExit("Could not open X display for rounded-shape assertion")
+count = ctypes.c_int()
+ordering = ctypes.c_int()
+try:
+    rectangles = xext.XShapeGetRectangles(display, int(sys.argv[1]), 0,
+                                           ctypes.byref(count), ctypes.byref(ordering))
+    if not rectangles or count.value <= 0:
+        raise SystemExit("Panel has no explicit X11 bounding-shape rectangles")
+    rects = [rectangles[i] for i in range(count.value)]
+    x11.XFree(ctypes.cast(rectangles, ctypes.c_void_p))
+    def contains(px, py, rect):
+        return (rect.x <= px < rect.x + rect.width and
+                rect.y <= py < rect.y + rect.height)
+    if any(contains(0, 0, rect) for rect in rects):
+        raise SystemExit("Rounded fallback bounding shape still includes the square top-left corner")
+    if not any(contains(480, 38, rect) for rect in rects):
+        raise SystemExit("Rounded fallback bounding shape excludes the panel centre")
+finally:
+    x11.XCloseDisplay(display)
+print("PASS: no-compositor panel bounding shape clips square corners and preserves its centre")
+PY
 xdotool mousemove 640 38 click 1
 CLICK_THROUGH_READY=0
 for _ in $(seq 1 30); do

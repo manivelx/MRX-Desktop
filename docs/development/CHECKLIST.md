@@ -26,6 +26,13 @@
 - [ ] Validate QML lint and the complete Xvfb interactive smoke on the current commit. The CI import-path adjustment is still awaiting verification.
 - [ ] Add dedicated alpha/corner visual regression coverage; component reuse does not establish transparency correctness.
 
+## Rounded opaque fallback investigation — 2026-12-03
+
+- Source audit confirmed the existing no-compositor path painted the QQuickView background with the same opaque colour as the inset rounded QML surface. That made the overall X11 window rectangular despite the QML corner radius.
+- Added an XFixes bounding region made from rounded-rectangle scanlines for panel and popup windows when no compositor selection owner exists. The existing selective XFixes input region remains separate and unchanged.
+- Extended the Xvfb no-compositor smoke to query the actual X Shape bounding rectangles and assert that the top-left square corner is excluded while the panel centre remains included. This checks the window shape rather than inferring it from a single colour sample.
+- Pending CI validation. This specifically addresses opaque no-compositor fallback; it does not yet prove ARGB alpha visuals or compositor-present transparency on the NVIDIA 470 target.
+
 ## Product direction update — 2026-12-03
 
 - Plan updated in commit `075f5c2` to make the product goal explicit: build a complete Nought-inspired MRX desktop, with performance engineered throughout implementation. Hardware measurements are later optimization/release evidence, not a reason to defer feature development.

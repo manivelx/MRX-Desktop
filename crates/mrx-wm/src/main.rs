@@ -289,51 +289,48 @@ fn handle_ipc_connection(mut stream: UnixStream, state: &Arc<Mutex<State>>, tx: 
                     }
                     Request::LaunchApplication { desktop_file_id } => {
                         let catalog = mrx_core::applications::discover_applications();
-                        let Some(entry) = catalog.entries.into_iter()
-                            .find(|entry| entry.desktop_file_id == desktop_file_id) else {
-                            return write_response(&mut stream, Response::err_code(
+                        match catalog.entries.into_iter().find(|entry| entry.desktop_file_id == desktop_file_id) {
+                            None => Response::err_code(
                                 "application_not_found",
                                 format!("application '{desktop_file_id}' is not available"),
                                 false,
-                            ));
-                        };
-                        if entry.terminal {
-                            return write_response(&mut stream, Response::err_code(
+                            ),
+                            Some(entry) if entry.terminal => Response::err_code(
                                 "terminal_application_unsupported",
                                 "this application requires a terminal emulator, which is not configured yet",
                                 false,
-                            ));
-                        }
-                        if entry.dbus_activatable {
-                            return write_response(&mut stream, Response::err_code(
+                            ),
+                            Some(entry) if entry.dbus_activatable => Response::err_code(
                                 "dbus_activation_unsupported",
                                 "this application requires D-Bus activation, which is not implemented yet",
                                 false,
-                            ));
-                        }
-                        let context = mrx_core::desktop_exec::ExecContext {
-                            application_name: &entry.name,
-                            icon: entry.icon.as_deref(),
-                            desktop_file: &entry.desktop_file,
-                            files: &[],
-                            urls: &[],
-                        };
-                        match mrx_core::desktop_exec::expand_exec(&entry.exec, &context) {
-                            Ok(argv) => enqueue_operation(
-                                state,
-                                tx,
-                                "launch_application",
-                                Action::LaunchApplication {
-                                    desktop_file_id: entry.desktop_file_id,
-                                    name: entry.name,
-                                    argv,
-                                },
                             ),
-                            Err(error) => Response::err_code(
-                                "invalid_desktop_exec",
-                                error.to_string(),
-                                false,
-                            ),
+                            Some(entry) => {
+                                let context = mrx_core::desktop_exec::ExecContext {
+                                    application_name: &entry.name,
+                                    icon: entry.icon.as_deref(),
+                                    desktop_file: &entry.desktop_file,
+                                    files: &[],
+                                    urls: &[],
+                                };
+                                match mrx_core::desktop_exec::expand_exec(&entry.exec, &context) {
+                                    Ok(argv) => enqueue_operation(
+                                        state,
+                                        tx,
+                                        "launch_application",
+                                        Action::LaunchApplication {
+                                            desktop_file_id: entry.desktop_file_id,
+                                            name: entry.name,
+                                            argv,
+                                        },
+                                    ),
+                                    Err(error) => Response::err_code(
+                                        "invalid_desktop_exec",
+                                        error.to_string(),
+                                        false,
+                                    ),
+                                }
+                            }
                         }
                     }
                     Request::ListProcesses => {

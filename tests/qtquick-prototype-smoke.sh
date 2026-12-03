@@ -601,38 +601,6 @@ else
     echo "SKIP: 1,000-cycle popup stress (run workflow_dispatch: Qt Quick popup stress)"
 fi
 
-# Hold only the X keyboard so the popup pointer grab can succeed while its
-# keyboard grab fails. This exercises the real X11 failure path without a
-# production-only fault-injection switch.
-grab_log="$runtime/keyboard-grab.log"
-"$grab_probe" >"$grab_log" 2>&1 &
-grab_pid=$!
-grab_ready=0
-for _ in $(seq 1 50); do
-    if grep -q "^KEYBOARD_GRAB_READY$" "$grab_log"; then
-        grab_ready=1
-        break
-    fi
-    if ! kill -0 "$grab_pid" 2>/dev/null; then
-        cat "$grab_log" >&2
-        echo "Keyboard-grab helper exited before acquiring the X11 keyboard" >&2
-        exit 1
-    fi
-    sleep 0.1
-done
-[[ "$grab_ready" == 1 ]] || { cat "$grab_log" >&2; echo "Timed out waiting for X11 keyboard grab" >&2; exit 1; }
-xdotool mousemove 1719 38 click 1
-wait_for_regex '\[MRX-POPUP\] grabs pointer=[[:space:]]+true[[:space:]]+keyboard=[[:space:]]+false'
-wait_for_log "[MRX-POPUP] dismissed= grab-failed"
-kill "$grab_pid" 2>/dev/null || true
-wait "$grab_pid" 2>/dev/null || true
-grab_pid=""
-if xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Popup$' >/dev/null 2>&1; then
-    echo "Popup remained visible after the keyboard-grab failure path" >&2
-    exit 1
-fi
-echo "PASS: pointer grab succeeds, competing keyboard grab fails, and popup closes safely"
-
 # Remove the right monitor while its panel-owned popup is open.
 shown_before_remove="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
 xdotool mousemove 1719 38 click 1
@@ -975,6 +943,47 @@ wait_for_log_count "[MRX-POPUP] shown mode= utility" 2
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
 echo "PASS: utility fallback remains keyboard-dismissible without explicit grabs"
+
+# Exercise a real competing keyboard grab after utility-mode coverage so the
+# failed grab cannot contaminate the utility fallback acceptance test.
+kill "$qt_pid" 2>/dev/null || true
+wait "$qt_pid" 2>/dev/null || true
+qt_pid=""
+qt_log="$runtime/qt-grab-failure.log"
+"$binary" --render-loop=basic --popup-mode=popup >"$qt_log" 2>&1 &
+qt_pid=$!
+wait_for_log "[MRX-GL]"
+wait_for_log "[MRX-IPC] snapshot"
+wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 2
+wait_for_log_count "[MRX-X11] panel input region snapshot-ready monitor=" 2
+grab_log="$runtime/keyboard-grab.log"
+"$grab_probe" >"$grab_log" 2>&1 &
+grab_pid=$!
+grab_ready=0
+for _ in $(seq 1 50); do
+    if grep -q "^KEYBOARD_GRAB_READY$" "$grab_log"; then
+        grab_ready=1
+        break
+    fi
+    if ! kill -0 "$grab_pid" 2>/dev/null; then
+        cat "$grab_log" >&2
+        echo "Keyboard-grab helper exited before acquiring the X11 keyboard" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+[[ "$grab_ready" == 1 ]] || { cat "$grab_log" >&2; echo "Timed out waiting for X11 keyboard grab" >&2; exit 1; }
+xdotool mousemove 1719 38 click 1
+wait_for_regex '\[MRX-POPUP\] grabs pointer=[[:space:]]+true[[:space:]]+keyboard=[[:space:]]+false'
+wait_for_log "[MRX-POPUP] dismissed= grab-failed"
+kill "$grab_pid" 2>/dev/null || true
+wait "$grab_pid" 2>/dev/null || true
+grab_pid=""
+if xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Popup$' >/dev/null 2>&1; then
+    echo "Popup remained visible after the keyboard-grab failure path" >&2
+    exit 1
+fi
+echo "PASS: pointer grab succeeds, competing keyboard grab fails, and popup closes safely"
 
 # Re-run the same QML against Qt Quick's built-in software graphics API.
 kill "$qt_pid" 2>/dev/null || true

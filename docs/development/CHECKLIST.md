@@ -99,6 +99,16 @@
 
 This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN.md) before every MRX task. Update it immediately whenever work is completed, blocked or newly discovered. Mark items complete only with evidence.
 
+## System Center workspace controls and lint correction — 2026-12-03
+
+- CI #1123 passed the complete Rust job, including workspace tests, Clippy, debug/release builds and Rust-side integration tests. The Arch job built the Qt Quick executable, then strict QML lint rejected unqualified access from the workspace Repeater delegate; the Xvfb Qt smoke and downstream checks were skipped.
+- Added `pragma ComponentBehavior: Bound` to `popup.qml` so nested delegates resolve outer component IDs through the documented bound-component model. No warning suppression was added.
+- Replaced the placeholder System Center content with a workspace-control view and live status/monitor/compositor/window/workspace metrics.
+- The popup now receives its owning monitor name from the native popup controller. Workspace list and active-workspace display are derived for that monitor, and workspace-switch requests explicitly target it rather than the globally focused monitor.
+- Added a smoke assertion that opens the System Center from the right-hand panel and verifies that selecting workspace 2 activates workspace 2 on `MRX-RIGHT`.
+- Current commit: `e03a4e5`. Fresh CI must verify strict QML lint, the complete Xvfb runtime interaction, and the monitor-targeted IPC action before these UI tasks are marked validated.
+- The System Center remains a first functional slice, not a completed control centre: audio/network/brightness/power controls have not been added because no corresponding Rust IPC actions were established in this slice.
+
 ## Latest validation — Qt Quick and IPC smoke
 
 CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus assertions. CI #1035 passed the opaque `#111318` fallback and popup ownership checks. CI #1038-1039 caught a malformed panel-ID line in the newly expanded smoke harness; the script was rebuilt from the known-good version. CI #1040 then showed that QObject traversal missed dynamic Repeater workspace controls, leaving only the system button in the input region. The adapter now traverses QQuickItem visual children and requires a snapshot-ready workspace-control region; CI #1042 passed the blank-area click-through and workspace-control interaction tests. All CI graphics paths use software rendering and do not validate GT 740/NVIDIA 470. Do not weaken any assertions.

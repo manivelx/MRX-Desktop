@@ -667,6 +667,8 @@ mod tests {
         for request in [
             Request::ListApplications,
             Request::SearchApplications { query: "browser".into() },
+            Request::LaunchApplication { desktop_file_id: "org.example.Editor.desktop".into() },
+            Request::ListProcesses,
         ] {
             let envelope = RequestEnvelope {
                 protocol_version: IPC_PROTOCOL_VERSION,
@@ -684,6 +686,12 @@ mod tests {
             request: Request::SearchApplications { query: "x".repeat(257) },
         };
         assert!(oversized.validate().is_err());
+        let invalid_id = RequestEnvelope {
+            protocol_version: IPC_PROTOCOL_VERSION,
+            request_id: 814,
+            request: Request::LaunchApplication { desktop_file_id: "../escape.desktop".into() },
+        };
+        assert!(invalid_id.validate().is_err());
     }
 
     #[test]

@@ -244,6 +244,16 @@ Item {
                 border.width: 1
                 border.color: MRXTheme.borderStrong
 
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Search installed applications…"
+                    visible: searchInput.text.length === 0
+                    color: MRXTheme.textMuted
+                    font.pixelSize: MRXTheme.textBody
+                }
+
                 TextInput {
                     id: searchInput
                     anchors.fill: parent
@@ -258,7 +268,6 @@ Item {
                     focus: root.page === "launcher"
                     activeFocusOnTab: true
                     selectByMouse: true
-                    placeholderText: "Search installed applications…"
                     onTextChanged: searchDebounce.restart()
                     Keys.onDownPressed: {
                         if (applicationList.count > 0) {

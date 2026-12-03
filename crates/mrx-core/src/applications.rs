@@ -246,12 +246,18 @@ fn parse_key_file(contents: &str) -> anyhow::Result<BTreeMap<String, String>> {
         anyhow::ensure!(
             !key.is_empty()
                 && key.bytes().all(|byte| {
-                    byte.is_ascii_alphanumeric() || matches!(byte, b'[' | b']' | b'_')
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'[' | b']' | b'_' | b'@' | b'.' | b'-')
                 }),
             "line {} has an invalid key",
             line_number + 1
         );
-        let value = unescape_string(value.trim())?;
+        // Exec has its own quoting/escaping grammar. Preserve it verbatim for
+        // the dedicated argv parser instead of applying string-value escapes.
+        let value = if key == "Exec" {
+            value.trim().to_owned()
+        } else {
+            unescape_string(value.trim())?
+        };
         values.insert(key.to_owned(), value);
     }
 
@@ -454,6 +460,15 @@ mod tests {
     fn decodes_desktop_string_escapes() {
         assert_eq!(unescape_string(r"Hello\sWorld\nNext").unwrap(), "Hello World\nNext");
         assert!(unescape_string(r"bad\q").is_err());
+    }
+
+    #[test]
+    fn preserves_exec_grammar_and_accepts_locale_key_modifiers() {
+        let parsed = parse_key_file(
+            "[Desktop Entry]\nType=Application\nName=Base\nName[sr@latin]=Localized\nExec=example\\\\ app %c\n",
+        ).unwrap();
+        assert_eq!(parsed.get("Exec").unwrap(), r"example\\ app %c");
+        assert_eq!(parsed.get("Name[sr@latin]").unwrap(), "Localized");
     }
 
     #[test]

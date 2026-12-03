@@ -177,10 +177,10 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] Run full CI after latest commits; CI #1088 passed on both Rust and Arch jobs.
 - [x] Pass Rust format, tests, Clippy, debug and release builds (CI #1028).
 - [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1088).
-- [x] Pass Qt C++ build and warning-free qmllint (CI #1085).
+- [x] Pass Qt C++ build and warning-free qmllint (CI #1088).
 - [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1088), including competing-grab failure/recovery and utility fallback focus-out/Escape dismissal.
 - [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1088); these are software-rendered CI paths, not physical GPU validation.
-- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1079).
+- [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1088).
 - [x] Keep 1,000-cycle stress as a dedicated manual `workflow_dispatch` workflow, not routine fast CI. The same stress assertions passed in CI #1070 before extraction; manual workflow is `.github/workflows/qtquick-popup-stress.yml`.
 
 ## Phase 6 — Physical GT 740 acceptance
@@ -250,6 +250,7 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | [CI #1086](https://github.com/manivelx/MRX-Desktop/actions/runs/47101759901) | **Cancelled** | Superseded by the popup grab-failure recovery assertion. |
 | [CI #1087](https://github.com/manivelx/MRX-Desktop/actions/runs/47101837770) | **Cancelled** | Superseded by a follow-up assertion-count correction before completion. |
 | [CI #1088](https://github.com/manivelx/MRX-Desktop/actions/runs/47101895623) | **Passed** | Both Rust and Arch jobs passed. In addition to CI #1085 coverage, the smoke reopened the normal popup after the competing keyboard grab was released and confirmed both pointer and keyboard grabs succeeded again, then dismissed with Escape. Full QML/Xvfb, IPC, static, Xvfb/Xephyr/Quickshell, release and package checks passed. Mesa llvmpipe only; not GT 740 validation. |
+| [CI #1089](https://github.com/manivelx/MRX-Desktop/actions/runs/47102527386) | **Passed** | Both Rust and Arch jobs passed after the canonical checklist update; confirms the recorded popup grab-failure/recovery and utility fallback coverage remains green. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -299,6 +300,7 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | `f45e75d` | Committed | Recorded utility fallback and competing-grab test acceptance evidence from CI #1085. |
 | `e069361` | Superseded | Added a post-failure popup-reopen check to detect stale grabs; superseded by the assertion-count correction. |
 | `b123339` | Committed | Counted the retry grab attempt and verified both pointer and keyboard grabs succeed after releasing the competing client; CI #1088 passed. |
+| `3f23d34` | Committed | Updated the canonical checklist with CI #1088 popup grab-failure/recovery evidence; CI #1089 passed. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

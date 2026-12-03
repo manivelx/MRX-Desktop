@@ -6,6 +6,7 @@
 #include <QString>
 #include <QTimer>
 #include <QVariantList>
+#include <functional>
 
 class QJsonObject;
 
@@ -21,6 +22,8 @@ class IpcClient final : public QObject {
     Q_PROPERTY(int windowCount READ windowCount NOTIFY snapshotChanged)
     Q_PROPERTY(QString compositor READ compositor NOTIFY snapshotChanged)
     Q_PROPERTY(qulonglong sequence READ sequence NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantList applications READ applications NOTIFY applicationsChanged)
+    Q_PROPERTY(QVariantList processes READ processes NOTIFY processesChanged)
 
 public:
     explicit IpcClient(QObject *parent = nullptr);
@@ -35,17 +38,25 @@ public:
     int windowCount() const { return windowCount_; }
     QString compositor() const { return compositor_; }
     qulonglong sequence() const { return sequence_; }
+    QVariantList applications() const { return applications_; }
+    QVariantList processes() const { return processes_; }
 
     void start();
 
     Q_INVOKABLE void switchWorkspace(int id);
     Q_INVOKABLE void switchWorkspaceOnMonitor(const QString &monitor, int id);
     Q_INVOKABLE QVariantList workspacesForMonitor(const QString &monitor) const;
+    Q_INVOKABLE void loadApplications();
+    Q_INVOKABLE void searchApplications(const QString &query);
+    Q_INVOKABLE void launchApplication(const QString &desktopFileId);
+    Q_INVOKABLE void loadProcesses();
 
 signals:
     void connectedChanged();
     void statusChanged();
     void snapshotChanged();
+    void applicationsChanged();
+    void processesChanged();
     void actionCompleted(const QString &message);
     void actionFailed(const QString &message);
 
@@ -56,7 +67,9 @@ private:
     void resetSubscription(QLocalSocket *socket, const QString &reason);
     void scheduleReconnect();
     void applySnapshot(const QJsonObject &snapshot, qint64 sequence);
-    void sendCommand(const QJsonObject &request);
+    void sendCommand(const QJsonObject &request,
+                     std::function<void(const QJsonObject &)> onResponse = {});
+    void pollOperation(qulonglong operationId, int attempt);
     void setConnected(bool connected);
     void setStatus(const QString &status);
 
@@ -77,4 +90,6 @@ private:
     int windowCount_ = 0;
     QString compositor_;
     qulonglong sequence_ = 0;
+    QVariantList applications_;
+    QVariantList processes_;
 };

@@ -13,6 +13,7 @@ Item {
     property color outlineColor: MRXTheme.borderStrong
     property int cornerRadius: MRXTheme.radiusPill
     property int horizontalPadding: MRXTheme.space4
+    property string inputObjectName: "mrxSystemInput"
 
     signal clicked()
 
@@ -45,7 +46,7 @@ Item {
 
     MouseArea {
         id: pointer
-        objectName: "mrxSystemInput"
+        objectName: root.inputObjectName
         anchors.fill: parent
         enabled: root.enabled
         hoverEnabled: true

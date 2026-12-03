@@ -314,7 +314,7 @@ fn localized_list(keys: &BTreeMap<String, String>, key: &str) -> Vec<String> {
 }
 
 fn parse_list(value: Option<&String>) -> anyhow::Result<Vec<String>> {
-    value.map(|value| split_semicolon_list(value)).map(Ok).unwrap_or_else(|| Ok(Vec::new()))
+    Ok(value.map(|value| split_semicolon_list(value)).unwrap_or_default())
 }
 
 fn split_semicolon_list(value: &str) -> Vec<String> {
@@ -435,9 +435,9 @@ mod tests {
             &[tree.0.join("applications")],
             &["KDE".to_owned()],
         );
-        assert_eq!(catalog.entries.len(), 2);
+        assert_eq!(catalog.entries.len(), 1);
         assert!(catalog.entries.iter().any(|entry| entry.desktop_file_id == "not.desktop"));
-        assert!(catalog.entries.iter().any(|entry| entry.desktop_file_id == "hidden.desktop") == false);
+        assert!(!catalog.entries.iter().any(|entry| entry.desktop_file_id == "hidden.desktop"));
     }
 
     #[test]

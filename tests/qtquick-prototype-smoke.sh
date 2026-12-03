@@ -622,7 +622,7 @@ for _ in $(seq 1 50); do
 done
 [[ "$grab_ready" == 1 ]] || { cat "$grab_log" >&2; echo "Timed out waiting for X11 keyboard grab" >&2; exit 1; }
 xdotool mousemove 1719 38 click 1
-wait_for_regex '\\[MRX-POPUP\\] grabs pointer=[[:space:]]+true[[:space:]]+keyboard=[[:space:]]+false'
+wait_for_regex '\[MRX-POPUP\] grabs pointer=[[:space:]]+true[[:space:]]+keyboard=[[:space:]]+false'
 wait_for_log "[MRX-POPUP] dismissed= grab-failed"
 kill "$grab_pid" 2>/dev/null || true
 wait "$grab_pid" 2>/dev/null || true

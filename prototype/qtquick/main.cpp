@@ -417,8 +417,8 @@ protected:
 class PopupController final : public QObject {
     Q_OBJECT
 public:
-    PopupController(PopupView *popup, QByteArray mode, QObject *parent = nullptr)
-        : QObject(parent), popup_(popup), mode_(std::move(mode)) {
+    PopupController(PopupView *popup, QByteArray mode, X11SurfaceAdapter *x11, QObject *parent = nullptr)
+        : QObject(parent), popup_(popup), mode_(std::move(mode)), x11_(x11) {
         popup_->setDismissHandler([this](const char *reason) {
             popup_->setMouseGrabEnabled(false);
             popup_->setKeyboardGrabEnabled(false);
@@ -454,6 +454,8 @@ public:
         panels_.remove(monitorName);
     }
 
+    void setOpaqueShapeFallback(bool enabled) { opaqueShapeFallback_ = enabled; }
+
     Q_INVOKABLE void showPopup(const QString &monitorName) {
         showPage(monitorName, QStringLiteral("system"), QSize(360, 280));
     }
@@ -480,6 +482,14 @@ private:
             panel->geometry().x() + qMax(8, panel->width() - popup_->width() - 24),
             panel->geometry().y() + panel->height() + 12);
         popup_->show();
+        if (opaqueShapeFallback_) {
+            QTimer::singleShot(0, popup_, [this] {
+                if (!x11_ || !x11_->setRoundedWindowShape(
+                        popup_->winId(), popup_->width(), popup_->height(), 6, 24)) {
+                    qWarning() << "[MRX-X11] Could not update resized popup rounded shape";
+                }
+            });
+        }
         if (mode_ == "popup") {
             popup_->setOutsideDismissEnabled(true);
             const bool pointerGrabbed = popup_->setMouseGrabEnabled(true);
@@ -658,7 +668,7 @@ int main(int argc, char **argv) {
 
 
     PopupView popup(&engine);
-    auto *popupController = new PopupController(&popup, popupMode, &engine);
+    auto *popupController = new PopupController(&popup, popupMode, &x11, &engine);
     const QVariantMap popupProperties{
         {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
         {QStringLiteral("compositingAvailable"), compositingAvailable},
@@ -684,6 +694,7 @@ int main(int argc, char **argv) {
     popup.create();
     const bool popupHasAlphaVisual = x11.windowHasAlphaVisual(popup.winId(), "popup");
     const bool popupNeedsOpaqueShape = !compositingAvailable || !popupHasAlphaVisual;
+    popupController->setOpaqueShapeFallback(popupNeedsOpaqueShape);
     if (popupNeedsOpaqueShape) {
         popup.setColor(QColor("#191b22"));
         if (popup.rootObject())

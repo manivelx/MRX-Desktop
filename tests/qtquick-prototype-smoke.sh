@@ -897,6 +897,76 @@ if grep -E '\[MRX-IPC\].*(protocol.*mismatch|request ID mismatch|frame exceeded|
     exit 1
 fi
 
+# Exercise the non-grab utility fallback as an interactive popup mode.
+# It must activate, dismiss on focus loss, and still honour Escape.
+kill "$qt_pid" 2>/dev/null || true
+wait "$qt_pid" 2>/dev/null || true
+qt_pid=""
+qt_log="$runtime/qt-utility.log"
+"$binary" --render-loop=basic --popup-mode=utility >"$qt_log" 2>&1 &
+qt_pid=$!
+wait_for_log "[MRX-GL]"
+wait_for_log "[MRX-IPC] snapshot"
+wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 2
+xdotool mousemove 1719 38 click 1
+wait_for_log "[MRX-POPUP] shown mode= utility"
+utility_popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility >"$qt_log" 2>&1 &
+qt_pid=$!
+wait_for_log "[MRX-RENDERER] API= Software"
+wait_for_log "[MRX-IPC] snapshot"
+if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
+    cat "$qt_log"
+    echo "QML runtime warning/error detected in software mode" >&2
+    exit 1
+fi
+if grep -E '\[MRX-IPC\].*(mismatch|exceeded|Invalid|disconnected|reset)' "$qt_log"; then
+    cat "$qt_log"
+    echo "MRX IPC failed in software mode" >&2
+    exit 1
+fi
+
+echo "Qt Quick + MRX IPC + X11/Xvfb smoke passed (OpenGL/llvmpipe and Qt software API; not GT 740 validation)."
+MRX_SMOKE_SCRIPT
+)"
+xwininfo -id "$utility_popup_id" | grep -q 'Override Redirect State: no' || {
+    xwininfo -id "$utility_popup_id"
+    echo "Utility fallback unexpectedly created an override-redirect popup" >&2
+    exit 1
+}
+if grep -Fq "[MRX-POPUP] grabs pointer=" "$qt_log"; then
+    echo "Utility fallback must not attempt popup pointer/keyboard grabs" >&2
+    exit 1
+fi
+xdotool windowfocus --sync "$probe_id"
+wait_for_log "[MRX-POPUP] dismissed= focus-out"
+if xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Popup"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility >"$qt_log" 2>&1 &
+qt_pid=$!
+wait_for_log "[MRX-RENDERER] API= Software"
+wait_for_log "[MRX-IPC] snapshot"
+if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
+    cat "$qt_log"
+    echo "QML runtime warning/error detected in software mode" >&2
+    exit 1
+fi
+if grep -E '\[MRX-IPC\].*(mismatch|exceeded|Invalid|disconnected|reset)' "$qt_log"; then
+    cat "$qt_log"
+    echo "MRX IPC failed in software mode" >&2
+    exit 1
+fi
+
+echo "Qt Quick + MRX IPC + X11/Xvfb smoke passed (OpenGL/llvmpipe and Qt software API; not GT 740 validation)."
+MRX_SMOKE_SCRIPT
+ >/dev/null 2>&1; then
+    echo "Utility popup remained visible after focus moved to another X11 window" >&2
+    exit 1
+fi
+echo "PASS: utility fallback dismisses when focus leaves the popup"
+xdotool mousemove 1719 38 click 1
+wait_for_log_count "[MRX-POPUP] shown mode= utility" 2
+xdotool key Escape
+wait_for_log "[MRX-POPUP] dismissed= escape"
+echo "PASS: utility fallback remains keyboard-dismissible without explicit grabs"
+
 # Re-run the same QML against Qt Quick's built-in software graphics API.
 kill "$qt_pid" 2>/dev/null || true
 wait "$qt_pid" 2>/dev/null || true

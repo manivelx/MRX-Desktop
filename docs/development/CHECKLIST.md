@@ -163,7 +163,7 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 ### Phase 4 — Popup and overlay lifecycle
 - [x] Verify pointer/keyboard grab acquisition and release under the isolated Xvfb X server (CI #1070).
 - [x] Verify Escape and outside-click dismissal under Xvfb (CI #1070).
-- [ ] Verify grab-failure path and utility-window fallback.
+- [ ] Verify grab-failure path and utility-window fallback. Interactive utility-mode coverage has been added to the Xvfb smoke; CI validation is pending.
 - [x] Verify transient parent, popup reuse, X input focus preservation and monitor-removal dismissal under Xvfb (CI #1070). Visual topmost stacking under the MRX compositor remains unverified.
 - [x] Implement and execute the 1,000-cycle popup stress: same pooled XID, one popup/two panel windows, unchanged X input focus, RSS growth <=64 MiB (CI #1070).
 - [x] Verify no-compositor opaque panel fallback under Xvfb (CI #1035).

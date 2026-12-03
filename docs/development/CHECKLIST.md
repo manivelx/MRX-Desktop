@@ -108,7 +108,7 @@ This is the authoritative live task ledger. Read it together with [PLAN.md](PLAN
 - Added a smoke assertion that opens the System Center from the right-hand panel and verifies that selecting workspace 2 activates workspace 2 on `MRX-RIGHT`.
 - Current commit: `e03a4e5`. Fresh CI must verify strict QML lint, the complete Xvfb runtime interaction, and the monitor-targeted IPC action before these UI tasks are marked validated.
 - Layout audit against `config/settings.toml` found nine configured workspaces per monitor. Compact the workspace grid to four 70px columns with three rows and fit it within the existing 360×280 popup; update the integration click to the second workspace's new position. This avoids the original 68px grid height overlapping the metrics/footer.
-- Latest source/test commits for this slice: `34e229c` (nine-workspace layout) and `4d7d424` (matching interaction coordinate). Fresh CI must cover the compact grid and action before acceptance.
+- Latest source/test commits for this slice: `34e229c` (nine-workspace layout), `4d7d424` (matching interaction coordinate), and `575bac7` (show the popup's owning monitor in its status line). Fresh CI must cover the compact grid and action before acceptance.
 - The System Center remains a first functional slice, not a completed control centre: audio/network/brightness/power controls have not been added because no corresponding Rust IPC actions were established in this slice.
 
 ## Latest validation — Qt Quick and IPC smoke

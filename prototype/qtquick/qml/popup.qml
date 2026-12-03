@@ -30,11 +30,11 @@ Item {
         Column {
             anchors.fill: parent
             anchors.margins: 18
-            spacing: 6
+            spacing: 5
 
             Row {
                 width: parent.width
-                height: 28
+                height: 24
                 spacing: 8
 
                 Text {
@@ -58,7 +58,7 @@ Item {
 
             Text {
                 width: parent.width
-                height: 16
+                height: 14
                 text: root.mrxIpc.connected
                       ? root.mrxIpc.activeMonitor + "  ·  " + root.mrxIpc.compositor
                       : root.mrxIpc.status
@@ -96,8 +96,8 @@ Item {
 
             Flow {
                 width: parent.width
-                height: 68
-                spacing: 8
+                height: 80
+                spacing: 4
                 flow: Flow.LeftToRight
 
                 Repeater {
@@ -106,8 +106,8 @@ Item {
                     delegate: MRXButton {
                         required property var modelData
                         objectName: "mrxSystemCenterWorkspace"
-                        width: 88
-                        height: 30
+                        width: 70
+                        height: 24
                         label: modelData.name
                         enabled: root.mrxIpc.connected
                         cornerRadius: MRXTheme.radiusSmall
@@ -124,7 +124,7 @@ Item {
 
             Row {
                 width: parent.width
-                height: 48
+                height: 42
                 spacing: 8
 
                 MRXSurface {
@@ -186,7 +186,7 @@ Item {
 
             Text {
                 width: parent.width
-                height: 14
+                height: 12
                 text: "Choose a workspace · Esc to close"
                 color: MRXTheme.textMuted
                 font.pixelSize: MRXTheme.textMeta

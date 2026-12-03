@@ -86,7 +86,7 @@ Item {
                 }
             }
 
-            Item { width: Math.max(80, parent.width - 720); height: 1 }
+            Item { width: Math.max(0, parent.width - 800); height: 1 }
 
             Rectangle {
                 width: 10
@@ -94,6 +94,15 @@ Item {
                 radius: 5
                 anchors.verticalCenter: parent.verticalCenter
                 color: root.mrxIpc.connected ? MRXTheme.positive : MRXTheme.warning
+            }
+
+            MRXButton {
+                width: 86
+                height: 38
+                anchors.verticalCenter: parent.verticalCenter
+                label: "Apps"
+                inputObjectName: "mrxLauncherInput"
+                onClicked: root.popupController.showLauncher(root.monitorName)
             }
 
             MRXButton {

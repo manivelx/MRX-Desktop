@@ -1065,6 +1065,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
      };
      let mut s=state.lock().unwrap();
      let mut failure:Option<OperationError>=None;
+     let mut success_message:Option<String>=None;
      match action {
        Action::SwitchMonitor(name,id)=>{
          if id==0 || id>s.settings.workspace.count as u32 {
@@ -1266,10 +1267,48 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
            Err(error)=>failure=Some(OperationError{code:"settings_reload_failed".into(),message:error.to_string(),retryable:true}),
          }
        },
+       Action::LaunchApplication{desktop_file_id,name,argv}=>{
+         if argv.is_empty() {
+           failure=Some(OperationError{code:"empty_application_command".into(),message:"application command resolved to an empty argv".into(),retryable:false});
+         } else {
+           let mut command=Command::new(&argv[0]);
+           command.args(&argv[1..]);
+           match command.spawn() {
+             Ok(child)=>{
+               let pid=child.id();
+               let started_at_unix_ms=SystemTime::now().duration_since(UNIX_EPOCH)
+                 .unwrap_or_default().as_millis().min(u64::MAX as u128) as u64;
+               s.processes.insert(pid,mrx_core::ProcessInfo{
+                 pid,
+                 desktop_file_id,
+                 name:name.clone(),
+                 started_at_unix_ms,
+                 status:"running".into(),
+                 exit_code:None,
+                 error:None,
+               });
+               s.process_children.insert(pid,child);
+               success_message=Some(format!("launched {name} (pid {pid})"));
+             }
+             Err(error)=>{
+               failure=Some(OperationError{
+                 code:"application_launch_failed".into(),
+                 message:format!("failed to launch {name}: {error}"),
+                 retryable:false,
+               });
+             }
+           }
+         }
+       },
        Action::Shutdown=>{should_shutdown=true;},
        Action::Operation(_,_)=>failure=Some(OperationError{code:"invalid_operation".into(),message:"nested operation envelopes are not supported".into(),retryable:false}),
      }
-     if let Some(id)=operation_id { finish_operation(&mut s,id,failure); }
+     if let Some(id)=operation_id {
+       finish_operation(&mut s,id,failure);
+       if let Some(message)=success_message {
+         if let Some(operation)=s.operations.get_mut(&id) { operation.message=message; }
+       }
+     }
    }
    if should_shutdown { info!("orderly shutdown requested over IPC"); break; }
    match conn.poll_for_event()? {
@@ -1642,6 +1681,42 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
          }
        }
      }, Some(_) =>{}, None=>thread::sleep(Duration::from_millis(8)) }
+   // Reap launched applications without blocking the WM event loop. Child
+   // handles are polled alongside X11 events and completed records are bounded.
+   {
+     let mut s=state.lock().unwrap();
+     let pids=s.process_children.keys().copied().collect::<Vec<_>>();
+     for pid in pids {
+       let result=match s.process_children.get_mut(&pid) {
+         Some(child)=>child.try_wait(),
+         None=>continue,
+       };
+       match result {
+         Ok(Some(status))=>{
+           s.process_children.remove(&pid);
+           if let Some(process)=s.processes.get_mut(&pid) {
+             process.status="exited".into();
+             process.exit_code=status.code();
+           }
+         }
+         Ok(None)=>{}
+         Err(error)=>{
+           s.process_children.remove(&pid);
+           if let Some(process)=s.processes.get_mut(&pid) {
+             process.status="error".into();
+             process.error=Some(error.to_string());
+           }
+         }
+       }
+     }
+     while s.processes.len()>128 {
+       let oldest=s.processes.iter()
+         .filter(|(_,process)|process.status!="running")
+         .min_by_key(|(_,process)|process.started_at_unix_ms)
+         .map(|(pid,_)|*pid);
+       if let Some(pid)=oldest { s.processes.remove(&pid); } else { break; }
+     }
+   }
    // Some X servers (including Xvfb) expose RandR 1.5 monitor-object changes
    // without delivering the expected notification to an already-running WM.
    // Reconcile at a low frequency as a safety net; only arrange when geometry

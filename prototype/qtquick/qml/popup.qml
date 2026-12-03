@@ -60,7 +60,7 @@ Item {
                 width: parent.width
                 height: 14
                 text: root.mrxIpc.connected
-                      ? root.mrxIpc.activeMonitor + "  ·  " + root.mrxIpc.compositor
+                      ? root.monitorName + "  ·  " + root.mrxIpc.compositor
                       : root.mrxIpc.status
                 color: MRXTheme.textSecondary
                 font.pixelSize: MRXTheme.textSmall

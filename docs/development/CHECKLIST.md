@@ -49,6 +49,13 @@
 - The C helper will assert all four window corners are outside the X Shape bounding region and the centre is inside, for both panel and popup. Runtime assertion remains pending until a fresh CI run passes.
 - The first C-helper insertion also exposed a malformed popup-window search line in the smoke script; corrected it so the popup shape assertion runs after the native popup XID is captured.
 
+## RandR smoke sequencing correction — 2026-12-03
+
+- CI #1111 passed QML lint, C++ build, panel opaque-background check, and native X Shape assertions for all four panel and popup corners plus each centre. Existing input click-through, workspace IPC, popup ownership and monitor remove/re-add checks also passed.
+- The run then failed on a later RandR `SetMonitor` request (`BadValue 0x10a`) when changing the vertical origin of the already removed-and-recreated monitor object. The geometry-update assertion itself remains required.
+- Move the mixed vertical-origin update/restore test before the delete/re-add sequence, while the original monitor object is still registered. Keep the monitor removal/re-add test as a separate later phase. This preserves both test goals without weakening assertions.
+- Fresh CI is required to validate the reordered sequence.
+
 ## Product direction update — 2026-12-03
 
 - Plan updated in commit `075f5c2` to make the product goal explicit: build a complete Nought-inspired MRX desktop, with performance engineered throughout implementation. Hardware measurements are later optimization/release evidence, not a reason to defer feature development.

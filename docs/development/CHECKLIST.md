@@ -11,6 +11,12 @@
 - Root cause from the job log: `panel.qml` and `popup.qml` referenced the `MRXTheme` singleton without explicitly importing its owning `MRX.Probe` module. qmllint therefore reported the singleton's properties as missing. This is a module-resolution defect, not a warning to suppress.
 - Corrective change: add an explicit `import MRX.Probe 1.0` to both QML files. Pending fresh CI to verify the import is accepted, singleton properties resolve, and the runtime smoke succeeds.
 
+## CI follow-up — QML module import path
+
+- CI #1103 confirmed the QML source compiles into the Qt Quick executable, but standalone `qmllint` still could not resolve `MRX.Probe`: the lint invocation did not include the generated build-tree QML import path.
+- Keep the explicit `import MRX.Probe 1.0` declarations. Update the strict lint invocation to include `-I build/qtquick-probe`; keep `--max-warnings 0` and verify with a fresh Arch CI run. Do not suppress missing-import or missing-property diagnostics.
+- The QML singleton/refactor remains unvalidated until the updated lint and Xvfb runtime smoke both pass.
+
 ## Product direction update — 2026-12-03
 
 - Plan updated in commit `075f5c2` to make the product goal explicit: build a complete Nought-inspired MRX desktop, with performance engineered throughout implementation. Hardware measurements are later optimization/release evidence, not a reason to defer feature development.

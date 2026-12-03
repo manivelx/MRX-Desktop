@@ -299,6 +299,7 @@ Item {
                 boundsBehavior: Flickable.StopAtBounds
 
                 delegate: Rectangle {
+                    id: applicationDelegate
                     required property var modelData
                     width: applicationList.width
                     height: 54
@@ -330,7 +331,6 @@ Item {
                     }
 
                     Column {
-                        id: applicationDelegate
                         anchors.left: parent.left
                         anchors.leftMargin: 54
                         anchors.right: parent.right

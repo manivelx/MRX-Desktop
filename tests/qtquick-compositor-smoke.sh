@@ -160,7 +160,7 @@ wait_for_pixel 962 2 18 52 86 2 "panel rounded corner reveals the desktop"
 wait_for_pixel 980 38 17 21 28 5 "panel translucent fill is alpha-composited"
 
 # Open System Center on the right monitor and test its own transparent corner
-# and translucent fill using root-window pixels, not QML colour assumptions.
+# and translucent fill using XComposite overlay pixels, not QML colour assumptions.
 xdotool mousemove --window "$right_panel" 783 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= utility"
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"

@@ -507,7 +507,10 @@ xdotool mousemove 1719 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= popup"
 wait_for_log "[MRX-POPUP] grabs pointer= true"
 
-popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popupxwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {
+popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
+"$shape_probe" "$popup_id" 360 280
+echo "PASS: no-compositor popup bounding shape clips square corners and preserves its centre"
+xwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {
     xwininfo -id "$popup_id"
     echo "Qt::Popup did not create an override-redirect X11 window" >&2
     exit 1

@@ -47,6 +47,7 @@
 - CI #1109 passed the Qt Quick build and strict QML lint, and the Xvfb host/opaque-background checks reached the new rounded-shape assertion.
 - The application did not trigger the failure: the inline Python/ctypes XShape probe segfaulted (exit 139) while inspecting the panel window. Replace that probe with a small compiled C helper linked to X11/Xext to avoid ctypes ABI/lifetime ambiguity.
 - The C helper will assert all four window corners are outside the X Shape bounding region and the centre is inside, for both panel and popup. Runtime assertion remains pending until a fresh CI run passes.
+- The first C-helper insertion also exposed a malformed popup-window search line in the smoke script; corrected it so the popup shape assertion runs after the native popup XID is captured.
 
 ## Product direction update — 2026-12-03
 

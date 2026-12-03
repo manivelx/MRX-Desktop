@@ -356,6 +356,16 @@ impl RequestEnvelope {
         if let Request::SearchApplications { query } = &self.request {
             anyhow::ensure!(query.len() <= 256, "application search query exceeds 256 bytes");
         }
+        if let Request::LaunchApplication { desktop_file_id } = &self.request {
+            anyhow::ensure!(
+                !desktop_file_id.is_empty()
+                    && desktop_file_id.len() <= 255
+                    && desktop_file_id.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
+                    }),
+                "invalid desktop-file ID"
+            );
+        }
         Ok(())
     }
 }
@@ -367,6 +377,8 @@ pub enum Request {
     Subscribe,
     ListApplications,
     SearchApplications { query: String },
+    LaunchApplication { desktop_file_id: String },
+    ListProcesses,
     SwitchWorkspace { id: u32 },
     SwitchWorkspaceOnMonitor { monitor: String, id: u32 },
     SwitchRelative { direction: String },
@@ -402,6 +414,8 @@ pub struct Response {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub applications: Option<Vec<applications::ApplicationSummary>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processes: Option<Vec<ProcessInfo>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<OperationResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<OperationError>,
@@ -409,6 +423,18 @@ pub struct Response {
     pub health: Option<HealthReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProcessInfo {
+    pub pid: u32,
+    pub desktop_file_id: String,
+    pub name: String,
+    pub started_at_unix_ms: u64,
+    /// One of: running, exited, or error.
+    pub status: String,
+    pub exit_code: Option<i32>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -457,7 +483,7 @@ pub struct OperationResult {
 
 impl Response {
     pub fn ok(message: impl Into<String>) -> Self {
-        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: true, message: message.into(), snapshot: None, settings: None, data: None, applications: None, operation: None, error: None, health: None, sequence: None }
+        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: true, message: message.into(), snapshot: None, settings: None, data: None, applications: None, processes: None, operation: None, error: None, health: None, sequence: None }
     }
 
     pub fn err(message: impl Into<String>) -> Self {
@@ -468,6 +494,12 @@ impl Response {
         let error=OperationError{code:code.into(),message:message.into(),retryable};
         let mut response=Self::err(error.message.clone());
         response.error=Some(error);
+        response
+    }
+
+    pub fn with_processes(processes: Vec<ProcessInfo>) -> Self {
+        let mut response = Self::ok("processes");
+        response.processes = Some(processes);
         response
     }
 

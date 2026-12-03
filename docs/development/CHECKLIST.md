@@ -163,8 +163,8 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 ### Phase 4 — Popup and overlay lifecycle
 - [x] Verify pointer/keyboard grab acquisition and release under the isolated Xvfb X server (CI #1070).
 - [x] Verify Escape and outside-click dismissal under Xvfb (CI #1070).
-- [ ] Verify the grab-failure path with a deterministic competing-grab test; do not add a production-only test hook solely to force failure.
-- [x] Verify utility-window fallback under Xvfb: non-override-redirect utility window, no explicit pointer/keyboard grabs, focus-out dismissal, and Escape dismissal (CI #1079).
+- [x] Verify grab-failure path with a competing X11 keyboard grab: pointer grab succeeds, keyboard grab fails, and popup closes with `grab-failed` (CI #1085).
+- [x] Verify utility-window fallback under Xvfb: non-override-redirect utility window, no explicit pointer/keyboard grabs, focus-out dismissal, and Escape dismissal (CI #1085).
 - [x] Verify transient parent, popup reuse, X input focus preservation and monitor-removal dismissal under Xvfb (CI #1070). Visual topmost stacking under the MRX compositor remains unverified.
 - [x] Implement and execute the 1,000-cycle popup stress: same pooled XID, one popup/two panel windows, unchanged X input focus, RSS growth <=64 MiB (CI #1070).
 - [x] Verify no-compositor opaque panel fallback under Xvfb (CI #1035).
@@ -174,12 +174,12 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 
 ## Phase 5 — Automated integration and regression
 
-- [x] Run full CI after latest commits; CI #1079 passed on both Rust and Arch jobs.
+- [x] Run full CI after latest commits; CI #1085 passed on both Rust and Arch jobs.
 - [x] Pass Rust format, tests, Clippy, debug and release builds (CI #1028).
-- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1079).
-- [x] Pass Qt C++ build and warning-free qmllint (CI #1079).
-- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1079), including utility fallback focus-out and Escape dismissal.
-- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1079); these are software-rendered CI paths, not physical GPU validation.
+- [x] Pass shell/static and existing Xvfb/Xephyr regressions (CI #1085).
+- [x] Pass Qt C++ build and warning-free qmllint (CI #1085).
+- [x] Pass Qt Quick startup/shutdown and interactive Xvfb smoke tests (CI #1085), including competing-grab failure and utility fallback focus-out/Escape dismissal.
+- [x] Exercise OpenGL/llvmpipe and Qt software API paths (CI #1085); these are software-rendered CI paths, not physical GPU validation.
 - [x] Confirm tests do not alter host desktop configuration (isolated installer sandbox and static preservation checks pass in CI #1079).
 - [x] Keep 1,000-cycle stress as a dedicated manual `workflow_dispatch` workflow, not routine fast CI. The same stress assertions passed in CI #1070 before extraction; manual workflow is `.github/workflows/qtquick-popup-stress.yml`.
 
@@ -241,6 +241,12 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | [CI #1077](https://github.com/manivelx/MRX-Desktop/actions/runs/47098282227) | **Cancelled** | Superseded by the corrected utility-fallback smoke test. |
 | [CI #1078](https://github.com/manivelx/MRX-Desktop/actions/runs/47098379096) | **Failed** | Utility-mode app and both panels started; the click target did not activate the System control, so the popup was never shown. Corrected the target to the known working Xvfb hit point and waited for both panel input regions to be ready. |
 | [CI #1079](https://github.com/manivelx/MRX-Desktop/actions/runs/47098857749) | **Passed** | Both Rust and Arch jobs passed. Interactive utility fallback test confirmed a non-override-redirect utility window, no explicit popup grabs, dismissal after focus moved to another X11 window, and Escape dismissal. Full QML/Xvfb, IPC, static, Xvfb/Xephyr/Quickshell, release and package checks passed. Mesa llvmpipe only; not GT 740 validation. |
+| [CI #1080](https://github.com/manivelx/MRX-Desktop/actions/runs/47099500112) | **Cancelled** | Documentation-only checklist update was superseded by the next test implementation commit. |
+| [CI #1081](https://github.com/manivelx/MRX-Desktop/actions/runs/47099661258) | **Cancelled** | Initial competing-keyboard-grab test harness was superseded while correcting test ordering and diagnostics. |
+| [CI #1082](https://github.com/manivelx/MRX-Desktop/actions/runs/47099858782) | **Cancelled** | Superseded by the corrected grab-failure assertion. |
+| [CI #1083](https://github.com/manivelx/MRX-Desktop/actions/runs/47099956232) | **Failed** | Utility-mode interaction did not activate after the grab-failure harness was added; separated the two acceptance paths and inspected the input target. |
+| [CI #1084](https://github.com/manivelx/MRX-Desktop/actions/runs/47100584167) | **Failed** | Utility-mode click still missed the System control with root-coordinate targeting. Changed the test to locate the right panel by X11 geometry and click using panel-relative coordinates. |
+| [CI #1085](https://github.com/manivelx/MRX-Desktop/actions/runs/47101124452) | **Passed** | Both Rust and Arch jobs passed. Real competing X11 keyboard grab forced the popup keyboard-grab failure while pointer grab succeeded; popup closed safely. Utility fallback passed focus-out and Escape dismissal. Full QML/Xvfb, IPC, static, Xvfb/Xephyr/Quickshell, release and package checks passed. Mesa llvmpipe only; not GT 740 validation. |
 | `4dbac80` | Committed | Replaced unsupported qmllint flag with `--max-warnings 0`. |
 | `d1b4f31` | Committed | Controlled Qt logging rules and added shell-side launch sentinel plus Qt environment diagnostics to startup smoke. |
 | `b898328` | Committed | Added direct stderr markers around main entry, QGuiApplication construction, X11 adapter validation and event-loop entry/return to bypass Qt logging. |
@@ -282,6 +288,11 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 | `783c0c6` | Cancelled | Intermediate reconstruction superseded before completion. |
 | `6a69855` | Superseded | Rebuilt the utility test block and added input-region readiness; CI #1078 exposed an incorrect hit target. |
 | `a6ebdb4` | Committed | Corrected the utility control hit target; CI #1079 passed the utility fallback interaction and full regression suite. |
+| `c275a10` | Committed | Added a real X11 keyboard-grab helper and initial competing-grab failure-path smoke coverage. |
+| `e5e30ff` | Superseded | First competing-grab test placement interfered with utility-mode acceptance; corrected test ordering. |
+| `170160a` | Superseded | Corrected the grab-failure log assertion; CI #1083 exposed the utility test interaction issue. |
+| `19c3049` | Superseded | Isolated the grab-failure test after utility-mode acceptance; CI #1084 exposed root-coordinate click targeting. |
+| `f55ba69` | Committed | Located the right panel from X11 geometry and used panel-relative click coordinates; CI #1085 passed both popup fallback paths and full regressions. |
 | `d8aa120` | Committed | Added deterministic exit option and startup lifecycle diagnostics. |
 | `c05a0f4` | Committed | Fixed QML delegate scoping warnings in source. |
 | `709112c` | Committed | Added Qt startup diagnostics and graceful-exit smoke check. |

@@ -1,5 +1,6 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/Xcomposite.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -52,10 +53,17 @@ int main(int argc, char **argv) {
         XCloseDisplay(display);
         return 2;
     }
-    XImage *image = XGetImage(display, RootWindow(display, screen), x, y, 1, 1,
+    const Window overlay = XCompositeGetOverlayWindow(display, RootWindow(display, screen));
+    if (!overlay) {
+        fprintf(stderr, "XCompositeGetOverlayWindow failed\\n");
+        XCloseDisplay(display);
+        return 1;
+    }
+    XSync(display, False);
+    XImage *image = XGetImage(display, overlay, x, y, 1, 1,
                               AllPlanes, ZPixmap);
     if (!image) {
-        fprintf(stderr, "XGetImage failed at (%d,%d)\\n", x, y);
+        fprintf(stderr, "XGetImage on composited overlay failed at (%d,%d)\\n", x, y);
         XCloseDisplay(display);
         return 1;
     }
@@ -67,6 +75,7 @@ int main(int argc, char **argv) {
         channel(pixel, visual->blue_mask)
     };
     XDestroyImage(image);
+    XCompositeReleaseOverlayWindow(display, RootWindow(display, screen));
     XCloseDisplay(display);
 
     int matches = 1;
@@ -76,7 +85,7 @@ int main(int argc, char **argv) {
         if (difference > tolerance)
             matches = 0;
     }
-    printf("pixel (%d,%d) actual=#%02x%02x%02x expected=#%02x%02x%02x tolerance=%u\\n",
+    printf("composited pixel (%d,%d) actual=#%02x%02x%02x expected=#%02x%02x%02x tolerance=%u\\n",
            x, y, actual[0], actual[1], actual[2],
            expected[0], expected[1], expected[2], tolerance);
     return matches ? 0 : 1;

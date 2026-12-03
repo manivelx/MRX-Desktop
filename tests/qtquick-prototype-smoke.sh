@@ -530,6 +530,31 @@ fi
 echo "PASS: popup WM_TRANSIENT_FOR points to its panel"
 echo "PASS: override-redirect popup is excluded from WM-managed stacking"
 
+# The popup is opened from the right-hand panel. Its workspace controls must
+# target that monitor, not whichever monitor currently owns keyboard focus.
+xdotool mousemove --window "$popup_id" 132 122 click 1
+python3 - "$ctl" <<'PY'
+import json
+import subprocess
+import sys
+import time
+
+ctl = sys.argv[1]
+for _ in range(50):
+    snapshot = json.loads(subprocess.check_output([ctl, "snapshot"], text=True))
+    snapshot = snapshot.get("snapshot", snapshot)
+    active = [
+        workspace for workspace in snapshot.get("workspaces", [])
+        if workspace.get("monitor") == "MRX-RIGHT" and workspace.get("active")
+    ]
+    if any(workspace.get("id") == 2 for workspace in active):
+        print("PASS: system-center workspace control switches its owning monitor")
+        break
+    time.sleep(0.1)
+else:
+    raise SystemExit(f"Popup workspace action did not activate workspace 2 on MRX-RIGHT: {active!r}")
+PY
+
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
 

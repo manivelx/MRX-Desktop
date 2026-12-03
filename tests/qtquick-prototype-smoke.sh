@@ -917,7 +917,7 @@ done
 
 # A separate popup interaction must still be processed while the command socket is stalled.
 stalled_popup_shows_before="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove 1719 218 click 1
+xdotool mousemove --window "$panel_id" 783 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((stalled_popup_shows_before + 1))"
 wait_for_log "[MRX-IPC] MRX IPC command timed out"
 kill -0 "$qt_pid"

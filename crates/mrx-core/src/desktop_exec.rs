@@ -27,7 +27,7 @@ pub fn expand_exec(exec: &str, context: &ExecContext<'_>) -> anyhow::Result<Vec<
     for token in tokens {
         match token.as_str() {
             "%F" => argv.extend(context.files.iter().map(|path| path.as_os_str().to_owned())),
-            "%U" => argv.extend(context.urls.iter().map(std::ffi::OsString::from)),
+            "%U" => argv.extend(context.urls.iter().map(|url| std::ffi::OsString::from(url.as_str()))),
             "%i" => {
                 if let Some(icon) = context.icon.filter(|value| !value.is_empty()) {
                     argv.push("--icon".into());

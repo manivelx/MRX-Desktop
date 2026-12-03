@@ -342,11 +342,15 @@ fn parse_boolean(value: Option<&String>) -> anyhow::Result<bool> {
 /// Resolve a command name using PATH, or validate an absolute executable path.
 pub fn resolve_executable(command: &str) -> Option<PathBuf> {
     let candidate = Path::new(command);
-    if candidate.components().count() > 1 || candidate.is_absolute() {
+    if candidate.is_absolute() {
         return is_executable(candidate).then(|| candidate.to_path_buf());
+    }
+    if command.contains('/') {
+        return None;
     }
 
     env::split_paths(&env::var_os("PATH")?)
+        .filter(|directory| !directory.as_os_str().is_empty())
         .map(|directory| directory.join(command))
         .find(|path| is_executable(path))
 }

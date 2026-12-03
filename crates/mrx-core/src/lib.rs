@@ -353,11 +353,8 @@ impl RequestEnvelope {
             self.protocol_version,
             IPC_PROTOCOL_VERSION
         );
-        match &self.request {
-            Request::SearchApplications { query } => {
-                anyhow::ensure!(query.len() <= 256, "application search query exceeds 256 bytes");
-            }
-            _ => {}
+        if let Request::SearchApplications { query } = &self.request {
+            anyhow::ensure!(query.len() <= 256, "application search query exceeds 256 bytes");
         }
         Ok(())
     }

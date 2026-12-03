@@ -19,8 +19,22 @@ export MRX_CONFIG_HOME="$RUNTIME/config"
 export MRX_TEST_WM="$WM"
 export MRX_TEST_CTL="$CTL"
 export MRX_TEST_RUNTIME="$RUNTIME"
-mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
+export XDG_DATA_HOME="$RUNTIME/data"
+export XDG_DATA_DIRS="$RUNTIME/system-data"
+mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME" "$XDG_DATA_HOME/applications"
 chmod 700 "$XDG_RUNTIME_DIR"
+
+cat > "$XDG_DATA_HOME/applications/mrx-smoke-editor.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=MRX Smoke Editor
+GenericName=Text Editor
+Comment=Fixture application for IPC catalog tests
+Exec=/usr/bin/true
+Icon=accessories-text-editor
+Categories=Utility;TextEditor;
+Keywords=notes;code;
+DESKTOP
 
 # Leave a stale socket inode behind. The WM must safely replace it at startup.
 python3 - "$XDG_RUNTIME_DIR/mrx.sock" <<'PY'
@@ -156,6 +170,26 @@ print("PASS: stalled IPC clients do not block healthy requests and are timed out
 response=exchange(envelope(3,4105))
 assert response["ok"] and response["request_id"]==4105, response
 print("PASS: IPC endpoint remains healthy after negative-path requests")
+
+# The application catalog is discovered in the WM's isolated XDG data home.
+response=exchange(envelope(3,4107,"list_applications"))
+assert response["ok"], response
+applications=response.get("applications",[])
+assert len(applications)==1, applications
+assert applications[0]["desktop_file_id"]=="mrx-smoke-editor.desktop", applications
+assert applications[0]["name"]=="MRX Smoke Editor", applications
+print("PASS: IPC lists discovered XDG applications with stable desktop-file IDs")
+
+search=json.dumps({
+    "protocol_version":3,
+    "request_id":4108,
+    "request":{"command":"search_applications","query":"text editor"}
+},separators=(",",":")).encode()+NL
+response=exchange(search)
+assert response["ok"], response
+matches=response.get("applications",[])
+assert len(matches)==1 and matches[0]["desktop_file_id"]=="mrx-smoke-editor.desktop", matches
+print("PASS: IPC application search matches localized metadata and categories")
 PY
 
 "$CTL" ping >/dev/null

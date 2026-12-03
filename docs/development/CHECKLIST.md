@@ -5,6 +5,14 @@
 > **Latest inspected branch HEAD:** `a17046039e14f232d0aade8a161c6bb446933462` (Rust application launch and process supervision)  
 > **Latest inspected CI:** [Run #1172](https://github.com/manivelx/MRX-Desktop/actions/runs/47170357163) on `a170460` — both Rust and Arch jobs passed. Formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, application discovery/search/launch/reaping IPC smoke, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
 
+## CI #1196 failure correction and QML runtime cleanup — 2026-12-03
+
+- CI #1196 passed the Rust job, Qt Quick C++ build and strict QML lint, and its Arch smoke passed the two-monitor hotplug removal/re-add path, popup dismissal, panel recreation and transient-parent rebinding.
+- The later stalled-IPC responsiveness assertion failed because it still used a fixed absolute screen coordinate after the right panel had been removed and recreated at a different geometry. The test already tracks the recreated panel in `panel_id`; commit `816a278` now targets that current X11 window using the known panel-relative System control position. The popup responsiveness assertion remains strict.
+- The same runtime log exposed two QML quality warnings in `popup.qml`: anchored children inside `Row` containers, and an imperative launcher selection replacing the `currentIndex` binding.
+- Commit `8bc6b37` replaces the two aligned header Rows with ordinary Item containers (so their child anchors are valid) and initializes the launcher ListView selection without a binding that is later overwritten. The existing applications-changed handler continues to update selection when the model changes.
+- Fresh CI must verify the strict QML lint, complete Xvfb interaction sequence including the stalled-IPC popup action, and the warning-free runtime. These fixes are not accepted until that run passes.
+
 ## CI failure investigation — 2026-12-03
 
 - CI #1100 failed in the Arch job at QML lint after the Qt Quick C++ build succeeded. The Rust job passed; downstream Arch checks were skipped.

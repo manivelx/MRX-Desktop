@@ -2,8 +2,8 @@
 
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD:** `e2d7eb0741cfa67ddfa06ba66d90252e87b89042` (application catalog IPC list/search)  
-> **Latest inspected CI:** [Run #1159](https://github.com/manivelx/MRX-Desktop/actions/runs/47168866548) on `e2d7eb0` — both Rust and Arch jobs passed. Formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, IPC application-list/search smoke, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
+> **Latest inspected branch HEAD:** `a17046039e14f232d0aade8a161c6bb446933462` (Rust application launch and process supervision)  
+> **Latest inspected CI:** [Run #1172](https://github.com/manivelx/MRX-Desktop/actions/runs/47170357163) on `a170460` — both Rust and Arch jobs passed. Formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, application discovery/search/launch/reaping IPC smoke, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
 
 ## CI failure investigation — 2026-12-03
 
@@ -446,8 +446,8 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [ ] Implement a Desktop Entry Exec tokenizer and field-code expander that produces argv directly. Never invoke a shell or sh -c; reject malformed or unsupported entries explicitly.
 - [ ] Add unit tests for malformed files, escaping/quoting, field codes, duplicate IDs, hidden entries, environment visibility, executable resolution and hostile command strings.
 - [x] Add versioned IPC application discovery/search requests with a bounded 256-byte query and typed application-summary responses; serve filesystem discovery from IPC worker threads, not the WM event loop.
-- [ ] Add launch IPC with structured validation/errors and asynchronous process lifecycle reporting.
-- [ ] Supervise launched processes without blocking the WM event loop; define ownership/reaping and failure semantics before exposing launch.
+- [x] Add launch IPC with validated desktop-file IDs, structured errors, asynchronous operation results and process-list reporting.
+- [x] Supervise launched processes with non-blocking Child::try_wait polling in the WM event loop, bounded to 128 concurrent children and 128 retained process records; expose PID, start time, running/exited/error status and exit code. Terminal-required and D-Bus-activatable entries are explicitly rejected until their backends exist.
 - [ ] Add Qt Quick launcher only after the Rust catalog and launch API have real tested behavior.
 - [ ] Keep all work on mrx/ui-qtquick-prototype; do not alter protected branches or the user's live desktop.
 
@@ -488,3 +488,18 @@ CI #1028 validated the Qt-owned XCB adapter and EWMH dock/strut/workarea/focus a
 - [x] Extended IPC smoke coverage with an isolated XDG_DATA_HOME fixture; verifies stable desktop-file ID, name, and text-editor search results.
 - [x] CI [#1159](https://github.com/manivelx/MRX-Desktop/actions/runs/47168866548), run ID 47168866548, passed on commit `e2d7eb0741cfa67ddfa06ba66d90252e87b89042`; both Rust and Arch jobs succeeded, including the new IPC fixture tests.
 - [ ] Add launch IPC and supervised process lifecycle state. The launcher UI remains intentionally deferred until this backend is complete.
+
+
+## Rust application launch and process supervision — 2026-12-03
+
+- [x] Added `launch_application` and `list_processes` IPC requests. Launch IDs are bounded and reject path separators/control characters before catalog lookup.
+- [x] The IPC worker resolves the application from the current XDG catalog, rejects Terminal=true and DBusActivatable=true entries until those execution backends exist, expands Exec using the dedicated argv parser, then queues a WM operation.
+- [x] The WM event loop launches via `std::process::Command` with an argv vector; no shell or `sh -c` is used.
+- [x] Spawn failures return structured `application_launch_failed` operation errors. Successful launches return a PID in the operation message.
+- [x] The WM reaps children using non-blocking `Child::try_wait` checks in its event loop; it does not block X11 handling or create one waiter thread per process.
+- [x] Process records expose desktop-file ID, name, PID, start time, running/exited/error state and exit code. Active supervision is capped at 128 children and completed history is pruned to 128 records.
+- [x] Added `mrxctl launch-app <desktop-file-id>` and `mrxctl processes` commands.
+- [x] IPC smoke tests launch the fixture application `/usr/bin/true`, poll the operation, verify process reaping and exit code 0, and confirm unknown desktop-file IDs are rejected.
+- [x] CI [#1172](https://github.com/manivelx/MRX-Desktop/actions/runs/47170357163), run ID 47170357163, passed on commit `a17046039e14f232d0aade8a161c6bb446933462`; both Rust and Arch jobs succeeded, including the launch/reaping IPC smoke test.
+- [ ] Add explicit TryExec/locale/DBusActivatable/Terminal/working-directory and non-UTF-8 argument edge-case coverage; implement terminal and D-Bus activation only with real, tested backends.
+- [ ] Add a Qt Quick launcher UI over the completed catalog/launch/process IPC. Do not add decorative or inert controls.

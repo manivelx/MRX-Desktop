@@ -115,6 +115,10 @@ fn main() -> Result<()> {
         "search-apps" => Request::SearchApplications {
             query: args.next().context("application search query required")?,
         },
+        "launch-app" => Request::LaunchApplication {
+            desktop_file_id: args.next().context("desktop-file ID required")?,
+        },
+        "processes" => Request::ListProcesses,
         "ping" => Request::Ping,
         "health" => Request::Health,
         "shutdown" => Request::Shutdown,
@@ -169,7 +173,7 @@ fn main() -> Result<()> {
         },
         _ => {
             println!(
-                "mrxctl snapshot|subscribe|apps|search-apps <query>|ping|health|shutdown|operation <id>|workspace <1-9|next|previous> [monitor]|focus <xid>|close <xid>|move <xid> <workspace>|move-monitor <xid> <monitor> <workspace>|set <key> <json-value>|reload|undo|reset|profile import|export <name>"
+                "mrxctl snapshot|subscribe|apps|search-apps <query>|launch-app <desktop-file-id>|processes|ping|health|shutdown|operation <id>|workspace <1-9|next|previous> [monitor]|focus <xid>|close <xid>|move <xid> <workspace>|move-monitor <xid> <monitor> <workspace>|set <key> <json-value>|reload|undo|reset|profile import|export <name>"
             );
             return Ok(());
         }

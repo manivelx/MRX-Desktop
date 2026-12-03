@@ -158,6 +158,7 @@ pub fn resolve_executable(command: &str) -> Option<PathBuf> {
     }
 
     env::split_paths(&env::var_os("PATH")?)
+        .filter(|directory| !directory.as_os_str().is_empty())
         .map(|directory| directory.join(command))
         .find(|candidate| executable_file(candidate))
 }

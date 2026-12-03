@@ -10,8 +10,8 @@ static long parse_number(const char *value, const char *label, long minimum, lon
     char *end = NULL;
     errno = 0;
     const long parsed = strtol(value, &end, 10);
-    if (errno != 0 || end == value || *end != '\\0' || parsed < minimum || parsed > maximum) {
-        fprintf(stderr, "Invalid %s: %s\\n", label, value);
+    if (errno != 0 || end == value || *end != '\0' || parsed < minimum || parsed > maximum) {
+        fprintf(stderr, "Invalid %s: %s\n", label, value);
         exit(2);
     }
     return parsed;
@@ -30,7 +30,7 @@ static unsigned int channel(unsigned long pixel, unsigned long mask) {
 
 int main(int argc, char **argv) {
     if (argc != 7) {
-        fprintf(stderr, "Usage: %s X Y RED GREEN BLUE TOLERANCE\\n", argv[0]);
+        fprintf(stderr, "Usage: %s X Y RED GREEN BLUE TOLERANCE\n", argv[0]);
         return 2;
     }
     const int x = (int)parse_number(argv[1], "x", 0, 32767);
@@ -44,18 +44,18 @@ int main(int argc, char **argv) {
 
     Display *display = XOpenDisplay(NULL);
     if (!display) {
-        fprintf(stderr, "XOpenDisplay failed\\n");
+        fprintf(stderr, "XOpenDisplay failed\n");
         return 1;
     }
     const int screen = DefaultScreen(display);
     if (x >= DisplayWidth(display, screen) || y >= DisplayHeight(display, screen)) {
-        fprintf(stderr, "Sample coordinate (%d,%d) is outside the root window\\n", x, y);
+        fprintf(stderr, "Sample coordinate (%d,%d) is outside the root window\n", x, y);
         XCloseDisplay(display);
         return 2;
     }
     const Window overlay = XCompositeGetOverlayWindow(display, RootWindow(display, screen));
     if (!overlay) {
-        fprintf(stderr, "XCompositeGetOverlayWindow failed\\n");
+        fprintf(stderr, "XCompositeGetOverlayWindow failed\n");
         XCloseDisplay(display);
         return 1;
     }
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
     XImage *image = XGetImage(display, overlay, x, y, 1, 1,
                               AllPlanes, ZPixmap);
     if (!image) {
-        fprintf(stderr, "XGetImage on composited overlay failed at (%d,%d)\\n", x, y);
+        fprintf(stderr, "XGetImage on composited overlay failed at (%d,%d)\n", x, y);
         XCloseDisplay(display);
         return 1;
     }
@@ -85,7 +85,7 @@ int main(int argc, char **argv) {
         if (difference > tolerance)
             matches = 0;
     }
-    printf("composited pixel (%d,%d) actual=#%02x%02x%02x expected=#%02x%02x%02x tolerance=%u\\n",
+    printf("composited pixel (%d,%d) actual=#%02x%02x%02x expected=#%02x%02x%02x tolerance=%u\n",
            x, y, actual[0], actual[1], actual[2],
            expected[0], expected[1], expected[2], tolerance);
     return matches ? 0 : 1;

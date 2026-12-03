@@ -308,7 +308,89 @@ void IpcClient::switchWorkspaceOnMonitor(const QString &monitor, int id) {
     sendCommand(request);
 }
 
-void IpcClient::sendCommand(const QJsonObject &request) {
+void IpcClient::loadApplications() {
+    const QJsonObject request{{QStringLiteral("command"), QStringLiteral("list_applications")}};
+    sendCommand(request, [this](const QJsonObject &response) {
+        applications_ = response.value(QStringLiteral("applications")).toArray().toVariantList();
+        emit applicationsChanged();
+    });
+}
+
+void IpcClient::searchApplications(const QString &query) {
+    if (query.toUtf8().size() > 256) {
+        emit actionFailed(QStringLiteral("Application search query is too long"));
+        return;
+    }
+    const QJsonObject request{
+        {QStringLiteral("command"), QStringLiteral("search_applications")},
+        {QStringLiteral("query"), query},
+    };
+    sendCommand(request, [this](const QJsonObject &response) {
+        applications_ = response.value(QStringLiteral("applications")).toArray().toVariantList();
+        emit applicationsChanged();
+    });
+}
+
+void IpcClient::loadProcesses() {
+    const QJsonObject request{{QStringLiteral("command"), QStringLiteral("list_processes")}};
+    sendCommand(request, [this](const QJsonObject &response) {
+        processes_ = response.value(QStringLiteral("processes")).toArray().toVariantList();
+        emit processesChanged();
+    });
+}
+
+void IpcClient::launchApplication(const QString &desktopFileId) {
+    if (desktopFileId.isEmpty() || desktopFileId.toUtf8().size() > 255 ||
+        desktopFileId.contains(QLatin1Char('/')) ||
+        desktopFileId.contains(QLatin1Char('\\'))) {
+        emit actionFailed(QStringLiteral("Invalid application ID"));
+        return;
+    }
+    const QJsonObject request{
+        {QStringLiteral("command"), QStringLiteral("launch_application")},
+        {QStringLiteral("desktop_file_id"), desktopFileId},
+    };
+    sendCommand(request, [this](const QJsonObject &response) {
+        const QJsonObject operation = response.value(QStringLiteral("operation")).toObject();
+        const qint64 operationId = operation.value(QStringLiteral("id")).toInteger(0);
+        if (operationId <= 0) {
+            emit actionFailed(QStringLiteral("MRX did not return a launch operation ID"));
+            return;
+        }
+        pollOperation(static_cast<qulonglong>(operationId), 0);
+    });
+}
+
+void IpcClient::pollOperation(qulonglong operationId, int attempt) {
+    if (attempt >= 50) {
+        emit actionFailed(QStringLiteral("Timed out waiting for application launch"));
+        return;
+    }
+    const QJsonObject request{
+        {QStringLiteral("command"), QStringLiteral("get_operation")},
+        {QStringLiteral("id"), static_cast<qint64>(operationId)},
+    };
+    sendCommand(request, [this, operationId, attempt](const QJsonObject &response) {
+        const QJsonObject operation = response.value(QStringLiteral("operation")).toObject();
+        const QString status = operation.value(QStringLiteral("status")).toString();
+        const QString message = operation.value(QStringLiteral("message")).toString();
+        if (status == QStringLiteral("queued") || status == QStringLiteral("running")) {
+            QTimer::singleShot(100, this, [this, operationId, attempt] {
+                pollOperation(operationId, attempt + 1);
+            });
+        } else if (status == QStringLiteral("succeeded")) {
+            emit actionCompleted(message);
+            loadProcesses();
+        } else {
+            emit actionFailed(message.isEmpty()
+                ? QStringLiteral("Application launch failed") : message);
+            loadProcesses();
+        }
+    });
+}
+
+void IpcClient::sendCommand(const QJsonObject &request,
+                           std::function<void(const QJsonObject &)> onResponse) {
     auto *socket = new QLocalSocket(this);
     const quint64 requestId = nextRequestId_++;
     const auto buffer = std::make_shared<QByteArray>();
@@ -326,7 +408,7 @@ void IpcClient::sendCommand(const QJsonObject &request) {
     });
 
     connect(socket, &QLocalSocket::readyRead, this,
-            [this, socket, buffer, finished, requestId] {
+            [this, socket, buffer, finished, requestId, onResponse] {
         buffer->append(socket->readAll());
         if (buffer->size() > kMaximumFrameBytes && !buffer->contains('\n')) {
             if (!*finished) {
@@ -361,7 +443,10 @@ void IpcClient::sendCommand(const QJsonObject &request) {
                     static_cast<qint64>(requestId)) {
                 emit actionFailed(QStringLiteral("MRX IPC response version or request ID mismatch"));
             } else if (response.value(QStringLiteral("ok")).toBool()) {
-                emit actionCompleted(response.value(QStringLiteral("message")).toString());
+                if (onResponse)
+                    onResponse(response);
+                else
+                    emit actionCompleted(response.value(QStringLiteral("message")).toString());
             } else {
                 emit actionFailed(response.value(QStringLiteral("message")).toString());
             }

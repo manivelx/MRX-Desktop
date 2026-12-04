@@ -9,7 +9,7 @@ use x11rb::{
         render::{ConnectionExt as RenderExt, CreatePictureAux, PictOp},
         xfixes::{ConnectionExt as XFixesExt, ShapeKind},
         xproto::{
-            AtomEnum, ClientMessageEvent, ConnectionExt as XprotoExt, CreateWindowAux,
+            AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as XprotoExt, CreateWindowAux,
             EventMask, MapState, WindowClass,
         },
         Event,
@@ -214,14 +214,14 @@ fn run() -> Result<()> {
 
     conn.change_window_attributes(
         root,
-        &CreateWindowAux::new().event_mask(EventMask::SUBSTRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE),
+        &ChangeWindowAttributesAux::new().event_mask(EventMask::SUBSTRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE),
     )?.check().context("select root window lifecycle events")?;
     conn.composite_redirect_subwindows(root, Redirect::MANUAL)?
         .check().context("redirect root subwindows (another compositor may own redirection)")?;
     let overlay = conn.composite_get_overlay_window(root)?.reply()?.overlay_win;
     conn.change_window_attributes(
         overlay,
-        &CreateWindowAux::new().event_mask(EventMask::EXPOSURE),
+        &ChangeWindowAttributesAux::new().event_mask(EventMask::EXPOSURE),
     )?.check().context("select compositor overlay expose events")?;
 
     // The overlay must never intercept pointer or keyboard input.

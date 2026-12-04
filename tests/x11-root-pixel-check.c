@@ -1,5 +1,6 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/Xcomposite.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -53,16 +54,27 @@ int main(int argc, char **argv) {
         return 2;
     }
     /*
-     * xcompmgr paints its automatic-shadow composition into the root
-     * drawable. The Composite Overlay Window is a separate output surface
-     * for compositors that explicitly choose to draw there; xcompmgr does
-     * not, so sampling it returns its unused black contents.
+     * xcompmgr's client-side mode renders the composed screen into the
+     * Composite Overlay Window. The root drawable is not the final output
+     * surface in this mode, so sample the overlay explicitly.
      */
+    int event_base = 0;
+    int error_base = 0;
+    int major = 0;
+    int minor = 0;
+    if (!XCompositeQueryExtension(display, &event_base, &error_base) ||
+        !XCompositeQueryVersion(display, &major, &minor)) {
+        fprintf(stderr, "X Composite extension is unavailable\\n");
+        XCloseDisplay(display);
+        return 1;
+    }
+    const Window root = RootWindow(display, screen);
+    const Window overlay = XCompositeGetOverlayWindow(display, root);
     XSync(display, False);
-    XImage *image = XGetImage(display, RootWindow(display, screen), x, y, 1, 1,
-                              AllPlanes, ZPixmap);
+    XImage *image = XGetImage(display, overlay, x, y, 1, 1, AllPlanes, ZPixmap);
     if (!image) {
-        fprintf(stderr, "XGetImage on composited root failed at (%d,%d)\\n", x, y);
+        fprintf(stderr, "XGetImage on compositor overlay failed at (%d,%d)\\n", x, y);
+        XCompositeReleaseOverlayWindow(display, root);
         XCloseDisplay(display);
         return 1;
     }
@@ -74,6 +86,7 @@ int main(int argc, char **argv) {
         channel(pixel, visual->blue_mask)
     };
     XDestroyImage(image);
+    XCompositeReleaseOverlayWindow(display, root);
     XCloseDisplay(display);
 
     int matches = 1;
@@ -83,7 +96,7 @@ int main(int argc, char **argv) {
         if (difference > tolerance)
             matches = 0;
     }
-    printf("root-composited pixel (%d,%d) actual=#%02x%02x%02x expected=#%02x%02x%02x tolerance=%u\n",
+    printf("compositor-overlay pixel (%d,%d) actual=#%02x%02x%02x expected=#%02x%02x%02x tolerance=%u\n",
            x, y, actual[0], actual[1], actual[2],
            expected[0], expected[1], expected[2], tolerance);
     return matches ? 0 : 1;

@@ -19,7 +19,7 @@ runtime="$(mktemp -d)"
 trap 'rm -rf "$runtime"' EXIT
 pixel_probe="$runtime/x11-root-pixel-check"
 background_probe="$runtime/x11-root-background"
-cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-root-pixel-check.c" -lX11 -o "$pixel_probe"
+cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-root-pixel-check.c" -lXcomposite -lX11 -o "$pixel_probe"
 cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-root-background.c" -lX11 -o "$background_probe"
 
 xvfb-run -a -s "-screen 0 1920x1080x24" bash -s -- "$binary" "$wm" "$ctl" "$runtime" "$pixel_probe" "$background_probe" <<'MRX_COMPOSITOR_SCRIPT'
@@ -95,8 +95,9 @@ for _ in $(seq 1 50); do
 done
 [[ "$monitors_ready" == 1 ]] || { cat "$wm_log" >&2; echo "Synthetic monitors were not registered" >&2; exit 1; }
 
-# xcompmgr owns _NET_WM_CM_S0 and performs real XRender alpha composition.
-xcompmgr -a >"$runtime/xcompmgr.log" 2>&1 &
+# Use xcompmgr client-side mode: it paints composed output into the
+# Composite Overlay Window, which is the surface sampled by the pixel probe.
+xcompmgr -n >"$runtime/xcompmgr.log" 2>&1 &
 compositor_pid=$!
 sleep 0.3
 kill -0 "$compositor_pid" 2>/dev/null || {
@@ -176,7 +177,7 @@ wait_for_pixel 962 2 18 52 86 2 "panel rounded corner reveals the desktop"
 wait_for_pixel 980 38 17 21 28 5 "panel translucent fill is alpha-composited"
 
 # Open System Center on the right monitor and test its own transparent corner
-# and translucent fill using XComposite overlay pixels, not QML colour assumptions.
+# and translucent fill against compositor output, not QML colour assumptions.
 xdotool mousemove --window "$right_panel" 783 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= utility"
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"

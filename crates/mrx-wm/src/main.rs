@@ -1403,12 +1403,15 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
             arrange(&conn, root, &s);
         }
      }, Some(Event::EnterNotify(e))=>{
+         let mut s = state.lock().unwrap();
+         if s.settings.window.focus_follows_pointer {
+             info!(window=e.event, mode=?e.mode, detail=?e.detail, "focus-follows-pointer received X11 EnterNotify");
+         }
          // Only normal pointer crossings should trigger focus. Inferior crossings
          // are movement into a child window, not entry into another toplevel.
          if e.mode != xproto::NotifyMode::NORMAL || e.detail == xproto::NotifyDetail::INFERIOR {
              continue;
          }
-         let mut s = state.lock().unwrap();
          if let Some(target) = pointer_focus_target(&s, e.event) {
              if !s.clients.get(&target).is_some_and(|window| window.focused) {
                  if let Some(monitor) = s.clients.get(&target).map(|window| window.monitor.clone()) {
@@ -1446,7 +1449,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
         if !dock { set_focused_monitor(&mut s,&assigned_monitor); }
         let ws=active_workspace_for(&s,&assigned_monitor);
         s.clients.insert(e.window,WindowInfo{id:e.window,title,class:String::new(),workspace:ws,monitor:assigned_monitor,x:g.x as i32,y:g.y as i32,width:g.width as u32,height:g.height as u32,focused:!dock,floating,urgent:read_urgent_hint(&conn,e.window),dock,transient_for,modal,..Default::default()});
-        let _=conn.change_window_attributes(e.window,&ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE));
+        let _=conn.change_window_attributes(e.window,&ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE | EventMask::ENTER_WINDOW));
         if is_dock_window(&conn,e.window,net_wm_window_type,net_wm_window_type_dock) {
             if let Some(strut)=read_dock_strut(&conn,e.window,net_wm_strut_partial,net_wm_strut) { s.docks.insert(e.window,strut); }
         }

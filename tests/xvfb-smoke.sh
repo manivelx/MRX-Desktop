@@ -267,6 +267,12 @@ echo "PASS: startup adopts ICCCM transient/modal dialogs and redirects parent fo
 # Verify the core focus-follows-pointer setting against real X11 EnterNotify
 # events. The modal parent must still redirect focus to its modal descendant.
 run_operation set window.focus_follows_pointer true >/dev/null
+"$CTL" snapshot >"$RUNTIME/focus-follows-pointer-settings.json"
+python3 - "$RUNTIME/focus-follows-pointer-settings.json" <<'PY'
+import json,sys
+with open(sys.argv[1],encoding='utf-8') as f: data=json.load(f)
+assert data['settings']['window']['focus_follows_pointer'] is True, data['settings']['window']
+PY
 "$RUNTIME/x11-pointer-warp" 85 95
 POINTER_FOCUS_ABOVE=0
 for _ in $(seq 1 30); do

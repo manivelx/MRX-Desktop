@@ -1,4 +1,5 @@
 import QtQuick
+import MRX.Probe 1.0
 
 // Dot-matrix text with MRX's own 5x7 glyphs; no font package is required.
 // Repaints only when its content or colour changes.

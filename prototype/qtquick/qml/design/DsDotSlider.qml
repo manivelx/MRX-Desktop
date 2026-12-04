@@ -1,4 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import MRX.Probe 1.0
 
 // Dotted slider. `moved` reports a requested value from 0 to 1; the owner
 // decides whether to apply it.

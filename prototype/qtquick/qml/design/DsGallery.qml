@@ -1,4 +1,5 @@
 import QtQuick
+import MRX.Probe 1.0
 
 // Static component sheet for visual review. Sample values only.
 Rectangle {

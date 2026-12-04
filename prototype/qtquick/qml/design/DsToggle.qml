@@ -1,4 +1,5 @@
 import QtQuick
+import MRX.Probe 1.0
 
 // Controlled switch: the owner updates `checked` once the backend confirms.
 Rectangle {
@@ -30,7 +31,7 @@ Rectangle {
         radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
         x: root.checked ? root.width - width - DsTheme.px(4) : DsTheme.px(4)
-        color: root.checked ? DsTheme.onAccent : DsTheme.inkDim
+        color: root.checked ? DsTheme.accentInk : DsTheme.inkDim
         Behavior on x { NumberAnimation { duration: 120 } }
     }
 

@@ -1,4 +1,5 @@
 import QtQuick
+import MRX.Probe 1.0
 
 // Quick-setting tile. A tile without a backend must set supported: false.
 Rectangle {

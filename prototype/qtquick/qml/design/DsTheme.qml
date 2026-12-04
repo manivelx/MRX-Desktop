@@ -19,7 +19,7 @@ QtObject {
     readonly property color inkFaint: dark ? "#454545" : "#b4b4b4"
     readonly property color outline: dark ? "#2a2a2a" : manga ? "#000000" : "#dcdcdc"
     // Ink on an accent fill is chosen by luminance, so a white accent stays legible.
-    readonly property color onAccent:
+    readonly property color accentInk:
         0.299 * accent.r + 0.587 * accent.g + 0.114 * accent.b > 0.6 ? "#000000" : "#ffffff"
 
     readonly property int radiusPanel: px(4)

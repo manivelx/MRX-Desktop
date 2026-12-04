@@ -405,7 +405,9 @@ void IpcClient::pollOperation(qulonglong operationId, int attempt, bool refreshP
                 pollOperation(operationId, attempt + 1, refreshProcesses);
             });
         } else if (status == QStringLiteral("succeeded")) {
-            qInfo().noquote() << "[MRX-IPC] operation completed:" << message;
+            qInfo().noquote() << (refreshProcesses
+                ? "[MRX-IPC] application launch completed:"
+                : "[MRX-IPC] operation completed:") << message;
             emit actionCompleted(message);
             if (refreshProcesses)
                 loadProcesses();

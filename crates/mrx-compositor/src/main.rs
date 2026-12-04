@@ -7,9 +7,8 @@ use x11rb::{
         composite::{ConnectionExt as CompositeExt, Redirect},
         damage::{ConnectionExt as DamageExt, ReportLevel},
         render::{ConnectionExt as RenderExt, CreatePictureAux, PictOp},
-        xfixes::{ConnectionExt as XFixesExt, ShapeKind},
         xproto::{
-            AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as XprotoExt, CreateWindowAux,
+            ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as XprotoExt, CreateWindowAux,
             EventMask, MapState, WindowClass,
         },
         Event,
@@ -186,7 +185,6 @@ fn run() -> Result<()> {
         bail!("MRX compositor requires XDamage 1.0 or newer");
     }
     let render = conn.render_query_version(0, 11)?.reply()?;
-    let _ = conn.xfixes_query_version(5, 0)?.reply().context("MRX compositor requires XFixes")?;
     let formats = conn.render_query_pict_formats()?.reply()?;
 
     let selection_name = format!("_NET_WM_CM_S{screen_num}");
@@ -224,13 +222,8 @@ fn run() -> Result<()> {
         &ChangeWindowAttributesAux::new().event_mask(EventMask::EXPOSURE),
     )?.check().context("select compositor overlay expose events")?;
 
-    // The overlay must never intercept pointer or keyboard input.
-    let input_region = conn.generate_id()?;
-    conn.xfixes_create_region(input_region, &[])?.check()?;
-    conn.xfixes_set_window_shape_region(
-        overlay, ShapeKind::INPUT, 0, 0, input_region,
-    )?.check().context("make compositor overlay input-transparent")?;
-    conn.xfixes_destroy_region(input_region)?.check()?;
+    // The Composite Overlay Window is server-managed and remains outside the
+    // normal root child stacking tree; it is reserved for compositor output.
 
     let overlay_visual = conn.get_window_attributes(overlay)?.reply()?.visual;
     let overlay_format = visual_format(&formats, screen_num, overlay_visual)

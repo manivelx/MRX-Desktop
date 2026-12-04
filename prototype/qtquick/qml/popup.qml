@@ -21,13 +21,16 @@ Item {
     width: page === "launcher" ? 420 : 360
     height: page === "launcher" ? 500 : 280
 
-    onPageChanged: {
-        if (page === "launcher") {
-            launcherMessage = ""
-            searchInput.text = ""
-            mrxIpc.loadApplications()
-            searchInput.forceActiveFocus()
-        }
+    // Called by the host each time the launcher is shown.
+    function resetLauncher() {
+        searchInput.text = ""
+        // Clearing the text arms the debounce; the full list is loaded here.
+        searchDebounce.stop()
+        launcherMessage = ""
+        applicationList.currentIndex = mrxIpc.applications.length > 0 ? 0 : -1
+        applicationList.positionViewAtBeginning()
+        mrxIpc.loadApplications()
+        searchInput.forceActiveFocus()
     }
 
     MRXSurface {

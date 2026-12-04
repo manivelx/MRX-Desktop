@@ -1,5 +1,14 @@
 # MRX Desktop — Development Checklist
 
+## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)
+
+- [x] Application list/search replies are generation-checked so an older, out-of-order reply cannot overwrite a newer one. Implemented; no deterministic reordering test yet.
+- [x] The pooled launcher clears its query and reloads on every show, not only when the popup page changes. Covered by the Qt smoke.
+- [x] The launcher popup closes after MRX reports a successful launch, releasing its grabs. Covered by the Qt smoke.
+- [x] Local evidence: full `tests/qtquick-prototype-smoke.sh` passed on Ubuntu 24.04 with Qt 6.4.2 (version requirement lowered in a throwaway copy; `windowlower` shimmed). The project's CI is the authority for Qt 6.8+.
+- [ ] **Backend/IPC gap (core workstream):** `list_applications`/`search_applications` replies are not bounded or paginated by the WM, while `mrxctl` and the Qt client reject frames above 64 KiB. Reproduced with 300 desktop entries: `mrxctl apps` fails with "empty, oversized, or unterminated IPC response". The launcher cannot list a large catalog until the contract gains pagination or a defined larger limit.
+- [ ] Panel layout uses a hard-coded spacer (`parent.width - 800`); controls are not right-anchored. Fixing it requires updating the smoke click coordinates.
+
 ## Workstream boundary and latest acceptance — 2026-12-04
 
 

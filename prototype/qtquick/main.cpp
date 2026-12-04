@@ -464,6 +464,13 @@ public:
         showPage(monitorName, QStringLiteral("launcher"), QSize(420, 500));
     }
 
+    // A grabbing popup would otherwise stay above the application it started.
+    void dismissLauncherAfterLaunch() {
+        if (popup_->isVisible() && popup_->rootObject() &&
+            popup_->rootObject()->property("page").toString() == QStringLiteral("launcher"))
+            popup_->dismiss("application-launched");
+    }
+
 private:
     void showPage(const QString &monitorName, const QString &page, const QSize &size) {
         QQuickView *panel = panels_.value(monitorName, nullptr);
@@ -505,6 +512,9 @@ private:
             popup_->setOutsideDismissEnabled(false);
             popup_->requestActivate();
         }
+        // Reset on every show: the pooled popup keeps its page between opens.
+        if (page == QStringLiteral("launcher") && popup_->rootObject())
+            QMetaObject::invokeMethod(popup_->rootObject(), "resetLauncher");
         qInfo().noquote() << "[MRX-POPUP] shown mode=" << mode_ << " page=" << page
                           << " monitor=" << monitorName;
     }
@@ -671,6 +681,8 @@ int main(int argc, char **argv) {
 
     PopupView popup(&engine);
     auto *popupController = new PopupController(&popup, popupMode, &x11, &engine);
+    QObject::connect(&ipc, &IpcClient::applicationLaunched,
+                     popupController, &PopupController::dismissLauncherAfterLaunch);
     const QVariantMap popupProperties{
         {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
         {QStringLiteral("compositingAvailable"), compositingAvailable},

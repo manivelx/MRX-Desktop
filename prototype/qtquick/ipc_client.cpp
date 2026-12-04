@@ -333,11 +333,7 @@ void IpcClient::setSetting(const QString &key, const QVariant &value) {
 
 void IpcClient::loadApplications() {
     const QJsonObject request{{QStringLiteral("command"), QStringLiteral("list_applications")}};
-    sendCommand(request, [this](const QJsonObject &response) {
-        applications_ = response.value(QStringLiteral("applications")).toArray().toVariantList();
-        qInfo().noquote() << "[MRX-IPC] applications received count=" << applications_.size();
-        emit applicationsChanged();
-    });
+    requestApplications(request, "[MRX-IPC] applications received count=");
 }
 
 void IpcClient::searchApplications(const QString &query) {
@@ -349,9 +345,18 @@ void IpcClient::searchApplications(const QString &query) {
         {QStringLiteral("command"), QStringLiteral("search_applications")},
         {QStringLiteral("query"), query},
     };
-    sendCommand(request, [this](const QJsonObject &response) {
+    requestApplications(request, "[MRX-IPC] application search results count=");
+}
+
+// Each command uses its own socket and the WM answers on worker threads, so
+// replies can arrive out of order. Only the newest list/search may publish.
+void IpcClient::requestApplications(const QJsonObject &request, const char *logLabel) {
+    const quint64 generation = ++applicationsGeneration_;
+    sendCommand(request, [this, generation, logLabel](const QJsonObject &response) {
+        if (generation != applicationsGeneration_)
+            return;
         applications_ = response.value(QStringLiteral("applications")).toArray().toVariantList();
-        qInfo().noquote() << "[MRX-IPC] application search results count=" << applications_.size();
+        qInfo().noquote() << logLabel << applications_.size();
         emit applicationsChanged();
     });
 }
@@ -409,8 +414,11 @@ void IpcClient::pollOperation(qulonglong operationId, int attempt, bool refreshP
                 ? "[MRX-IPC] application launch completed:"
                 : "[MRX-IPC] operation completed:") << message;
             emit actionCompleted(message);
-            if (refreshProcesses)
+            // refreshProcesses is only set for application launches.
+            if (refreshProcesses) {
+                emit applicationLaunched();
                 loadProcesses();
+            }
         } else {
             emit actionFailed(message.isEmpty()
                 ? QStringLiteral("MRX operation failed") : message);

@@ -60,6 +60,7 @@ signals:
     void statusChanged();
     void snapshotChanged();
     void applicationsChanged();
+    void applicationLaunched();
     void processesChanged();
     void actionCompleted(const QString &message);
     void actionFailed(const QString &message);
@@ -71,6 +72,7 @@ private:
     void resetSubscription(QLocalSocket *socket, const QString &reason);
     void scheduleReconnect();
     void applySnapshot(const QJsonObject &snapshot, qint64 sequence);
+    void requestApplications(const QJsonObject &request, const char *logLabel);
     void sendCommand(const QJsonObject &request,
                      std::function<void(const QJsonObject &)> onResponse = {});
     void pollOperation(qulonglong operationId, int attempt, bool refreshProcesses = false);
@@ -95,6 +97,7 @@ private:
     QString compositor_;
     qulonglong sequence_ = 0;
     QVariantList applications_;
+    quint64 applicationsGeneration_ = 0;
     QVariantList processes_;
     QVariantMap settings_;
 };

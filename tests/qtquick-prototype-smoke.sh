@@ -625,12 +625,19 @@ wait_for_log "[MRX-IPC] application search results count= 1"
 xdotool mousemove --window "$popup_id" 200 155 click 1
 wait_for_log "[MRX-IPC] application launch completed:"
 wait_for_log "[MRX-IPC] process records received count= 1"
+wait_for_log "[MRX-POPUP] dismissed= application-launched"
+echo "PASS: Qt Quick launcher searches, launches a real XDG application and closes"
+
+# Reopening must clear the old query and reload the full list.
+xdotool mousemove --window "$right_panel_id" 666 38 click 1
+wait_for_log_count "[MRX-POPUP] shown mode= popup  page= launcher" 2
+wait_for_log_count "[MRX-IPC] applications received count= 1" 2
 xdotool key Escape
-wait_for_log "[MRX-POPUP] dismissed= escape"
-echo "PASS: Qt Quick launcher searches and launches a real XDG application"
+wait_for_log_count "[MRX-POPUP] dismissed= escape" 2
+echo "PASS: Qt Quick launcher resets and reloads when reopened"
 
 xdotool mousemove --window "$right_panel_id" 783 38 click 1
-wait_for_log_count "[MRX-POPUP] shown mode= popup" 2
+wait_for_log_count "[MRX-POPUP] shown mode= popup" 3
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
 
@@ -645,10 +652,10 @@ for cycle in $(seq 1 1000); do
     xdotool key Escape
     sleep 0.01
 done
-wait_for_log_count "[MRX-POPUP] shown mode= popup" 1002
+wait_for_log_count "[MRX-POPUP] shown mode= popup" 1003
 wait_for_log_count "[MRX-POPUP] dismissed= escape" 1001
 xdotool click 1
-wait_for_log_count "[MRX-POPUP] shown mode= popup" 1003
+wait_for_log_count "[MRX-POPUP] shown mode= popup" 1004
 popup_id_after="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
 [[ "$popup_id_after" == "$popup_id" ]] || {
     echo "Popup was recreated instead of reusing its pooled X11 window" >&2

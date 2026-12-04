@@ -2,7 +2,7 @@
 
 ## Status
 
-The repository now contains an independent mrx-compositor process with an initial XRender composition backend. It is a functioning implementation baseline, not a production-complete compositor. The Xvfb smoke must pass before this implementation is accepted.
+The repository contains an independent mrx-compositor process with an initial XRender composition backend. Its rendering/lifecycle Xvfb smoke passed both Arch and Rust jobs in [CI #1247](https://github.com/manivelx/MRX-Desktop/actions/runs/47283196218) on commit `db96c892eb3763c70309e3d1630bb74f398b8f5f`. This is a functioning software-server baseline, not a production-complete or hardware-accepted compositor.
 
 ## Ownership and conflict safety
 
@@ -10,13 +10,13 @@ The repository now contains an independent mrx-compositor process with an initia
 - It sends the ICCCM MANAGER announcement.
 - It refuses to start if another compositor already owns the selection.
 - It requests XComposite manual subwindow redirection only after ownership succeeds.
-- The Composite Overlay Window is reserved for final output; the process does not alter Picom configuration or auto-start from the session.
+- The Composite Overlay Window is reserved for final output. Its input shape is explicitly set to an empty XFixes `ShapeInput` region so it cannot intercept pointer events; this behavior is covered by the pointer-child Xvfb assertion. The process does not alter Picom configuration or auto-start from the session.
 - When the X connection closes, the X server releases the selection, redirection and overlay reference. An orderly SelectionClear path performs explicit cleanup.
 
 ## Capture and composition pipeline
 
 1. Negotiate XComposite, XDamage and XRender.
-2. Obtain the screen's Composite Overlay Window.
+2. Obtain the screen's Composite Overlay Window and set its XFixes `ShapeInput` region to empty for pointer passthrough.
 3. Create XRender pictures for the root drawable and overlay.
 4. Enumerate root children in server stacking order.
 5. For each viewable InputOutput client, name its redirected window pixmap, create a picture using the window visual's XRender format and attach an XDamage tracker.
@@ -34,13 +34,13 @@ The initial renderer redraws the complete screen after relevant events. This is 
 - Damage: subtract the accumulated damage and schedule a composition pass.
 - Stacking: refresh from the root's authoritative child order.
 - SelectionClear: stop composing and release resources.
-- Connection loss or process termination: rely on X server client teardown to release server-owned resources and undo manual redirection.
+- Connection loss or process termination: rely on X server client teardown to release server-owned resources and undo manual redirection; the server-owned overlay and its input shape are released with the client connection.
 
 Race conditions with windows being destroyed during enumeration are treated as normal lifecycle races; such windows are skipped rather than crashing the compositor.
 
 ## Rendering backend roadmap
 
-- Implemented baseline: XRender composition of named pixmaps onto the Composite Overlay Window.
+- Implemented and CI-validated baseline: XRender composition of named pixmaps onto the Composite Overlay Window, with explicit empty input shape and pointer passthrough.
 - Next: visual/pixel tests for map/unmap/destroy/resize, alpha visuals, translucent client surfaces, stacking and clipping.
 - Next: GLX renderer using the target NVIDIA 470-compatible GLX path, with a tested XRender fallback.
 - Later: damage-region partial repaint, frame pacing/presentation, opacity, shadows, blur, shape support and effect capability negotiation.

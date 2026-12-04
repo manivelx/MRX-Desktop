@@ -83,7 +83,7 @@ MRX is not a finished desktop environment yet. The table reflects the implementa
 | Dock workareas | Initial partial/legacy strut support; complex panel geometry remains |
 | IPC | Protocol v3 request/reply, persistent change-only snapshot subscriptions, structured async operation results, health reporting and subscriber backpressure metrics |
 | Quickshell/QML | MRX IPC adapter plus X11 wallpaper/recording paths and mocked backend tests; complete shell runtime remains unverified |
-| Graphics/compositor | Independent X11 compositor baseline uses XComposite named pixmaps, XDamage and XRender; Xvfb output/lifecycle acceptance is being added. GLX acceleration, effects, frame pacing and physical hardware acceptance remain pending |
+| Graphics/compositor | Independent X11 compositor baseline uses XComposite named pixmaps, XDamage and XRender; Xvfb output/lifecycle acceptance passed both Arch and Rust CI jobs in [run #1247](https://github.com/manivelx/MRX-Desktop/actions/runs/47283196218). GLX acceleration, effects, frame pacing and physical hardware acceptance remain pending |
 | Installer | Experimental; isolated temporary-home regression tests only |
 | NVIDIA 470 / GT 740 | Not tested |
 

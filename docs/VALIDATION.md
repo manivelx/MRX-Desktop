@@ -150,3 +150,23 @@ The main commit and prototype branches named above passed their recorded automat
 The new mrx-compositor is an independent process, separate from the WM and Qt/QML host. It claims _NET_WM_CM_Sn, refuses conflicting ownership, manually redirects root subwindows, captures named pixmaps, tracks XDamage and composites the root background plus managed windows bottom-to-top with XRender. It is not auto-started and must not be run alongside Picom.
 
 The initial XRender backend is a correctness baseline. GLX acceleration, partial damage repaint, vblank/frame pacing, opacity/effects and physical GT 740/NVIDIA 470 acceptance remain pending. See COMPOSITOR-ARCHITECTURE.md and the compositor Xvfb smoke test.
+
+
+## Independent MRX X11 compositor XRender baseline — CI #1247
+
+PASS — GitHub Actions [run #1247](https://github.com/manivelx/MRX-Desktop/actions/runs/47283196218), run ID `47283196218`, passed both Arch Linux and Rust jobs on commit `db96c892eb3763c70309e3d1630bb74f398b8f5f`.
+
+The independent `mrx-compositor` process now has an XRender output baseline and an isolated Xvfb acceptance test. The smoke test verifies:
+
+- Exclusive `_NET_WM_CM_Sn` selection ownership and rejection of a second compositor.
+- Root-background output and a mapped client's pixels on the Composite Overlay Window.
+- XDamage-driven client redraw after changing the client from white to red.
+- Pointer passthrough to the actual client window.
+- Client destruction revealing the root desktop.
+- Compositor stop/restart and reacquisition of the selection.
+
+A real CI failure exposed that the Composite Overlay Window's default input shape was not reliably transparent. The compositor now uses XFixes to assign an empty `ShapeInput` region; the test confirms the client XID is returned as the pointer child after warping into the client.
+
+Both jobs passed the compositor smoke, formatting, workspace tests, Clippy, debug/release builds, and the remaining configured integration and packaging checks. The earlier run #1246 correctly failed because the pointer was intercepted; it is retained as diagnostic history, not counted as acceptance.
+
+**Acceptance boundary:** this is Xvfb/llvmpipe software-rendering evidence. It does not validate GLX acceleration, frame pacing, partial-damage repaint, visual effects, translucent/ARGB client edge cases, renderer recovery, physical CachyOS Xorg behavior or the GT 740/NVIDIA 470.256.02 target. The compositor is not auto-started and must not run alongside Picom. See [COMPOSITOR-ARCHITECTURE.md](COMPOSITOR-ARCHITECTURE.md).

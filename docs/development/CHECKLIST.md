@@ -3,6 +3,17 @@
 ## Workstream boundary and latest acceptance — 2026-12-04
 
 
+### Independent X11 compositor XRender baseline — CI #1247 (2026-12-04)
+- [x] Implemented the independent Rust `mrx-compositor` process; it is separate from the WM and Qt Quick/QML host and is not auto-started.
+- [x] Acquires the screen-specific `_NET_WM_CM_Sn` selection, announces ownership, rejects a conflicting compositor and only then requests manual XComposite subwindow redirection.
+- [x] Captures viewable root child windows with XComposite named pixmaps, per-window XRender pictures and XDamage trackers; refreshes stacking and redraws the root background plus clients bottom-to-top.
+- [x] Added an XFixes input-shape correction: the Composite Overlay Window is explicitly assigned an empty `ShapeInput` region. Its default input behavior was not reliably click-through; CI caught the overlay intercepting pointer input, and the new pointer assertion verifies the actual client child receives the pointer.
+- [x] Added isolated Xvfb rendering/lifecycle coverage for selection conflict, root/client pixel output, XDamage colour update, pointer passthrough, client destruction revealing the desktop, and compositor stop/restart.
+- [x] CI [#1247](https://github.com/manivelx/MRX-Desktop/actions/runs/47283196218), run ID `47283196218`, passed both Arch and Rust jobs on commit `db96c892eb3763c70309e3d1630bb74f398b8f5f`. Both jobs passed formatting, tests, Clippy, debug/release builds, compositor Xvfb smoke and their configured integration/package checks.
+- [ ] The implementation is an initial full-screen XRender redraw baseline. Damage-region partial repaint, GLX acceleration, vblank/frame pacing, alpha/translucent client correctness, shadows/effects and robust renderer recovery remain follow-up work.
+- [ ] Physical CachyOS Xorg validation on GT 740 / NVIDIA 470.256.02 remains pending. Xvfb/llvmpipe success is not hardware acceptance.
+- [ ] Keep the compositor manually launched only in an isolated test session. Do not run it alongside Picom; do not enable session autostart.
+
 ### Focus-follows-pointer core behavior — CI #1237 (2026-12-04)
 - [x] Audited settings accepted by `apply_setting` and found `window.focus_follows_pointer` was persisted but had no corresponding X11 EnterNotify behavior.
 - [x] Added X11 EnterWindow event selection for both pre-existing adopted clients and newly mapped clients.
@@ -36,13 +47,11 @@
 - [ ] CI does not establish physical NVIDIA acceleration, production compositor operation, GT 740 compatibility or performance.
 
 ### Rendering/compositor truth audit
-- [x] Inspected `crates/mrx-graphics-probe/src/main.rs` and `docs/GRAPHICS-PROTOTYPE.md`.
-- [x] Confirmed the existing graphics binary is a disposable XComposite/XDamage/XRender protocol probe. It redirects only its own test window, verifies a named pixmap, observes damage and composites off-screen.
-- [x] Confirmed the probe explicitly does not redirect managed client windows, own compositor selection, upload textures, schedule/present frames, or provide a user-visible compositor.
-- [ ] Implement the independent MRX X11 compositor. Do not mistake the probe or the Qt panel transparency regression for a production compositor.
-- [ ] Define compositor ownership/selection, managed-window redirection and safe conflict detection before redirecting real clients.
-- [ ] Implement named pixmap and damage lifecycle, composition, stacking, frame scheduling/presentation, resource cleanup and failure recovery.
-- [ ] Add deterministic compositor integration and pixel tests for map/unmap/destroy/resize, stacking, opacity, clipping, alpha and output correctness.
+- [x] Distinguished the disposable `mrx-graphics-probe` from the independent compositor; the probe remains a protocol test and is not the compositor.
+- [x] The independent compositor implementation and Xvfb acceptance are recorded above. CI #1247 proves the XRender software-server path, not production readiness.
+- [ ] Extend visual/lifecycle coverage for resize races, alpha visuals, translucent clients, overlapping/stacked windows, clipping, border geometry and multi-monitor/root-size changes.
+- [ ] Implement damage-region partial repaint and a measured frame scheduling/presentation strategy.
+- [ ] Implement and validate the NVIDIA 470-compatible GLX backend with a tested XRender fallback.
 - [ ] Validate with real Xorg and GT 740/NVIDIA 470; capture renderer/API/version and sustained frame-time/CPU/RAM evidence.
 
 ### Core completion sequence

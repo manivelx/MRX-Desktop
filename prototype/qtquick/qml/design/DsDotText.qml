@@ -77,7 +77,7 @@ Canvas {
                 context.beginPath()
                 context.arc((i * 6 + dot % 5 + 0.5) * root.pitch,
                             (Math.floor(dot / 5) + 0.5) * root.pitch,
-                            root.pitch * 0.42, 0, 2 * Math.PI)
+                            root.pitch * (root.pitch < 3 ? 0.52 : 0.42), 0, 2 * Math.PI)
                 context.fill()
             }
         }

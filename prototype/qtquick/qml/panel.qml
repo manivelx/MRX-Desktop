@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MRX.Probe 1.0
 
+// Top bar: separate islands on a transparent window. Items named "mrxSurface"
+// define the window shape when it cannot be alpha-composited.
 Item {
     id: root
     required property var mrxIpc
@@ -10,115 +12,140 @@ Item {
     required property int panelWidth
     required property string monitorName
     width: panelWidth
-    height: 76
+    height: 42
 
-    MRXSurface {
-        anchors.fill: parent
-        anchors.margins: 8
-        surfaceRadius: MRXTheme.radiusPanel
-        surfaceColor: root.compositingAvailable ? MRXTheme.panelTranslucent : MRXTheme.panel
-        surfaceBorderWidth: 1
-        surfaceBorderColor: MRXTheme.borderStrong
+    readonly property color islandColor: compositingAvailable
+        ? Qt.rgba(DsTheme.surface.r, DsTheme.surface.g, DsTheme.surface.b, 0.93)
+        : DsTheme.surface
+
+    component Island: Rectangle {
+        objectName: "mrxSurface"
+        y: 6
+        height: 30
+        radius: DsTheme.radiusPanel
+        color: root.islandColor
+    }
+
+    Island {
+        x: 10
+        width: workspaces.width + 16
 
         Row {
-            anchors.fill: parent
-            anchors.leftMargin: 24
-            anchors.rightMargin: 24
-            spacing: 18
+            id: workspaces
+            x: 8
+            height: parent.height
+            spacing: 2
 
-            Text {
-                width: 44
-                anchors.verticalCenter: parent.verticalCenter
-                text: "MRX"
-                color: MRXTheme.textPrimary
-                font.pixelSize: MRXTheme.textSection
-                font.weight: Font.DemiBold
-            }
+            Repeater {
+                model: root.mrxIpc.sequence > 0 ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
+                delegate: Item {
+                    id: chip
+                    required property var modelData
+                    width: Math.max(24, chipLabel.implicitWidth + 10)
+                    height: workspaces.height
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Workspace " + modelData.name
 
-            Rectangle {
-                width: 1
-                height: 28
-                anchors.verticalCenter: parent.verticalCenter
-                color: MRXTheme.borderSubtle
-            }
-
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-
-                Text {
-                    width: 76
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Workspaces"
-                    color: MRXTheme.textSecondary
-                    font.pixelSize: MRXTheme.textBody
-                }
-
-                Repeater {
-                    model: root.mrxIpc.sequence > 0 ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
-                    delegate: Rectangle {
-                        id: workspaceDelegate
-                        required property var modelData
-                        property bool isActive: modelData.active
-                        width: Math.max(28, workspaceLabel.implicitWidth + 16)
-                        height: 30
-                        radius: 10
-                        color: isActive ? MRXTheme.warning : MRXTheme.interactive
-                        border.width: 1
-                        border.color: isActive ? MRXTheme.warning : MRXTheme.borderStrong
-
-                        Text {
-                            id: workspaceLabel
-                            anchors.centerIn: parent
-                            text: workspaceDelegate.modelData.name
-                            color: workspaceDelegate.modelData.active ? MRXTheme.background : MRXTheme.textSecondary
-                            font.pixelSize: MRXTheme.textSmall
-                            font.weight: workspaceDelegate.modelData.active ? Font.DemiBold : Font.Normal
-                        }
-
-                        MouseArea {
-                            objectName: "mrxWorkspaceInput"
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.mrxIpc.switchWorkspaceOnMonitor(root.monitorName, workspaceDelegate.modelData.id)
-                        }
+                    Text {
+                        id: chipLabel
+                        anchors.centerIn: parent
+                        text: chip.modelData.name
+                        color: chip.modelData.active || chip.modelData.windows > 0
+                               ? DsTheme.ink : DsTheme.inkFaint
+                        font.pixelSize: DsTheme.textSmall
+                        font.weight: chip.modelData.active ? Font.DemiBold : Font.Normal
+                    }
+                    Rectangle {
+                        visible: chip.modelData.active
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 3
+                        width: 14
+                        height: 2
+                        color: DsTheme.accent
+                    }
+                    MouseArea {
+                        objectName: "mrxWorkspaceInput"
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.mrxIpc.switchWorkspaceOnMonitor(root.monitorName, chip.modelData.id)
                     }
                 }
             }
-
         }
+    }
+
+    Island {
+        id: clockIsland
+        x: Math.round((root.width - width) / 2)
+        width: 90
+
+        DsDotText {
+            id: clock
+            anchors.centerIn: parent
+            pitch: 2.2
+            text: Qt.formatTime(new Date(), "HH:mm")
+        }
+        Timer {
+            interval: 1000
+            running: true
+            repeat: true
+            onTriggered: clock.text = Qt.formatTime(new Date(), "HH:mm")
+        }
+    }
+
+    Island {
+        x: clockIsland.x - width - 6
+        width: 30
+        Accessible.role: Accessible.Button
+        Accessible.name: "Applications"
+
+        Grid {
+            anchors.centerIn: parent
+            columns: 2
+            spacing: 3
+            Repeater {
+                model: 4
+                Rectangle { width: 4; height: 4; radius: 2; color: DsTheme.inkDim }
+            }
+        }
+        MouseArea {
+            objectName: "mrxLauncherInput"
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.popupController.showLauncher(root.monitorName)
+        }
+    }
+
+    // Hardware readings from the reference are absent: MRX has no backend for them yet.
+    Island {
+        x: root.width - width - 10
+        width: 110
+        Accessible.role: Accessible.Button
+        Accessible.name: root.mrxIpc.connected ? "System Center" : "System Center, offline"
 
         Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 24
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            spacing: 18
-
+            anchors.centerIn: parent
+            spacing: 8
             Rectangle {
-                width: 10
-                height: 10
-                radius: 5
+                width: 7
+                height: 7
+                radius: 4
                 anchors.verticalCenter: parent.verticalCenter
-                color: root.mrxIpc.connected ? MRXTheme.positive : MRXTheme.warning
+                color: root.mrxIpc.connected ? DsTheme.inkDim : DsTheme.accent
             }
-
-            MRXButton {
-                width: 86
-                height: 38
-                anchors.verticalCenter: parent.verticalCenter
-                label: "Apps"
-                inputObjectName: "mrxLauncherInput"
-                onClicked: root.popupController.showLauncher(root.monitorName)
+            Text {
+                text: root.mrxIpc.connected ? "SYSTEM" : "OFFLINE"
+                color: DsTheme.ink
+                font.pixelSize: DsTheme.textMicro
+                font.letterSpacing: 1.4
             }
-
-            MRXButton {
-                width: 112
-                height: 38
-                anchors.verticalCenter: parent.verticalCenter
-                label: "System  ⌄"
-                onClicked: root.popupController.showPopup(root.monitorName)
-            }
+        }
+        MouseArea {
+            objectName: "mrxSystemInput"
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.popupController.showPopup(root.monitorName)
         }
     }
 }

@@ -58,6 +58,33 @@ void mrxQtMessageHandler(QtMsgType type, const QMessageLogContext &context, cons
 
 namespace {
 
+constexpr int kPanelHeight = 42;
+
+struct Surface {
+    QRect rect; // device pixels, window-relative
+    int radius = 0;
+};
+
+// Every visible item named "mrxSurface" with its corner radius.
+QVector<Surface> collectSurfaces(QQuickView *view) {
+    QVector<Surface> surfaces;
+    const qreal scale = view->devicePixelRatio();
+    std::function<void(QQuickItem *)> visit = [&](QQuickItem *item) {
+        if (item->objectName() == QStringLiteral("mrxSurface") && item->isVisible()) {
+            const QRectF scene = item->mapRectToScene(item->boundingRect());
+            surfaces.append(Surface{
+                QRect(qRound(scene.x() * scale), qRound(scene.y() * scale),
+                      qRound(scene.width() * scale), qRound(scene.height() * scale)),
+                qRound(item->property("radius").toReal() * scale)});
+        }
+        for (QQuickItem *child : item->childItems())
+            visit(child);
+    };
+    if (view->rootObject())
+        visit(view->rootObject());
+    return surfaces;
+}
+
 class X11SurfaceAdapter {
 public:
     X11SurfaceAdapter() {
@@ -201,44 +228,40 @@ public:
         return true;
     }
 
-    bool setRoundedWindowShape(WId id, int windowWidth, int windowHeight,
-                               int margin, int radius) const {
-        // With no compositor, an opaque rectangular X11 window would expose
-        // square corners even though the QML surface itself is rounded. Use
-        // the XFixes bounding region to reveal the desktop outside the surface.
-        if (!valid_ || !xfixesAvailable_ || !connection_ || !id ||
-            windowWidth <= 0 || windowHeight <= 0 || margin < 0 || radius <= 0)
-            return false;
-
-        const int shapeWidth = windowWidth - margin * 2;
-        const int shapeHeight = windowHeight - margin * 2;
-        if (shapeWidth <= 0 || shapeHeight <= 0 || radius * 2 > shapeWidth ||
-            radius * 2 > shapeHeight || windowWidth > UINT16_MAX ||
-            windowHeight > UINT16_MAX)
+    bool setSurfaceShape(WId id, const QVector<Surface> &surfaces) const {
+        // Without per-pixel alpha an X11 window is a rectangle, which shows
+        // boxes around rounded surfaces. The bounding region is therefore the
+        // union of the rounded surfaces that QML declares.
+        if (!valid_ || !xfixesAvailable_ || !connection_ || !id)
             return false;
 
         QVector<xcb_rectangle_t> rectangles;
-        rectangles.reserve(shapeHeight);
-        const double radiusSquared = static_cast<double>(radius) * radius;
-        for (int row = 0; row < shapeHeight; ++row) {
-            const int distanceToEdge = qMin(row, shapeHeight - 1 - row);
-            int inset = 0;
-            if (distanceToEdge < radius) {
-                const double vertical = radius - (distanceToEdge + 0.5);
-                const double horizontal = radius -
-                    qSqrt(qMax(0.0, radiusSquared - vertical * vertical));
-                inset = qBound(0, qCeil(horizontal), radius);
-            }
-            const int left = margin + inset;
-            const int width = shapeWidth - inset * 2;
-            if (width <= 0)
+        for (const Surface &surface : surfaces) {
+            const QRect &rect = surface.rect;
+            if (rect.isEmpty() || rect.x() < 0 || rect.y() < 0 ||
+                rect.right() > INT16_MAX || rect.bottom() > INT16_MAX)
                 continue;
-            rectangles.append(xcb_rectangle_t{
-                static_cast<int16_t>(left),
-                static_cast<int16_t>(margin + row),
-                static_cast<uint16_t>(width),
-                1
-            });
+            const int radius = qBound(0, surface.radius, qMin(rect.width(), rect.height()) / 2);
+            const double radiusSquared = static_cast<double>(radius) * radius;
+            for (int row = 0; row < rect.height(); ++row) {
+                const int distanceToEdge = qMin(row, rect.height() - 1 - row);
+                int inset = 0;
+                if (distanceToEdge < radius) {
+                    const double vertical = radius - (distanceToEdge + 0.5);
+                    const double horizontal = radius -
+                        qSqrt(qMax(0.0, radiusSquared - vertical * vertical));
+                    inset = qBound(0, qCeil(horizontal), radius);
+                }
+                const int width = rect.width() - inset * 2;
+                if (width <= 0)
+                    continue;
+                rectangles.append(xcb_rectangle_t{
+                    static_cast<int16_t>(rect.x() + inset),
+                    static_cast<int16_t>(rect.y() + row),
+                    static_cast<uint16_t>(width),
+                    1
+                });
+            }
         }
         if (rectangles.isEmpty())
             return false;
@@ -268,8 +291,7 @@ public:
         }
         qInfo() << "[MRX-X11] applied rounded opaque fallback shape"
                 << "window=" << static_cast<quint64>(id)
-                << "size=" << windowWidth << "x" << windowHeight
-                << "margin=" << margin << "radius=" << radius
+                << "surfaces=" << surfaces.size()
                 << "scanlines=" << rectangles.size();
         return true;
     }
@@ -491,8 +513,7 @@ private:
         popup_->show();
         if (opaqueShapeFallback_) {
             QTimer::singleShot(0, popup_, [this] {
-                if (!x11_ || !x11_->setRoundedWindowShape(
-                        popup_->winId(), popup_->width(), popup_->height(), 6, 24)) {
+                if (!x11_ || !x11_->setSurfaceShape(popup_->winId(), collectSurfaces(popup_))) {
                     qWarning() << "[MRX-X11] Could not update resized popup rounded shape";
                 }
             });
@@ -713,7 +734,7 @@ int main(int argc, char **argv) {
         popup.setColor(QColor("#191b22"));
         if (popup.rootObject())
             popup.rootObject()->setProperty("compositingAvailable", false);
-        if (!x11.setRoundedWindowShape(popup.winId(), popup.width(), popup.height(), 6, 24)) {
+        if (!x11.setSurfaceShape(popup.winId(), collectSurfaces(&popup))) {
             qCritical() << "[MRX-X11] Could not preserve rounded popup corners in opaque fallback";
             return 6;
         }
@@ -739,6 +760,9 @@ int main(int argc, char **argv) {
         QQuickItem *rootItem = panel->rootObject();
         if (!rootItem)
             return;
+        if (panel->property("mrxOpaqueShape").toBool() &&
+            !x11.setSurfaceShape(panel->winId(), collectSurfaces(panel)))
+            qWarning() << "[MRX-X11] Could not refresh panel surface shape";
 
         QVector<QRect> inputRects;
         const qreal scale = panel->devicePixelRatio();
@@ -822,7 +846,7 @@ int main(int argc, char **argv) {
         panelProperties.insert(QStringLiteral("popupController"),
             QVariant::fromValue(static_cast<QObject *>(popupController)));
         panel->setTitle("MRX Qt Quick Prototype Panel");
-        panel->setColor(compositingAvailable ? Qt::transparent : QColor("#111318"));
+        panel->setColor(compositingAvailable ? Qt::transparent : QColor("#0b0b0b"));
         panel->setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
                         Qt::Tool | Qt::WindowDoesNotAcceptFocus);
         panel->setProperty("_q_xcb_wm_window_type", 0x000004);
@@ -839,11 +863,12 @@ int main(int argc, char **argv) {
         panel->create();
         const bool panelHasAlphaVisual = x11.windowHasAlphaVisual(panel->winId(), "panel");
         const bool panelNeedsOpaqueShape = !compositingAvailable || !panelHasAlphaVisual;
+        panel->setProperty("mrxOpaqueShape", panelNeedsOpaqueShape);
         if (panelNeedsOpaqueShape) {
-            panel->setColor(QColor("#111318"));
+            panel->setColor(QColor("#0b0b0b"));
             if (panel->rootObject())
                 panel->rootObject()->setProperty("compositingAvailable", false);
-            if (!x11.setRoundedWindowShape(panel->winId(), panel->width(), panel->height(), 8, 22)) {
+            if (!x11.setSurfaceShape(panel->winId(), collectSurfaces(panel))) {
                 qCritical() << "[MRX-X11] Could not preserve rounded panel corners in opaque fallback"
                             << monitorName;
                 delete panel;
@@ -898,10 +923,10 @@ int main(int argc, char **argv) {
             const int y = monitor.value(QStringLiteral("y")).toInt();
             const int width = monitor.value(QStringLiteral("width")).toInt();
             const int height = monitor.value(QStringLiteral("height")).toInt();
-            if (name.isEmpty() || width <= 0 || height < 76)
+            if (name.isEmpty() || width <= 0 || height < kPanelHeight)
                 continue;
             wanted.insert(name);
-            const QRect geometry(x, y, width, 76);
+            const QRect geometry(x, y, width, kPanelHeight);
             PanelView *panel = panels.value(name, nullptr);
             if (!panel) {
                 createPanel(name, geometry);

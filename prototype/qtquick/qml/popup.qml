@@ -34,6 +34,7 @@ Item {
     }
 
     MRXSurface {
+        objectName: "mrxSurface"
         anchors.fill: parent
         anchors.margins: 6
         surfaceRadius: MRXTheme.radiusPopup

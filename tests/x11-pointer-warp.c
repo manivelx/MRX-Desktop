@@ -2,33 +2,61 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int main(int argc, char **argv) {
-    if (argc != 3) {
-        fprintf(stderr, "usage: %s X Y\\n", argv[0]);
-        return 2;
-    }
-    char *end_x = NULL, *end_y = NULL;
-    long x = strtol(argv[1], &end_x, 10);
-    long y = strtol(argv[2], &end_y, 10);
-    if (errno || !end_x || *end_x || !end_y || *end_y || x < 0 || y < 0) {
-        fprintf(stderr, "invalid pointer coordinates\\n");
-        return 2;
-    }
     Display *display = XOpenDisplay(NULL);
     if (!display) {
         fprintf(stderr, "cannot open X11 display\\n");
         return 1;
     }
-    XWarpPointer(display, None, DefaultRootWindow(display), 0, 0, 0, 0, (int)x, (int)y);
-    XSync(display, False);
-    Window root_return = None, child_return = None;
-    int root_x = 0, root_y = 0, window_x = 0, window_y = 0;
-    unsigned int mask = 0;
-    if (XQueryPointer(display, DefaultRootWindow(display), &root_return, &child_return,
-                      &root_x, &root_y, &window_x, &window_y, &mask)) {
-        fprintf(stderr, "POINTER_POSITION=%d,%d\\n", root_x, root_y);
+    Window root = DefaultRootWindow(display);
+    int root_x = 0, root_y = 0;
+    if (argc == 2 && strcmp(argv[1], "outside") == 0) {
+        root_x = 1900;
+        root_y = 1060;
+    } else if (argc == 3) {
+        char *end = NULL;
+        errno = 0;
+        unsigned long xid = strtoul(argv[1], &end, 10);
+        if (errno || !end || *end || xid == 0) {
+            fprintf(stderr, "invalid X11 window ID\\n");
+            XCloseDisplay(display);
+            return 2;
+        }
+        XWindowAttributes attributes;
+        if (!XGetWindowAttributes(display, (Window)xid, &attributes)) {
+            fprintf(stderr, "cannot query X11 window geometry\\n");
+            XCloseDisplay(display);
+            return 1;
+        }
+        int offset_x = 0, offset_y = 0;
+        if (strcmp(argv[2], "center") == 0) {
+            offset_x = attributes.width / 2;
+            offset_y = attributes.height / 2;
+        } else if (strcmp(argv[2], "corner") == 0) {
+            offset_x = 5;
+            offset_y = 5;
+        } else {
+            fprintf(stderr, "mode must be center or corner\\n");
+            XCloseDisplay(display);
+            return 2;
+        }
+        Window child = None;
+        if (!XTranslateCoordinates(display, (Window)xid, root, offset_x, offset_y,
+                                   &root_x, &root_y, &child)) {
+            fprintf(stderr, "cannot translate X11 window coordinates\\n");
+            XCloseDisplay(display);
+            return 1;
+        }
+    } else {
+        fprintf(stderr, "usage: %s outside | WINDOW_ID center|corner\\n", argv[0]);
+        XCloseDisplay(display);
+        return 2;
     }
+    XWarpPointer(display, None, root, 0, 0, 0, 0, root_x, root_y);
+    XSync(display, False);
+    fprintf(stderr, "POINTER_POSITION=%d,%d\\n", root_x, root_y);
     XCloseDisplay(display);
     return 0;
 }

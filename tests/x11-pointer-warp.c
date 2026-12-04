@@ -22,6 +22,13 @@ int main(int argc, char **argv) {
     }
     XWarpPointer(display, None, DefaultRootWindow(display), 0, 0, 0, 0, (int)x, (int)y);
     XSync(display, False);
+    Window root_return = None, child_return = None;
+    int root_x = 0, root_y = 0, window_x = 0, window_y = 0;
+    unsigned int mask = 0;
+    if (XQueryPointer(display, DefaultRootWindow(display), &root_return, &child_return,
+                      &root_x, &root_y, &window_x, &window_y, &mask)) {
+        fprintf(stderr, "POINTER_POSITION=%d,%d\\n", root_x, root_y);
+    }
     XCloseDisplay(display);
     return 0;
 }

@@ -948,7 +948,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
   let primary = monitors.iter().find(|m| m.focused).or_else(|| monitors.first()).map(|m| m.name.clone()).unwrap_or_default();
   for monitor in &mut monitors { monitor.focused = monitor.name == primary; monitor.active_workspace = 1; }
   let active_by_monitor = monitors.iter().map(|m| (m.name.clone(), 1)).collect();
-  let settings = Settings::load().unwrap_or_default();
+  let settings = Settings::load().context("failed to load MRX settings; refusing to start with defaults over an invalid configuration")?;
   let state=Arc::new(Mutex::new(State{active:1,settings,monitors,active_by_monitor,focused_monitor:primary,root_width:screen.width_in_pixels as u32,root_height:screen.height_in_pixels as u32,started_at:Some(Instant::now()),..Default::default()}));
   let workspace_count=state.lock().unwrap().settings.workspace.count as u32;
  conn.change_property32(xproto::PropMode::REPLACE,root,count,AtomEnum::CARDINAL,&[workspace_count])?;

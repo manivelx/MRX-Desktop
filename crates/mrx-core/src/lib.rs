@@ -176,13 +176,25 @@ impl Settings {
     }
 
     pub fn load() -> anyhow::Result<Self> {
-        let path = Self::path();
-        if !path.exists() {
-            return Ok(Self::default());
-        }
-        let contents = fs::read_to_string(&path)?;
-        let settings: Self = toml::from_str(&contents)?;
-        settings.validate()?;
+        Self::load_from_path(&Self::path())
+    }
+
+    /// Load settings from an explicit path. A missing file means first-run
+    /// defaults; unreadable, malformed or invalid existing files are errors.
+    /// In particular, callers must not silently replace a user's broken
+    /// configuration with defaults on the next settings write.
+    fn load_from_path(path: &Path) -> anyhow::Result<Self> {
+        let contents = match fs::read_to_string(path) {
+            Ok(contents) => contents,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let settings: Self = toml::from_str(&contents)
+            .with_context(|| format!("failed to parse settings file {}", path.display()))?;
+        settings.validate()
+            .with_context(|| format!("settings file {} contains invalid values", path.display()))?;
         Ok(settings)
     }
 
@@ -756,6 +768,50 @@ mod tests {
         assert_eq!(decoded.workspace.count, 5);
         assert_eq!(decoded.appearance.theme, "amber-gold");
         assert!(decoded.validate().is_ok());
+    }
+
+
+    #[test]
+    fn missing_settings_file_returns_first_run_defaults() {
+        let path = std::env::temp_dir().join(format!(
+            "mrx-settings-missing-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        assert_eq!(Settings::load_from_path(&path).unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn malformed_settings_are_rejected_without_rewriting_the_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "mrx-settings-invalid-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        let original = b"[workspace\\ncount = 0\\n";
+        fs::write(&path, original).unwrap();
+
+        let error = Settings::load_from_path(&path).unwrap_err();
+        assert!(error.to_string().contains("failed to parse settings file"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn semantically_invalid_settings_are_rejected() {
+        let dir = std::env::temp_dir().join(format!(
+            "mrx-settings-invalid-values-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        fs::write(&path, "[workspace]\\ncount = 0\\n").unwrap();
+        let error = Settings::load_from_path(&path).unwrap_err();
+        assert!(error.to_string().contains("contains invalid values"));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

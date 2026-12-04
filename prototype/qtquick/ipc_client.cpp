@@ -207,9 +207,12 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
     // Docks (this panel among them) are managed clients but not open windows.
     windowCount_ = 0;
     const QJsonArray windows = snapshot.value(QStringLiteral("windows")).toArray();
+    windows_.clear();
     for (const QJsonValue &window : windows) {
-        if (!window.toObject().value(QStringLiteral("dock")).toBool())
-            ++windowCount_;
+        if (window.toObject().value(QStringLiteral("dock")).toBool())
+            continue;
+        ++windowCount_;
+        windows_.append(window.toObject().toVariantMap());
     }
     sequence_ = static_cast<qulonglong>(qMax<qint64>(0, sequence));
     settings_ = snapshot.value(QStringLiteral("settings")).toObject().toVariantMap();
@@ -292,6 +295,16 @@ void IpcClient::setStatus(const QString &status) {
         return;
     status_ = status;
     emit statusChanged();
+}
+
+void IpcClient::focusWindow(uint id) {
+    sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("focus_window")},
+                            {QStringLiteral("id"), static_cast<qint64>(id)}});
+}
+
+void IpcClient::closeWindow(uint id) {
+    sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("close_window")},
+                            {QStringLiteral("id"), static_cast<qint64>(id)}});
 }
 
 void IpcClient::switchWorkspace(int id) {

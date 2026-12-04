@@ -20,6 +20,9 @@ trap 'rm -rf "$runtime"' EXIT
 probe="$runtime/x11-input-probe"
 grab_probe="$runtime/x11-keyboard-grab"
 shape_probe="$runtime/x11-shape-check"
+client="$runtime/x11-test-client"
+cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-test-client.c" -lX11 -o "$client"
+export client
 cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-input-probe.c" -lX11 -o "$probe"
 cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-keyboard-grab.c" -lX11 -o "$grab_probe"
 cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-shape-check.c" -lX11 -lXext -o "$shape_probe"
@@ -651,6 +654,48 @@ echo "PASS: wallpaper setting creates and removes unmanaged desktop windows"
 
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
+
+# The dock appears for real windows, focuses on click and closes on middle click.
+"$client" "MRX dock one" >/dev/null 2>&1 &
+client_one=$!
+sleep 0.4
+"$client" "MRX dock two" >/dev/null 2>&1 &
+client_two=$!
+dock_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Dock$' | head -n1)"
+xprop -id "$dock_id" _NET_WM_WINDOW_TYPE | grep -q _NET_WM_WINDOW_TYPE_DOCK
+window_one="$(timeout 5s xdotool search --sync --name '^MRX dock one$' | head -n1)"
+printf -v window_one_hex '0x%x' "$window_one"
+wait_for_active() {
+    for _ in $(seq 1 50); do
+        xprop -root _NET_ACTIVE_WINDOW | grep -qiw "$1" && return 0
+        sleep 0.1
+    done
+    xprop -root _NET_ACTIVE_WINDOW >&2
+    echo "Window $1 did not become active" >&2
+    exit 1
+}
+sleep 0.5
+xdotool mousemove --window "$dock_id" 29 24 click 1
+wait_for_active "$window_one_hex"
+xdotool mousemove --window "$dock_id" 29 24 click 2
+for _ in $(seq 1 50); do
+    xwininfo -id "$window_one" >/dev/null 2>&1 || break
+    sleep 0.1
+done
+if xwininfo -id "$window_one" >/dev/null 2>&1; then
+    echo "Dock middle click did not close the window" >&2
+    exit 1
+fi
+kill "$client_one" "$client_two" 2>/dev/null || true
+for _ in $(seq 1 50); do
+    xdotool search --name '^MRX Dock$' >/dev/null 2>&1 || break
+    sleep 0.1
+done
+if xdotool search --name '^MRX Dock$' >/dev/null 2>&1; then
+    echo "Dock stayed after the last window closed" >&2
+    exit 1
+fi
+echo "PASS: dock lists real windows, focuses, closes and leaves with the last one"
 
 # The Apps panel control opens the same pooled popup in launcher mode.
 xdotool mousemove --window "$right_panel_id" 414 21 click 1

@@ -24,6 +24,9 @@ qt_add_executable(mrx-qtquick-probe
 set_source_files_properties(qml/panel.qml PROPERTIES
     QT_RESOURCE_ALIAS panel.qml
 )
+set_source_files_properties(qml/dock.qml PROPERTIES
+    QT_RESOURCE_ALIAS dock.qml
+)
 set_source_files_properties(qml/wallpaper.qml PROPERTIES
     QT_RESOURCE_ALIAS wallpaper.qml
 )
@@ -63,6 +66,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/panel.qml
         qml/popup.qml
         qml/wallpaper.qml
+        qml/dock.qml
         qml/design/DsTheme.qml
         qml/design/DsDotText.qml
         qml/design/DsChip.qml

@@ -1516,13 +1516,20 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
        let managed = state.lock().unwrap().clients.get(&e.window).cloned();
        if let Some(window) = managed {
          if window.floating && !window.fullscreen {
-           let aux=ConfigureWindowAux::new().x(e.x as i32).y(e.y as i32).width(e.width as u32).height(e.height as u32).border_width(e.border_width as u32).sibling(e.sibling).stack_mode(e.stack_mode);
+           let aux=ConfigureWindowAux::from_configure_request(&e);
            let _=conn.configure_window(e.window,&aux);
-           let s=state.lock().unwrap();
+           let mut s=state.lock().unwrap();
+           // Keep the stored geometry current so a later arrange does not undo the request.
+           if let Some(client)=s.clients.get_mut(&e.window) {
+             if e.value_mask.contains(xproto::ConfigWindow::X) { client.x=e.x.into(); }
+             if e.value_mask.contains(xproto::ConfigWindow::Y) { client.y=e.y.into(); }
+             if e.value_mask.contains(xproto::ConfigWindow::WIDTH) { client.width=e.width.into(); }
+             if e.value_mask.contains(xproto::ConfigWindow::HEIGHT) { client.height=e.height.into(); }
+           }
            restack_managed_clients(&conn,&s);
          } else { let s=state.lock().unwrap(); arrange(&conn,root,&s); }
        } else {
-         let aux=ConfigureWindowAux::new().x(e.x as i32).y(e.y as i32).width(e.width as u32).height(e.height as u32).border_width(e.border_width as u32).sibling(e.sibling).stack_mode(e.stack_mode);
+         let aux=ConfigureWindowAux::from_configure_request(&e);
          let _=conn.configure_window(e.window,&aux);
        }
      }, Some(Event::KeyPress(e))=>{

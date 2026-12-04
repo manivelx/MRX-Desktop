@@ -15,7 +15,9 @@
 - [x] Fixed: "open windows" counted the panel and other docks.
 - [x] The applications button shows the distribution logo named by `/etc/os-release` `LOGO=`, read from the system at runtime (`MRX_DISTRO_LOGO` overrides); a grid mark is the fallback. The real CachyOS logo path is unverified.
 - [x] `appearance.wallpaper` setting (`manga-dark` default, `manga-light`, `none`, or an absolute path), chosen in System Center and shown by the Qt host as one desktop-type window per monitor. MRX WM keeps desktop windows at the bottom, unmanaged. Unit and Xvfb tested; memory use on hardware unmeasured. A missing or unreadable custom path shows plain black. Because the default is `manga-dark`, it covers a wallpaper set by another tool inside an MRX session.
-- [ ] Dock; notifications; widgets; settings. SDDM/Orbital login stays untouched.
+- [x] Dock: one per monitor, shown only while the active workspace has windows; click focuses, middle click closes. Letters stand in for app icons (no icon backend); minimized entries are dimmed and cannot be restored (no IPC command yet). Xvfb tested. Multi-monitor placement, fullscreen overlap and hardware behaviour unverified.
+- [x] Fixed: MRX WM forwarded an unset sibling and stack mode on client resize requests, so the server rejected them for floating and dock windows; stored geometry now follows the request.
+- [ ] Notifications; widgets; settings. SDDM/Orbital login stays untouched.
 
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)
 

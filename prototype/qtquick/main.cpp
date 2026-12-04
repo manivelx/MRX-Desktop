@@ -61,6 +61,9 @@ void mrxQtMessageHandler(QtMsgType type, const QMessageLogContext &context, cons
 namespace {
 
 constexpr int kPanelHeight = 42;
+constexpr int kDockHeight = 48;
+constexpr int kDockGap = 8;
+constexpr int kDockCell = 46;
 
 struct Surface {
     QRect rect; // device pixels, window-relative
@@ -334,7 +337,12 @@ public:
         return true;
     }
 
-    bool setPanelRole(WId id, const QRect &geometry) const {
+    // A dock reserves from its top edge to the bottom of the root window.
+    bool setBottomDockRole(WId id, const QRect &geometry) const {
+        return setPanelRole(id, geometry, true);
+    }
+
+    bool setPanelRole(WId id, const QRect &geometry, bool bottomEdge = false) const {
         if (!valid_ || !id || geometry.width() <= 0 || geometry.height() <= 0 ||
             screenWidth_ <= 0 || screenHeight_ <= 0)
             return false;
@@ -353,15 +361,19 @@ public:
         // root edge into a monitor-local reservation using the monitor origin.
         const uint32_t top = static_cast<uint32_t>(
             qBound(0, geometry.y() + geometry.height(), screenHeight_));
+        const uint32_t bottom = static_cast<uint32_t>(
+            qBound(0, screenHeight_ - geometry.y(), screenHeight_));
+        const uint32_t first = static_cast<uint32_t>(startX);
+        const uint32_t last = static_cast<uint32_t>(endX);
         const uint32_t strut[12] = {
-            0, 0, top, 0,
+            0, 0, bottomEdge ? 0 : top, bottomEdge ? bottom : 0,
             0, 0, 0, 0,
-            static_cast<uint32_t>(startX), static_cast<uint32_t>(endX),
-            0, 0
+            bottomEdge ? 0 : first, bottomEdge ? 0 : last,
+            bottomEdge ? first : 0, bottomEdge ? last : 0
         };
         // Legacy struts cannot express a monitor-local horizontal range.
         const uint32_t legacyTop =
-            (startX == 0 && endX == screenWidth_ - 1 && geometry.y() == 0)
+            (!bottomEdge && startX == 0 && endX == screenWidth_ - 1 && geometry.y() == 0)
                 ? static_cast<uint32_t>(geometry.height()) : 0;
         const uint32_t legacyStrut[4] = {0, 0, legacyTop, 0};
         xcb_connection_t *connection = connection_;
@@ -991,6 +1003,101 @@ int main(int argc, char **argv) {
         }
     };
 
+    // One dock per monitor, only while its active workspace has windows, so an
+    // empty desktop keeps the full work area.
+    QHash<QString, QQuickView *> docks;
+    auto syncDocks = [&]() {
+        QHash<QString, QVariantList> items;
+        const QVariantList monitorList = ipc.monitors();
+        for (const QVariant &value : monitorList) {
+            const QVariantMap monitor = value.toMap();
+            const QString name = monitor.value(QStringLiteral("name")).toString();
+            const int workspace = monitor.value(QStringLiteral("active_workspace")).toInt();
+            const QVariantList windows = ipc.windows();
+            for (const QVariant &entry : windows) {
+                const QVariantMap window = entry.toMap();
+                if (window.value(QStringLiteral("monitor")).toString() != name ||
+                    window.value(QStringLiteral("workspace")).toInt() != workspace)
+                    continue;
+                items[name].append(QVariantMap{
+                    {QStringLiteral("id"), window.value(QStringLiteral("id"))},
+                    {QStringLiteral("title"), window.value(QStringLiteral("title"))},
+                    {QStringLiteral("appClass"), window.value(QStringLiteral("class"))},
+                    {QStringLiteral("focused"), window.value(QStringLiteral("focused"))},
+                    {QStringLiteral("minimized"), window.value(QStringLiteral("minimized"))}});
+            }
+        }
+
+        const QStringList existing = docks.keys();
+        for (const QString &name : existing) {
+            if (items.value(name).isEmpty() || !monitorRects.contains(name)) {
+                QQuickView *view = docks.take(name);
+                view->hide();
+                view->destroy();
+                view->deleteLater();
+                qInfo() << "[MRX-DOCK] removed monitor=" << name;
+            }
+        }
+
+        for (auto it = items.cbegin(); it != items.cend(); ++it) {
+            if (!monitorRects.contains(it.key()))
+                continue;
+            const QRect monitor = monitorRects.value(it.key());
+            const int width = qMin(int(it.value().size()) * kDockCell + 12, monitor.width() - 40);
+            const QRect geometry(monitor.x() + (monitor.width() - width) / 2,
+                                 monitor.y() + monitor.height() - kDockHeight - kDockGap,
+                                 width, kDockHeight);
+            QQuickView *view = docks.value(it.key(), nullptr);
+            const bool created = !view;
+            if (created) {
+                view = new QQuickView(&engine, nullptr);
+                view->setTitle(QStringLiteral("MRX Dock"));
+                view->setColor(compositingAvailable ? Qt::transparent : QColor("#0b0b0b"));
+                view->setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
+                               Qt::Tool | Qt::WindowDoesNotAcceptFocus);
+                view->setProperty("_q_xcb_wm_window_type", 0x000004);
+                view->setResizeMode(QQuickView::SizeRootObjectToView);
+                view->setInitialProperties({
+                    {QStringLiteral("mrxIpc"), popupProperties.value(QStringLiteral("mrxIpc"))},
+                    {QStringLiteral("compositingAvailable"), compositingAvailable}});
+                view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/dock.qml")));
+                if (view->status() == QQuickView::Error || !view->rootObject()) {
+                    qWarning() << "[MRX-DOCK] QML failed" << view->errors();
+                    delete view;
+                    continue;
+                }
+                view->setGeometry(geometry);
+                view->create();
+                const bool opaque = !compositingAvailable ||
+                                    !x11.windowHasAlphaVisual(view->winId(), "dock");
+                view->setProperty("mrxOpaqueShape", opaque);
+                if (opaque) {
+                    view->setColor(QColor("#0b0b0b"));
+                    view->rootObject()->setProperty("compositingAvailable", false);
+                }
+                docks.insert(it.key(), view);
+            }
+            if (view->rootObject()->property("items").toList() != it.value())
+                view->rootObject()->setProperty("items", it.value());
+            const bool moved = view->geometry() != geometry;
+            if (moved)
+                view->setGeometry(geometry);
+            if (created || moved) {
+                if (!x11.setBottomDockRole(view->winId(), geometry))
+                    qWarning() << "[MRX-DOCK] could not publish strut" << it.key();
+                // After the resize has reached the scene graph.
+                QTimer::singleShot(0, view, [view, &x11] {
+                    if (view->property("mrxOpaqueShape").toBool())
+                        x11.setSurfaceShape(view->winId(), collectSurfaces(view));
+                });
+            }
+            if (created) {
+                view->show();
+                qInfo() << "[MRX-DOCK] shown monitor=" << it.key();
+            }
+        }
+    };
+
     auto syncPanels = [&]() {
         QVariantList monitorList = ipc.monitors();
         if (monitorList.isEmpty()) {
@@ -1059,6 +1166,7 @@ int main(int argc, char **argv) {
     QObject::connect(&ipc, &IpcClient::snapshotChanged, &app, [&] {
         syncPanels();
         syncWallpapers();
+        syncDocks();
         for (PanelView *panel : panels)
             QTimer::singleShot(0, panel, [panel, updatePanelInputRegion] {
                 updatePanelInputRegion(panel);
@@ -1066,6 +1174,7 @@ int main(int argc, char **argv) {
     });
     syncPanels();
     syncWallpapers();
+    syncDocks();
     qInfo() << "[MRX-STARTUP] monitor-aware Qt panel manager started";
     QObject::connect(&popup, &QQuickWindow::frameSwapped, &app,
                      [&popupFrames] { ++popupFrames; });

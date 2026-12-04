@@ -1,8 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// Design base for the new MRX shell. Existing surfaces keep MRXTheme until
-// each one is rebuilt.
+// Design base for the MRX shell.
 QtObject {
     property string mode: "dark" // "dark", "light" or "manga"
     property real scale: 1.0

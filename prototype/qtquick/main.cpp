@@ -2,6 +2,8 @@
 #include <QQuickView>
 #include <QByteArray>
 #include <QUrl>
+#include <QFile>
+#include <QFileInfo>
 #include <QColor>
 #include <QVariant>
 #include <QVariantMap>
@@ -64,6 +66,42 @@ struct Surface {
     QRect rect; // device pixels, window-relative
     int radius = 0;
 };
+
+// The distribution's own logo, read from the running system; MRX ships none.
+// Empty when it cannot be found, and the panel then draws a plain grid mark.
+static QString distroLogoUrl()
+{
+    const QString overridePath = qEnvironmentVariable("MRX_DISTRO_LOGO");
+    if (!overridePath.isEmpty())
+        return QFileInfo(overridePath).isFile() ? QUrl::fromLocalFile(overridePath).toString() : QString();
+
+    QString name;
+    QFile release(QStringLiteral("/etc/os-release"));
+    if (release.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        while (!release.atEnd()) {
+            const QByteArray line = release.readLine().trimmed();
+            if (line.startsWith("LOGO="))
+                name = QString::fromUtf8(line.mid(5)).remove(QLatin1Char('"'));
+        }
+    }
+    if (name.isEmpty() || name.contains(QLatin1Char('/')))
+        return {};
+
+    const QStringList patterns{
+        QStringLiteral("/usr/share/icons/hicolor/scalable/apps/%1.svg"),
+        QStringLiteral("/usr/share/pixmaps/%1.svg"),
+        QStringLiteral("/usr/share/icons/hicolor/256x256/apps/%1.png"),
+        QStringLiteral("/usr/share/icons/hicolor/128x128/apps/%1.png"),
+        QStringLiteral("/usr/share/icons/hicolor/48x48/apps/%1.png"),
+        QStringLiteral("/usr/share/pixmaps/%1.png")
+    };
+    for (const QString &pattern : patterns) {
+        const QString path = pattern.arg(name);
+        if (QFileInfo(path).isFile())
+            return QUrl::fromLocalFile(path).toString();
+    }
+    return {};
+}
 
 // Every visible item named "mrxSurface" with its corner radius.
 QVector<Surface> collectSurfaces(QQuickView *view) {
@@ -507,8 +545,12 @@ private:
         }
         popup_->resize(size);
         popup_->setTransientParent(panel);
+        // The launcher opens under its centred button; System Center sits at the right.
+        const int offset = page == QStringLiteral("launcher")
+                               ? (panel->width() - popup_->width()) / 2
+                               : panel->width() - popup_->width() - 24;
         popup_->setPosition(
-            panel->geometry().x() + qMax(8, panel->width() - popup_->width() - 24),
+            panel->geometry().x() + qMax(8, offset),
             panel->geometry().y() + panel->height() + 12);
         popup_->show();
         if (opaqueShapeFallback_) {
@@ -712,7 +754,7 @@ int main(int argc, char **argv) {
         {QStringLiteral("monitorName"), QString()}
     };
     popup.setTitle("MRX Qt Quick Prototype Popup");
-    popup.setColor(compositingAvailable ? Qt::transparent : QColor("#191b22"));
+    popup.setColor(compositingAvailable ? Qt::transparent : QColor("#0b0b0b"));
     if (popupMode == "popup") {
         popup.setFlags(Qt::Popup | Qt::FramelessWindowHint);
         popup.setOutsideDismissEnabled(true);
@@ -733,7 +775,7 @@ int main(int argc, char **argv) {
     const bool popupNeedsOpaqueShape = !compositingAvailable || !popupHasAlphaVisual;
     popupController->setOpaqueShapeFallback(popupNeedsOpaqueShape);
     if (popupNeedsOpaqueShape) {
-        popup.setColor(QColor("#191b22"));
+        popup.setColor(QColor("#0b0b0b"));
         if (popup.rootObject())
             popup.rootObject()->setProperty("compositingAvailable", false);
         if (!x11.setSurfaceShape(popup.winId(), collectSurfaces(&popup))) {
@@ -843,6 +885,7 @@ int main(int argc, char **argv) {
         });
 
         QVariantMap panelProperties = popupProperties;
+        panelProperties.insert(QStringLiteral("distroLogo"), distroLogoUrl());
         panelProperties.insert(QStringLiteral("panelWidth"), geometry.width());
         panelProperties.insert(QStringLiteral("monitorName"), monitorName);
         panelProperties.insert(QStringLiteral("popupController"),

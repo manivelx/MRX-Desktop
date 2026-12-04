@@ -185,7 +185,7 @@ popup_x="$(xwininfo -id "$popup_id" | awk '/Absolute upper-left X:/ { print $4; 
 popup_y="$(xwininfo -id "$popup_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
 [[ -n "$popup_x" && -n "$popup_y" ]] || { echo "Could not determine popup root coordinates" >&2; exit 1; }
 wait_for_pixel "$((popup_x + 2))" "$((popup_y + 2))" 18 52 86 2 "popup rounded corner reveals the desktop"
-wait_for_pixel "$((popup_x + 12))" "$((popup_y + 140))" 25 29 38 5 "popup translucent fill is alpha-composited"
+wait_for_pixel "$((popup_x + 12))" "$((popup_y + 140))" 12 14 16 5 "popup translucent fill is alpha-composited"
 
 if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
     cat "$qt_log" >&2

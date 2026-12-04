@@ -43,6 +43,10 @@ export QT_DEBUG_PLUGINS=1
 # Keep CI diagnostics deterministic even if the runner injects Qt logging rules.
 unset QT_LOGGING_CONF
 export QT_LOGGING_RULES='default.debug=true;default.info=true;default.warning=true;default.critical=true;*.debug=true;*.info=true;*.warning=true;*.critical=true'
+# Stand-in screen locker: records each start and stays running like a real one.
+export MRX_LOCK_COMMAND="$runtime/fake-locker"
+printf '#!/bin/sh\necho started >>"%s"\nexec sleep 2\n' "$runtime/locker.log" >"$MRX_LOCK_COMMAND"
+chmod +x "$MRX_LOCK_COMMAND"
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME/applications" "$XDG_DATA_DIRS" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 cat > "$XDG_DATA_HOME/applications/mrx-smoke-editor.desktop" <<'DESKTOP'
@@ -380,6 +384,27 @@ if rgb != (0x0b, 0x0b, 0x0b):
 print("PASS: no-compositor panel background pixel is opaque #0b0b0b")
 PY
 "$shape_probe" "$panel_id" 960 42
+# Super+L must work with Num Lock on and must not stack a second locker.
+wait_for_lock_count() {
+    for _ in $(seq 1 50); do
+        [[ -f "$runtime/locker.log" && "$(wc -l <"$runtime/locker.log")" -eq "$1" ]] && return 0
+        sleep 0.1
+    done
+    echo "Expected $1 screen locker start(s)" >&2
+    exit 1
+}
+xdotool key super+l
+wait_for_lock_count 1
+xdotool key super+l
+sleep 0.4
+wait_for_lock_count 1
+sleep 2.2
+xdotool key Num_Lock
+xdotool key super+l
+wait_for_lock_count 2
+xdotool key Num_Lock
+echo "PASS: Super+L starts one screen locker, including with Num Lock on"
+
 xdotool mousemove 640 21 click 1
 CLICK_THROUGH_READY=0
 for _ in $(seq 1 30); do

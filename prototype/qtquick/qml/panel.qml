@@ -6,6 +6,7 @@ import MRX.Probe 1.0
 // define the window shape when it cannot be alpha-composited.
 Item {
     id: root
+    property string distroLogo: ""
     required property var mrxIpc
     required property bool compositingAvailable
     required property var popupController
@@ -121,7 +122,17 @@ Item {
         Accessible.role: Accessible.Button
         Accessible.name: "Applications"
 
+        Image {
+            id: logo
+            anchors.centerIn: parent
+            width: 18
+            height: 18
+            sourceSize: Qt.size(36, 36)
+            fillMode: Image.PreserveAspectFit
+            source: root.distroLogo
+        }
         Grid {
+            visible: logo.status !== Image.Ready
             anchors.centerIn: parent
             columns: 2
             spacing: 3

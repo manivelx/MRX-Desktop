@@ -37,298 +37,200 @@ Item {
         searchInput.forceActiveFocus()
     }
 
-    MRXSurface {
+    // Positions are absolute: both pages have a fixed size set by the host.
+    Rectangle {
+        id: surface
         objectName: "mrxSurface"
-        anchors.fill: parent
-        anchors.margins: 6
-        surfaceRadius: MRXTheme.radiusPopup
-        surfaceColor: root.compositingAvailable ? MRXTheme.elevatedTranslucent : MRXTheme.elevated
-        surfaceBorderWidth: 1
-        surfaceBorderColor: MRXTheme.borderStrong
+        x: 6
+        y: 6
+        width: root.width - 12
+        height: root.height - 12
+        radius: DsTheme.radiusCard
+        color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.93 : 1.0)
+        border.width: 1
+        border.color: DsTheme.outline
 
-        Rectangle {
-            z: 10
-            anchors.fill: parent
-            anchors.margins: 1
-            radius: MRXTheme.radiusPopup
-            color: MRXTheme.elevated
-            opacity: 0
-            NumberAnimation on opacity {
-                id: revealAnimation
-                running: false
-                from: 1
-                to: 0
-                duration: DsTheme.motionSlow
-                easing.type: Easing.OutExpo
-            }
-        }
-
-        Column {
+        Item {
+            id: systemPage
             visible: root.page === "system"
             anchors.fill: parent
-            anchors.margins: 18
-            spacing: 5
 
-            Item {
-                width: parent.width
-                height: 24
+            readonly property string layoutName:
+                root.mrxIpc.settings.window ? root.mrxIpc.settings.window.layout : ""
 
-                Text {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "System Center"
-                    color: MRXTheme.textPrimary
-                    font.pixelSize: MRXTheme.textSection
-                    font.weight: Font.DemiBold
-                }
-
-                Text {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.mrxIpc.connected ? "● CONNECTED" : "● OFFLINE"
-                    color: root.mrxIpc.connected ? MRXTheme.positive : MRXTheme.warning
-                    font.pixelSize: MRXTheme.textMeta
-                    font.weight: Font.DemiBold
-                }
+            DsDotText {
+                x: 12
+                y: 16
+                text: "SYSTEM"
+                pitch: 2.6
             }
-
+            Rectangle {
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                y: 21
+                width: 8
+                height: 8
+                radius: 4
+                color: root.mrxIpc.connected ? DsTheme.ink : DsTheme.accent
+            }
             Text {
-                width: parent.width
-                height: 14
+                x: 12
+                y: 42
+                width: parent.width - 24
                 text: root.mrxIpc.connected
                       ? root.monitorName + "  ·  " + root.mrxIpc.compositor
                       : root.mrxIpc.status
-                color: MRXTheme.textSecondary
-                font.pixelSize: MRXTheme.textSmall
+                color: DsTheme.inkDim
+                font.pixelSize: DsTheme.textSmall
                 elide: Text.ElideRight
             }
-
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: MRXTheme.borderSubtle
+            Text {
+                x: 12
+                y: 66
+                text: "WORKSPACES"
+                color: DsTheme.inkDim
+                font.pixelSize: DsTheme.textMicro
+                font.letterSpacing: 1.4
             }
-
-            Item {
-                width: parent.width
-                height: 14
-
-                Text {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "WORKSPACES"
-                    color: MRXTheme.textMuted
-                    font.pixelSize: MRXTheme.textMeta
-                    font.weight: Font.DemiBold
-                }
-
-                Text {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.mrxIpc.connected ? root.monitorName : "Waiting for WM"
-                    color: MRXTheme.textMuted
-                    font.pixelSize: MRXTheme.textMeta
-                }
-            }
-
             Flow {
-                width: parent.width
-                height: 80
-                spacing: 4
-                flow: Flow.LeftToRight
+                x: 12
+                y: 84
+                width: 324
+                height: 58
+                spacing: 6
 
                 Repeater {
                     model: root.workspaceList
 
-                    delegate: MRXButton {
+                    delegate: DsChip {
                         required property var modelData
                         objectName: "mrxSystemCenterWorkspace"
-                        width: 70
-                        height: 24
+                        width: 60
+                        height: 26
                         label: modelData.name
+                        selected: modelData.active
                         enabled: root.mrxIpc.connected
-                        cornerRadius: MRXTheme.radiusSmall
-                        horizontalPadding: 8
-                        buttonColor: modelData.active ? MRXTheme.accent : MRXTheme.interactive
-                        hoverColor: modelData.active ? MRXTheme.accent : MRXTheme.interactiveHover
-                        pressedColor: MRXTheme.accent
-                        outlineColor: modelData.active ? MRXTheme.accent : MRXTheme.borderStrong
-                        foregroundColor: modelData.active ? MRXTheme.background : MRXTheme.textPrimary
                         onClicked: root.mrxIpc.switchWorkspaceOnMonitor(root.monitorName, modelData.id)
                     }
                 }
             }
-
             Row {
-                width: parent.width
-                height: 42
+                x: 12
+                y: 154
                 spacing: 8
 
-                MRXSurface {
-                    width: (parent.width - 8) / 2
-                    height: parent.height
-                    surfaceRadius: MRXTheme.radiusMedium
-                    surfaceColor: MRXTheme.interactive
-                    surfaceBorderColor: MRXTheme.borderSubtle
+                Repeater {
+                    model: [
+                        { title: "OPEN WINDOWS",
+                          value: root.mrxIpc.connected ? String(root.mrxIpc.windowCount) : "-" },
+                        { title: "ACTIVE WORKSPACE",
+                          value: root.mrxIpc.connected ? String(root.monitorActiveWorkspace) : "-" }
+                    ]
 
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 2
+                    delegate: Rectangle {
+                        id: statCard
+                        required property var modelData
+                        width: 158
+                        height: 52
+                        radius: DsTheme.radiusChip
+                        color: DsTheme.surface2
 
-                        Text {
+                        DsDotText {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: root.mrxIpc.connected ? String(root.mrxIpc.windowCount) : "—"
-                            color: MRXTheme.textPrimary
-                            font.pixelSize: MRXTheme.textTitle
-                            font.weight: Font.DemiBold
+                            y: 9
+                            pitch: 2.8
+                            text: statCard.modelData.value
                         }
-
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: "OPEN WINDOWS"
-                            color: MRXTheme.textMuted
-                            font.pixelSize: MRXTheme.textMeta
-                        }
-                    }
-                }
-
-                MRXSurface {
-                    width: (parent.width - 8) / 2
-                    height: parent.height
-                    surfaceRadius: MRXTheme.radiusMedium
-                    surfaceColor: MRXTheme.interactive
-                    surfaceBorderColor: MRXTheme.borderSubtle
-
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 2
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: root.mrxIpc.connected ? String(root.monitorActiveWorkspace) : "—"
-                            color: MRXTheme.textPrimary
-                            font.pixelSize: MRXTheme.textTitle
-                            font.weight: Font.DemiBold
-                        }
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: "ACTIVE WORKSPACE"
-                            color: MRXTheme.textMuted
-                            font.pixelSize: MRXTheme.textMeta
+                            y: 35
+                            text: statCard.modelData.title
+                            color: DsTheme.inkDim
+                            font.pixelSize: DsTheme.textMicro
+                            font.letterSpacing: 1.4
                         }
                     }
                 }
             }
-
             Row {
-                width: parent.width
-                height: 26
+                x: 12
+                y: 222
                 spacing: 8
 
-                MRXButton {
-                    width: (parent.width - 16) / 3
-                    height: 26
-                    label: "MASTER"
-                    enabled: root.mrxIpc.connected && !!root.mrxIpc.settings.window
-                    cornerRadius: MRXTheme.radiusSmall
-                    horizontalPadding: 4
-                    buttonColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "master-stack" ? MRXTheme.accent : MRXTheme.interactive
-                    hoverColor: MRXTheme.interactiveHover
-                    outlineColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "master-stack" ? MRXTheme.accent : MRXTheme.borderStrong
-                    foregroundColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "master-stack" ? MRXTheme.background : MRXTheme.textPrimary
-                    onClicked: root.mrxIpc.setSetting("window.layout", "master-stack")
-                }
+                Repeater {
+                    model: [
+                        { label: "MASTER", value: "master-stack" },
+                        { label: "MONO", value: "monocle" },
+                        { label: "COLUMNS", value: "columns" }
+                    ]
 
-                MRXButton {
-                    width: (parent.width - 16) / 3
-                    height: 26
-                    label: "MONO"
-                    enabled: root.mrxIpc.connected && !!root.mrxIpc.settings.window
-                    cornerRadius: MRXTheme.radiusSmall
-                    horizontalPadding: 4
-                    buttonColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "monocle" ? MRXTheme.accent : MRXTheme.interactive
-                    hoverColor: MRXTheme.interactiveHover
-                    outlineColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "monocle" ? MRXTheme.accent : MRXTheme.borderStrong
-                    foregroundColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "monocle" ? MRXTheme.background : MRXTheme.textPrimary
-                    onClicked: root.mrxIpc.setSetting("window.layout", "monocle")
-                }
-
-                MRXButton {
-                    width: (parent.width - 16) / 3
-                    height: 26
-                    label: "COLUMNS"
-                    enabled: root.mrxIpc.connected && !!root.mrxIpc.settings.window
-                    cornerRadius: MRXTheme.radiusSmall
-                    horizontalPadding: 4
-                    buttonColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "columns" ? MRXTheme.accent : MRXTheme.interactive
-                    hoverColor: MRXTheme.interactiveHover
-                    outlineColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "columns" ? MRXTheme.accent : MRXTheme.borderStrong
-                    foregroundColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "columns" ? MRXTheme.background : MRXTheme.textPrimary
-                    onClicked: root.mrxIpc.setSetting("window.layout", "columns")
+                    delegate: DsChip {
+                        required property var modelData
+                        width: (324 - 16) / 3
+                        height: 28
+                        label: modelData.label
+                        selected: systemPage.layoutName === modelData.value
+                        enabled: root.mrxIpc.connected && !!root.mrxIpc.settings.window
+                        onClicked: root.mrxIpc.setSetting("window.layout", modelData.value)
+                    }
                 }
             }
         }
 
-        Column {
-            id: launcherColumn
+        Item {
             visible: root.page === "launcher"
             anchors.fill: parent
-            anchors.margins: 18
-            spacing: 8
 
-            Row {
-                width: parent.width
-                height: 24
-                spacing: 8
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Application Launcher"
-                    color: MRXTheme.textPrimary
-                    font.pixelSize: MRXTheme.textSection
-                    font.weight: Font.DemiBold
-                }
-
-                Item { width: 1; height: 1 }
-
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.mrxIpc.connected ? "● READY" : "● OFFLINE"
-                    color: root.mrxIpc.connected ? MRXTheme.positive : MRXTheme.warning
-                    font.pixelSize: MRXTheme.textMeta
-                    font.weight: Font.DemiBold
-                }
+            DsDotText {
+                x: 12
+                y: 16
+                text: "APPS"
+                pitch: 2.6
             }
-
+            Text {
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                y: 19
+                text: root.mrxIpc.connected ? String(root.mrxIpc.applications.length) : "OFFLINE"
+                color: root.mrxIpc.connected ? DsTheme.inkDim : DsTheme.accent
+                font.pixelSize: DsTheme.textSmall
+            }
             Rectangle {
-                width: parent.width
+                x: 12
+                y: 50
+                width: parent.width - 24
                 height: 42
-                radius: MRXTheme.radiusMedium
-                color: MRXTheme.interactive
-                border.width: 1
-                border.color: MRXTheme.borderStrong
+                radius: height / 2
+                color: DsTheme.surface2
+                border.width: searchInput.activeFocus ? 1 : 0
+                border.color: DsTheme.inkFaint
 
-                Text {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 12
+                Rectangle {
+                    x: 16
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Search installed applications…"
-                    visible: searchInput.text.length === 0
-                    color: MRXTheme.textMuted
-                    font.pixelSize: MRXTheme.textBody
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: DsTheme.accent
                 }
-
+                Text {
+                    x: 34
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Search applications"
+                    visible: searchInput.text.length === 0
+                    color: DsTheme.inkDim
+                    font.pixelSize: DsTheme.textBody
+                }
                 TextInput {
                     id: searchInput
                     anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
+                    anchors.leftMargin: 34
+                    anchors.rightMargin: 16
                     verticalAlignment: TextInput.AlignVCenter
-                    color: MRXTheme.textPrimary
-                    selectionColor: MRXTheme.accent
-                    selectedTextColor: MRXTheme.background
-                    font.pixelSize: MRXTheme.textBody
+                    color: DsTheme.ink
+                    selectionColor: DsTheme.accent
+                    selectedTextColor: DsTheme.accentInk
+                    font.pixelSize: DsTheme.textBody
                     clip: true
                     focus: root.page === "launcher"
                     activeFocusOnTab: true
@@ -349,22 +251,21 @@ Item {
                     }
                 }
             }
-
             Text {
-                width: parent.width
-                height: 14
-                text: root.launcherMessage.length > 0
-                      ? root.launcherMessage
-                      : String(root.mrxIpc.applications.length) + " applications · XDG desktop entries"
-                color: MRXTheme.textSecondary
-                font.pixelSize: MRXTheme.textMeta
+                x: 12
+                y: 102
+                width: parent.width - 24
+                text: root.launcherMessage
+                color: DsTheme.inkDim
+                font.pixelSize: DsTheme.textSmall
                 elide: Text.ElideRight
             }
-
             ListView {
                 id: applicationList
-                width: parent.width
-                height: parent.height - 124
+                x: 12
+                y: 122
+                width: parent.width - 24
+                height: parent.height - 152
                 clip: true
                 spacing: 4
                 model: root.mrxIpc.applications
@@ -384,66 +285,63 @@ Item {
                         root.mrxIpc.launchApplication(app.desktop_file_id)
                 }
 
-                delegate: Rectangle {
+                delegate: Item {
                     id: applicationDelegate
                     required property var modelData
                     required property int index
+                    readonly property bool current: ListView.isCurrentItem
                     width: applicationList.width
-                    height: 54
-                    radius: MRXTheme.radiusMedium
-                    color: applicationList.currentIndex === applicationDelegate.index
-                           ? MRXTheme.interactiveHover : MRXTheme.interactive
-                    border.width: 1
-                    border.color: applicationList.currentIndex === index
-                                  ? MRXTheme.borderStrong : MRXTheme.borderSubtle
+                    height: 52
 
                     Rectangle {
+                        anchors.fill: parent
+                        radius: DsTheme.radiusChip
+                        color: DsTheme.surface3
+                        opacity: applicationDelegate.current ? 1 : 0
+
+                        Behavior on opacity { NumberAnimation { duration: DsTheme.motionFast } }
+                    }
+                    Rectangle {
+                        x: 9
+                        anchors.verticalCenter: parent.verticalCenter
                         width: 34
                         height: 34
-                        radius: 11
-                        anchors.left: parent.left
-                        anchors.leftMargin: 9
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: MRXTheme.elevated
-                        border.width: 1
-                        border.color: MRXTheme.borderSubtle
+                        radius: 17
+                        color: applicationDelegate.current ? DsTheme.ink : DsTheme.surface2
 
                         Text {
                             anchors.centerIn: parent
                             text: String(applicationDelegate.modelData.name || "A").charAt(0).toUpperCase()
-                            color: MRXTheme.textPrimary
-                            font.pixelSize: MRXTheme.textBody
+                            color: applicationDelegate.current ? DsTheme.surface : DsTheme.ink
+                            font.pixelSize: DsTheme.textBody
                             font.weight: Font.DemiBold
                         }
                     }
-
                     Column {
                         anchors.left: parent.left
                         anchors.leftMargin: 54
                         anchors.right: parent.right
-                        anchors.rightMargin: 10
+                        anchors.rightMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
 
                         Text {
                             width: parent.width
                             text: applicationDelegate.modelData.name
-                            color: MRXTheme.textPrimary
-                            font.pixelSize: MRXTheme.textBody
-                            font.weight: Font.Medium
+                            color: DsTheme.ink
+                            font.pixelSize: DsTheme.textBody
+                            font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
-
                         Text {
                             width: parent.width
                             text: applicationDelegate.modelData.generic_name
                                   || applicationDelegate.modelData.comment || "Application"
-                            color: MRXTheme.textMuted
-                            font.pixelSize: MRXTheme.textMeta
+                            color: DsTheme.inkDim
+                            font.pixelSize: DsTheme.textSmall
                             elide: Text.ElideRight
                         }
                     }
-
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
@@ -456,23 +354,39 @@ Item {
                     }
                 }
             }
-
             Text {
+                y: 150
                 width: parent.width
-                height: 14
                 visible: root.mrxIpc.applications.length === 0
                 text: root.mrxIpc.connected ? "No matching applications" : "Waiting for MRX WM"
-                color: MRXTheme.textMuted
-                font.pixelSize: MRXTheme.textMeta
+                color: DsTheme.inkDim
+                font.pixelSize: DsTheme.textSmall
                 horizontalAlignment: Text.AlignHCenter
             }
-
             Text {
-                width: parent.width
-                height: 12
-                text: "Type to search · ↑ ↓ to navigate · Enter to launch"
-                color: MRXTheme.textMuted
-                font.pixelSize: MRXTheme.textMeta
+                x: 12
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 10
+                text: "UP DOWN  ·  ENTER  ·  ESC"
+                color: DsTheme.inkDim
+                font.pixelSize: DsTheme.textMicro
+                font.letterSpacing: 1.4
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: surface.radius
+            color: DsTheme.surface
+            opacity: 0
+            NumberAnimation on opacity {
+                id: revealAnimation
+                running: false
+                from: 1
+                to: 0
+                duration: DsTheme.motionSlow
+                easing.type: Easing.OutExpo
             }
         }
 

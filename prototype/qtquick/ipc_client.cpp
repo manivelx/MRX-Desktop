@@ -204,7 +204,13 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
     activeWorkspace_ = focusedMonitor.value(QStringLiteral("active_workspace"))
                            .toInt(snapshot.value(QStringLiteral("active_workspace")).toInt(1));
     compositor_ = snapshot.value(QStringLiteral("compositor")).toString();
-    windowCount_ = snapshot.value(QStringLiteral("windows")).toArray().size();
+    // Docks (this panel among them) are managed clients but not open windows.
+    windowCount_ = 0;
+    const QJsonArray windows = snapshot.value(QStringLiteral("windows")).toArray();
+    for (const QJsonValue &window : windows) {
+        if (!window.toObject().value(QStringLiteral("dock")).toBool())
+            ++windowCount_;
+    }
     sequence_ = static_cast<qulonglong>(qMax<qint64>(0, sequence));
     settings_ = snapshot.value(QStringLiteral("settings")).toObject().toVariantMap();
 

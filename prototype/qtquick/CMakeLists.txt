@@ -20,9 +20,6 @@ qt_add_executable(mrx-qtquick-probe
     ipc_client.h
 )
 
-set_source_files_properties(qml/MRXTheme.qml PROPERTIES
-    QT_QML_SINGLETON_TYPE TRUE
-)
 
 set_source_files_properties(qml/panel.qml PROPERTIES
     QT_RESOURCE_ALIAS panel.qml
@@ -39,6 +36,9 @@ set_source_files_properties(qml/design/DsTheme.qml PROPERTIES
 )
 set_source_files_properties(qml/design/DsDotText.qml PROPERTIES
     QT_RESOURCE_ALIAS DsDotText.qml
+)
+set_source_files_properties(qml/design/DsChip.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsChip.qml
 )
 set_source_files_properties(qml/design/DsTile.qml PROPERTIES
     QT_RESOURCE_ALIAS DsTile.qml
@@ -57,13 +57,11 @@ qt_add_qml_module(mrx-qtquick-probe
     URI MRX.Probe
     VERSION 1.0
     QML_FILES
-        qml/MRXTheme.qml
-        qml/MRXSurface.qml
-        qml/MRXButton.qml
         qml/panel.qml
         qml/popup.qml
         qml/design/DsTheme.qml
         qml/design/DsDotText.qml
+        qml/design/DsChip.qml
         qml/design/DsTile.qml
         qml/design/DsToggle.qml
         qml/design/DsDotSlider.qml

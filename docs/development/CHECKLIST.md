@@ -9,8 +9,12 @@
 - [x] Step 3: 42 px island top bar (workspaces, applications button, dot-matrix clock, system button). Strut is now 42 px. No hardware readings, media or tray: no backend yet.
 - [x] First motion: sliding workspace underline and popup content reveal. Visual timing is not tested; GT 740 performance unverified.
 - [x] Manga wallpapers added under `assets/wallpapers/` with the upstream licence. Not yet applied by MRX.
-- [ ] Rebuild System Center and launcher with the new design base.
-- [ ] Wallpaper setting; dock; lock action that calls the user's existing locker without modifying it (command needed). SDDM/Orbital login stays untouched.
+- [x] System Center and launcher rebuilt with the design base; the old `MRXTheme`/`MRXSurface`/`MRXButton` files are removed. The launcher opens centred under its button. Xvfb smoke and xcompmgr pixel test (local, Qt 6.4).
+- [x] Super+L starts the user's existing locker (`~/.scripts/lock-orbital`, or `MRX_LOCK_COMMAND`; empty disables it) without a shell, one instance at a time. Smoke-tested with a stand-in; the real Orbital locker under MRX is untested.
+- [x] Fixed: Super shortcuts did not fire with Num Lock or Caps Lock on.
+- [x] Fixed: "open windows" counted the panel and other docks.
+- [x] The applications button shows the distribution logo named by `/etc/os-release` `LOGO=`, read from the system at runtime (`MRX_DISTRO_LOGO` overrides); a grid mark is the fallback. The real CachyOS logo path is unverified.
+- [ ] Wallpaper setting; dock; notifications; widgets; settings. SDDM/Orbital login stays untouched.
 
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)
 

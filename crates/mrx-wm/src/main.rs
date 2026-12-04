@@ -15,6 +15,29 @@ struct WorkspaceAtoms {
 }
 
 #[derive(Debug)] enum Action { Switch(u32), SwitchMonitor(String,u32), Relative(i32), Focus(u32), Close(u32), Move(u32,u32), MoveMonitor(u32,String,u32), Set(String,serde_json::Value), Reload, UndoSettings, ResetSettings, ExportProfile(String), ImportProfile(String), LaunchApplication{desktop_file_id:String,name:String,argv:Vec<OsString>}, Shutdown, Operation(u64,Box<Action>) }
+// The screen locker is whatever the user already has; MRX only starts it.
+// MRX_LOCK_COMMAND overrides the default. It is run directly, without a shell.
+fn lock_program()->Option<PathBuf> {
+    if let Some(path)=std::env::var_os("MRX_LOCK_COMMAND") { return (!path.is_empty()).then(||PathBuf::from(path)); }
+    std::env::var_os("HOME").map(|home|PathBuf::from(home).join(".scripts/lock-orbital"))
+}
+
+fn lock_screen(running:&mut Option<Child>) {
+    if let Some(child)=running { if matches!(child.try_wait(),Ok(None)) { return; } }
+    let Some(program)=lock_program() else { warn!("screen locking is disabled: MRX_LOCK_COMMAND is empty or HOME is unset"); return; };
+    match Command::new(&program).spawn() {
+        Ok(child)=>*running=Some(child),
+        Err(error)=>warn!(program=%program.display(),%error,"could not start the screen locker"),
+    }
+}
+
+// X key grabs match modifiers exactly, so Num Lock and Caps Lock need their own grabs.
+fn grab_super_key(conn:&RustConnection,root:Window,key:u8) {
+    for locks in [ModMask::from(0u16),ModMask::LOCK,ModMask::M2,ModMask::LOCK|ModMask::M2] {
+        let _=conn.grab_key(false,root,ModMask::M4|locks,key,GrabMode::ASYNC,GrabMode::ASYNC);
+    }
+}
+
 fn runtime_dir()->PathBuf { std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(||PathBuf::from(format!("/tmp/mrx-{}",std::env::var("USER").unwrap_or_else(|_|"user".into())))) }
 
 /// Queue an asynchronous WM operation and return its stable operation ID.
@@ -1063,10 +1086,9 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
    arrange(&conn,root,&s);
  }
  let (tx,rx)=mpsc::channel(); let ipc_state=state.clone(); thread::spawn(move||if let Err(e)=serve_ipc(ipc_state,tx){warn!(error=%e,"IPC server stopped")});
- for key in 10..=18u8 { let _=conn.grab_key(false,root,ModMask::M4,key,GrabMode::ASYNC,GrabMode::ASYNC); }
- let _=conn.grab_key(false,root,ModMask::M4,24,GrabMode::ASYNC,GrabMode::ASYNC); // Super+Q closes focused window
- let _=conn.grab_key(false,root,ModMask::M4,113,GrabMode::ASYNC,GrabMode::ASYNC); // Super+Left
- let _=conn.grab_key(false,root,ModMask::M4,114,GrabMode::ASYNC,GrabMode::ASYNC); // Super+Right
+ // 10..=18: Super+1..9; 24: Super+Q; 46: Super+L; 113/114: Super+Left/Right.
+ for key in (10..=18u8).chain([24,46,113,114]) { grab_super_key(&conn,root,key); }
+ let mut locker:Option<Child>=None;
  conn.change_property32(xproto::PropMode::REPLACE,root,current,AtomEnum::CARDINAL,&[0])?;
  // Client lists were already published after startup adoption; do not erase them here.
  conn.flush()?; info!("MRX X11 window manager started");
@@ -1492,7 +1514,9 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
        }
      }, Some(Event::KeyPress(e))=>{
         let key=e.detail;
-        if (10..=18).contains(&key) {
+        if key==46 {
+            lock_screen(&mut locker);
+        } else if (10..=18).contains(&key) {
             let mut s=state.lock().unwrap();
             for w in s.clients.values_mut(){w.focused=false;}
             switch_focused_workspace(&conn,root,&mut s,(key-9) as u32,None,workspace_atoms);
@@ -1723,6 +1747,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
          }
        }
      }, Some(_) =>{}, None=>thread::sleep(Duration::from_millis(8)) }
+   if let Some(child)=locker.as_mut() { if !matches!(child.try_wait(),Ok(None)) { locker=None; } }
    // Reap launched applications without blocking the WM event loop. Child
    // handles are polled alongside X11 events and completed records are bounded.
    {

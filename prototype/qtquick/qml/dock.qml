@@ -6,7 +6,7 @@ import MRX.Probe 1.0
 Item {
     id: root
 
-    required property QtObject mrxIpc
+    required property var mrxIpc
     required property bool compositingAvailable
     property var items: []
 
@@ -70,7 +70,7 @@ Item {
                     color: cell.modelData.focused ? DsTheme.accent : DsTheme.inkFaint
 
                     Behavior on width {
-                        NumberAnimation { duration: DsTheme.motionMed; easing.type: Easing.OutExpo }
+                        NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutExpo }
                     }
                 }
                 MouseArea {

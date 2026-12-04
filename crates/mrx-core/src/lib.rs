@@ -7,6 +7,7 @@ pub mod applications;
 pub mod desktop_exec;
 pub mod layout;
 
+use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,

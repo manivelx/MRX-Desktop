@@ -8,7 +8,7 @@ ctl="$root/target/debug/mrxctl"
 for file in "$binary" "$wm" "$ctl"; do
     [[ -x "$file" ]] || { echo "Required executable is missing: $file" >&2; exit 1; }
 done
-for command_name in xvfb-run xcompmgr xsetroot xdotool xwininfo xrandr timeout cc; do
+for command_name in xvfb-run xcompmgr xdotool xwininfo xrandr timeout cc; do
     command -v "$command_name" >/dev/null || {
         echo "Required compositor visual-test command is missing: $command_name" >&2
         exit 1
@@ -18,15 +18,18 @@ done
 runtime="$(mktemp -d)"
 trap 'rm -rf "$runtime"' EXIT
 pixel_probe="$runtime/x11-root-pixel-check"
+background_probe="$runtime/x11-root-background"
 cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-root-pixel-check.c" -lX11 -lXcomposite -o "$pixel_probe"
+cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-root-background.c" -lX11 -o "$background_probe"
 
-xvfb-run -a -s "-screen 0 1920x1080x24" bash -s -- "$binary" "$wm" "$ctl" "$runtime" "$pixel_probe" <<'MRX_COMPOSITOR_SCRIPT'
+xvfb-run -a -s "-screen 0 1920x1080x24" bash -s -- "$binary" "$wm" "$ctl" "$runtime" "$pixel_probe" "$background_probe" <<'MRX_COMPOSITOR_SCRIPT'
 set -Eeuo pipefail
 binary="$1"
 wm="$2"
 ctl="$3"
 runtime="$4"
 pixel_probe="$5"
+background_probe="$6"
 
 export XDG_RUNTIME_DIR="$runtime/runtime"
 export XDG_DATA_HOME="$runtime/data"
@@ -39,15 +42,29 @@ unset QT_LOGGING_CONF
 export QT_LOGGING_RULES='default.debug=true;default.info=true;default.warning=true;default.critical=true;*.debug=true;*.info=true;*.warning=true;*.critical=true'
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_DATA_DIRS" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
-xsetroot -solid '#123456'
 
+# xcompmgr reads the conventional root wallpaper pixmap properties. A solid
+# root background pixel alone is not a compositor wallpaper fixture.
+"$background_probe" "#123456" >"$runtime/root-background.log" 2>&1 &
+background_pid=$!
+for _ in $(seq 1 50); do
+    if grep -Fq "READY:" "$runtime/root-background.log"; then break; fi
+    if ! kill -0 "$background_pid" 2>/dev/null; then cat "$runtime/root-background.log" >&2; exit 1; fi
+    sleep 0.1
+done
+grep -Fq "READY:" "$runtime/root-background.log" || {
+    cat "$runtime/root-background.log" >&2
+    echo "Root wallpaper pixmap fixture did not become ready" >&2
+    exit 1
+}
 wm_log="$runtime/wm.log"
 qt_log="$runtime/qt-compositor.log"
 wm_pid=""
 compositor_pid=""
 qt_pid=""
+background_pid=""
 cleanup() {
-    for pid in "$qt_pid" "$compositor_pid" "$wm_pid"; do
+    for pid in "$qt_pid" "$compositor_pid" "$wm_pid" "$background_pid"; do
         if [[ -n "$pid" ]]; then
             kill "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true

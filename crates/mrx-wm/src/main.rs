@@ -1964,6 +1964,22 @@ fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<(
 mod monitor_tests {
     use super::*;
 
+    fn focus_test_state(enabled: bool) -> State {
+        State {
+            settings: Settings {
+                window: mrx_core::WindowSettings {
+                    focus_follows_pointer: enabled,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            monitors: monitors(),
+            focused_monitor: "DP-1".into(),
+            active_by_monitor: BTreeMap::from([("DP-1".into(), 1)]),
+            ..Default::default()
+        }
+    }
+
     fn monitors() -> Vec<MonitorInfo> {
         vec![
             MonitorInfo { name: "DP-1".into(), x: 0, y: 0, width: 1920, height: 1080, focused: true, active_workspace: 1 },
@@ -1974,21 +1990,14 @@ mod monitor_tests {
 
     #[test]
     fn focus_follows_pointer_is_disabled_by_default() {
-        let mut state = State::default();
-        state.monitors = monitors();
-        state.focused_monitor = "DP-1".into();
-        state.active_by_monitor.insert("DP-1".into(), 1);
+        let mut state = focus_test_state(false);
         state.clients.insert(42, WindowInfo { id: 42, monitor: "DP-1".into(), workspace: 1, ..Default::default() });
         assert_eq!(pointer_focus_target(&state, 42), None);
     }
 
     #[test]
     fn focus_follows_pointer_targets_visible_non_dock_windows() {
-        let mut state = State::default();
-        state.settings.window.focus_follows_pointer = true;
-        state.monitors = monitors();
-        state.focused_monitor = "DP-1".into();
-        state.active_by_monitor.insert("DP-1".into(), 1);
+        let mut state = focus_test_state(true);
         state.clients.insert(42, WindowInfo { id: 42, monitor: "DP-1".into(), workspace: 1, ..Default::default() });
         assert_eq!(pointer_focus_target(&state, 42), Some(42));
         state.clients.get_mut(&42).unwrap().dock = true;
@@ -2003,11 +2012,7 @@ mod monitor_tests {
 
     #[test]
     fn focus_follows_pointer_redirects_parent_to_visible_modal_descendant() {
-        let mut state = State::default();
-        state.settings.window.focus_follows_pointer = true;
-        state.monitors = monitors();
-        state.focused_monitor = "DP-1".into();
-        state.active_by_monitor.insert("DP-1".into(), 1);
+        let mut state = focus_test_state(true);
         state.clients.insert(42, WindowInfo { id: 42, monitor: "DP-1".into(), workspace: 1, ..Default::default() });
         state.clients.insert(43, WindowInfo { id: 43, monitor: "DP-1".into(), workspace: 1, transient_for: 42, modal: true, ..Default::default() });
         state.client_order = vec![42, 43];

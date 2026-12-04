@@ -19,7 +19,7 @@ Item {
         return 1
     }
     width: page === "launcher" ? 420 : 360
-    height: page === "launcher" ? 500 : 280
+    height: page === "launcher" ? 500 : 320
 
     // Content reveal on each show and page change. The surface itself does not
     // move, because its geometry defines the X11 shape.
@@ -172,6 +172,30 @@ Item {
                         selected: systemPage.layoutName === modelData.value
                         enabled: root.mrxIpc.connected && !!root.mrxIpc.settings.window
                         onClicked: root.mrxIpc.setSetting("window.layout", modelData.value)
+                    }
+                }
+            }
+            Row {
+                x: 12
+                y: 262
+                spacing: 8
+
+                Repeater {
+                    model: [
+                        { label: "DARK", value: "manga-dark" },
+                        { label: "LIGHT", value: "manga-light" },
+                        { label: "NO WALL", value: "none" }
+                    ]
+
+                    delegate: DsChip {
+                        required property var modelData
+                        width: (324 - 16) / 3
+                        height: 28
+                        label: modelData.label
+                        selected: !!root.mrxIpc.settings.appearance
+                                  && root.mrxIpc.settings.appearance.wallpaper === modelData.value
+                        enabled: root.mrxIpc.connected && !!root.mrxIpc.settings.appearance
+                        onClicked: root.mrxIpc.setSetting("appearance.wallpaper", modelData.value)
                     }
                 }
             }

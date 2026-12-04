@@ -973,14 +973,17 @@ fn read_transient_for(conn: &RustConnection, window: Window) -> Option<Window> {
         .reply().ok()?.value32()?.next().filter(|parent|*parent!=window)
 }
 
-fn is_dock_window(conn: &RustConnection, window: Window, window_type_atom: u32, dock_atom: u32) -> bool {
+fn has_window_type(conn: &RustConnection, window: Window, window_type_atom: u32, wanted: u32) -> bool {
     conn.get_property(false,window,window_type_atom,AtomEnum::ATOM,0,16).ok()
         .and_then(|cookie|cookie.reply().ok())
-        .and_then(|reply|reply.value32().map(|mut atoms|atoms.any(|atom|atom==dock_atom)))
+        .and_then(|reply|reply.value32().map(|mut atoms|atoms.any(|atom|atom==wanted)))
         .unwrap_or(false)
 }
+fn lower_window(conn:&RustConnection,window:Window) {
+    let _=conn.configure_window(window,&ConfigureWindowAux::new().stack_mode(xproto::StackMode::BELOW));
+}
 fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init(); let (conn,screen_num)=x11rb::connect(None).context("cannot connect to X11 display")?; let screen=&conn.setup().roots[screen_num]; let root=screen.root; conn.change_window_attributes(root,&ChangeWindowAttributesAux::new().event_mask(EventMask::SUBSTRUCTURE_REDIRECT|EventMask::SUBSTRUCTURE_NOTIFY|EventMask::PROPERTY_CHANGE|EventMask::BUTTON_PRESS)).context("another window manager may already own SubstructureRedirect")?.check()?;
- let supported=intern(&conn,"_NET_SUPPORTED")?; let wmcheck=intern(&conn,"_NET_SUPPORTING_WM_CHECK")?; let name=intern(&conn,"_NET_WM_NAME")?; let utf8=intern(&conn,"UTF8_STRING")?; let current=intern(&conn,"_NET_CURRENT_DESKTOP")?; let count=intern(&conn,"_NET_NUMBER_OF_DESKTOPS")?; let clientlist=intern(&conn,"_NET_CLIENT_LIST")?; let clientlist_stacking=intern(&conn,"_NET_CLIENT_LIST_STACKING")?; let desktop=intern(&conn,"_NET_WM_DESKTOP")?; let wm_protocols=intern(&conn,"WM_PROTOCOLS")?; let wm_hints=intern(&conn,"WM_HINTS")?; let wm_normal_hints=intern(&conn,"WM_NORMAL_HINTS")?; let net_wm_window_type=intern(&conn,"_NET_WM_WINDOW_TYPE")?; let net_wm_window_type_dock=intern(&conn,"_NET_WM_WINDOW_TYPE_DOCK")?; let net_wm_strut=intern(&conn,"_NET_WM_STRUT")?; let net_wm_strut_partial=intern(&conn,"_NET_WM_STRUT_PARTIAL")?; let wm_delete=intern(&conn,"WM_DELETE_WINDOW")?; let wm_take_focus=intern(&conn,"WM_TAKE_FOCUS")?; let wm_state=intern(&conn,"WM_STATE")?; let net_close=intern(&conn,"_NET_CLOSE_WINDOW")?; let net_active=intern(&conn,"_NET_ACTIVE_WINDOW")?; let net_wm_state=intern(&conn,"_NET_WM_STATE")?; let net_wm_state_fullscreen=intern(&conn,"_NET_WM_STATE_FULLSCREEN")?; let net_wm_state_hidden=intern(&conn,"_NET_WM_STATE_HIDDEN")?; let wm_change_state=intern(&conn,"WM_CHANGE_STATE")?; let net_wm_state_maximized_horz=intern(&conn,"_NET_WM_STATE_MAXIMIZED_HORZ")?; let net_wm_state_maximized_vert=intern(&conn,"_NET_WM_STATE_MAXIMIZED_VERT")?; let net_wm_state_above=intern(&conn,"_NET_WM_STATE_ABOVE")?; let net_wm_state_below=intern(&conn,"_NET_WM_STATE_BELOW")?; let net_wm_state_modal=intern(&conn,"_NET_WM_STATE_MODAL")?; let wm_transient_for=intern(&conn,"WM_TRANSIENT_FOR")?; let net_desktop_names=intern(&conn,"_NET_DESKTOP_NAMES")?; let net_workarea=intern(&conn,"_NET_WORKAREA")?; let net_viewport=intern(&conn,"_NET_DESKTOP_VIEWPORT")?; let net_geometry=intern(&conn,"_NET_DESKTOP_GEOMETRY")?; let net_active_window=intern(&conn,"_NET_ACTIVE_WINDOW")?; let workspace_atoms=WorkspaceAtoms{current,wm_state,net_wm_state,net_wm_state_hidden,net_active_window};
+ let supported=intern(&conn,"_NET_SUPPORTED")?; let wmcheck=intern(&conn,"_NET_SUPPORTING_WM_CHECK")?; let name=intern(&conn,"_NET_WM_NAME")?; let utf8=intern(&conn,"UTF8_STRING")?; let current=intern(&conn,"_NET_CURRENT_DESKTOP")?; let count=intern(&conn,"_NET_NUMBER_OF_DESKTOPS")?; let clientlist=intern(&conn,"_NET_CLIENT_LIST")?; let clientlist_stacking=intern(&conn,"_NET_CLIENT_LIST_STACKING")?; let desktop=intern(&conn,"_NET_WM_DESKTOP")?; let wm_protocols=intern(&conn,"WM_PROTOCOLS")?; let wm_hints=intern(&conn,"WM_HINTS")?; let wm_normal_hints=intern(&conn,"WM_NORMAL_HINTS")?; let net_wm_window_type=intern(&conn,"_NET_WM_WINDOW_TYPE")?; let net_wm_window_type_dock=intern(&conn,"_NET_WM_WINDOW_TYPE_DOCK")?; let net_wm_window_type_desktop=intern(&conn,"_NET_WM_WINDOW_TYPE_DESKTOP")?; let net_wm_strut=intern(&conn,"_NET_WM_STRUT")?; let net_wm_strut_partial=intern(&conn,"_NET_WM_STRUT_PARTIAL")?; let wm_delete=intern(&conn,"WM_DELETE_WINDOW")?; let wm_take_focus=intern(&conn,"WM_TAKE_FOCUS")?; let wm_state=intern(&conn,"WM_STATE")?; let net_close=intern(&conn,"_NET_CLOSE_WINDOW")?; let net_active=intern(&conn,"_NET_ACTIVE_WINDOW")?; let net_wm_state=intern(&conn,"_NET_WM_STATE")?; let net_wm_state_fullscreen=intern(&conn,"_NET_WM_STATE_FULLSCREEN")?; let net_wm_state_hidden=intern(&conn,"_NET_WM_STATE_HIDDEN")?; let wm_change_state=intern(&conn,"WM_CHANGE_STATE")?; let net_wm_state_maximized_horz=intern(&conn,"_NET_WM_STATE_MAXIMIZED_HORZ")?; let net_wm_state_maximized_vert=intern(&conn,"_NET_WM_STATE_MAXIMIZED_VERT")?; let net_wm_state_above=intern(&conn,"_NET_WM_STATE_ABOVE")?; let net_wm_state_below=intern(&conn,"_NET_WM_STATE_BELOW")?; let net_wm_state_modal=intern(&conn,"_NET_WM_STATE_MODAL")?; let wm_transient_for=intern(&conn,"WM_TRANSIENT_FOR")?; let net_desktop_names=intern(&conn,"_NET_DESKTOP_NAMES")?; let net_workarea=intern(&conn,"_NET_WORKAREA")?; let net_viewport=intern(&conn,"_NET_DESKTOP_VIEWPORT")?; let net_geometry=intern(&conn,"_NET_DESKTOP_GEOMETRY")?; let net_active_window=intern(&conn,"_NET_ACTIVE_WINDOW")?; let workspace_atoms=WorkspaceAtoms{current,wm_state,net_wm_state,net_wm_state_hidden,net_active_window};
  let atoms=[net_active,net_close,desktop,current,count,clientlist,clientlist_stacking,net_wm_state,net_wm_state_fullscreen,net_wm_state_hidden,net_wm_state_maximized_horz,net_wm_state_maximized_vert,net_wm_state_above,net_wm_state_below,net_wm_state_modal,net_desktop_names,net_workarea,net_viewport,net_geometry,net_wm_window_type,net_wm_window_type_dock,net_wm_strut,net_wm_strut_partial]; conn.change_property32(xproto::PropMode::REPLACE,root,supported,AtomEnum::ATOM,&atoms)?; conn.change_property8(xproto::PropMode::REPLACE,root,name,utf8,b"MRX Rust Desktop")?; let check=conn.generate_id()?; conn.create_window(x11rb::COPY_DEPTH_FROM_PARENT,check,root,0,0,1,1,0,xproto::WindowClass::INPUT_OUTPUT,0,&xproto::CreateWindowAux::new())?; conn.change_property32(xproto::PropMode::REPLACE,root,wmcheck,AtomEnum::WINDOW,&[check])?; conn.change_property32(xproto::PropMode::REPLACE,check,wmcheck,AtomEnum::WINDOW,&[check])?; conn.change_property8(xproto::PropMode::REPLACE,check,name,utf8,b"MRX Rust Desktop")?;
  let mut monitors = discover_monitors(&conn, root, screen.width_in_pixels, screen.height_in_pixels);
   let primary = monitors.iter().find(|m| m.focused).or_else(|| monitors.first()).map(|m| m.name.clone()).unwrap_or_default();
@@ -1015,10 +1018,11 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
      if window==check { continue; }
      let attributes=match conn.get_window_attributes(window)?.reply() { Ok(value)=>value, Err(_)=>continue };
      if attributes.override_redirect { continue; }
+     if has_window_type(&conn,window,net_wm_window_type,net_wm_window_type_desktop) { lower_window(&conn,window); continue; }
      let geometry=match conn.get_geometry(window)?.reply() { Ok(value)=>value, Err(_)=>continue };
      let title=conn.get_property(false,window,AtomEnum::WM_NAME,AtomEnum::STRING,0,1024)?.reply()?.value;
      let size_hints = read_size_hints(&conn, window);
-     let dock = is_dock_window(&conn,window,net_wm_window_type,net_wm_window_type_dock);
+     let dock = has_window_type(&conn,window,net_wm_window_type,net_wm_window_type_dock);
      let transient_for=read_transient_for(&conn,window).unwrap_or(0);
      let floating = dock || transient_for!=0 || has_fixed_size(size_hints.as_ref());
      let title=String::from_utf8_lossy(&title).into_owned();
@@ -1396,7 +1400,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
                 }
             }
             if e.atom == net_wm_strut || e.atom == net_wm_strut_partial || e.atom == net_wm_window_type {
-                let dock = is_dock_window(&conn,e.window,net_wm_window_type,net_wm_window_type_dock);
+                let dock = has_window_type(&conn,e.window,net_wm_window_type,net_wm_window_type_dock);
                 if dock {
                     if let Some(strut)=read_dock_strut(&conn,e.window,net_wm_strut_partial,net_wm_strut) { s.docks.insert(e.window,strut); }
                     else { s.docks.remove(&e.window); }
@@ -1449,12 +1453,18 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
          }
      }, Some(Event::MapRequest(e))=>{
         info!(window=e.window,"received X11 MapRequest");
+        // Desktop windows (the wallpaper) stay at the bottom and are not managed clients.
+        if has_window_type(&conn,e.window,net_wm_window_type,net_wm_window_type_desktop) {
+            lower_window(&conn,e.window);
+            if let Err(error)=conn.map_window(e.window) { warn!(window=e.window,%error,"failed to map desktop window"); }
+            continue;
+        }
         let mut s=state.lock().unwrap();
         if let Err(error)=conn.map_window(e.window) { warn!(window=e.window,%error,"failed to map requested client"); continue; }
         let _=conn.configure_window(e.window,&ConfigureWindowAux::new().border_width(s.settings.appearance.border_width));
         let g=match conn.get_geometry(e.window) { Ok(cookie)=>match cookie.reply(){Ok(geometry)=>geometry,Err(error)=>{warn!(window=e.window,%error,"failed to query requested client geometry");continue;}},Err(error)=>{warn!(window=e.window,%error,"failed to request client geometry");continue;} };
         let size_hints = read_size_hints(&conn, e.window);
-         let dock = is_dock_window(&conn,e.window,net_wm_window_type,net_wm_window_type_dock);
+         let dock = has_window_type(&conn,e.window,net_wm_window_type,net_wm_window_type_dock);
          let transient_for=read_transient_for(&conn,e.window).unwrap_or(0);
          let initial_states=read_atom_list(&conn,e.window,net_wm_state);
          let modal=initial_states.contains(&net_wm_state_modal);
@@ -1469,7 +1479,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
         let ws=active_workspace_for(&s,&assigned_monitor);
         s.clients.insert(e.window,WindowInfo{id:e.window,title,class:String::new(),workspace:ws,monitor:assigned_monitor,x:g.x as i32,y:g.y as i32,width:g.width as u32,height:g.height as u32,focused:!dock,floating,urgent:read_urgent_hint(&conn,e.window),dock,transient_for,modal,..Default::default()});
         let _=conn.change_window_attributes(e.window,&ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE | EventMask::ENTER_WINDOW));
-        if is_dock_window(&conn,e.window,net_wm_window_type,net_wm_window_type_dock) {
+        if has_window_type(&conn,e.window,net_wm_window_type,net_wm_window_type_dock) {
             if let Some(strut)=read_dock_strut(&conn,e.window,net_wm_strut_partial,net_wm_strut) { s.docks.insert(e.window,strut); }
         }
         if !dock {
@@ -1972,6 +1982,7 @@ fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<(
         "appearance.border_width" => candidate.appearance.border_width = u32::try_from(value.as_u64().context("expected non-negative integer")?).context("border width is too large")?,
         "appearance.panel_opacity" => candidate.appearance.panel_opacity = value.as_f64().context("expected number")? as f32,
         "appearance.theme" => candidate.appearance.theme = value.as_str().context("expected string")?.to_owned(),
+        "appearance.wallpaper" => candidate.appearance.wallpaper = value.as_str().context("expected string")?.to_owned(),
         "appearance.accent" => candidate.appearance.accent = value.as_str().context("expected string")?.to_owned(),
         "window.layout" => candidate.window.layout = value.as_str().context("expected string")?.to_owned(),
         "window.focus_follows_pointer" => candidate.window.focus_follows_pointer = value.as_bool().context("expected boolean")?,

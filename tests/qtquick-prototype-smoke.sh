@@ -49,6 +49,8 @@ printf '#!/bin/sh\necho started >>"%s"\nexec sleep 2\n' "$runtime/locker.log" >"
 chmod +x "$MRX_LOCK_COMMAND"
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME/applications" "$XDG_DATA_DIRS" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
+# Pixel and click-through checks need the bare root window.
+printf '[appearance]\nwallpaper = "none"\n' >"$MRX_CONFIG_HOME/settings.toml"
 cat > "$XDG_DATA_HOME/applications/mrx-smoke-editor.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -546,7 +548,7 @@ wait_for_log "[MRX-POPUP] shown mode= popup"
 wait_for_log "[MRX-POPUP] grabs pointer= true"
 
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
-"$shape_probe" "$popup_id" 360 280
+"$shape_probe" "$popup_id" 360 320
 echo "PASS: no-compositor popup bounding shape clips square corners and preserves its centre"
 xwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {
     xwininfo -id "$popup_id"
@@ -625,6 +627,27 @@ PY
 xdotool mousemove --window "$popup_id" 78 242 click 1
 wait_for_layout master-stack
 echo "PASS: System Center can restore the master-stack layout"
+
+# Choosing a wallpaper creates desktop-type windows that MRX does not manage.
+xdotool mousemove --window "$popup_id" 78 282 click 1
+wait_for_log "[MRX-WALLPAPER] monitor="
+wallpaper_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Wallpaper$' | head -n1)"
+xprop -id "$wallpaper_id" _NET_WM_WINDOW_TYPE | grep -q _NET_WM_WINDOW_TYPE_DESKTOP
+printf -v wallpaper_hex '0x%x' "$wallpaper_id"
+if xprop -root _NET_CLIENT_LIST | grep -qiw "$wallpaper_hex"; then
+    echo "Wallpaper window was managed as a client" >&2
+    exit 1
+fi
+xdotool mousemove --window "$popup_id" 282 282 click 1
+for _ in $(seq 1 50); do
+    xdotool search --name '^MRX Wallpaper$' >/dev/null 2>&1 || break
+    sleep 0.1
+done
+if xdotool search --name '^MRX Wallpaper$' >/dev/null 2>&1; then
+    echo "Wallpaper windows were not removed" >&2
+    exit 1
+fi
+echo "PASS: wallpaper setting creates and removes unmanaged desktop windows"
 
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"

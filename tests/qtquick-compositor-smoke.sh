@@ -42,6 +42,7 @@ unset QT_LOGGING_CONF
 export QT_LOGGING_RULES='default.debug=true;default.info=true;default.warning=true;default.critical=true;*.debug=true;*.info=true;*.warning=true;*.critical=true'
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" "$XDG_DATA_DIRS" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
+printf '[appearance]\nwallpaper = "none"\n' >"$MRX_CONFIG_HOME/settings.toml"
 
 # xcompmgr reads the conventional root wallpaper pixmap properties. A solid
 # root background pixel alone is not a compositor wallpaper fixture.

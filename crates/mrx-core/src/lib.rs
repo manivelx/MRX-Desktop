@@ -58,6 +58,8 @@ pub struct AppearanceSettings {
     pub panel_opacity: f32,
     pub gaps: u32,
     pub border_width: u32,
+    /// "manga-dark", "manga-light", "none" or an absolute image path.
+    pub wallpaper: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -98,6 +100,7 @@ impl Default for AppearanceSettings {
             panel_opacity: 0.94,
             gaps: 8,
             border_width: 2,
+            wallpaper: "manga-dark".into(),
         }
     }
 }
@@ -240,6 +243,12 @@ impl Settings {
                 && self.appearance.accent.starts_with('#')
                 && self.appearance.accent[1..].bytes().all(|b| b.is_ascii_hexdigit()),
             "accent must be a six-digit hexadecimal color"
+        );
+        let wallpaper = self.appearance.wallpaper.as_str();
+        anyhow::ensure!(
+            matches!(wallpaper, "manga-dark" | "manga-light" | "none")
+                || (wallpaper.starts_with('/') && wallpaper.len() <= 4096),
+            "wallpaper must be manga-dark, manga-light, none or an absolute path"
         );
         Ok(())
     }
@@ -902,5 +911,23 @@ mod tests {
         settings = Settings::default();
         settings.appearance.accent = "not-a-color".into();
         assert!(settings.validate().is_err());
+    }
+}
+
+#[cfg(test)]
+mod wallpaper_tests {
+    use super::*;
+
+    #[test]
+    fn wallpaper_accepts_builtins_and_absolute_paths_only() {
+        let mut settings = Settings::default();
+        for value in ["manga-dark", "manga-light", "none", "/home/user/wall.png"] {
+            settings.appearance.wallpaper = value.into();
+            assert!(settings.validate().is_ok(), "{value}");
+        }
+        for value in ["", "wall.png", "https://example.invalid/wall.png"] {
+            settings.appearance.wallpaper = value.into();
+            assert!(settings.validate().is_err(), "{value}");
+        }
     }
 }

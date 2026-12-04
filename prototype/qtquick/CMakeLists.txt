@@ -24,6 +24,9 @@ qt_add_executable(mrx-qtquick-probe
 set_source_files_properties(qml/panel.qml PROPERTIES
     QT_RESOURCE_ALIAS panel.qml
 )
+set_source_files_properties(qml/wallpaper.qml PROPERTIES
+    QT_RESOURCE_ALIAS wallpaper.qml
+)
 set_source_files_properties(qml/popup.qml PROPERTIES
     QT_RESOURCE_ALIAS popup.qml
 )
@@ -59,6 +62,7 @@ qt_add_qml_module(mrx-qtquick-probe
     QML_FILES
         qml/panel.qml
         qml/popup.qml
+        qml/wallpaper.qml
         qml/design/DsTheme.qml
         qml/design/DsDotText.qml
         qml/design/DsChip.qml
@@ -83,3 +87,12 @@ target_link_libraries(mrx-qtquick-probe PRIVATE
 target_compile_options(mrx-qtquick-probe PRIVATE
     -Wall -Wextra -Wpedantic
 )
+
+set(MRX_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../assets" CACHE PATH "MRX asset directory")
+foreach(wallpaper manga-dark manga-light)
+    set_source_files_properties("${MRX_ASSETS_DIR}/wallpapers/${wallpaper}.png" PROPERTIES
+        QT_RESOURCE_ALIAS ${wallpaper}.png)
+    qt_add_resources(mrx-qtquick-probe "wallpaper-${wallpaper}"
+        PREFIX /mrx/wallpapers
+        FILES "${MRX_ASSETS_DIR}/wallpapers/${wallpaper}.png")
+endforeach()

@@ -517,7 +517,7 @@ public:
     void setOpaqueShapeFallback(bool enabled) { opaqueShapeFallback_ = enabled; }
 
     Q_INVOKABLE void showPopup(const QString &monitorName) {
-        showPage(monitorName, QStringLiteral("system"), QSize(360, 280));
+        showPage(monitorName, QStringLiteral("system"), QSize(360, 320));
     }
 
     Q_INVOKABLE void showLauncher(const QString &monitorName) {
@@ -769,7 +769,7 @@ int main(int argc, char **argv) {
         qCritical() << popup.errors();
         return 5;
     }
-    popup.resize(360, 280);
+    popup.resize(360, 320);
     popup.create();
     const bool popupHasAlphaVisual = x11.windowHasAlphaVisual(popup.winId(), "popup");
     const bool popupNeedsOpaqueShape = !compositingAvailable || !popupHasAlphaVisual;
@@ -944,6 +944,53 @@ int main(int argc, char **argv) {
         return panel;
     };
 
+    // One desktop-type window per monitor shows the wallpaper chosen in Rust settings.
+    QHash<QString, QQuickView *> wallpapers;
+    QHash<QString, QRect> monitorRects;
+    auto syncWallpapers = [&]() {
+        const QString choice = ipc.settings().value(QStringLiteral("appearance")).toMap()
+                                   .value(QStringLiteral("wallpaper")).toString();
+        QUrl source;
+        if (choice == QStringLiteral("manga-dark") || choice == QStringLiteral("manga-light"))
+            source = QUrl(QStringLiteral("qrc:/mrx/wallpapers/%1.png").arg(choice));
+        else if (choice.startsWith(QLatin1Char('/')))
+            source = QUrl::fromLocalFile(choice);
+
+        const QStringList existing = wallpapers.keys();
+        for (const QString &name : existing) {
+            if (source.isEmpty() || !monitorRects.contains(name)) {
+                QQuickView *view = wallpapers.take(name);
+                view->hide();
+                view->deleteLater();
+            }
+        }
+        if (source.isEmpty())
+            return;
+        for (auto it = monitorRects.cbegin(); it != monitorRects.cend(); ++it) {
+            QQuickView *view = wallpapers.value(it.key(), nullptr);
+            const bool created = !view;
+            if (created) {
+                view = new QQuickView(&engine, nullptr);
+                view->setTitle(QStringLiteral("MRX Wallpaper"));
+                view->setColor(QColor("#0b0b0b"));
+                view->setFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowDoesNotAcceptFocus |
+                               Qt::WindowStaysOnBottomHint);
+                view->setProperty("_q_xcb_wm_window_type", 0x000002);
+                view->setResizeMode(QQuickView::SizeRootObjectToView);
+                view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/wallpaper.qml")));
+                wallpapers.insert(it.key(), view);
+            }
+            if (view->geometry() != it.value())
+                view->setGeometry(it.value());
+            if (view->rootObject() && view->rootObject()->property("source").toUrl() != source) {
+                view->rootObject()->setProperty("source", source);
+                qInfo() << "[MRX-WALLPAPER] monitor=" << it.key() << "source=" << source.toString();
+            }
+            if (created)
+                view->show();
+        }
+    };
+
     auto syncPanels = [&]() {
         QVariantList monitorList = ipc.monitors();
         if (monitorList.isEmpty()) {
@@ -961,6 +1008,7 @@ int main(int argc, char **argv) {
         }
 
         QSet<QString> wanted;
+        monitorRects.clear();
         for (const QVariant &value : monitorList) {
             const QVariantMap monitor = value.toMap();
             const QString name = monitor.value(QStringLiteral("name")).toString();
@@ -971,6 +1019,7 @@ int main(int argc, char **argv) {
             if (name.isEmpty() || width <= 0 || height < kPanelHeight)
                 continue;
             wanted.insert(name);
+            monitorRects.insert(name, QRect(x, y, width, height));
             const QRect geometry(x, y, width, kPanelHeight);
             PanelView *panel = panels.value(name, nullptr);
             if (!panel) {
@@ -1009,12 +1058,14 @@ int main(int argc, char **argv) {
 
     QObject::connect(&ipc, &IpcClient::snapshotChanged, &app, [&] {
         syncPanels();
+        syncWallpapers();
         for (PanelView *panel : panels)
             QTimer::singleShot(0, panel, [panel, updatePanelInputRegion] {
                 updatePanelInputRegion(panel);
             });
     });
     syncPanels();
+    syncWallpapers();
     qInfo() << "[MRX-STARTUP] monitor-aware Qt panel manager started";
     QObject::connect(&popup, &QQuickWindow::frameSwapped, &app,
                      [&popupFrames] { ++popupFrames; });

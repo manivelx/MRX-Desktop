@@ -14,7 +14,8 @@
 - [x] Fixed: Super shortcuts did not fire with Num Lock or Caps Lock on.
 - [x] Fixed: "open windows" counted the panel and other docks.
 - [x] The applications button shows the distribution logo named by `/etc/os-release` `LOGO=`, read from the system at runtime (`MRX_DISTRO_LOGO` overrides); a grid mark is the fallback. The real CachyOS logo path is unverified.
-- [ ] Wallpaper setting; dock; notifications; widgets; settings. SDDM/Orbital login stays untouched.
+- [x] `appearance.wallpaper` setting (`manga-dark` default, `manga-light`, `none`, or an absolute path), chosen in System Center and shown by the Qt host as one desktop-type window per monitor. MRX WM keeps desktop windows at the bottom, unmanaged. Unit and Xvfb tested; memory use on hardware unmeasured. A missing or unreadable custom path shows plain black. Because the default is `manga-dark`, it covers a wallpaper set by another tool inside an MRX session.
+- [ ] Dock; notifications; widgets; settings. SDDM/Orbital login stays untouched.
 
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)
 

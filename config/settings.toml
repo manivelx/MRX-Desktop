@@ -12,6 +12,7 @@ corner_radius = 14
 panel_opacity = 0.94
 gaps = 8
 border_width = 2
+wallpaper = "manga-dark"
 
 [workspace]
 count = 9

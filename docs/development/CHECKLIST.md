@@ -2,17 +2,30 @@
 
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD:** `a17046039e14f232d0aade8a161c6bb446933462` (Rust application launch and process supervision)  
-> **Latest inspected CI:** [Run #1172](https://github.com/manivelx/MRX-Desktop/actions/runs/47170357163) on `a170460` — both Rust and Arch jobs passed. Formatting, workspace tests, Clippy, debug/release builds, Qt Quick build, strict QML lint, Xvfb/Xephyr/Quickshell, application discovery/search/launch/reaping IPC smoke, static/backend/diagnostics/capability/installer and package-release checks passed. Software-rendering CI only; physical GT 740/NVIDIA 470 acceptance remains open.
+> **Latest inspected branch HEAD:** `c12b9665ece63d9ec0b4168f1c4b4648536337cc` (client-compositor overlay pixel validation)  
+> **Latest inspected CI:** [Run #1219](https://github.com/manivelx/MRX-Desktop/actions/runs/47250460094) on `c12b966` — both Arch and Rust jobs passed. The compositor-present ARGB test passed all four pixel assertions against xcompmgr client-side overlay output. Software-rendering/Xvfb evidence only; physical GT 740/NVIDIA 470 acceptance remains open.
 
-## Compositor-backed ARGB visual regression — 2026-12-03
+## Compositor-backed ARGB visual regression — validated in CI #1219 (2026-12-04)
 
-- Added `tests/x11-root-pixel-check.c`, a compiled Xlib helper that reads the actual composited desktop pixel from the XComposite overlay and compares it with a bounded RGB tolerance. This avoids the earlier ctypes/XShape ABI problem.
-- Added `tests/qtquick-compositor-smoke.sh`. It starts an isolated Xvfb, MRX WM and real XRender compositor (`xcompmgr -a`), gives the root window a known `#123456` background, and requires the Qt host to detect the compositor and create alpha-capable X11 surfaces.
-- The test checks real composited root pixels for the panel and System Center popup: transparent rounded corners must reveal the known desktop colour, while inset translucent fills must match their expected alpha blend. It also rejects accidental selection of the opaque fallback in the compositor-present/ARGB-capable path.
-- Added `xcompmgr` to both CI environments and made the compositor-backed visual test a required step immediately after the existing no-compositor Qt/Xvfb smoke.
-- Commits: `d623ba2` (root pixel probe), `441d5d1` (compositor smoke), `0d4af77` (CI integration).
-- **Not yet validated:** wait for fresh CI. Do not mark alpha/transparency acceptance complete until the compositor-backed test passes. This remains software-rendered Xvfb evidence; physical GT 740/NVIDIA 470 and the independent MRX compositor remain separate acceptance targets.
+- `tests/qtquick-compositor-smoke.sh` runs an isolated Xvfb, MRX WM, Qt Quick host and xcompmgr. It establishes a known desktop background (`#123456`), verifies compositor detection and alpha-capable X11 surfaces, and checks panel and popup corner transparency plus translucent fills.
+- Important test-mode correction: the first fixture used `xcompmgr -a` (automatic/server-side mode) but sampled the Composite Overlay Window. That mode/surface pairing was invalid; the overlay stayed black and CI #1210/#1213/#1215/#1218 failed at the first corner sample. Changing only the sample to the root drawable did not fix it because the fixture mode and output surface were still mismatched.
+- Commit `c12b966` changes the fixture to xcompmgr client-side mode (`-n`) and samples the Composite Overlay Window using XComposite. The test links the probe against XComposite again. No colour expectations or tolerances were relaxed.
+- CI #1219 (run ID `47250460094`) passed both Arch and Rust jobs. Arch compositor evidence:
+  - Panel corner `(962,2)`: actual `#123456`, expected `#123456`, tolerance 2 — passed.
+  - Panel translucent fill `(980,38)`: actual `#11161c`, expected `#11151c`, tolerance 5 — passed.
+  - Popup corner `(2,2)`: actual `#123456`, expected `#123456`, tolerance 2 — passed.
+  - Popup translucent fill `(12,140)`: actual `#191d26`, expected `#191d26`, tolerance 5 — passed.
+- The opaque fallback is still checked separately by the no-compositor smoke. The compositor-present path now has a passing pixel regression in Xvfb with the selected xcompmgr mode.
+- Acceptance boundary: this is software-rendered Xvfb evidence. It does not prove physical GT 740/NVIDIA 470 behavior, hardware acceleration, production compositor integration, or overall production readiness. The independent MRX compositor remains a separate acceptance target.
+
+## CI #1219 — compositor-present ARGB visual regression accepted in Xvfb
+
+- [x] Corrected the compositor fixture/output-surface mismatch: xcompmgr client-side mode (`-n`) is paired with XComposite Overlay Window sampling.
+- [x] Kept the four RGB expectations and tolerances unchanged; all panel/popup corner and translucent-fill samples matched in CI.
+- [x] CI [#1219](https://github.com/manivelx/MRX-Desktop/actions/runs/47250460094), run ID `47250460094`, passed on commit `c12b9665ece63d9ec0b4168f1c4b4648536337cc`; Arch and Rust jobs both succeeded.
+- [x] Arch job also passed Qt Quick build, strict QML lint, no-compositor smoke, full interaction smoke, IPC, static/backend/diagnostics/capability/installer, Xvfb/Xephyr/Quickshell and release/package checks.
+- [ ] Physical GT 740 / NVIDIA 470 / CachyOS X11 visual and graphics-context acceptance remains pending.
+- [ ] Repeat transparency and popup integration tests with the independent MRX compositor when that compositor is ready; xcompmgr is a disposable CI harness, not the production compositor.
 
 ## CI #1196 failure correction and QML runtime cleanup — 2026-12-03
 

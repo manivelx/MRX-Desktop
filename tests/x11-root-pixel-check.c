@@ -52,17 +52,17 @@ int main(int argc, char **argv) {
         XCloseDisplay(display);
         return 2;
     }
-    const Window overlay = XCompositeGetOverlayWindow(display, RootWindow(display, screen));
-    if (!overlay) {
-        fprintf(stderr, "XCompositeGetOverlayWindow failed\n");
-        XCloseDisplay(display);
-        return 1;
-    }
+    /*
+     * xcompmgr paints its automatic-shadow composition into the root
+     * drawable. The Composite Overlay Window is a separate output surface
+     * for compositors that explicitly choose to draw there; xcompmgr does
+     * not, so sampling it returns its unused black contents.
+     */
     XSync(display, False);
-    XImage *image = XGetImage(display, overlay, x, y, 1, 1,
+    XImage *image = XGetImage(display, RootWindow(display, screen), x, y, 1, 1,
                               AllPlanes, ZPixmap);
     if (!image) {
-        fprintf(stderr, "XGetImage on composited overlay failed at (%d,%d)\n", x, y);
+        fprintf(stderr, "XGetImage on composited root failed at (%d,%d)\\n", x, y);
         XCloseDisplay(display);
         return 1;
     }

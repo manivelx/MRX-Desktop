@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use mrx_core::{HealthReport, OperationError, OperationResult, OperationStatus, Request, RequestEnvelope, Response, Settings, Snapshot, WindowInfo, WorkspaceInfo, MonitorInfo, IPC_PROTOCOL_VERSION};
 use std::{collections::BTreeMap, ffi::OsString, io::{BufRead, BufReader, Read, Write}, os::unix::{fs::{FileTypeExt, PermissionsExt}, net::{UnixListener, UnixStream}}, path::PathBuf, process::{Child, Command}, sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex, mpsc}, thread, time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 use x11rb::{connection::{Connection, RequestConnection}, properties::{WmHints, WmSizeHints}, protocol::{randr::{self, ConnectionExt as RandrConnectionExt, NotifyMask}, xproto::{self, ConnectionExt as XprotoConnectionExt, AtomEnum, ChangeWindowAttributesAux, ConfigureWindowAux, EventMask, GrabMode, InputFocus, ModMask, Window}, Event}, rust_connection::RustConnection, wrapper::ConnectionExt as WrapperConnectionExt, CURRENT_TIME};
 
 #[derive(Default)] struct State { active:u32, clients:BTreeMap<u32,WindowInfo>, client_order:Vec<u32>, settings:Settings, monitors:Vec<MonitorInfo>, size_hints:BTreeMap<u32,WmSizeHints>, restore_geometry:BTreeMap<u32,(mrx_core::layout::Rect,bool)>, active_by_monitor:BTreeMap<String,u32>, focused_monitor:String, docks:BTreeMap<u32,DockStrut>, root_width:u32, root_height:u32, operations:BTreeMap<u64,OperationResult>, next_operation_id:u64, processes:BTreeMap<u32,mrx_core::ProcessInfo>, process_children:BTreeMap<u32,Child>, settings_history:Vec<Settings>, started_at:Option<Instant>, active_subscriptions:usize, subscription_events_sent:u64, subscription_bytes_sent:u64, subscription_disconnects:u64, subscription_slow_clients_dropped:u64, subscription_write_timeouts:u64, subscription_max_write_latency_ms:u64, snapshot_sequence:u64 }
@@ -1403,27 +1403,26 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
             arrange(&conn, root, &s);
         }
      }, Some(Event::EnterNotify(e))=>{
-         let mut s = state.lock().unwrap();
-         if s.settings.window.focus_follows_pointer {
-             info!(window=e.event, mode=?e.mode, detail=?e.detail, "focus-follows-pointer received X11 EnterNotify");
-         }
          // Only normal pointer crossings should trigger focus. Inferior crossings
          // are movement into a child window, not entry into another toplevel.
-         if e.mode != xproto::NotifyMode::NORMAL || e.detail == xproto::NotifyDetail::INFERIOR {
-             continue;
-         }
-         if let Some(target) = pointer_focus_target(&s, e.event) {
-             if !s.clients.get(&target).is_some_and(|window| window.focused) {
-                 if let Some(monitor) = s.clients.get(&target).map(|window| window.monitor.clone()) {
-                     if let Err(error) = focus_client(&conn, target, wm_protocols, wm_take_focus) {
-                         warn!(window=target, %error, "focus-follows-pointer negotiation failed");
-                     } else {
-                         set_focused_monitor(&mut s, &monitor);
-                         for window in s.clients.values_mut() { window.focused = window.id == target; }
-                         let _ = conn.change_property32(
-                             xproto::PropMode::REPLACE, root, net_active_window,
-                             AtomEnum::WINDOW, &[target],
-                         );
+         if e.mode == xproto::NotifyMode::NORMAL && e.detail != xproto::NotifyDetail::INFERIOR {
+             let mut s = state.lock().unwrap();
+             if s.settings.window.focus_follows_pointer {
+                 debug!(window=e.event, mode=?e.mode, detail=?e.detail, "focus-follows-pointer received X11 EnterNotify");
+             }
+             if let Some(target) = pointer_focus_target(&s, e.event) {
+                 if !s.clients.get(&target).is_some_and(|window| window.focused) {
+                     if let Some(monitor) = s.clients.get(&target).map(|window| window.monitor.clone()) {
+                         if let Err(error) = focus_client(&conn, target, wm_protocols, wm_take_focus) {
+                             warn!(window=target, %error, "focus-follows-pointer negotiation failed");
+                         } else {
+                             set_focused_monitor(&mut s, &monitor);
+                             for window in s.clients.values_mut() { window.focused = window.id == target; }
+                             let _ = conn.change_property32(
+                                 xproto::PropMode::REPLACE, root, net_active_window,
+                                 AtomEnum::WINDOW, &[target],
+                             );
+                         }
                      }
                  }
              }

@@ -2,6 +2,18 @@
 
 ## Workstream boundary and latest acceptance — 2026-12-04
 
+
+### Focus-follows-pointer core behavior — CI #1237 (2026-12-04)
+- [x] Audited settings accepted by `apply_setting` and found `window.focus_follows_pointer` was persisted but had no corresponding X11 EnterNotify behavior.
+- [x] Added X11 EnterWindow event selection for both pre-existing adopted clients and newly mapped clients.
+- [x] Implemented event-driven focus on normal pointer entry, ignoring inferior child-window crossings and non-normal crossing modes.
+- [x] Reused modal descendant resolution; do not focus docks, minimized clients or clients outside the active workspace.
+- [x] Update focused-monitor state and EWMH `_NET_ACTIVE_WINDOW` only after successful ICCCM focus negotiation.
+- [x] Added pure policy tests for disabled-by-default, visible/non-dock eligibility and modal descendant redirection.
+- [x] Added an Xvfb integration smoke that warps the pointer using live X server window geometry, verifies focus when enabled, then verifies focus remains unchanged when disabled.
+- [x] CI [#1236](https://github.com/manivelx/MRX-Desktop/actions/runs/47278932186) and follow-up [#1237](https://github.com/manivelx/MRX-Desktop/actions/runs/47279472733) passed both Rust and Arch jobs. #1237 includes formatting, tests, Clippy, debug/release builds, full Xvfb focus smoke, Qt/QML checks, compositor pixel regression, Xephyr, IPC and package checks.
+- [ ] Physical pointer/focus behavior still requires validation on the target Xorg/NVIDIA 470 session; Xvfb does not prove hardware/session acceptance.
+
 ### Settings integrity correction — CI #1228 (2026-12-04)
 - [x] Identified a destructive fallback: WM startup used `Settings::load().unwrap_or_default()`, silently treating malformed or semantically invalid existing configuration as first-run defaults. A later settings write could overwrite the user's original file.
 - [x] Refactored settings loading to distinguish a missing first-run file (defaults are valid) from unreadable, malformed or invalid existing settings (return a contextual error).
@@ -43,10 +55,10 @@
 - [ ] Complete physical target-hardware validation and release/recovery/security review.
 - [ ] Publish the stable backend/rendering integration contract and Claude handoff prompt only after the above acceptance gates are met.
 
-> **Live phase:** Core/rendering workstream — Rust settings integrity and independent compositor implementation  
+> **Live phase:** Core/rendering workstream — X11 focus policy and independent compositor implementation  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD:** `a0b7bccf05132b432d5fb780a9ea050f0a3efd74` (core settings integrity acceptance documented)
-> **Latest code CI:** [Run #1228](https://github.com/manivelx/MRX-Desktop/actions/runs/47277605927) on source commit `23625ef` — Arch and Rust jobs both passed. The subsequent commit changes only this checklist; it does not alter tested code. Software X server evidence only.
+> **Latest validated source HEAD:** `5cf08912c017c441534b479c4180103b4a17a842` (focus-follows-pointer core behavior and regression coverage)
+> **Latest code CI:** [Run #1237](https://github.com/manivelx/MRX-Desktop/actions/runs/47279472733) on `5cf0891` — Arch and Rust jobs both passed, including the live X11 focus-follows-pointer smoke. CI remains software X server evidence; physical GT 740/NVIDIA 470 is pending.
 
 ## Compositor-backed ARGB visual regression — validated in CI #1219 (2026-12-04)
 

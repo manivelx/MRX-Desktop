@@ -62,7 +62,6 @@ qt_log="$runtime/qt-compositor.log"
 wm_pid=""
 compositor_pid=""
 qt_pid=""
-background_pid=""
 cleanup() {
     for pid in "$qt_pid" "$compositor_pid" "$wm_pid" "$background_pid"; do
         if [[ -n "$pid" ]]; then

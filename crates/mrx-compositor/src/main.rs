@@ -7,6 +7,8 @@ use x11rb::{
         composite::{ConnectionExt as CompositeExt, Redirect},
         damage::{ConnectionExt as DamageExt, ReportLevel},
         render::{ConnectionExt as RenderExt, CreatePictureAux, PictOp},
+        shape::SK,
+        xfixes::ConnectionExt as XFixesExt,
         xproto::{
             ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as XprotoExt, CreateWindowAux,
             EventMask, MapState, WindowClass,
@@ -185,6 +187,10 @@ fn run() -> Result<()> {
         bail!("MRX compositor requires XDamage 1.0 or newer");
     }
     let render = conn.render_query_version(0, 11)?.reply()?;
+    let xfixes = conn.xfixes_query_version(5, 0)?.reply()?;
+    if (xfixes.major_version, xfixes.minor_version) < (2, 0) {
+        bail!("MRX compositor requires XFixes 2.0 or newer for overlay input transparency");
+    }
     let formats = conn.render_query_pict_formats()?.reply()?;
 
     let selection_name = format!("_NET_WM_CM_S{screen_num}");
@@ -222,8 +228,19 @@ fn run() -> Result<()> {
         &ChangeWindowAttributesAux::new().event_mask(EventMask::EXPOSURE),
     )?.check().context("select compositor overlay expose events")?;
 
-    // The Composite Overlay Window is server-managed and remains outside the
-    // normal root child stacking tree; it is reserved for compositor output.
+    // The Composite Overlay Window is server-managed, but its default input
+    // shape is not guaranteed to be empty. Explicitly make it click-through so
+    // pointer events reach the managed application windows underneath.
+    let input_region = conn.generate_id()?;
+    conn.xfixes_create_region(input_region, &[])?
+        .check().context("create empty compositor overlay input region")?;
+    conn.xfixes_set_window_shape_region(overlay, SK::INPUT, 0, 0, input_region)?
+        .check().context("make compositor overlay input-transparent")?;
+    conn.xfixes_destroy_region(input_region)?
+        .check().context("release temporary compositor input region")?;
+
+    // The Composite Overlay Window remains outside the normal root child
+    // stacking tree and is reserved exclusively for compositor output.
 
     let overlay_visual = conn.get_window_attributes(overlay)?.reply()?.visual;
     let overlay_format = visual_format(&formats, screen_num, overlay_visual)
@@ -249,9 +266,10 @@ fn run() -> Result<()> {
         composite_major=composite.major_version, composite_minor=composite.minor_version,
         damage_major=damage.major_version, damage_minor=damage.minor_version,
         render_major=render.major_version, render_minor=render.minor_version,
+        xfixes_major=xfixes.major_version, xfixes_minor=xfixes.minor_version,
         overlay, "MRX X11 compositor is ready"
     );
-    println!("READY: MRX compositor owns {selection_name}, overlay={overlay:#x}, renderer=xrender");
+    println!("READY: MRX compositor owns {selection_name}, overlay={overlay:#x}, renderer=xrender, input=empty");
     conn.flush()?;
 
     let mut running = true;

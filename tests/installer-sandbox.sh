@@ -50,7 +50,7 @@ bash "$ROOT/uninstall.sh"
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == pre-existing-wm ]]
 [[ "$(cat "$HOME/.local/bin/mrx-compositor")" == pre-existing-compositor ]]
 [[ "$(cat "$HOME/.local/bin/mrx-diagnose")" == pre-existing-diagnose ]]
-[[ ! -e "$HOME/.local/bin/mrxctl" && ! -e "$HOME/.local/bin/mrx-compositor" && ! -e "$HOME/.local/bin/mrx-wm-supervisor" ]]
+[[ ! -e "$HOME/.local/bin/mrxctl" && ! -e "$HOME/.local/bin/mrx-wm-supervisor" ]]
 [[ "$(cat "$HOME/.local/share/xsessions/mrx.desktop")" == pre-existing-session ]]
 [[ "$(cat "$HOME/.config/quickshell/mrx/user.qml")" == user-shell-file ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]

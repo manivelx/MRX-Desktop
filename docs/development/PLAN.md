@@ -7,6 +7,40 @@
 
 This plan defines the agreed scope and phase order. The checklist is the live execution ledger and must be updated after every completed, blocked, or newly discovered work item. Read both documents before starting any MRX development task.
 
+## Current workstream boundary — 2026-12-04
+
+This is the active execution boundary for the current development effort and supersedes UI-feature implementation tasks below where they conflict.
+
+### MRX core/rendering work owned in this workstream
+- Complete and harden the Rust desktop core: WM policy, window lifecycle, focus/stacking, workspaces, monitor topology, process supervision, settings persistence, session/system operations and diagnostics.
+- Complete IPC v3 as a stable, documented contract: request/response coverage, subscriptions, validation, bounds, timeouts, reconnection, capability reporting, compatibility and adversarial tests.
+- Complete the X11 platform foundation: EWMH/ICCCM correctness, XFixes input/shape regions, RandR lifecycle, popup/window ownership contracts, selection/clipboard primitives where they belong in core, and robust cleanup/recovery.
+- Build the independent MRX X11 compositor as a real product component. The existing `mrx-graphics-probe` is only a disposable XComposite/XDamage/XRender protocol probe; it is not a compositor and must not be described as one. Establish compositor ownership, managed-window redirection, named-pixmap lifecycle, damage tracking, XRender/GLX composition strategy, frame scheduling/presentation, stacking, opacity, clipping, shadows/effects boundaries, resize/unmap/destroy cleanup and safe failure/recovery.
+- Validate rendering contracts independently from the Qt/QML UI: X11 visuals/depths, ARGB alpha, premultiplication, clipping, rounded surfaces, root/overlay output, damage correctness, frame pacing, resource lifetime and compositor-on/off behavior.
+- Engineer and measure performance throughout implementation; establish repeatable CPU/RAM/latency/frame-time baselines and avoid unbounded queues, busy loops, leaks and unnecessary work.
+- Complete physical acceptance on CachyOS X11 with the GT 740 / NVIDIA 470 target. CI/Xvfb/Xephyr/Mesa evidence must remain separately labelled.
+- Maintain a stable backend/shell integration contract and a handoff document for the UI implementation owner.
+
+### UI work delegated to Claude
+Claude owns the user-facing UI implementation and UI-level debugging: QML screens, visual composition, launcher presentation, System Center presentation, notifications, widgets, settings screens, animations and UI-specific interaction defects. Do not spend this workstream implementing or polishing those screens. Do not make unverified backend promises to the UI; implement and document the real core capability first.
+
+### Explicit exclusions and safety boundaries
+- Do not modify `main` or `development`; continue only on `mrx/ui-qtquick-prototype` unless explicitly approved.
+- Do not change the user's live desktop, BSPWM/sxhkd, SDDM, Picom, Quickshell lockscreen, NVIDIA driver, kernel, EDID or boot configuration.
+- Do not enable production client redirection until MRX itself owns the compositor selection and has a tested cleanup/recovery path. Never conflict with Picom or another compositor.
+- Keep the compositor independent of the Qt/QML host. Do not introduce Wayland, GBM or Vulkan into the initial X11 implementation without evidence and explicit architecture review.
+- A passing software X server test does not establish GT 740/NVIDIA 470 compatibility or performance.
+
+### Core/rendering completion gates
+1. Rust core and IPC contracts are documented, tested, bounded and recoverable.
+2. X11 WM behavior has deterministic integration coverage for lifecycle, focus, stacking, monitors, struts, grabs and failure paths.
+3. MRX compositor is implemented as a functioning independent process/component, with ownership, capture, damage, composition, presentation and teardown—not merely a probe.
+4. Rendering regression tests verify actual output pixels and lifecycle under compositor-present and compositor-absent modes.
+5. Physical GT 740/NVIDIA 470 validation records actual GLX/renderer details, stability and frame-time measurements.
+6. CI, static checks, packaging, security/recovery review and the UI/backend handoff contract pass.
+
+Only after these gates are met should the Claude UI handoff prompt declare the core/rendering platform ready. Any unavailable hardware evidence must be clearly called out rather than silently waived.
+
 ## 1. Objective
 
 Build MRX as a complete, polished, high-performance X11 desktop environment for Arch Linux/CachyOS. Use Nought / Nothing OS as a visual and feature reference, not as code to copy. Keep the window manager, desktop policy and system services in Rust; keep rich presentation outside the WM core. Implement the desktop deliberately now; use measurement to guide optimization and hardware acceptance, not as a reason to postpone building the product.

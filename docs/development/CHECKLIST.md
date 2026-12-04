@@ -1,9 +1,43 @@
 # MRX Desktop — Development Checklist
 
+## Workstream boundary and latest acceptance — 2026-12-04
+
+### Ownership split
+- [x] Confirmed the development split: this workstream owns the Rust desktop core, IPC v3, X11/WM platform behavior, independent compositor, rendering correctness, performance/reliability, physical hardware acceptance and backend handoff contract.
+- [x] Delegated user-facing UI implementation and UI-level debugging to Claude. QML screens, launcher presentation, System Center presentation, notifications, widgets, settings screens and visual polish are not active implementation tasks for this workstream.
+- [x] Preserve `main` and `development`; continue on `mrx/ui-qtquick-prototype` only. Preserve the user's live desktop and all protected system configuration.
+
+### CI #1222 — latest source acceptance
+- [x] Verified branch HEAD `1acae914c450f30146560c387ffe9a957d1079ef`.
+- [x] CI [#1222](https://github.com/manivelx/MRX-Desktop/actions/runs/47252438329) passed both Arch and Rust jobs.
+- [x] Arch job passed Rust format/tests/Clippy/build, isolated Qt Quick build, strict QML lint, Qt/Xvfb interaction smoke, compositor-present ARGB pixel regression, IPC/static/backend/diagnostics/capabilities/installer, Xvfb/Xephyr/Quickshell and release/package checks.
+- [x] Rust job passed format, workspace tests, Clippy with warnings denied, debug/release builds, static/backend/diagnostics/capabilities/installer, Xvfb/IPC/Xephyr and package checks.
+- [ ] CI does not establish physical NVIDIA acceleration, production compositor operation, GT 740 compatibility or performance.
+
+### Rendering/compositor truth audit
+- [x] Inspected `crates/mrx-graphics-probe/src/main.rs` and `docs/GRAPHICS-PROTOTYPE.md`.
+- [x] Confirmed the existing graphics binary is a disposable XComposite/XDamage/XRender protocol probe. It redirects only its own test window, verifies a named pixmap, observes damage and composites off-screen.
+- [x] Confirmed the probe explicitly does not redirect managed client windows, own compositor selection, upload textures, schedule/present frames, or provide a user-visible compositor.
+- [ ] Implement the independent MRX X11 compositor. Do not mistake the probe or the Qt panel transparency regression for a production compositor.
+- [ ] Define compositor ownership/selection, managed-window redirection and safe conflict detection before redirecting real clients.
+- [ ] Implement named pixmap and damage lifecycle, composition, stacking, frame scheduling/presentation, resource cleanup and failure recovery.
+- [ ] Add deterministic compositor integration and pixel tests for map/unmap/destroy/resize, stacking, opacity, clipping, alpha and output correctness.
+- [ ] Validate with real Xorg and GT 740/NVIDIA 470; capture renderer/API/version and sustained frame-time/CPU/RAM evidence.
+
+### Core completion sequence
+- [ ] Audit Rust WM policy and X11 lifecycle for focus, stacking, transient/modal/urgent states, ICCCM/EWMH edge cases and teardown.
+- [ ] Audit all IPC v3 operations for schema validation, bounded input/output, permissions, request correlation, subscription backpressure, timeouts, reconnection and error semantics.
+- [ ] Finish real backend system operations and capability reporting; never expose unsupported operations as if implemented.
+- [ ] Harden RandR monitor topology and window migration across hotplug/removal/re-add failure paths.
+- [ ] Implement and validate independent compositor and renderer lifecycle.
+- [ ] Establish repeatable performance baselines and bounded resource budgets.
+- [ ] Complete physical target-hardware validation and release/recovery/security review.
+- [ ] Publish the stable backend/rendering integration contract and Claude handoff prompt only after the above acceptance gates are met.
+
 > **Live phase:** Phase 4 — Popup and overlay lifecycle  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD:** `c12b9665ece63d9ec0b4168f1c4b4648536337cc` (client-compositor overlay pixel validation)  
-> **Latest inspected CI:** [Run #1219](https://github.com/manivelx/MRX-Desktop/actions/runs/47250460094) on `c12b966` — both Arch and Rust jobs passed. The compositor-present ARGB test passed all four pixel assertions against xcompmgr client-side overlay output. Software-rendering/Xvfb evidence only; physical GT 740/NVIDIA 470 acceptance remains open.
+> **Latest inspected branch HEAD:** `1acae914c450f30146560c387ffe9a957d1079ef` (launcher completion log contract preserved)
+> **Latest inspected CI:** [Run #1222](https://github.com/manivelx/MRX-Desktop/actions/runs/47252438329) on `1acae91` — Arch and Rust jobs both passed, including Qt Quick build, strict QML lint, Xvfb smoke, compositor-present ARGB pixel regression, Rust tests/Clippy/debug+release builds and integration/package checks. Software X server evidence only; physical GT 740/NVIDIA 470 remains pending.
 
 ## Compositor-backed ARGB visual regression — validated in CI #1219 (2026-12-04)
 

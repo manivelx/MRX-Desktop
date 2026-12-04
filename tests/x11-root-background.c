@@ -1,3 +1,4 @@
+#include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 
@@ -22,19 +23,48 @@ int main(int argc, char **argv) {
     XColor color;
     if (!XParseColor(display, DefaultColormap(display, screen), argv[1], &color) ||
         !XAllocColor(display, DefaultColormap(display, screen), &color)) {
-        fprintf(stderr, "Unable to allocate root background colour: %s\n", argv[1]);
+        fprintf(stderr, "Unable to allocate desktop background colour: %s\n", argv[1]);
         XCloseDisplay(display);
         return 1;
     }
 
+    /*
+     * A root pixmap property is useful to wallpaper-aware clients, but it is
+     * not itself a composited X window. Keep a real desktop child mapped below
+     * MRX so the compositor has an unambiguous underlying surface to reveal
+     * through transparent panel and popup corners.
+     */
+    XSetWindowAttributes attributes = {0};
+    attributes.background_pixel = color.pixel;
+    attributes.override_redirect = True;
+    attributes.event_mask = ExposureMask;
+    const unsigned long mask = CWBackPixel | CWOverrideRedirect | CWEventMask;
+    const Window desktop = XCreateWindow(
+        display, root, 0, 0,
+        (unsigned int)DisplayWidth(display, screen),
+        (unsigned int)DisplayHeight(display, screen),
+        0, CopyFromParent, InputOutput, CopyFromParent, mask, &attributes);
+    if (desktop == None) {
+        fprintf(stderr, "XCreateWindow failed for desktop background\n");
+        XCloseDisplay(display);
+        return 1;
+    }
+
+    XStoreName(display, desktop, "MRX compositor smoke desktop background");
+    const Atom window_type = XInternAtom(display, "_NET_WM_WINDOW_TYPE", False);
+    const Atom desktop_type = XInternAtom(display, "_NET_WM_WINDOW_TYPE_DESKTOP", False);
+    XChangeProperty(display, desktop, window_type, XA_ATOM, 32,
+                    PropModeReplace, (const unsigned char *)&desktop_type, 1);
+
+    /* Retain the conventional root wallpaper pixmap as a secondary fixture. */
     const Pixmap pixmap = XCreatePixmap(display, root, 1, 1,
                                         (unsigned int)DefaultDepth(display, screen));
     if (pixmap == None) {
         fprintf(stderr, "XCreatePixmap failed\n");
+        XDestroyWindow(display, desktop);
         XCloseDisplay(display);
         return 1;
     }
-
     const GC gc = XCreateGC(display, pixmap, 0, NULL);
     XSetForeground(display, gc, color.pixel);
     XFillRectangle(display, pixmap, gc, 0, 0, 1, 1);
@@ -49,13 +79,18 @@ int main(int argc, char **argv) {
     XChangeProperty(display, root, esetroot_pixmap, pixmap_type, 32,
                     PropModeReplace, (const unsigned char *)&pixmap_id, 1);
     XSetWindowBackgroundPixmap(display, root, pixmap);
+
+    XMapWindow(display, desktop);
+    XLowerWindow(display, desktop);
+    XClearWindow(display, desktop);
     XClearWindow(display, root);
     XSync(display, False);
 
-    printf("READY: root background pixmap %s (0x%lx)\n", argv[1], pixmap_id);
+    printf("READY: desktop background window 0x%lx and root pixmap %s\n",
+           desktop, argv[1]);
     fflush(stdout);
 
-    /* Keep the pixmap resource alive for the compositor's lifetime. */
+    /* Keep both X resources alive for the compositor's lifetime. */
     for (;;)
         pause();
 }

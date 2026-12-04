@@ -7,7 +7,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/mock" "$TMP/home/.config/mrx" "$TMP/home/.config/quickshell/mrx" "$TMP/home/.local/share/xsessions" "$TMP/home/.local/bin"
 printf '#!/bin/sh\nexit 0\n' > "$TMP/mock/qs"
 chmod +x "$TMP/mock/qs"
-for name in mrx-wm mrxctl; do
+for name in mrx-wm mrxctl mrx-compositor; do
   printf 'new-%s\n' "$name" > "$TMP/bin/$name"
   chmod +x "$TMP/bin/$name"
 done
@@ -16,8 +16,9 @@ printf 'user-settings\n' > "$TMP/home/.config/mrx/settings.toml"
 printf 'user-shell-file\n' > "$TMP/home/.config/quickshell/mrx/user.qml"
 printf 'pre-existing-session\n' > "$TMP/home/.local/share/xsessions/mrx.desktop"
 printf 'pre-existing-wm\n' > "$TMP/home/.local/bin/mrx-wm"
+printf 'pre-existing-compositor\n' > "$TMP/home/.local/bin/mrx-compositor"
 printf 'pre-existing-diagnose\n' > "$TMP/home/.local/bin/mrx-diagnose"
-chmod +x "$TMP/home/.local/bin/mrx-wm" "$TMP/home/.local/bin/mrx-diagnose"
+chmod +x "$TMP/home/.local/bin/mrx-wm" "$TMP/home/.local/bin/mrx-compositor" "$TMP/home/.local/bin/mrx-diagnose"
 
 export HOME="$TMP/home"
 export XDG_CONFIG_HOME="$HOME/.config"
@@ -29,10 +30,12 @@ bash "$ROOT/install.sh"
 [[ "$(cat "$HOME/.config/mrx/picom.conf")" == user-picom-config ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
 [[ "$(cat "$HOME/.local/share/xsessions/mrx.desktop")" == "$(cat "$ROOT/session/mrx.desktop")" ]]
-[[ -x "$HOME/.local/bin/mrx-wm" && -x "$HOME/.local/bin/mrxctl" && -x "$HOME/.local/bin/mrx-wm-supervisor" && -x "$HOME/.local/bin/mrx-diagnose" ]]
+[[ -x "$HOME/.local/bin/mrx-wm" && -x "$HOME/.local/bin/mrxctl" && -x "$HOME/.local/bin/mrx-compositor" && -x "$HOME/.local/bin/mrx-wm-supervisor" && -x "$HOME/.local/bin/mrx-diagnose" ]]
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == new-mrx-wm ]]
+[[ "$(cat "$HOME/.local/bin/mrx-compositor")" == new-mrx-compositor ]]
 [[ "$(cat "$HOME/.local/bin/mrx-diagnose" | head -n1)" == '#!/usr/bin/env bash' ]]
 compgen -G "$HOME/.local/bin/mrx-wm.backup.*" >/dev/null
+compgen -G "$HOME/.local/bin/mrx-compositor.backup.*" >/dev/null
 compgen -G "$HOME/.local/bin/mrx-diagnose.backup.*" >/dev/null
 [[ -f "$HOME/.config/quickshell/mrx/user.qml" ]]
 compgen -G "$HOME/.local/share/xsessions/mrx.desktop.backup.*" >/dev/null
@@ -45,8 +48,9 @@ compgen -G "$HOME/.config/quickshell/mrx.backup.*" >/dev/null
 
 bash "$ROOT/uninstall.sh"
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == pre-existing-wm ]]
+[[ "$(cat "$HOME/.local/bin/mrx-compositor")" == pre-existing-compositor ]]
 [[ "$(cat "$HOME/.local/bin/mrx-diagnose")" == pre-existing-diagnose ]]
-[[ ! -e "$HOME/.local/bin/mrxctl" && ! -e "$HOME/.local/bin/mrx-wm-supervisor" ]]
+[[ ! -e "$HOME/.local/bin/mrxctl" && ! -e "$HOME/.local/bin/mrx-compositor" && ! -e "$HOME/.local/bin/mrx-wm-supervisor" ]]
 [[ "$(cat "$HOME/.local/share/xsessions/mrx.desktop")" == pre-existing-session ]]
 [[ "$(cat "$HOME/.config/quickshell/mrx/user.qml")" == user-shell-file ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]

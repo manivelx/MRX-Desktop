@@ -15,6 +15,7 @@ Usage:
   ./install.sh --install-deps  Install build/runtime dependencies on Arch/CachyOS
   ./build.sh                   Format, test and build the Rust workspace
   ./tests/xvfb-smoke.sh        Test the WM in an isolated Xvfb server
+  ./tests/compositor-xvfb-smoke.sh  Test the compositor in an isolated Xvfb server
 
 The dependency installer never installs or changes NVIDIA drivers, kernels,
 bootloaders, SDDM themes, BSPWM sessions or the existing lock screen.
@@ -45,7 +46,7 @@ if (("${#missing[@]}")); then
   exit 1
 fi
 
-[[ -x "$BIN/mrx-wm" && -x "$BIN/mrxctl" ]] || {
+[[ -x "$BIN/mrx-wm" && -x "$BIN/mrxctl" && -x "$BIN/mrx-compositor" ]] || {
   echo "Release binaries are missing. Run ./build.sh first." >&2
   exit 1
 }
@@ -67,7 +68,7 @@ backup_if_different() {
     echo "Backed up existing file: $backup"
   fi
 }
-for pair in mrx-wm mrxctl; do
+for pair in mrx-wm mrxctl mrx-compositor; do
   backup_if_different "$BIN/$pair" "$USER_BIN/$pair"
 done
 backup_if_different "$ROOT/session/mrx-session" "$USER_BIN/mrx-session"
@@ -75,6 +76,7 @@ backup_if_different "$ROOT/session/mrx-wm-supervisor" "$USER_BIN/mrx-wm-supervis
 backup_if_different "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$BIN/mrx-wm" "$USER_BIN/mrx-wm"
 install -m755 "$BIN/mrxctl" "$USER_BIN/mrxctl"
+install -m755 "$BIN/mrx-compositor" "$USER_BIN/mrx-compositor"
 install -m755 "$ROOT/session/mrx-session" "$USER_BIN/mrx-session"
 install -m755 "$ROOT/session/mrx-wm-supervisor" "$USER_BIN/mrx-wm-supervisor"
 install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"

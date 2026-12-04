@@ -32,6 +32,7 @@ jobs:
       - run: bash ./tests/installer-sandbox.sh
       - run: bash ./tests/xvfb-server-check.sh
       - run: bash ./tests/xvfb-smoke.sh
+      - run: bash ./tests/compositor-xvfb-smoke.sh
       - run: bash ./tests/ipc-protocol-smoke.sh
       - run: bash ./tests/xephyr-smoke.sh
       - run: cargo build --release --workspace
@@ -77,6 +78,7 @@ jobs:
       - run: bash ./tests/installer-sandbox.sh
       - run: bash ./tests/xvfb-server-check.sh
       - run: bash ./tests/xvfb-smoke.sh
+      - run: bash ./tests/compositor-xvfb-smoke.sh
       - run: bash ./tests/xephyr-smoke.sh
       - run: bash ./tests/quickshell-smoke.sh
       - run: cargo build --release --workspace

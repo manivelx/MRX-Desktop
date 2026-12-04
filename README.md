@@ -64,6 +64,7 @@ MRX is being developed in public, phase by phase. The repository includes implem
 ### Developer experience
 
 - `mrxctl` command-line client.
+- Standalone `mrx-compositor` binary with compositor-selection ownership, managed-client redirection, named-pixmap capture, damage tracking and an initial XRender output path.
 - Versioned local IPC (v3) with request IDs, bounded socket I/O and persistent snapshot subscriptions (`mrxctl subscribe`).
 - Typed settings with candidate validation and atomic persistence, plus developer build helpers.
 - Automated formatting, tests, Clippy, build, installer sandbox and Xvfb integration.
@@ -82,7 +83,7 @@ MRX is not a finished desktop environment yet. The table reflects the implementa
 | Dock workareas | Initial partial/legacy strut support; complex panel geometry remains |
 | IPC | Protocol v3 request/reply, persistent change-only snapshot subscriptions, structured async operation results, health reporting and subscriber backpressure metrics |
 | Quickshell/QML | MRX IPC adapter plus X11 wallpaper/recording paths and mocked backend tests; complete shell runtime remains unverified |
-| Graphics/animations | Isolated XComposite/XDamage capture prototype passes Xvfb/Xephyr; production renderer and workspace animations remain future work |
+| Graphics/compositor | Independent X11 compositor baseline uses XComposite named pixmaps, XDamage and XRender; Xvfb output/lifecycle acceptance is being added. GLX acceleration, effects, frame pacing and physical hardware acceptance remain pending |
 | Installer | Experimental; isolated temporary-home regression tests only |
 | NVIDIA 470 / GT 740 | Not tested |
 
@@ -113,6 +114,10 @@ See [Feature status](docs/FEATURE_STATUS.md), [Phase 1 status](docs/PHASE-1-STAT
 ```
 
 **Design principle:** Rust is the source of truth for window state and window-management policy. QML presents state and sends supported actions through the MRX API. It must not silently issue compositor-specific commands that MRX does not implement.
+
+### Independent compositor safety
+
+`mrx-compositor` is a separate X11 process; it is not launched automatically by the MRX session or installer. It claims `_NET_WM_CM_Sn`, refuses to start when another compositor owns the selection, and uses XComposite manual redirection plus XDamage/XRender. The current renderer is an initial XRender baseline, not the planned GLX-accelerated production renderer. Do not run it alongside Picom or another compositor. Test it in Xvfb first; it does not modify the user's Picom configuration.
 
 ## Installation
 
@@ -224,6 +229,7 @@ bash ./tests/static-check.sh
 bash ./tests/installer-sandbox.sh
 bash ./tests/xvfb-server-check.sh
 bash ./tests/xvfb-smoke.sh
+bash ./tests/compositor-xvfb-smoke.sh
 ```
 
 The compiled-WM integration suite exercises virtual RandR monitors, monitor-local workspaces, simultaneous top/vertical docks, dock-removal workarea restoration, ICCCM urgency, transient/modal dialogs, client lifecycle, IPC subscriptions and supervisor recovery. CI runs it on both Xvfb and nested Xephyr; mixed-resolution dock geometry also has unit coverage.
@@ -239,7 +245,7 @@ CI validates automated software behavior only; it does not establish full visual
 - **Phase 0 — Foundation:** repository, contributor documentation and CI.
 - **Phase 1 — Window manager:** ICCCM/EWMH correctness, RandR, workspaces, layouts and real-client validation.
 - **Phase 2 — Desktop core:** IPC events, typed settings, health and recovery.
-- **Phase 3 — Graphics:** capture, damage tracking, renderer and workspace animation feasibility.
+- **Phase 3 — Graphics:** independent compositor ownership, managed-client capture, damage tracking, XRender correctness baseline, then GLX acceleration and visual effects.
 - **Phase 4 — Shell:** complete QML audit, MRX-backed actions, accessibility and visual consistency.
 - **Phase 5 — Release:** installer/rollback, VM validation, diagnostics and reproducible artifacts.
 

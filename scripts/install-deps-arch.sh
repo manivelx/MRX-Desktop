@@ -19,7 +19,7 @@ packages=(
   quickshell qt6-base qt6-declarative qt6-svg qt6-5compat qt6-positioning syntax-highlighting gtk4 libadwaita
   libsoup3 libportal-gtk4 gobject-introspection cairo dbus dconf pkgconf
   # Compositing and session utilities
-  picom xss-lock libnotify xdg-utils xdg-user-dirs xdg-desktop-portal
+  libxcomposite libxdamage libxrender picom xss-lock libnotify xdg-utils xdg-user-dirs xdg-desktop-portal
   xdg-desktop-portal-gtk gammastep swappy
   # Desktop integrations used by end4-pC modules
   pipewire pipewire-pulse wireplumber playerctl cava pavucontrol-qt

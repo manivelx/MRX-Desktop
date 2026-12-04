@@ -57,6 +57,7 @@ int main(int argc, char **argv) {
     XWarpPointer(display, None, root, 0, 0, 0, 0, root_x, root_y);
     XSync(display, False);
     fprintf(stderr, "POINTER_POSITION=%d,%d\\n", root_x, root_y);
+        fprintf(stderr, "POINTER_CHILD=0x%lx\\n", (unsigned long)child_return);
     XCloseDisplay(display);
     return 0;
 }

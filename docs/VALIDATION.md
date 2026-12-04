@@ -143,3 +143,10 @@ Or run the complete sequence with \`./build.sh\`. Use a disposable VM or nested 
 ## Interpretation
 
 The main commit and prototype branches named above passed their recorded automated workflows. This does not establish physical hardware compatibility or full-session runtime behavior. MRX remains experimental until Quickshell, physical display paths, graphics fallback/recovery and Arch/CachyOS VM installation/rollback have been validated.
+
+
+## Independent MRX X11 compositor baseline
+
+The new mrx-compositor is an independent process, separate from the WM and Qt/QML host. It claims _NET_WM_CM_Sn, refuses conflicting ownership, manually redirects root subwindows, captures named pixmaps, tracks XDamage and composites the root background plus managed windows bottom-to-top with XRender. It is not auto-started and must not be run alongside Picom.
+
+The initial XRender backend is a correctness baseline. GLX acceleration, partial damage repaint, vblank/frame pacing, opacity/effects and physical GT 740/NVIDIA 470 acceptance remain pending. See COMPOSITOR-ARCHITECTURE.md and the compositor Xvfb smoke test.

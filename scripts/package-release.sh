@@ -14,7 +14,7 @@ VERSION="$(awk '
 ' "$ROOT/Cargo.toml")"
 [[ -n "$VERSION" ]] || { echo "Could not read workspace package version" >&2; exit 1; }
 
-for binary in mrx-wm mrxctl; do
+for binary in mrx-wm mrxctl mrx-compositor; do
   [[ -x "$BIN_DIR/$binary" ]] || {
     echo "Missing release binary: $BIN_DIR/$binary (run cargo build --release --workspace)" >&2
     exit 1
@@ -35,6 +35,7 @@ mkdir -p "$STAGE/bin" "$STAGE/config" "$STAGE/session" "$STAGE/scripts"
 
 install -m755 "$BIN_DIR/mrx-wm" "$STAGE/bin/mrx-wm"
 install -m755 "$BIN_DIR/mrxctl" "$STAGE/bin/mrxctl"
+install -m755 "$BIN_DIR/mrx-compositor" "$STAGE/bin/mrx-compositor"
 install -m755 "$ROOT/session/mrx-session" "$STAGE/session/mrx-session"
 install -m755 "$ROOT/session/mrx-wm-supervisor" "$STAGE/session/mrx-wm-supervisor"
 install -m644 "$ROOT/session/mrx.desktop" "$STAGE/session/mrx.desktop"

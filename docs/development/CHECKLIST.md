@@ -2,6 +2,15 @@
 
 ## Workstream boundary and latest acceptance — 2026-12-04
 
+### Settings integrity correction — CI #1228 (2026-12-04)
+- [x] Identified a destructive fallback: WM startup used `Settings::load().unwrap_or_default()`, silently treating malformed or semantically invalid existing configuration as first-run defaults. A later settings write could overwrite the user's original file.
+- [x] Refactored settings loading to distinguish a missing first-run file (defaults are valid) from unreadable, malformed or invalid existing settings (return a contextual error).
+- [x] Changed WM startup to fail with a clear diagnostic rather than silently starting with defaults over an invalid configuration.
+- [x] Added tests for missing-file defaults, malformed TOML rejection without rewriting the file, and semantic validation failure.
+- [x] Initial CI #1227 exposed missing test-only clock imports; corrected in commit `23625ef`.
+- [x] CI [#1228](https://github.com/manivelx/MRX-Desktop/actions/runs/47277605927), run ID `47277605927`, passed both jobs. Rust and Arch passed format, tests, Clippy, debug/release builds and all existing static, Xvfb, IPC, Xephyr, Qt Quick, compositor pixel, integration and package checks.
+- [ ] Add an explicit operator-facing recovery/diagnostic workflow for invalid settings; do not auto-rewrite or delete the source file.
+
 ### Ownership split
 - [x] Confirmed the development split: this workstream owns the Rust desktop core, IPC v3, X11/WM platform behavior, independent compositor, rendering correctness, performance/reliability, physical hardware acceptance and backend handoff contract.
 - [x] Delegated user-facing UI implementation and UI-level debugging to Claude. QML screens, launcher presentation, System Center presentation, notifications, widgets, settings screens and visual polish are not active implementation tasks for this workstream.
@@ -34,10 +43,10 @@
 - [ ] Complete physical target-hardware validation and release/recovery/security review.
 - [ ] Publish the stable backend/rendering integration contract and Claude handoff prompt only after the above acceptance gates are met.
 
-> **Live phase:** Phase 4 — Popup and overlay lifecycle  
+> **Live phase:** Core/rendering workstream — Rust settings integrity and independent compositor implementation  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD:** `1acae914c450f30146560c387ffe9a957d1079ef` (launcher completion log contract preserved)
-> **Latest inspected CI:** [Run #1222](https://github.com/manivelx/MRX-Desktop/actions/runs/47252438329) on `1acae91` — Arch and Rust jobs both passed, including Qt Quick build, strict QML lint, Xvfb smoke, compositor-present ARGB pixel regression, Rust tests/Clippy/debug+release builds and integration/package checks. Software X server evidence only; physical GT 740/NVIDIA 470 remains pending.
+> **Latest inspected branch HEAD:** `23625ef43c8a5b97ee010e68a460a4259a9db2bc` (settings-load integrity fix and regression tests)
+> **Latest code CI:** [Run #1228](https://github.com/manivelx/MRX-Desktop/actions/runs/47277605927) on `23625ef` — Arch and Rust jobs both passed. This validates the core settings change plus existing integration/rendering regressions; software X server evidence only.
 
 ## Compositor-backed ARGB visual regression — validated in CI #1219 (2026-12-04)
 
@@ -138,17 +147,18 @@
 - The latest recorded popup lifecycle evidence remains CI #1085/#1088/#1089; utility fallback and competing keyboard-grab failure/recovery are covered. The 1,000-cycle stress passed in CI #1070 and remains in the manual workflow. These are Xvfb/software-rendering results.
 - No production UI feature, compositor integration, GT 740 acceptance or Hyprland performance comparison is newly marked complete by this planning update.
 
-### Next implementation sequence
+### Next implementation sequence — core and rendering only
 
-- [ ] Reconcile the exact current working-branch HEAD and latest workflow status before source edits; do not touch `main` or `development`.
-- [ ] Audit the current prototype's panel, popup, QML module structure, theme tokens and X11 adapter; capture the current behavior as a baseline.
-- [ ] Create the MRX design-system specification: typography, spacing, surfaces, borders, radii, icon rules, motion curves, focus/hover/pressed/disabled states and accessibility.
-- [ ] Build reusable MRX visual primitives and a Nought-inspired panel/system-centre shell without copying upstream implementation.
-- [ ] Add screenshot/visual-regression fixtures for rounded transparent surfaces, opaque fallback, black-corner failure, popup alignment, shadows and multiple monitors.
-- [ ] Implement launcher, control centre, notification centre and settings as MRX-owned modules with working MRX/Rust-backed actions.
-- [ ] Add widget/Glyph-style modules, clipboard, screenshot/OCR and wallpaper integrations in staged feature slices.
-- [ ] Keep the compositor independent; integrate its effects only through documented X11 contracts and validate compositor-present/absent behavior.
-- [ ] Run physical GT 740/NVIDIA 470 acceptance and performance tuning after a meaningful end-to-end shell exists; measurements must inform tuning, not block ongoing implementation.
+- [ ] Reconcile branch HEAD and CI before every source change; keep work on `mrx/ui-qtquick-prototype`.
+- [ ] Audit Rust WM behavior and close real core gaps in focus policy, stacking, ICCCM/EWMH, window lifecycle, monitor migration and recovery.
+- [ ] Audit IPC v3 bounds, validation, authorization, request correlation, subscription backpressure, timeouts and reconnect behavior.
+- [ ] Complete real backend operations and capability reporting; reject or clearly report unsupported operations.
+- [ ] Specify and implement the independent MRX compositor. The existing graphics probe is not a compositor.
+- [ ] Implement managed-window redirection, named-pixmap/damage lifecycle, renderer/composition, frame scheduling, stacking and deterministic cleanup.
+- [ ] Add compositor integration tests and actual pixel/lifecycle regressions for map, unmap, resize, destroy, opacity, clipping, alpha and fallback.
+- [ ] Establish repeatable CPU/RAM/latency/frame-time baselines and bounded resource budgets.
+- [ ] Complete physical GT 740/NVIDIA 470 validation, packaging, security/recovery review and backend/rendering handoff documentation for Claude.
+- [ ] Only after these gates pass, prepare the final Claude UI handoff prompt. UI implementation and UI debugging remain delegated to Claude.
 
 ## Initial design-system implementation — 2026-12-03
 

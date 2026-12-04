@@ -45,8 +45,8 @@
 
 > **Live phase:** Core/rendering workstream — Rust settings integrity and independent compositor implementation  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest inspected branch HEAD:** `23625ef43c8a5b97ee010e68a460a4259a9db2bc` (settings-load integrity fix and regression tests)
-> **Latest code CI:** [Run #1228](https://github.com/manivelx/MRX-Desktop/actions/runs/47277605927) on `23625ef` — Arch and Rust jobs both passed. This validates the core settings change plus existing integration/rendering regressions; software X server evidence only.
+> **Latest inspected branch HEAD:** `a0b7bccf05132b432d5fb780a9ea050f0a3efd74` (core settings integrity acceptance documented)
+> **Latest code CI:** [Run #1228](https://github.com/manivelx/MRX-Desktop/actions/runs/47277605927) on source commit `23625ef` — Arch and Rust jobs both passed. The subsequent commit changes only this checklist; it does not alter tested code. Software X server evidence only.
 
 ## Compositor-backed ARGB visual regression — validated in CI #1219 (2026-12-04)
 

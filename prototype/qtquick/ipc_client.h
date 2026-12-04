@@ -6,6 +6,7 @@
 #include <QString>
 #include <QTimer>
 #include <QVariantList>
+#include <QVariantMap>
 #include <functional>
 
 class QJsonObject;
@@ -24,6 +25,7 @@ class IpcClient final : public QObject {
     Q_PROPERTY(qulonglong sequence READ sequence NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList applications READ applications NOTIFY applicationsChanged)
     Q_PROPERTY(QVariantList processes READ processes NOTIFY processesChanged)
+    Q_PROPERTY(QVariantMap settings READ settings NOTIFY snapshotChanged)
 
 public:
     explicit IpcClient(QObject *parent = nullptr);
@@ -40,12 +42,14 @@ public:
     qulonglong sequence() const { return sequence_; }
     QVariantList applications() const { return applications_; }
     QVariantList processes() const { return processes_; }
+    QVariantMap settings() const { return settings_; }
 
     void start();
 
     Q_INVOKABLE void switchWorkspace(int id);
     Q_INVOKABLE void switchWorkspaceOnMonitor(const QString &monitor, int id);
     Q_INVOKABLE QVariantList workspacesForMonitor(const QString &monitor) const;
+    Q_INVOKABLE void setSetting(const QString &key, const QVariant &value);
     Q_INVOKABLE void loadApplications();
     Q_INVOKABLE void searchApplications(const QString &query);
     Q_INVOKABLE void launchApplication(const QString &desktopFileId);
@@ -69,7 +73,7 @@ private:
     void applySnapshot(const QJsonObject &snapshot, qint64 sequence);
     void sendCommand(const QJsonObject &request,
                      std::function<void(const QJsonObject &)> onResponse = {});
-    void pollOperation(qulonglong operationId, int attempt);
+    void pollOperation(qulonglong operationId, int attempt, bool refreshProcesses = false);
     void setConnected(bool connected);
     void setStatus(const QString &status);
 
@@ -92,4 +96,5 @@ private:
     qulonglong sequence_ = 0;
     QVariantList applications_;
     QVariantList processes_;
+    QVariantMap settings_;
 };

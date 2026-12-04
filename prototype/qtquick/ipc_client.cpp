@@ -7,6 +7,7 @@
 #include <QJsonParseError>
 #include <QDebug>
 #include <QVariantMap>
+#include <QJsonValue>
 
 #include <memory>
 
@@ -205,6 +206,7 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
     compositor_ = snapshot.value(QStringLiteral("compositor")).toString();
     windowCount_ = snapshot.value(QStringLiteral("windows")).toArray().size();
     sequence_ = static_cast<qulonglong>(qMax<qint64>(0, sequence));
+    settings_ = snapshot.value(QStringLiteral("settings")).toObject().toVariantMap();
 
     const QJsonArray allWorkspaces = snapshot.value(QStringLiteral("workspaces")).toArray();
     allWorkspaces_.clear();
@@ -308,6 +310,27 @@ void IpcClient::switchWorkspaceOnMonitor(const QString &monitor, int id) {
     sendCommand(request);
 }
 
+void IpcClient::setSetting(const QString &key, const QVariant &value) {
+    if (key.trimmed().isEmpty() || key.toUtf8().size() > 128) {
+        emit actionFailed(QStringLiteral("Invalid setting key"));
+        return;
+    }
+    const QJsonObject request{
+        {QStringLiteral("command"), QStringLiteral("set_setting")},
+        {QStringLiteral("key"), key},
+        {QStringLiteral("value"), QJsonValue::fromVariant(value)},
+    };
+    sendCommand(request, [this](const QJsonObject &response) {
+        const QJsonObject operation = response.value(QStringLiteral("operation")).toObject();
+        const qint64 operationId = operation.value(QStringLiteral("id")).toInteger(0);
+        if (operationId <= 0) {
+            emit actionFailed(QStringLiteral("MRX did not return a settings operation ID"));
+            return;
+        }
+        pollOperation(static_cast<qulonglong>(operationId), 0);
+    });
+}
+
 void IpcClient::loadApplications() {
     const QJsonObject request{{QStringLiteral("command"), QStringLiteral("list_applications")}};
     sendCommand(request, [this](const QJsonObject &response) {
@@ -360,35 +383,37 @@ void IpcClient::launchApplication(const QString &desktopFileId) {
             emit actionFailed(QStringLiteral("MRX did not return a launch operation ID"));
             return;
         }
-        pollOperation(static_cast<qulonglong>(operationId), 0);
+        pollOperation(static_cast<qulonglong>(operationId), 0, true);
     });
 }
 
-void IpcClient::pollOperation(qulonglong operationId, int attempt) {
+void IpcClient::pollOperation(qulonglong operationId, int attempt, bool refreshProcesses) {
     if (attempt >= 50) {
-        emit actionFailed(QStringLiteral("Timed out waiting for application launch"));
+        emit actionFailed(QStringLiteral("Timed out waiting for MRX operation"));
         return;
     }
     const QJsonObject request{
         {QStringLiteral("command"), QStringLiteral("get_operation")},
         {QStringLiteral("id"), static_cast<qint64>(operationId)},
     };
-    sendCommand(request, [this, operationId, attempt](const QJsonObject &response) {
+    sendCommand(request, [this, operationId, attempt, refreshProcesses](const QJsonObject &response) {
         const QJsonObject operation = response.value(QStringLiteral("operation")).toObject();
         const QString status = operation.value(QStringLiteral("status")).toString();
         const QString message = operation.value(QStringLiteral("message")).toString();
         if (status == QStringLiteral("queued") || status == QStringLiteral("running")) {
-            QTimer::singleShot(100, this, [this, operationId, attempt] {
-                pollOperation(operationId, attempt + 1);
+            QTimer::singleShot(100, this, [this, operationId, attempt, refreshProcesses] {
+                pollOperation(operationId, attempt + 1, refreshProcesses);
             });
         } else if (status == QStringLiteral("succeeded")) {
-            qInfo().noquote() << "[MRX-IPC] application launch completed:" << message;
+            qInfo().noquote() << "[MRX-IPC] operation completed:" << message;
             emit actionCompleted(message);
-            loadProcesses();
+            if (refreshProcesses)
+                loadProcesses();
         } else {
             emit actionFailed(message.isEmpty()
-                ? QStringLiteral("Application launch failed") : message);
-            loadProcesses();
+                ? QStringLiteral("MRX operation failed") : message);
+            if (refreshProcesses)
+                loadProcesses();
         }
     });
 }

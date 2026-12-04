@@ -568,6 +568,39 @@ else:
     raise SystemExit(f"Popup workspace action did not activate workspace 2 on MRX-RIGHT: {active!r}")
 PY
 
+# System Center layout buttons must persist through Rust settings IPC and
+# expose the updated settings snapshot back to the Qt client.
+wait_for_layout() {
+    local expected="$1"
+    for _ in $(seq 1 50); do
+        if python3 - "$MRX_CONFIG_HOME/settings.toml" "$expected" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as source:
+    settings = tomllib.load(source)
+raise SystemExit(0 if settings["window"]["layout"] == sys.argv[2] else 1)
+PY
+        then return 0; fi
+        sleep 0.1
+    done
+    echo "Timed out waiting for persisted window layout: $expected" >&2
+    cat "$MRX_CONFIG_HOME/settings.toml" >&2 2>/dev/null || true
+    return 1
+}
+xdotool mousemove --window "$popup_id" 282 242 click 1
+wait_for_layout columns
+"$ctl" snapshot >"$runtime/layout-snapshot.json"
+python3 - "$runtime/layout-snapshot.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    response = json.load(source)
+snapshot = response.get("snapshot", response)
+assert snapshot["settings"]["window"]["layout"] == "columns", snapshot["settings"]
+print("PASS: System Center Columns action updates Rust settings and snapshot state")
+PY
+xdotool mousemove --window "$popup_id" 78 242 click 1
+wait_for_layout master-stack
+echo "PASS: System Center can restore the master-stack layout"
+
 xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
 

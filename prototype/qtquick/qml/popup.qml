@@ -196,12 +196,52 @@ Item {
                 }
             }
 
-            Text {
+            Row {
                 width: parent.width
-                height: 12
-                text: "Choose a workspace · Esc to close"
-                color: MRXTheme.textMuted
-                font.pixelSize: MRXTheme.textMeta
+                height: 26
+                spacing: 8
+
+                MRXButton {
+                    width: (parent.width - 16) / 3
+                    height: 26
+                    label: "MASTER"
+                    enabled: root.mrxIpc.connected && !!root.mrxIpc.settings.window
+                    cornerRadius: MRXTheme.radiusSmall
+                    horizontalPadding: 4
+                    buttonColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "master-stack" ? MRXTheme.accent : MRXTheme.interactive
+                    hoverColor: MRXTheme.interactiveHover
+                    outlineColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "master-stack" ? MRXTheme.accent : MRXTheme.borderStrong
+                    foregroundColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "master-stack" ? MRXTheme.background : MRXTheme.textPrimary
+                    onClicked: root.mrxIpc.setSetting("window.layout", "master-stack")
+                }
+
+                MRXButton {
+                    width: (parent.width - 16) / 3
+                    height: 26
+                    label: "MONO"
+                    enabled: root.mrxIpc.connected && !!root.mrxIpc.settings.window
+                    cornerRadius: MRXTheme.radiusSmall
+                    horizontalPadding: 4
+                    buttonColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "monocle" ? MRXTheme.accent : MRXTheme.interactive
+                    hoverColor: MRXTheme.interactiveHover
+                    outlineColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "monocle" ? MRXTheme.accent : MRXTheme.borderStrong
+                    foregroundColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "monocle" ? MRXTheme.background : MRXTheme.textPrimary
+                    onClicked: root.mrxIpc.setSetting("window.layout", "monocle")
+                }
+
+                MRXButton {
+                    width: (parent.width - 16) / 3
+                    height: 26
+                    label: "COLUMNS"
+                    enabled: root.mrxIpc.connected && !!root.mrxIpc.settings.window
+                    cornerRadius: MRXTheme.radiusSmall
+                    horizontalPadding: 4
+                    buttonColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "columns" ? MRXTheme.accent : MRXTheme.interactive
+                    hoverColor: MRXTheme.interactiveHover
+                    outlineColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "columns" ? MRXTheme.accent : MRXTheme.borderStrong
+                    foregroundColor: root.mrxIpc.settings.window && root.mrxIpc.settings.window.layout === "columns" ? MRXTheme.background : MRXTheme.textPrimary
+                    onClicked: root.mrxIpc.setSetting("window.layout", "columns")
+                }
             }
         }
 

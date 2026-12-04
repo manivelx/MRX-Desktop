@@ -65,7 +65,7 @@ done
 [[ -S "$XDG_RUNTIME_DIR/mrx.sock" ]] || { echo "Stale socket was not replaced" >&2; exit 1; }
 
 python3 - "$XDG_RUNTIME_DIR/mrx.sock" <<'PY'
-import json, socket, sys, time
+import json, os, socket, subprocess, sys, time
 path=sys.argv[1]
 NL=bytes([10])
 
@@ -234,6 +234,17 @@ missing=json.dumps({
 response=exchange(missing)
 assert not response["ok"] and response.get("error",{}).get("code")=="application_not_found", response
 print("PASS: IPC rejects unknown application IDs without spawning a process")
+
+# A catalog larger than one frame must arrive in pages, and mrxctl must join them.
+for n in range(400):
+    with open(os.path.join(os.environ["XDG_DATA_HOME"],"applications",f"bulk-{n}.desktop"),"w") as entry:
+        entry.write(f"[Desktop Entry]\nType=Application\nName=Bulk {n}\nComment={'x'*120}\nExec=/usr/bin/true\n")
+page=exchange(envelope(3,4300,"list_applications"))
+assert page["ok"] and 0<len(page["applications"])<401 and page.get("next_offset"), page.get("message")
+joined=json.loads(subprocess.check_output([os.environ["MRX_TEST_CTL"],"apps"]))
+assert len({a["desktop_file_id"] for a in joined["applications"]})==401, len(joined["applications"])
+assert "next_offset" not in joined
+print("PASS: large application catalogs are paged and reassembled")
 PY
 
 "$CTL" ping >/dev/null

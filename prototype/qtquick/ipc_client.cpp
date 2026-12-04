@@ -350,12 +350,24 @@ void IpcClient::searchApplications(const QString &query) {
 
 // Each command uses its own socket and the WM answers on worker threads, so
 // replies can arrive out of order. Only the newest list/search may publish.
-void IpcClient::requestApplications(const QJsonObject &request, const char *logLabel) {
-    const quint64 generation = ++applicationsGeneration_;
-    sendCommand(request, [this, generation, logLabel](const QJsonObject &response) {
+// The WM pages large catalogs; pages are collected before publishing.
+void IpcClient::requestApplications(const QJsonObject &request, const char *logLabel,
+                                    quint64 generation, const QVariantList &previous) {
+    if (generation == 0)
+        generation = ++applicationsGeneration_;
+    sendCommand(request, [this, request, generation, logLabel, previous](const QJsonObject &response) {
         if (generation != applicationsGeneration_)
             return;
-        applications_ = response.value(QStringLiteral("applications")).toArray().toVariantList();
+        QVariantList collected = previous;
+        collected.append(response.value(QStringLiteral("applications")).toArray().toVariantList());
+        const qint64 next = response.value(QStringLiteral("next_offset")).toInteger(0);
+        if (next > request.value(QStringLiteral("offset")).toInteger(0)) {
+            QJsonObject following = request;
+            following.insert(QStringLiteral("offset"), next);
+            requestApplications(following, logLabel, generation, collected);
+            return;
+        }
+        applications_ = collected;
         qInfo().noquote() << logLabel << applications_.size();
         emit applicationsChanged();
     });

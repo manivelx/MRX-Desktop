@@ -72,7 +72,8 @@ private:
     void resetSubscription(QLocalSocket *socket, const QString &reason);
     void scheduleReconnect();
     void applySnapshot(const QJsonObject &snapshot, qint64 sequence);
-    void requestApplications(const QJsonObject &request, const char *logLabel);
+    void requestApplications(const QJsonObject &request, const char *logLabel,
+                             quint64 generation = 0, const QVariantList &previous = {});
     void sendCommand(const QJsonObject &request,
                      std::function<void(const QJsonObject &)> onResponse = {});
     void pollOperation(qulonglong operationId, int attempt, bool refreshProcesses = false);

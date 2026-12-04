@@ -274,18 +274,16 @@ fn handle_ipc_connection(mut stream: UnixStream, state: &Arc<Mutex<State>>, tx: 
                         })
                     },
                     Request::Shutdown => enqueue_operation(state,tx,"shutdown",Action::Shutdown),
-                    Request::ListApplications => {
+                    Request::ListApplications { offset } => {
                         let catalog = mrx_core::applications::discover_applications();
-                        let applications = catalog.entries.iter().map(|entry| entry.summary()).collect();
-                        Response::with_applications(applications)
+                        Response::application_page(catalog.entries.iter().map(|entry| entry.summary()), offset)
                     }
-                    Request::SearchApplications { query } => {
+                    Request::SearchApplications { query, offset } => {
                         let catalog = mrx_core::applications::discover_applications();
-                        let applications = catalog.entries.iter()
+                        let matches = catalog.entries.iter()
                             .filter(|entry| entry.matches_query(&query))
-                            .map(|entry| entry.summary())
-                            .collect();
-                        Response::with_applications(applications)
+                            .map(|entry| entry.summary());
+                        Response::application_page(matches, offset)
                     }
                     Request::LaunchApplication { desktop_file_id } => {
                         let catalog = mrx_core::applications::discover_applications();

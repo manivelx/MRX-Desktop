@@ -20,6 +20,15 @@ pub const IPC_PROTOCOL_VERSION: u32 = 3;
 pub const SOCKET_NAME: &str = "mrx.sock";
 pub const DEFAULT_WORKSPACES: usize = 9;
 pub const MAX_WORKSPACES: usize = 32;
+/// Record budget per application page; leaves room for the envelope in 64 KiB.
+const APPLICATION_PAGE_BYTES: usize = 56 * 1024;
+
+fn clamp_text(text: &mut String) {
+    const LIMIT: usize = 256;
+    if let Some((end, _)) = text.char_indices().nth(LIMIT) {
+        text.truncate(end);
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
@@ -366,7 +375,7 @@ impl RequestEnvelope {
             self.protocol_version,
             IPC_PROTOCOL_VERSION
         );
-        if let Request::SearchApplications { query } = &self.request {
+        if let Request::SearchApplications { query, .. } = &self.request {
             anyhow::ensure!(query.len() <= 256, "application search query exceeds 256 bytes");
         }
         if let Request::LaunchApplication { desktop_file_id } = &self.request {
@@ -388,8 +397,9 @@ impl RequestEnvelope {
 pub enum Request {
     Snapshot,
     Subscribe,
-    ListApplications,
-    SearchApplications { query: String },
+    /// Replies are paged to stay within the frame limit; follow `next_offset`.
+    ListApplications { #[serde(default)] offset: u32 },
+    SearchApplications { query: String, #[serde(default)] offset: u32 },
     LaunchApplication { desktop_file_id: String },
     ListProcesses,
     SwitchWorkspace { id: u32 },
@@ -436,6 +446,9 @@ pub struct Response {
     pub health: Option<HealthReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<u64>,
+    /// Present when more application records follow this page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_offset: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -496,11 +509,11 @@ pub struct OperationResult {
 
 impl Response {
     pub fn ok(message: impl Into<String>) -> Self {
-        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: true, message: message.into(), snapshot: None, settings: None, data: None, applications: None, processes: None, operation: None, error: None, health: None, sequence: None }
+        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: true, message: message.into(), snapshot: None, settings: None, data: None, applications: None, processes: None, operation: None, error: None, health: None, sequence: None, next_offset: None }
     }
 
     pub fn err(message: impl Into<String>) -> Self {
-        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: false, message: message.into(), snapshot: None, settings: None, data: None, applications: None, processes: None, operation: None, error: None, health: None, sequence: None }
+        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: false, message: message.into(), snapshot: None, settings: None, data: None, applications: None, processes: None, operation: None, error: None, health: None, sequence: None, next_offset: None }
     }
 
     pub fn err_code(code: impl Into<String>, message: impl Into<String>, retryable: bool) -> Self {
@@ -519,6 +532,36 @@ impl Response {
     pub fn with_applications(applications: Vec<applications::ApplicationSummary>) -> Self {
         let mut response = Self::ok("applications");
         response.applications = Some(applications);
+        response
+    }
+
+    /// One page of application records starting at `offset`, sized to fit an
+    /// IPC frame. Over-long descriptive fields are shortened so that every
+    /// page makes progress.
+    pub fn application_page(
+        all: impl IntoIterator<Item = applications::ApplicationSummary>,
+        offset: u32,
+    ) -> Self {
+        let mut page = Vec::new();
+        let mut used = 0;
+        let mut next_offset = None;
+        for (index, mut entry) in all.into_iter().enumerate().skip(offset as usize) {
+            clamp_text(&mut entry.name);
+            for text in [&mut entry.generic_name, &mut entry.comment, &mut entry.icon].into_iter().flatten() {
+                clamp_text(text);
+            }
+            entry.categories.truncate(16);
+            entry.categories.iter_mut().for_each(clamp_text);
+            let size = serde_json::to_vec(&entry).map_or(0, |bytes| bytes.len() + 1);
+            if !page.is_empty() && used + size > APPLICATION_PAGE_BYTES {
+                next_offset = u32::try_from(index).ok();
+                break;
+            }
+            used += size;
+            page.push(entry);
+        }
+        let mut response = Self::with_applications(page);
+        response.next_offset = next_offset;
         response
     }
 
@@ -679,8 +722,8 @@ mod tests {
     #[test]
     fn application_catalog_requests_round_trip_and_validate_bounds() {
         for request in [
-            Request::ListApplications,
-            Request::SearchApplications { query: "browser".into() },
+            Request::ListApplications { offset: 0 },
+            Request::SearchApplications { query: "browser".into(), offset: 7 },
             Request::LaunchApplication { desktop_file_id: "org.example.Editor.desktop".into() },
             Request::ListProcesses,
         ] {
@@ -697,7 +740,7 @@ mod tests {
         let oversized = RequestEnvelope {
             protocol_version: IPC_PROTOCOL_VERSION,
             request_id: 813,
-            request: Request::SearchApplications { query: "x".repeat(257) },
+            request: Request::SearchApplications { query: "x".repeat(257), offset: 0 },
         };
         assert!(oversized.validate().is_err());
         let invalid_id = RequestEnvelope {
@@ -706,6 +749,41 @@ mod tests {
             request: Request::LaunchApplication { desktop_file_id: "../escape.desktop".into() },
         };
         assert!(invalid_id.validate().is_err());
+    }
+
+    #[test]
+    fn application_pages_fit_a_frame_and_cover_the_catalog() {
+        let all: Vec<_> = (0..900)
+            .map(|n| applications::ApplicationSummary {
+                desktop_file_id: format!("app-{n}.desktop"),
+                name: format!("Application {n}"),
+                generic_name: None,
+                comment: Some("\u{e9}".repeat(if n == 5 { 100_000 } else { 120 })),
+                icon: None,
+                categories: vec!["Utility".into()],
+            })
+            .collect();
+        let mut offset = 0;
+        let mut ids = Vec::new();
+        loop {
+            let page = Response::application_page(all.clone(), offset);
+            assert!(serde_json::to_vec(&page).unwrap().len() < 65_536);
+            ids.extend(page.applications.unwrap().into_iter().map(|a| a.desktop_file_id));
+            match page.next_offset {
+                Some(next) => {
+                    assert!(next > offset);
+                    offset = next;
+                }
+                None => break,
+            }
+        }
+        assert_eq!(ids, all.iter().map(|a| a.desktop_file_id.clone()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn application_requests_without_offset_still_parse() {
+        let request: Request = serde_json::from_str(r#"{"command":"list_applications"}"#).unwrap();
+        assert_eq!(request, Request::ListApplications { offset: 0 });
     }
 
     #[test]

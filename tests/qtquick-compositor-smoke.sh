@@ -178,7 +178,7 @@ wait_for_pixel 980 38 17 21 28 5 "panel translucent fill is alpha-composited"
 
 # Open System Center on the right monitor and test its own transparent corner
 # and translucent fill against compositor output, not QML colour assumptions.
-xdotool mousemove --window "$right_panel" 783 38 click 1
+xdotool mousemove --window "$right_panel" 872 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= utility"
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
 popup_x="$(xwininfo -id "$popup_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"

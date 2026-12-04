@@ -86,7 +86,14 @@ Item {
                 }
             }
 
-            Item { width: Math.max(0, parent.width - 800); height: 1 }
+        }
+
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 24
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            spacing: 18
 
             Rectangle {
                 width: 10

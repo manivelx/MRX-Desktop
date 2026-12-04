@@ -516,7 +516,7 @@ print("PASS: QML workspace chip sends a monitor-targeted MRX IPC command")
 PY
 
 # The System control is near the right edge of the 1920px Xvfb panel.
-xdotool mousemove --window "$right_panel_id" 783 38 click 1
+xdotool mousemove --window "$right_panel_id" 872 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= popup"
 wait_for_log "[MRX-POPUP] grabs pointer= true"
 
@@ -605,7 +605,7 @@ xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
 
 # The Apps panel control opens the same pooled popup in launcher mode.
-xdotool mousemove --window "$right_panel_id" 666 38 click 1
+xdotool mousemove --window "$right_panel_id" 755 38 click 1
 wait_for_log "[MRX-POPUP] shown mode= popup  page= launcher"
 wait_for_log "[MRX-IPC] applications received count= 1"
 xwininfo -id "$popup_id" | grep -q "Width: 420" || {
@@ -629,14 +629,14 @@ wait_for_log "[MRX-POPUP] dismissed= application-launched"
 echo "PASS: Qt Quick launcher searches, launches a real XDG application and closes"
 
 # Reopening must clear the old query and reload the full list.
-xdotool mousemove --window "$right_panel_id" 666 38 click 1
+xdotool mousemove --window "$right_panel_id" 755 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup  page= launcher" 2
 wait_for_log_count "[MRX-IPC] applications received count= 1" 2
 xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" 2
 echo "PASS: Qt Quick launcher resets and reloads when reopened"
 
-xdotool mousemove --window "$right_panel_id" 783 38 click 1
+xdotool mousemove --window "$right_panel_id" 872 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" 3
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
@@ -645,7 +645,7 @@ if [[ "${MRX_QT_POPUP_STRESS:-0}" == "1" ]]; then
 # Stress the pooled popup for 1,000 open/close cycles.
 focus_before_stress="$focused_window"
 rss_before_kb="$(awk '/^VmRSS:/ { print $2; exit }' "/proc/$qt_pid/status")"
-xdotool mousemove --window "$right_panel_id" 783 38
+xdotool mousemove --window "$right_panel_id" 872 38
 for cycle in $(seq 1 1000); do
     xdotool click 1
     sleep 0.01
@@ -712,7 +712,7 @@ fi
 
 # Remove the right monitor while its panel-owned popup is open.
 shown_before_remove="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove --window "$right_panel_id" 783 38 click 1
+xdotool mousemove --window "$right_panel_id" 872 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_before_remove + 1))"
 xrandr --delmonitor MRX-RIGHT
 wait_for_log "[MRX-POPUP] dismissed= monitor-removed"
@@ -767,7 +767,7 @@ right_panel_y="$(xwininfo -id "$restored_right_panel_id" | awk '/Absolute upper-
 [[ "$right_panel_y" == "180" ]] || { echo "Right panel was not recreated at its nonzero y=180 origin (y=$right_panel_y)" >&2; exit 1; }
 panel_id="$restored_right_panel_id"
 shown_after_readd="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove --window "$restored_right_panel_id" 783 38 click 1
+xdotool mousemove --window "$restored_right_panel_id" 872 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_after_readd + 1))"
 popup_id_after_hotplug="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
 [[ "$popup_id_after_hotplug" == "$popup_id" ]] || { echo "Popup window was not reused after monitor re-addition" >&2; exit 1; }
@@ -957,7 +957,7 @@ done
 
 # A separate popup interaction must still be processed while the command socket is stalled.
 stalled_popup_shows_before="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove --window "$panel_id" 783 38 click 1
+xdotool mousemove --window "$panel_id" 872 38 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((stalled_popup_shows_before + 1))"
 wait_for_log "[MRX-IPC] MRX IPC command timed out"
 kill -0 "$qt_pid"
@@ -1037,7 +1037,7 @@ for _ in $(seq 1 50); do
     sleep 0.1
 done
 [[ -n "$right_panel_id" ]] || { echo "Could not locate the right-hand MRX panel" >&2; exit 1; }
-xdotool mousemove --window "$right_panel_id" 780 38
+xdotool mousemove --window "$right_panel_id" 872 38
 sleep 0.1
 xdotool click 1
 
@@ -1071,7 +1071,7 @@ for _ in $(seq 1 50); do
     sleep 0.1
 done
 [[ -n "$right_panel_id" ]] || { echo "Could not locate the right-hand MRX panel" >&2; exit 1; }
-xdotool mousemove --window "$right_panel_id" 780 38
+xdotool mousemove --window "$right_panel_id" 872 38
 sleep 0.1
 xdotool click 1
 
@@ -1119,7 +1119,7 @@ for _ in $(seq 1 50); do
     sleep 0.1
 done
 [[ -n "$right_panel_id" ]] || { echo "Could not locate the right-hand MRX panel" >&2; exit 1; }
-xdotool mousemove --window "$right_panel_id" 780 38
+xdotool mousemove --window "$right_panel_id" 872 38
 sleep 0.1
 xdotool click 1
 
@@ -1136,7 +1136,7 @@ fi
 # This proves the failed attempt did not leave a stale pointer grab behind.
 grab_attempts_before_retry="$(grep -F -c "[MRX-POPUP] grabs pointer=" "$qt_log" 2>/dev/null || true)"
 shown_before_retry="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove --window "$right_panel_id" 780 38
+xdotool mousemove --window "$right_panel_id" 872 38
 sleep 0.1
 xdotool click 1
 wait_for_log_count "[MRX-POPUP] grabs pointer=" "$((grab_attempts_before_retry + 1))"

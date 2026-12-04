@@ -59,6 +59,30 @@ fn call(request: Request) -> Result<Response> {
     Ok(response)
 }
 
+/// Follow `next_offset` so application listings print the whole catalog.
+fn call_all_pages(mut request: Request) -> Result<Response> {
+    let mut response = call(request.clone())?;
+    while let Some(next) = response.next_offset.take() {
+        match &mut request {
+            Request::ListApplications { offset } | Request::SearchApplications { offset, .. } => {
+                anyhow::ensure!(next > *offset, "MRX WM returned a non-advancing page offset");
+                *offset = next;
+            }
+            _ => anyhow::bail!("unexpected paged MRX WM response"),
+        }
+        let page = call(request.clone())?;
+        if !page.ok {
+            return Ok(page);
+        }
+        response.next_offset = page.next_offset;
+        response
+            .applications
+            .get_or_insert_with(Vec::new)
+            .extend(page.applications.unwrap_or_default());
+    }
+    Ok(response)
+}
+
 /// Stream snapshots until the WM exits or the subscription is closed.
 /// Each event is validated and emitted as one newline-delimited JSON snapshot
 /// so Quickshell can consume it with SplitParser.
@@ -111,9 +135,10 @@ fn main() -> Result<()> {
 
     let request = match command.as_str() {
         "snapshot" => Request::Snapshot,
-        "apps" => Request::ListApplications,
+        "apps" => Request::ListApplications { offset: 0 },
         "search-apps" => Request::SearchApplications {
             query: args.next().context("application search query required")?,
+            offset: 0,
         },
         "launch-app" => Request::LaunchApplication {
             desktop_file_id: args.next().context("desktop-file ID required")?,
@@ -179,7 +204,7 @@ fn main() -> Result<()> {
         }
     };
 
-    let response = call(request)?;
+    let response = call_all_pages(request)?;
     if let Some(snapshot) = response.snapshot {
         println!("{}", serde_json::to_string(&snapshot)?);
     } else {

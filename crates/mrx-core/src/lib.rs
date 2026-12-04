@@ -790,7 +790,7 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.toml");
-        let original = b"[workspace\\ncount = 0\\n";
+        let original = b"[workspace\ncount = 0\n";
         fs::write(&path, original).unwrap();
 
         let error = Settings::load_from_path(&path).unwrap_err();
@@ -808,7 +808,7 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.toml");
-        fs::write(&path, "[workspace]\\ncount = 0\\n").unwrap();
+        fs::write(&path, "[workspace]\ncount = 0\n").unwrap();
         let error = Settings::load_from_path(&path).unwrap_err();
         assert!(error.to_string().contains("contains invalid values"));
         fs::remove_dir_all(dir).unwrap();

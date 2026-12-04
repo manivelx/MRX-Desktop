@@ -64,10 +64,10 @@
 - [ ] Complete physical target-hardware validation and release/recovery/security review.
 - [ ] Publish the stable backend/rendering integration contract and Claude handoff prompt only after the above acceptance gates are met.
 
-> **Live phase:** Core/rendering workstream — X11 focus policy and independent compositor implementation  
+> **Live phase:** Core/rendering workstream — independent X11 compositor XRender baseline; GLX, advanced rendering and physical acceptance remain open  
 > **Branch:** `mrx/ui-qtquick-prototype`  
-> **Latest validated source HEAD:** `5cf08912c017c441534b479c4180103b4a17a842` (focus-follows-pointer event handling and regression coverage)
-> **Latest code CI:** [Run #1237](https://github.com/manivelx/MRX-Desktop/actions/runs/47279472733) on `5cf0891` — Arch and Rust jobs both passed, including the live X11 focus-follows-pointer smoke. The subsequent commit `5cf0891` is a bounded event-loop/logging refinement; it is covered by the same full CI result. CI remains software X server evidence; physical GT 740/NVIDIA 470 is pending.
+> **Latest validated source HEAD:** `db96c892eb3763c70309e3d1630bb74f398b8f5f` (XFixes empty input shape; compositor pointer passthrough verified)
+> **Latest code CI:** [Run #1247](https://github.com/manivelx/MRX-Desktop/actions/runs/47283196218) — Arch and Rust jobs both passed, including the compositor Xvfb rendering/lifecycle smoke and package checks. CI is Xvfb/llvmpipe evidence only; physical GT 740/NVIDIA 470 acceptance remains pending.
 
 ## Compositor-backed ARGB visual regression — validated in CI #1219 (2026-12-04)
 

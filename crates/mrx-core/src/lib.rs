@@ -538,6 +538,7 @@ impl Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn ipc_request_envelope_round_trips_and_validates_version() {

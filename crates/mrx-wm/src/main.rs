@@ -738,6 +738,23 @@ fn modal_focus_target(state: &State, requested: u32) -> u32 {
     target
 }
 
+
+/// Resolve a pointer-enter focus request while respecting the configured
+/// policy, workspace visibility, dock exclusion and modal descendants.
+fn pointer_focus_target(state: &State, requested: u32) -> Option<u32> {
+    if !state.settings.window.focus_follows_pointer {
+        return None;
+    }
+    let target = modal_focus_target(state, requested);
+    let window = state.clients.get(&target)?;
+    if window.dock || window.minimized
+        || window.workspace != active_workspace_for(state, &window.monitor)
+    {
+        return None;
+    }
+    Some(target)
+}
+
 /// Restore focus to the most recently managed client on the active workspace.
 fn focus_most_recent(
     conn: &RustConnection,
@@ -995,7 +1012,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
      let minimized=existing_wm_state==3 || (hidden && desktop_index.is_none_or(|workspace|workspace==1));
      let desktop_hidden=existing_wm_state==1 && hidden && desktop_index.is_some();
      if attributes.map_state==xproto::MapState::UNMAPPED && !minimized && !desktop_hidden { continue; }
-     let _=conn.change_window_attributes(window,&ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE));
+     let _=conn.change_window_attributes(window,&ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE | EventMask::ENTER_WINDOW));
      if dock {
          if let Some(strut)=read_dock_strut(&conn,window,net_wm_strut_partial,net_wm_strut) { s.docks.insert(window,strut); }
      }
@@ -1385,6 +1402,29 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
             }
             arrange(&conn, root, &s);
         }
+     }, Some(Event::EnterNotify(e))=>{
+         // Only normal pointer crossings should trigger focus. Inferior crossings
+         // are movement into a child window, not entry into another toplevel.
+         if e.mode != xproto::NotifyMode::NORMAL || e.detail == xproto::NotifyDetail::INFERIOR {
+             continue;
+         }
+         let mut s = state.lock().unwrap();
+         if let Some(target) = pointer_focus_target(&s, e.event) {
+             if !s.clients.get(&target).is_some_and(|window| window.focused) {
+                 if let Some(monitor) = s.clients.get(&target).map(|window| window.monitor.clone()) {
+                     if let Err(error) = focus_client(&conn, target, wm_protocols, wm_take_focus) {
+                         warn!(window=target, %error, "focus-follows-pointer negotiation failed");
+                     } else {
+                         set_focused_monitor(&mut s, &monitor);
+                         for window in s.clients.values_mut() { window.focused = window.id == target; }
+                         let _ = conn.change_property32(
+                             xproto::PropMode::REPLACE, root, net_active_window,
+                             AtomEnum::WINDOW, &[target],
+                         );
+                     }
+                 }
+             }
+         }
      }, Some(Event::MapRequest(e))=>{
         info!(window=e.window,"received X11 MapRequest");
         let mut s=state.lock().unwrap();
@@ -1930,6 +1970,50 @@ mod monitor_tests {
             MonitorInfo { name: "HDMI-1".into(), x: 1920, y: 0, width: 2560, height: 1440, focused: false, active_workspace: 1 },
             MonitorInfo { name: "DP-2".into(), x: -1280, y: 0, width: 1280, height: 1024, focused: false, active_workspace: 1 },
         ]
+    }
+
+    #[test]
+    fn focus_follows_pointer_is_disabled_by_default() {
+        let mut state = State::default();
+        state.monitors = monitors();
+        state.focused_monitor = "DP-1".into();
+        state.active_by_monitor.insert("DP-1".into(), 1);
+        state.clients.insert(42, WindowInfo { id: 42, monitor: "DP-1".into(), workspace: 1, ..Default::default() });
+        assert_eq!(pointer_focus_target(&state, 42), None);
+    }
+
+    #[test]
+    fn focus_follows_pointer_targets_visible_non_dock_windows() {
+        let mut state = State::default();
+        state.settings.window.focus_follows_pointer = true;
+        state.monitors = monitors();
+        state.focused_monitor = "DP-1".into();
+        state.active_by_monitor.insert("DP-1".into(), 1);
+        state.clients.insert(42, WindowInfo { id: 42, monitor: "DP-1".into(), workspace: 1, ..Default::default() });
+        assert_eq!(pointer_focus_target(&state, 42), Some(42));
+        state.clients.get_mut(&42).unwrap().dock = true;
+        assert_eq!(pointer_focus_target(&state, 42), None);
+        state.clients.get_mut(&42).unwrap().dock = false;
+        state.clients.get_mut(&42).unwrap().minimized = true;
+        assert_eq!(pointer_focus_target(&state, 42), None);
+        state.clients.get_mut(&42).unwrap().minimized = false;
+        state.clients.get_mut(&42).unwrap().workspace = 2;
+        assert_eq!(pointer_focus_target(&state, 42), None);
+    }
+
+    #[test]
+    fn focus_follows_pointer_redirects_parent_to_visible_modal_descendant() {
+        let mut state = State::default();
+        state.settings.window.focus_follows_pointer = true;
+        state.monitors = monitors();
+        state.focused_monitor = "DP-1".into();
+        state.active_by_monitor.insert("DP-1".into(), 1);
+        state.clients.insert(42, WindowInfo { id: 42, monitor: "DP-1".into(), workspace: 1, ..Default::default() });
+        state.clients.insert(43, WindowInfo { id: 43, monitor: "DP-1".into(), workspace: 1, transient_for: 42, modal: true, ..Default::default() });
+        state.client_order = vec![42, 43];
+        assert_eq!(pointer_focus_target(&state, 42), Some(43));
+        state.clients.get_mut(&43).unwrap().minimized = true;
+        assert_eq!(pointer_focus_target(&state, 42), Some(42));
     }
 
     #[test]

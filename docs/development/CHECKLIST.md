@@ -1,5 +1,12 @@
 # MRX Desktop — Development Checklist
 
+## UI rebuild, step 1 — branch `claude/ui-foundation` (2026-12-04, not merged)
+
+- [x] Application list/search replies are paged (`offset` / `next_offset`, optional so IPC v3 requests without them still parse). `mrxctl` and the Qt host join pages. A client that ignores `next_offset` sees only the first page. Pages are separate catalog scans, so an install or removal mid-listing can skip or repeat an entry.
+- [x] Panel status and buttons are right-anchored.
+- [x] New design base in `prototype/qtquick/qml/design/` (theme with dark/light/manga, original dot-matrix text, tile, toggle, dotted slider, gallery), written for MRX; no Nought code, fonts or artwork copied. Rendered locally with Qt 6.4 software backend only. Not yet used by the live surfaces; no automated interaction tests.
+- [ ] Step 2: one window system for rounded translucent surfaces, with compositor-on/off pixel tests.
+
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)
 
 - [x] Application list/search replies are generation-checked so an older, out-of-order reply cannot overwrite a newer one. Implemented; no deterministic reordering test yet.
@@ -7,8 +14,8 @@
 - [x] The launcher popup closes after MRX reports a successful launch, releasing its grabs. Covered by the Qt smoke.
 - [x] Local evidence: full `tests/qtquick-prototype-smoke.sh` passed on Ubuntu 24.04 with Qt 6.4.2 (version requirement lowered in a throwaway copy; `windowlower` shimmed). The project's CI is the authority for Qt 6.8+.
 - [x] CI [run 47285168946](https://github.com/manivelx/MRX-Desktop/actions/runs/47285168946) passed on commit `074c73f` (Xvfb/software rendering only; not GT 740 evidence).
-- [ ] **Backend/IPC gap (core workstream):** `list_applications`/`search_applications` replies are not bounded or paginated by the WM, while `mrxctl` and the Qt client reject frames above 64 KiB. Reproduced with 300 desktop entries: `mrxctl apps` fails with "empty, oversized, or unterminated IPC response". The launcher cannot list a large catalog until the contract gains pagination or a defined larger limit.
-- [ ] Panel layout uses a hard-coded spacer (`parent.width - 800`); controls are not right-anchored. Fixing it requires updating the smoke click coordinates.
+- [x] Fixed on `claude/ui-foundation` (see below). Original report: `list_applications`/`search_applications` replies are not bounded or paginated by the WM, while `mrxctl` and the Qt client reject frames above 64 KiB. Reproduced with 300 desktop entries: `mrxctl apps` fails with "empty, oversized, or unterminated IPC response". The launcher cannot list a large catalog until the contract gains pagination or a defined larger limit.
+- [x] Fixed on `claude/ui-foundation`. Original report: panel layout used a hard-coded spacer (`parent.width - 800`); controls are not right-anchored. Fixing it requires updating the smoke click coordinates.
 
 ## Workstream boundary and latest acceptance — 2026-12-04
 

@@ -31,6 +31,28 @@ set_source_files_properties(qml/popup.qml PROPERTIES
     QT_RESOURCE_ALIAS popup.qml
 )
 
+set_source_files_properties(qml/design/DsTheme.qml PROPERTIES
+    QT_QML_SINGLETON_TYPE TRUE
+)
+set_source_files_properties(qml/design/DsTheme.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsTheme.qml
+)
+set_source_files_properties(qml/design/DsDotText.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsDotText.qml
+)
+set_source_files_properties(qml/design/DsTile.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsTile.qml
+)
+set_source_files_properties(qml/design/DsToggle.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsToggle.qml
+)
+set_source_files_properties(qml/design/DsDotSlider.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsDotSlider.qml
+)
+set_source_files_properties(qml/design/DsGallery.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsGallery.qml
+)
+
 qt_add_qml_module(mrx-qtquick-probe
     URI MRX.Probe
     VERSION 1.0
@@ -40,6 +62,12 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/MRXButton.qml
         qml/panel.qml
         qml/popup.qml
+        qml/design/DsTheme.qml
+        qml/design/DsDotText.qml
+        qml/design/DsTile.qml
+        qml/design/DsToggle.qml
+        qml/design/DsDotSlider.qml
+        qml/design/DsGallery.qml
 )
 
 target_link_libraries(mrx-qtquick-probe PRIVATE

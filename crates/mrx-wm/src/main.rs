@@ -979,6 +979,9 @@ fn has_window_type(conn: &RustConnection, window: Window, window_type_atom: u32,
         .and_then(|reply|reply.value32().map(|mut atoms|atoms.any(|atom|atom==wanted)))
         .unwrap_or(false)
 }
+fn is_dock_window(conn:&RustConnection,window:Window,window_type_atom:u32,dock_atom:u32)->bool {
+    has_window_type(conn,window,window_type_atom,dock_atom)
+}
 fn lower_window(conn:&RustConnection,window:Window) {
     let _=conn.configure_window(window,&ConfigureWindowAux::new().stack_mode(xproto::StackMode::BELOW));
 }
@@ -1022,7 +1025,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
      let geometry=match conn.get_geometry(window)?.reply() { Ok(value)=>value, Err(_)=>continue };
      let title=conn.get_property(false,window,AtomEnum::WM_NAME,AtomEnum::STRING,0,1024)?.reply()?.value;
      let size_hints = read_size_hints(&conn, window);
-     let dock = has_window_type(&conn,window,net_wm_window_type,net_wm_window_type_dock);
+     let dock = is_dock_window(&conn,window,net_wm_window_type,net_wm_window_type_dock);
      let transient_for=read_transient_for(&conn,window).unwrap_or(0);
      let floating = dock || transient_for!=0 || has_fixed_size(size_hints.as_ref());
      let title=String::from_utf8_lossy(&title).into_owned();
@@ -1400,7 +1403,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
                 }
             }
             if e.atom == net_wm_strut || e.atom == net_wm_strut_partial || e.atom == net_wm_window_type {
-                let dock = has_window_type(&conn,e.window,net_wm_window_type,net_wm_window_type_dock);
+                let dock = is_dock_window(&conn,e.window,net_wm_window_type,net_wm_window_type_dock);
                 if dock {
                     if let Some(strut)=read_dock_strut(&conn,e.window,net_wm_strut_partial,net_wm_strut) { s.docks.insert(e.window,strut); }
                     else { s.docks.remove(&e.window); }
@@ -1464,7 +1467,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
         let _=conn.configure_window(e.window,&ConfigureWindowAux::new().border_width(s.settings.appearance.border_width));
         let g=match conn.get_geometry(e.window) { Ok(cookie)=>match cookie.reply(){Ok(geometry)=>geometry,Err(error)=>{warn!(window=e.window,%error,"failed to query requested client geometry");continue;}},Err(error)=>{warn!(window=e.window,%error,"failed to request client geometry");continue;} };
         let size_hints = read_size_hints(&conn, e.window);
-         let dock = has_window_type(&conn,e.window,net_wm_window_type,net_wm_window_type_dock);
+         let dock = is_dock_window(&conn,e.window,net_wm_window_type,net_wm_window_type_dock);
          let transient_for=read_transient_for(&conn,e.window).unwrap_or(0);
          let initial_states=read_atom_list(&conn,e.window,net_wm_state);
          let modal=initial_states.contains(&net_wm_state_modal);
@@ -1479,7 +1482,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
         let ws=active_workspace_for(&s,&assigned_monitor);
         s.clients.insert(e.window,WindowInfo{id:e.window,title,class:String::new(),workspace:ws,monitor:assigned_monitor,x:g.x as i32,y:g.y as i32,width:g.width as u32,height:g.height as u32,focused:!dock,floating,urgent:read_urgent_hint(&conn,e.window),dock,transient_for,modal,..Default::default()});
         let _=conn.change_window_attributes(e.window,&ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE | EventMask::ENTER_WINDOW));
-        if has_window_type(&conn,e.window,net_wm_window_type,net_wm_window_type_dock) {
+        if is_dock_window(&conn,e.window,net_wm_window_type,net_wm_window_type_dock) {
             if let Some(strut)=read_dock_strut(&conn,e.window,net_wm_strut_partial,net_wm_strut) { s.docks.insert(e.window,strut); }
         }
         if !dock {

@@ -1,6 +1,5 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
-#include <X11/extensions/Xcomposite.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -75,7 +74,6 @@ int main(int argc, char **argv) {
         channel(pixel, visual->blue_mask)
     };
     XDestroyImage(image);
-    XCompositeReleaseOverlayWindow(display, RootWindow(display, screen));
     XCloseDisplay(display);
 
     int matches = 1;
@@ -85,7 +83,7 @@ int main(int argc, char **argv) {
         if (difference > tolerance)
             matches = 0;
     }
-    printf("composited pixel (%d,%d) actual=#%02x%02x%02x expected=#%02x%02x%02x tolerance=%u\n",
+    printf("root-composited pixel (%d,%d) actual=#%02x%02x%02x expected=#%02x%02x%02x tolerance=%u\n",
            x, y, actual[0], actual[1], actual[2],
            expected[0], expected[1], expected[2], tolerance);
     return matches ? 0 : 1;

@@ -10,7 +10,8 @@ int main(int argc, char **argv) {
     }
     char *end = NULL;
     errno = 0;
-    unsigned long xid = strtoul(argv[1], &end, 10);
+    /* Xlib diagnostics and xwininfo commonly represent XIDs as 0x... */
+    unsigned long xid = strtoul(argv[1], &end, 0);
     if (errno || !end || *end || xid == 0) {
         fprintf(stderr, "invalid X11 window ID\n");
         return 2;

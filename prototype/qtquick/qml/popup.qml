@@ -21,6 +21,10 @@ Item {
     width: page === "launcher" ? 420 : 360
     height: page === "launcher" ? 500 : 280
 
+    // Content reveal on each show and page change. The surface itself does not
+    // move, because its geometry defines the X11 shape.
+    function reveal() { revealAnimation.restart() }
+
     // Called by the host each time the launcher is shown.
     function resetLauncher() {
         searchInput.text = ""
@@ -41,6 +45,23 @@ Item {
         surfaceColor: root.compositingAvailable ? MRXTheme.elevatedTranslucent : MRXTheme.elevated
         surfaceBorderWidth: 1
         surfaceBorderColor: MRXTheme.borderStrong
+
+        Rectangle {
+            z: 10
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: MRXTheme.radiusPopup
+            color: MRXTheme.elevated
+            opacity: 0
+            NumberAnimation on opacity {
+                id: revealAnimation
+                running: false
+                from: 1
+                to: 0
+                duration: DsTheme.motionSlow
+                easing.type: Easing.OutExpo
+            }
+        }
 
         Column {
             visible: root.page === "system"

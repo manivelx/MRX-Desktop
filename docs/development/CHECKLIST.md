@@ -5,7 +5,12 @@
 - [x] Application list/search replies are paged (`offset` / `next_offset`, optional so IPC v3 requests without them still parse). `mrxctl` and the Qt host join pages. A client that ignores `next_offset` sees only the first page. Pages are separate catalog scans, so an install or removal mid-listing can skip or repeat an entry.
 - [x] Panel status and buttons are right-anchored.
 - [x] New design base in `prototype/qtquick/qml/design/` (theme with dark/light/manga, original dot-matrix text, tile, toggle, dotted slider, gallery), written for MRX; no Nought code, fonts or artwork copied. Rendered locally with Qt 6.4 software backend only. Not yet used by the live surfaces; no automated interaction tests.
-- [ ] Step 2: one window system for rounded translucent surfaces, with compositor-on/off pixel tests.
+- [x] Step 2: items named `mrxSurface` define the opaque-fallback X11 shape for panel and popup. Xvfb smoke (no compositor) and xcompmgr pixel test passed locally with Qt 6.4.
+- [x] Step 3: 42 px island top bar (workspaces, applications button, dot-matrix clock, system button). Strut is now 42 px. No hardware readings, media or tray: no backend yet.
+- [x] First motion: sliding workspace underline and popup content reveal. Visual timing is not tested; GT 740 performance unverified.
+- [x] Manga wallpapers added under `assets/wallpapers/` with the upstream licence. Not yet applied by MRX.
+- [ ] Rebuild System Center and launcher with the new design base.
+- [ ] Wallpaper setting; dock; lock action that calls the user's existing locker without modifying it (command needed). SDDM/Orbital login stays untouched.
 
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)
 

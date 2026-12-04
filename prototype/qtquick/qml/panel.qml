@@ -30,6 +30,35 @@ Item {
         x: 10
         width: workspaces.width + 16
 
+        // One underline that slides; it lives outside the delegates, which are
+        // recreated on every snapshot.
+        Rectangle {
+            id: underline
+            property int activeIndex: -1
+            readonly property Item target: chips.count > 0 && activeIndex >= 0
+                                           ? chips.itemAt(activeIndex) : null
+            function refresh() {
+                const list = root.mrxIpc.sequence > 0
+                           ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
+                activeIndex = list.findIndex(entry => entry.active)
+            }
+            z: 1
+            y: parent.height - 5
+            width: 14
+            height: 2
+            color: DsTheme.accent
+            visible: target !== null
+            x: target ? workspaces.x + target.x + (target.width - width) / 2 : 0
+            Behavior on x {
+                NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutExpo }
+            }
+            Component.onCompleted: refresh()
+            Connections {
+                target: root.mrxIpc
+                function onSnapshotChanged() { underline.refresh() }
+            }
+        }
+
         Row {
             id: workspaces
             x: 8
@@ -37,6 +66,7 @@ Item {
             spacing: 2
 
             Repeater {
+                id: chips
                 model: root.mrxIpc.sequence > 0 ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
                 delegate: Item {
                     id: chip
@@ -54,15 +84,6 @@ Item {
                                ? DsTheme.ink : DsTheme.inkFaint
                         font.pixelSize: DsTheme.textSmall
                         font.weight: chip.modelData.active ? Font.DemiBold : Font.Normal
-                    }
-                    Rectangle {
-                        visible: chip.modelData.active
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 3
-                        width: 14
-                        height: 2
-                        color: DsTheme.accent
                     }
                     MouseArea {
                         objectName: "mrxWorkspaceInput"

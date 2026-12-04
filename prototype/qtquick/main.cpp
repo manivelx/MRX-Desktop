@@ -533,6 +533,8 @@ private:
             popup_->setOutsideDismissEnabled(false);
             popup_->requestActivate();
         }
+        if (popup_->rootObject())
+            QMetaObject::invokeMethod(popup_->rootObject(), "reveal");
         // Reset on every show: the pooled popup keeps its page between opens.
         if (page == QStringLiteral("launcher") && popup_->rootObject())
             QMetaObject::invokeMethod(popup_->rootObject(), "resetLauncher");

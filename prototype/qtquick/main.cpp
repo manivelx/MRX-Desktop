@@ -570,6 +570,10 @@ public:
             showPage(monitorName, action, QSize(360, 420));
         else if (action == QStringLiteral("clipboard"))
             showPage(monitorName, action, QSize(420, 500));
+        // Until their own panels exist, the session and control keys open System Center.
+        else if (action == QStringLiteral("session") || action == QStringLiteral("control") ||
+                 action == QStringLiteral("notifications"))
+            showPopup(monitorName);
     }
 
     Q_INVOKABLE void showLauncher(const QString &monitorName) {

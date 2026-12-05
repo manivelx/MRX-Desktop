@@ -33,7 +33,12 @@ fi
 mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/mrx"
 MRX_WM_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/wm.log" mrx-wm-supervisor &
 WM_PID=$!
-cleanup() { kill "$WM_PID" 2>/dev/null || true; wait "$WM_PID" 2>/dev/null || true; }
+SHELL_PID=""
+cleanup() {
+  [[ -z "$SHELL_PID" ]] || kill "$SHELL_PID" 2>/dev/null || true
+  kill "$WM_PID" 2>/dev/null || true
+  wait "$WM_PID" 2>/dev/null || true
+}
 trap cleanup EXIT INT TERM
 for _ in $(seq 1 60); do
   if mrxctl ping >/dev/null 2>&1; then break; fi
@@ -57,9 +62,15 @@ fi
 if command -v mrx-shell >/dev/null 2>&1 && [[ "${MRX_SHELL:-mrx}" != quickshell ]]; then
   SHELL_LOG="$XDG_CACHE_HOME/mrx/shell.log"
   : >"$SHELL_LOG"
-  # A clean exit ends the session; a crash restarts the shell up to three times.
+  # Logging out stops the window manager, which ends the session. A clean shell exit
+  # also ends it; a shell crash restarts the shell up to three times.
   for attempt in 1 2 3 4; do
-    mrx-shell >>"$SHELL_LOG" 2>&1 && exit 0
+    mrx-shell >>"$SHELL_LOG" 2>&1 &
+    SHELL_PID=$!
+    status=0
+    wait -n "$WM_PID" "$SHELL_PID" || status=$?
+    kill -0 "$WM_PID" 2>/dev/null || exit 0
+    [[ "$status" != 0 ]] || exit 0
     printf 'MRX shell exited with an error (attempt %s)\n' "$attempt" >>"$SHELL_LOG"
     sleep 1
   done

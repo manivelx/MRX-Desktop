@@ -46,6 +46,10 @@ export QT_DEBUG_PLUGINS=1
 # Keep CI diagnostics deterministic even if the runner injects Qt logging rules.
 unset QT_LOGGING_CONF
 export QT_LOGGING_RULES='default.debug=true;default.info=true;default.warning=true;default.critical=true;*.debug=true;*.info=true;*.warning=true;*.critical=true'
+# Stand-in for systemctl, so no test can suspend or restart the machine.
+export MRX_SYSTEMCTL="$runtime/fake-systemctl"
+printf '#!/bin/sh\necho "$@" >>"%s"\n' "$runtime/power.log" >"$MRX_SYSTEMCTL"
+chmod +x "$MRX_SYSTEMCTL"
 # Stand-in screen locker: records each start and stays running like a real one.
 export MRX_LOCK_COMMAND="$runtime/fake-locker"
 printf '#!/bin/sh\necho started >>"%s"\nexec sleep 2\n' "$runtime/locker.log" >"$MRX_LOCK_COMMAND"
@@ -551,7 +555,7 @@ wait_for_log "[MRX-POPUP] shown mode= popup"
 wait_for_log "[MRX-POPUP] grabs pointer= true"
 
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
-"$shape_probe" "$popup_id" 360 320
+"$shape_probe" "$popup_id" 360 356
 echo "PASS: no-compositor popup bounding shape clips square corners and preserves its centre"
 xwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {
     xwininfo -id "$popup_id"
@@ -630,6 +634,17 @@ PY
 xdotool mousemove --window "$popup_id" 78 242 click 1
 wait_for_layout master-stack
 echo "PASS: System Center can restore the master-stack layout"
+
+# Power actions need two clicks; the fake systemctl records what would run.
+xdotool mousemove --window "$popup_id" 221 318 click 1
+sleep 0.5
+[[ ! -e "$runtime/power.log" ]] || { echo "One click was enough to restart" >&2; exit 1; }
+xdotool mousemove --window "$popup_id" 138 318 click 1
+sleep 0.5
+xdotool mousemove --window "$popup_id" 138 318 click 1
+for _ in $(seq 1 50); do [[ -s "$runtime/power.log" ]] && break; sleep 0.1; done
+[[ "$(cat "$runtime/power.log")" == suspend ]] || { echo "Expected only a suspend request" >&2; cat "$runtime/power.log" >&2; exit 1; }
+echo "PASS: power actions require confirmation and run the requested systemctl verb"
 
 # Choosing a wallpaper creates desktop-type windows that MRX does not manage.
 xdotool mousemove --window "$popup_id" 78 282 click 1

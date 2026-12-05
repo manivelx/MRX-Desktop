@@ -16,6 +16,23 @@ struct WorkspaceAtoms {
 }
 
 #[derive(Debug)] enum Action { Switch(u32), SwitchMonitor(String,u32), Relative(i32), Focus(u32), Close(u32), Move(u32,u32), MoveMonitor(u32,String,u32), Set(String,serde_json::Value), Reload, UndoSettings, ResetSettings, ExportProfile(String), ImportProfile(String), LaunchApplication{desktop_file_id:String,name:String,argv:Vec<OsString>}, Shutdown, Operation(u64,Box<Action>) }
+// Runs systemctl as the session user; logind and polkit decide whether it is allowed.
+// MRX_SYSTEMCTL exists for tests.
+fn power(action:mrx_core::PowerAction)->Response {
+    let program=std::env::var_os("MRX_SYSTEMCTL").unwrap_or_else(||"systemctl".into());
+    match Command::new(program).arg(action.verb()).spawn() {
+        Ok(mut child)=>{
+            std::thread::spawn(move|| match child.wait() {
+                Ok(status) if !status.success()=>warn!(action=action.verb(),%status,"power request was refused"),
+                Err(error)=>warn!(%error,"could not wait for the power request"),
+                _=>{}
+            });
+            Response::ok("power request sent")
+        }
+        Err(error)=>Response::err_code("power_failed",format!("could not run systemctl: {error}"),false),
+    }
+}
+
 // The screen locker is whatever the user already has; MRX only starts it.
 // MRX_LOCK_COMMAND overrides the default. It is run directly, without a shell.
 fn lock_program()->Option<PathBuf> {
@@ -388,6 +405,7 @@ fn handle_ipc_connection(mut stream: UnixStream, state: &Arc<Mutex<State>>, tx: 
                     Request::FocusWindow { id } => {
                         enqueue_operation(state,tx,"focus_window",Action::Focus(id))
                     }
+                    Request::Power { action } => power(action),
                     Request::DismissNotification { id } => {
                         let store=Arc::clone(&state.lock().unwrap().notifications);
                         let closed=store.lock().unwrap().close(id,mrx_core::notifications::CLOSED_DISMISSED);

@@ -54,6 +54,8 @@ public:
     Q_INVOKABLE void focusWindow(uint id);
     Q_INVOKABLE void closeWindow(uint id);
     Q_INVOKABLE void dismissNotification(uint id);
+    Q_INVOKABLE void power(const QString &action);
+    Q_INVOKABLE void logout();
     Q_INVOKABLE void switchWorkspaceOnMonitor(const QString &monitor, int id);
     Q_INVOKABLE QVariantList workspacesForMonitor(const QString &monitor) const;
     Q_INVOKABLE void setSetting(const QString &key, const QVariant &value);

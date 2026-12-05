@@ -313,6 +313,16 @@ void IpcClient::dismissNotification(uint id) {
                             {QStringLiteral("id"), static_cast<qint64>(id)}});
 }
 
+void IpcClient::power(const QString &action) {
+    sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("power")},
+                            {QStringLiteral("action"), action}});
+}
+
+// The WM exits cleanly and the session launcher ends the session with it.
+void IpcClient::logout() {
+    sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("shutdown")}});
+}
+
 void IpcClient::switchWorkspace(int id) {
     switchWorkspaceOnMonitor(activeMonitor_, id);
 }

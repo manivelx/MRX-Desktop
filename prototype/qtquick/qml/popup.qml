@@ -5,6 +5,7 @@ import MRX.Probe 1.0
 Item {
     id: root
     required property var mrxIpc
+    property string armedPower: ""
     required property bool compositingAvailable
     required property string monitorName
     property string page: "system"
@@ -19,11 +20,14 @@ Item {
         return 1
     }
     width: page === "launcher" ? 420 : 360
-    height: page === "launcher" ? 500 : 320
+    height: page === "launcher" ? 500 : 356
 
     // Content reveal on each show and page change. The surface itself does not
     // move, because its geometry defines the X11 shape.
-    function reveal() { revealAnimation.restart() }
+    function reveal() {
+        armedPower = ""
+        revealAnimation.restart()
+    }
 
     // Called by the host each time the launcher is shown.
     function resetLauncher() {
@@ -198,6 +202,47 @@ Item {
                         onClicked: root.mrxIpc.setSetting("appearance.wallpaper", modelData.value)
                     }
                 }
+            }
+            // Each of these needs a second click within a few seconds.
+            Row {
+                x: 12
+                y: 298
+                spacing: 8
+
+                Repeater {
+                    model: [
+                        { label: "LOG OUT", value: "logout" },
+                        { label: "SLEEP", value: "suspend" },
+                        { label: "RESTART", value: "reboot" },
+                        { label: "SHUT DOWN", value: "poweroff" }
+                    ]
+
+                    delegate: DsChip {
+                        required property var modelData
+                        width: (324 - 24) / 4
+                        height: 28
+                        selected: root.armedPower === modelData.value
+                        label: selected ? "CONFIRM?" : modelData.label
+                        enabled: root.mrxIpc.connected
+                        onClicked: {
+                            if (!selected) {
+                                root.armedPower = modelData.value
+                                disarm.restart()
+                                return
+                            }
+                            root.armedPower = ""
+                            if (modelData.value === "logout")
+                                root.mrxIpc.logout()
+                            else
+                                root.mrxIpc.power(modelData.value)
+                        }
+                    }
+                }
+            }
+            Timer {
+                id: disarm
+                interval: 4000
+                onTriggered: root.armedPower = ""
             }
         }
 

@@ -404,6 +404,25 @@ impl RequestEnvelope {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerAction {
+    Suspend,
+    Reboot,
+    Poweroff,
+}
+
+impl PowerAction {
+    /// The `systemctl` verb. Fixed strings only; nothing comes from the client.
+    pub fn verb(self) -> &'static str {
+        match self {
+            Self::Suspend => "suspend",
+            Self::Reboot => "reboot",
+            Self::Poweroff => "poweroff",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum Request {
@@ -420,6 +439,8 @@ pub enum Request {
     FocusWindow { id: u32 },
     CloseWindow { id: u32 },
     DismissNotification { id: u32 },
+    /// Ask systemd-logind to suspend, restart or power off. Logging out is `shutdown`.
+    Power { action: PowerAction },
     MoveWindow { id: u32, workspace: u32 },
     MoveWindowToMonitor { id: u32, monitor: String, workspace: u32 },
     SetSetting { key: String, value: serde_json::Value },

@@ -532,7 +532,7 @@ public:
     void setOpaqueShapeFallback(bool enabled) { opaqueShapeFallback_ = enabled; }
 
     Q_INVOKABLE void showPopup(const QString &monitorName) {
-        showPage(monitorName, QStringLiteral("system"), QSize(360, 320));
+        showPage(monitorName, QStringLiteral("system"), QSize(360, 356));
     }
 
     Q_INVOKABLE void showLauncher(const QString &monitorName) {
@@ -788,7 +788,7 @@ int main(int argc, char **argv) {
         qCritical() << popup.errors();
         return 5;
     }
-    popup.resize(360, 320);
+    popup.resize(360, 356);
     popup.create();
     const bool popupHasAlphaVisual = x11.windowHasAlphaVisual(popup.winId(), "popup");
     const bool popupNeedsOpaqueShape = !compositingAvailable || !popupHasAlphaVisual;

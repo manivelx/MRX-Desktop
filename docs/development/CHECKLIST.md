@@ -34,6 +34,7 @@
 - [ ] Deferred, not built: Nought's Glyph Matrix, Essential Space and its own Apps (separate applications, not part of the shell).
 - [x] End to end in a throwaway HOME under Xvfb: install, start from the session entry, startup animation, desktop, four panels, terminal and close shortcuts, screenshot file, logout ending the session. Booting, SDDM, suspend, restart and shutdown cannot be run here: power actions are only tested against a stand-in.
 - [x] Fixed: quoted `Exec` in the session entry, which SDDM would have passed through literally (from reading SDDM's script behaviour; unverified on SDDM).
+- [ ] Intermittent: the Qt smoke test timed out once in CI (run 47475000295) waiting for the popup's focus-out dismissal and passed on the following run. Cause not found.
 - [ ] Physical GT 740 test: run `scripts/hardware-check.sh` inside the MRX session.
 - Project owner's choice (2026-12-05): physical testing happens after the complete build.
 

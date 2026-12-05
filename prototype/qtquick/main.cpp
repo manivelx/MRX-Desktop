@@ -8,6 +8,7 @@
 #include <QVariant>
 #include <QVariantMap>
 #include "app_icons.h"
+#include "lock_main.h"
 #include "window_icons.h"
 #include "clipboard_history.h"
 #include "ipc_client.h"
@@ -685,6 +686,15 @@ void logRenderer(QQuickWindow *window) {
 } // namespace
 
 int main(int argc, char **argv) {
+    // Started as `mrx-lock` (a link to this binary) or with --lock: be the locker.
+    {
+        const QByteArray program = QByteArray(argv[0]);
+        bool lockMode = program.endsWith("mrx-lock");
+        for (int i = 1; i < argc; ++i)
+            lockMode = lockMode || QByteArray(argv[i]) == "--lock";
+        if (lockMode)
+            return mrxLockMain(argc, argv);
+    }
     std::fprintf(stderr, "[MRX-DIAG] main entered argc=%d\n", argc);
     std::fflush(stderr);
     QByteArray renderLoop = "auto";

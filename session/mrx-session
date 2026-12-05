@@ -52,10 +52,10 @@ if command -v picom >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x picom >/dev/null
   picom --config "$MRX_CONFIG_HOME/picom.conf" --daemon || true
 fi
 
-# Reuse the user's existing lock screen without editing its files.
-LOCK_LAUNCHER="$HOME/.local/share/quickshell-lockscreen/lock.sh"
-if command -v xss-lock >/dev/null 2>&1 && [[ -x "$LOCK_LAUNCHER" ]] && ! pgrep -u "$(id -u)" -x xss-lock >/dev/null 2>&1; then
-  xss-lock --transfer-sleep-lock -- "$LOCK_LAUNCHER" &
+# MRX's own full-screen locker runs on idle, suspend and Super+L. xss-lock keeps
+# it running before the machine sleeps.
+if command -v xss-lock >/dev/null 2>&1 && command -v mrx-lock >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x xss-lock >/dev/null 2>&1; then
+  xss-lock --transfer-sleep-lock -- mrx-lock &
 fi
 
 # MRX's own shell is the default. MRX_SHELL=quickshell selects the older frontend.

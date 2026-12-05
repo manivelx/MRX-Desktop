@@ -74,6 +74,8 @@ done
 if [[ -x "$SHELL_SRC" ]]; then
   backup_if_different "$SHELL_SRC" "$USER_BIN/mrx-shell"
   install -m755 "$SHELL_SRC" "$USER_BIN/mrx-shell"
+  # The screen locker is the same program started under another name.
+  ln -sf mrx-shell "$USER_BIN/mrx-lock"
 else
   echo "Warning: MRX's own shell is not built; the session will fall back to Quickshell." >&2
 fi

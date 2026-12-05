@@ -43,6 +43,18 @@ fn lock_program()->Option<PathBuf> {
     Some(PathBuf::from("mrx-lock"))
 }
 
+// `mrx-lock` keeps this marker file while the screen is locked and removes it
+// only after the password is accepted.
+fn lock_marker_exists()->bool {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir|PathBuf::from(dir).join("mrx").join("locked").exists()).unwrap_or(false)
+}
+
+fn should_restart_locker(marker_present:bool,since_last_start:Duration)->bool { marker_present && since_last_start>=Duration::from_millis(500) }
+
+fn clear_lock_marker() {
+    if let Some(dir)=std::env::var_os("XDG_RUNTIME_DIR") { let _=std::fs::remove_file(PathBuf::from(dir).join("mrx").join("locked")); }
+}
+
 fn lock_screen(running:&mut Option<Child>) {
     if let Some(child)=running { if matches!(child.try_wait(),Ok(None)) { return; } }
     let Some(program)=lock_program() else { warn!("screen locking is disabled: MRX_LOCK_COMMAND is empty or HOME is unset"); return; };
@@ -1236,6 +1248,9 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
  for code in keymap.super_codes() { grab_key_with(&conn,root,ModMask::from(0u16),*code); }
  let mut super_tap=input::SuperTap::default();
  let mut locker:Option<Child>=None;
+ // A marker left by an earlier session must not lock this one.
+ clear_lock_marker();
+ let mut last_lock_start=Instant::now();
  conn.change_property32(xproto::PropMode::REPLACE,root,current,AtomEnum::CARDINAL,&[0])?;
  // Client lists were already published after startup adoption; do not erase them here.
  conn.flush()?; info!("MRX X11 window manager started");
@@ -1745,7 +1760,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
                     KeyAction::Shell(name)=>request_shell(&state,name),
                     KeyAction::Run(program)=>shortcuts::run(program),
                     KeyAction::Screenshot{region}=>shortcuts::screenshot(region),
-                    KeyAction::Lock=>lock_screen(&mut locker),
+                    KeyAction::Lock=>{ last_lock_start=Instant::now(); lock_screen(&mut locker) },
                     KeyAction::Workspace(n)=>{
                         let mut s=state.lock().unwrap();
                         for w in s.clients.values_mut(){w.focused=false;}
@@ -2019,6 +2034,8 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
        }
      }, Some(_) =>{}, None=>thread::sleep(Duration::from_millis(8)) }
    if let Some(child)=locker.as_mut() { if !matches!(child.try_wait(),Ok(None)) { locker=None; } }
+   // A locker that died while the marker file exists did not unlock: start it again.
+   if locker.is_none() && should_restart_locker(lock_marker_exists(),last_lock_start.elapsed()) { last_lock_start=Instant::now(); lock_screen(&mut locker); }
    // Reap launched applications without blocking the WM event loop. Child
    // handles are polled alongside X11 events and completed records are bounded.
    {
@@ -2576,6 +2593,13 @@ mod monitor_tests {
 
 #[cfg(test)]
 mod input_and_stacking_tests {
+    #[test]
+    fn locker_is_restarted_only_while_locked_and_not_in_a_tight_loop() {
+        use std::time::Duration;
+        assert!(super::should_restart_locker(true,Duration::from_secs(2)));
+        assert!(!super::should_restart_locker(false,Duration::from_secs(2)));
+        assert!(!super::should_restart_locker(true,Duration::from_millis(100)));
+    }
     use super::*;
 
     #[test]

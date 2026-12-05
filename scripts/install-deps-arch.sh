@@ -40,6 +40,17 @@ printf 'NVIDIA drivers, kernel packages, bootloader and existing desktop session
 
 # Ask only for what is not already satisfied. `pacman -T` honours "provides", so
 # an installed variant (for example a Picom fork) is never offered for replacement.
+# A Picom the user built or installed outside pacman must be left alone: asking
+# pacman for "picom" would install the repository package over it.
+if command -v picom >/dev/null 2>&1; then
+  keep=()
+  for name in "${packages[@]}"; do
+    [[ "$name" == picom ]] || keep+=("$name")
+  done
+  packages=("${keep[@]}")
+  echo "Picom is already on PATH ($(command -v picom)); it will not be installed or replaced."
+fi
+
 status=0
 unsatisfied="$(pacman -T "${packages[@]}")" || status=$?
 if [[ "$status" != 0 && "$status" != 127 ]]; then

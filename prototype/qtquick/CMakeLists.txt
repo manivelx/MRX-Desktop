@@ -9,6 +9,8 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick Network)
 qt_standard_project_setup(REQUIRES 6.8)
 
 find_package(PkgConfig REQUIRED)
+find_library(PAM_LIBRARY pam REQUIRED)
+option(MRX_LOCK_TESTING "Build the locker with a fixed test password (never for release)" OFF)
 pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
 pkg_check_modules(XCB_XFIXES REQUIRED IMPORTED_TARGET xcb-xfixes)
 pkg_check_modules(XRENDER REQUIRED IMPORTED_TARGET xrender)
@@ -21,6 +23,9 @@ qt_add_executable(mrx-qtquick-probe
     clipboard_history.h
     app_icons.h
     window_icons.h
+    lock_main.cpp
+    lock_main.h
+    pam_auth.h
 )
 
 
@@ -73,6 +78,9 @@ set_source_files_properties(qml/design/DsClipboard.qml PROPERTIES
 set_source_files_properties(qml/design/DsAppIcon.qml PROPERTIES
     QT_RESOURCE_ALIAS DsAppIcon.qml
 )
+set_source_files_properties(qml/lock.qml PROPERTIES
+    QT_RESOURCE_ALIAS lock.qml
+)
 set_source_files_properties(qml/splash.qml PROPERTIES
     QT_RESOURCE_ALIAS splash.qml
 )
@@ -101,6 +109,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsClipboard.qml
         qml/design/DsAppIcon.qml
         qml/splash.qml
+        qml/lock.qml
 )
 
 target_link_libraries(mrx-qtquick-probe PRIVATE
@@ -113,7 +122,11 @@ target_link_libraries(mrx-qtquick-probe PRIVATE
     PkgConfig::XCB_XFIXES
     PkgConfig::XRENDER
     PkgConfig::X11
+    ${PAM_LIBRARY}
 )
+if(MRX_LOCK_TESTING)
+    target_compile_definitions(mrx-qtquick-probe PRIVATE MRX_LOCK_TESTING)
+endif()
 
 target_compile_options(mrx-qtquick-probe PRIVATE
     -Wall -Wextra -Wpedantic

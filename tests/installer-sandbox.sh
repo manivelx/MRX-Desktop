@@ -34,7 +34,7 @@ bash "$ROOT/install.sh"
 expected_exec="$HOME/.local/bin/mrx-session"
 [[ ! "$expected_exec" =~ [^A-Za-z0-9_./+@-] ]] || expected_exec="\"$expected_exec\""
 grep -Fxq "Exec=$expected_exec" "$HOME/.local/share/xsessions/mrx.desktop"
-grep -Fxq "TryExec=$HOME/.local/bin/mrx-session" "$HOME/.local/share/xsessions/mrx.desktop"
+if grep -q "^TryExec=" "$HOME/.local/share/xsessions/mrx.desktop"; then echo "FAIL: TryExec hides the session from SDDM"; exit 1; fi
 # With MRX's own shell present, the older Quickshell tree is left alone.
 [[ "$(find "$HOME/.config/quickshell/mrx" -type f | wc -l)" -eq 1 ]]
 [[ -x "$HOME/.local/bin/mrx-wm" && -x "$HOME/.local/bin/mrxctl" && -x "$HOME/.local/bin/mrx-compositor" && -x "$HOME/.local/bin/mrx-wm-supervisor" && -x "$HOME/.local/bin/mrx-diagnose" ]]

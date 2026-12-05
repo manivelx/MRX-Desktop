@@ -3,7 +3,8 @@
 use std::{ffi::OsString, path::{Path, PathBuf}, process::Command, thread};
 use tracing::warn;
 
-const TERMINALS: [&str; 7] = ["kitty", "alacritty", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"];
+// Alacritty is the default terminal.
+const TERMINALS: [&str; 7] = ["alacritty", "kitty", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"];
 
 fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
     std::env::split_paths(path).any(|dir| dir.join(name).is_file())
@@ -29,6 +30,18 @@ pub fn open_terminal() {
             });
         }
         Err(error) => warn!(?program, %error, "could not start the terminal"),
+    }
+}
+
+/// Start a program by name, without a shell. A missing program is logged.
+pub fn run(program: &'static str) {
+    match Command::new(program).spawn() {
+        Ok(mut child) => {
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+        Err(error) => warn!(program, %error, "could not start the program"),
     }
 }
 
@@ -75,6 +88,11 @@ pub fn screenshot(region: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alacritty_is_the_first_default_terminal() {
+        assert_eq!(TERMINALS[0], "alacritty");
+    }
 
     #[test]
     fn chosen_terminal_wins_and_missing_ones_are_skipped() {

@@ -80,6 +80,7 @@ jobs:
       - run: bash ./tests/session-shell.sh
       - run: bash ./tests/xvfb-server-check.sh
       - run: bash ./tests/xvfb-smoke.sh
+      - run: bash ./tests/wm-input-xvfb.sh
       - run: bash ./tests/compositor-xvfb-smoke.sh
       - run: bash ./tests/xephyr-smoke.sh
       - run: bash ./tests/quickshell-smoke.sh

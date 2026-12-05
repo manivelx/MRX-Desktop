@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+mod input;
 mod notifications;
 mod shortcuts;
 use mrx_core::{HealthReport, OperationError, OperationResult, OperationStatus, Request, RequestEnvelope, Response, Settings, Snapshot, WindowInfo, WorkspaceInfo, MonitorInfo, IPC_PROTOCOL_VERSION};
@@ -16,7 +17,7 @@ struct WorkspaceAtoms {
     net_active_window: u32,
 }
 
-#[derive(Debug)] enum Action { Switch(u32), SwitchMonitor(String,u32), Relative(i32), Focus(u32), Close(u32), Move(u32,u32), MoveMonitor(u32,String,u32), Set(String,serde_json::Value), Reload, UndoSettings, ResetSettings, ExportProfile(String), ImportProfile(String), LaunchApplication{desktop_file_id:String,name:String,argv:Vec<OsString>}, Shutdown, Operation(u64,Box<Action>) }
+#[derive(Debug)] enum Action { Switch(u32), SwitchMonitor(String,u32), Relative(i32), Focus(u32), Close(u32), Move(u32,u32), MoveMonitor(u32,String,u32), Set(String,serde_json::Value), Reload, UndoSettings, ResetSettings, ExportProfile(String), ImportProfile(String), FocusStep(i32), ToggleFloating(u32), CycleLayout, LaunchApplication{desktop_file_id:String,name:String,argv:Vec<OsString>}, Shutdown, Operation(u64,Box<Action>) }
 // Runs systemctl as the session user; logind and polkit decide whether it is allowed.
 // MRX_SYSTEMCTL exists for tests.
 fn power(action:mrx_core::PowerAction)->Response {
@@ -34,11 +35,12 @@ fn power(action:mrx_core::PowerAction)->Response {
     }
 }
 
-// The screen locker is whatever the user already has; MRX only starts it.
+// The screen locker is MRX's own `mrx-lock`; MRX_LOCK_COMMAND replaces it.
 // MRX_LOCK_COMMAND overrides the default. It is run directly, without a shell.
 fn lock_program()->Option<PathBuf> {
     if let Some(path)=std::env::var_os("MRX_LOCK_COMMAND") { return (!path.is_empty()).then(||PathBuf::from(path)); }
-    std::env::var_os("HOME").map(|home|PathBuf::from(home).join(".scripts/lock-orbital"))
+    // MRX's own full-screen locker, found on PATH.
+    Some(PathBuf::from("mrx-lock"))
 }
 
 fn lock_screen(running:&mut Option<Child>) {
@@ -51,10 +53,6 @@ fn lock_screen(running:&mut Option<Child>) {
 }
 
 // X key grabs match modifiers exactly, so Num Lock and Caps Lock need their own grabs.
-fn grab_super_key(conn:&RustConnection,root:Window,key:u8) {
-    grab_key_with(conn,root,ModMask::M4,key);
-}
-
 fn grab_key_with(conn:&RustConnection,root:Window,modifiers:ModMask,key:u8) {
     for locks in [ModMask::from(0u16),ModMask::LOCK,ModMask::M2,ModMask::LOCK|ModMask::M2] {
         let _=conn.grab_key(false,root,modifiers|locks,key,GrabMode::ASYNC,GrabMode::ASYNC);
@@ -753,6 +751,89 @@ fn maximized_rect(
     }
 }
 
+
+/// The window class from WM_CLASS ("instance\0class\0"). The class is used
+/// to find the application's icon; the instance is the fallback.
+fn read_wm_class(conn: &RustConnection, window: Window) -> String {
+    let Ok(cookie) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256) else {
+        return String::new();
+    };
+    match cookie.reply() {
+        Ok(reply) => parse_wm_class(&reply.value),
+        Err(_) => String::new(),
+    }
+}
+
+fn parse_wm_class(raw: &[u8]) -> String {
+    let mut parts = raw.split(|byte| *byte == 0).map(|part| String::from_utf8_lossy(part).into_owned());
+    let instance = parts.next().unwrap_or_default();
+    let class = parts.next().unwrap_or_default();
+    if class.is_empty() { instance } else { class }
+}
+
+/// Ask for every button press on a client, so a click anywhere in it can
+/// focus and raise it. The press is replayed to the client afterwards.
+fn grab_client_buttons(conn: &RustConnection, window: Window) {
+    let _ = conn.grab_button(
+        false, window, EventMask::BUTTON_PRESS,
+        GrabMode::SYNC, GrabMode::ASYNC, x11rb::NONE, x11rb::NONE,
+        xproto::ButtonIndex::ANY, ModMask::ANY,
+    );
+}
+
+/// Give a client the keyboard focus and record it as the active window.
+/// With `raise` it also moves to the top of its stacking layer.
+#[allow(clippy::too_many_arguments)]
+fn activate_client(
+    conn: &RustConnection, root: Window, s: &mut State, target: u32,
+    wm_protocols: u32, wm_take_focus: u32, net_active_window: u32, raise: bool,
+) -> Result<()> {
+    let monitor = s.clients.get(&target).map(|window| window.monitor.clone()).context("window is not managed")?;
+    focus_client(conn, target, wm_protocols, wm_take_focus)?;
+    set_focused_monitor(s, &monitor);
+    for window in s.clients.values_mut() { window.focused = window.id == target; }
+    conn.change_property32(xproto::PropMode::REPLACE, root, net_active_window, AtomEnum::WINDOW, &[target])?;
+    if raise {
+        s.client_order.retain(|id| *id != target);
+        s.client_order.push(target);
+        restack_managed_clients(conn, s);
+    }
+    Ok(())
+}
+
+fn focused_client_id(state: &State) -> Option<u32> {
+    state.clients.values().find(|window| window.focused && !window.dock && !window.minimized).map(|window| window.id)
+}
+
+/// The workspace `delta` steps from the focused monitor's active one.
+fn workspace_step_target(state: &State, delta: i32) -> u32 {
+    let monitor = focused_monitor_name(state);
+    let active = active_workspace_for(state, &monitor) as i32;
+    let max = state.settings.workspace.count.max(1) as i32;
+    let next = active + delta;
+    if state.settings.workspace.wrap { (next - 1).rem_euclid(max) as u32 + 1 } else { next.clamp(1, max) as u32 }
+}
+
+/// Tell a client its real geometry when a request to change it was refused.
+fn send_configure_notify(conn: &RustConnection, window: Window) {
+    let Ok(cookie) = conn.get_geometry(window) else { return };
+    let Ok(geometry) = cookie.reply() else { return };
+    let event = xproto::ConfigureNotifyEvent {
+        response_type: xproto::CONFIGURE_NOTIFY_EVENT,
+        sequence: 0,
+        event: window,
+        window,
+        above_sibling: x11rb::NONE,
+        x: geometry.x,
+        y: geometry.y,
+        width: geometry.width,
+        height: geometry.height,
+        border_width: geometry.border_width,
+        override_redirect: false,
+    };
+    let _ = conn.send_event(false, window, EventMask::STRUCTURE_NOTIFY, event);
+}
+
 fn read_urgent_hint(conn: &RustConnection, window: Window) -> bool {
     WmHints::get(conn, window).ok()
         .and_then(|cookie| cookie.reply().ok())
@@ -1090,6 +1171,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
      let desktop_hidden=existing_wm_state==1 && hidden && desktop_index.is_some();
      if attributes.map_state==xproto::MapState::UNMAPPED && !minimized && !desktop_hidden { continue; }
      let _=conn.change_window_attributes(window,&ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE | EventMask::ENTER_WINDOW));
+     if !dock { grab_client_buttons(&conn,window); }
      if dock {
          if let Some(strut)=read_dock_strut(&conn,window,net_wm_strut_partial,net_wm_strut) { s.docks.insert(window,strut); }
      }
@@ -1104,7 +1186,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
      let below=existing_states.contains(&net_wm_state_below) && !above;
      let modal=existing_states.contains(&net_wm_state_modal);
      s.clients.insert(window,WindowInfo{
-         id:window,title,class:String::new(),workspace,monitor:assigned_monitor,
+         id:window,title,class:read_wm_class(&conn,window),workspace,monitor:assigned_monitor,
          x:geometry.x as i32,y:geometry.y as i32,width:geometry.width as u32,height:geometry.height as u32,
          focused:false,floating,dock,minimized,fullscreen,maximized_horz,maximized_vert,above,below,
          transient_for,modal,urgent:read_urgent_hint(&conn,window)
@@ -1141,13 +1223,18 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
    publish_client_lists(&conn,root,clientlist,clientlist_stacking,&s)?;
    arrange(&conn,root,&s);
  }
- let (tx,rx)=mpsc::channel(); let ipc_state=state.clone(); thread::spawn(move||if let Err(e)=serve_ipc(ipc_state,tx){warn!(error=%e,"IPC server stopped")});
- // 10..=18: Super+1..9; 24: Super+Q; 46: Super+L; 113/114: Super+Left/Right.
- // 31: I; 36: Return; 40: D; 55: V; 65: Space (evdev codes plus 8).
- for key in (10..=18u8).chain([24,31,36,40,46,55,65,113,114]) { grab_super_key(&conn,root,key); }
- // 39: Super+Shift+S; 107: Print.
- grab_key_with(&conn,root,ModMask::M4|ModMask::SHIFT,39);
- grab_key_with(&conn,root,ModMask::from(0u16),107);
+ let (tx,rx)=mpsc::channel(); let key_tx=tx.clone(); let ipc_state=state.clone(); thread::spawn(move||if let Err(e)=serve_ipc(ipc_state,tx){warn!(error=%e,"IPC server stopped")});
+ // Bindings are resolved from the live keyboard map, so they follow the layout.
+ let keymap={
+   let setup=conn.setup();
+   let (min,max)=(setup.min_keycode,setup.max_keycode);
+   let mapping=conn.get_keyboard_mapping(min,max-min+1)?.reply()?;
+   input::Keymap::from_mapping(min,mapping.keysyms_per_keycode as usize,&mapping.keysyms,&input::default_bindings())
+ };
+ for (code,mods) in keymap.grabs() { grab_key_with(&conn,root,ModMask::from(mods),code); }
+ // The Super key alone is a launcher tap; it is grabbed with no modifiers.
+ for code in keymap.super_codes() { grab_key_with(&conn,root,ModMask::from(0u16),*code); }
+ let mut super_tap=input::SuperTap::default();
  let mut locker:Option<Child>=None;
  conn.change_property32(xproto::PropMode::REPLACE,root,current,AtomEnum::CARDINAL,&[0])?;
  // Client lists were already published after startup adoption; do not erase them here.
@@ -1191,6 +1278,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
            Some(monitor)=>{
              set_focused_monitor(&mut s,&monitor);
              for window in s.clients.values_mut(){window.focused=window.id==id;}
+             s.client_order.retain(|w|*w!=id); s.client_order.push(id); restack_managed_clients(&conn,&s);
              if let Err(error)=focus_client(&conn,id,wm_protocols,wm_take_focus) {
                failure=Some(OperationError{code:"focus_failed".into(),message:error.to_string(),retryable:true});
              } else {
@@ -1232,6 +1320,8 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
                let _=set_atom_state(&conn,id,net_wm_state,net_wm_state_hidden,true);
              }
            }
+           let gone=s.clients.get(&id).is_some_and(|w|w.focused && w.workspace!=active_workspace_for(&s,&w.monitor));
+           if gone { if let Some(w)=s.clients.get_mut(&id){w.focused=false;} focus_most_recent(&conn,root,&mut s,wm_protocols,wm_take_focus,net_active_window); }
            arrange(&conn,root,&s);
          }
        },
@@ -1399,6 +1489,50 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
            }
          }
        },
+       Action::FocusStep(delta)=>{
+         let monitor=focused_monitor_name(&s);
+         let active=active_workspace_for(&s,&monitor);
+         let ids:Vec<u32>=s.clients.values().filter(|w|!w.dock && !w.minimized && w.monitor==monitor && w.workspace==active).map(|w|w.id).collect();
+         if ids.len()>1 {
+           let current=ids.iter().position(|id|s.clients.get(id).is_some_and(|w|w.focused)).unwrap_or(0);
+           let next=ids[(current as i32+delta).rem_euclid(ids.len() as i32) as usize];
+           match activate_client(&conn,root,&mut s,next,wm_protocols,wm_take_focus,net_active_window,true) {
+             Ok(())=>{ let _=publish_client_lists(&conn,root,clientlist,clientlist_stacking,&s); }
+             Err(error)=>failure=Some(OperationError{code:"focus_failed".into(),message:error.to_string(),retryable:true}),
+           }
+         }
+       },
+       Action::ToggleFloating(id)=>{
+         match s.clients.get(&id).map(|w|(w.floating,w.dock,w.fullscreen,w.monitor.clone())) {
+           None=>failure=Some(OperationError{code:"window_not_found".into(),message:format!("window {id} is not managed"),retryable:false}),
+           Some((_,true,_,_))|Some((_,_,true,_))=>failure=Some(OperationError{code:"invalid_window".into(),message:"docks and fullscreen windows cannot be tiled or floated".into(),retryable:false}),
+           Some((was_floating,_,_,monitor))=>{
+             if let Some(w)=s.clients.get_mut(&id) { w.floating = !was_floating; }
+             if !was_floating {
+               // Floating windows start centred at about two thirds of the work area.
+               let area=s.monitors.iter().find(|m|m.name==monitor).map(|m|monitor_workarea(m,&s.docks,s.root_width,s.root_height))
+                 .unwrap_or(mrx_core::layout::Rect{x:0,y:0,width:s.root_width.max(1),height:s.root_height.max(1)});
+               let width=(area.width as f32*0.62) as u32; let height=(area.height as f32*0.7) as u32;
+               let x=area.x+((area.width-width)/2) as i32; let y=area.y+((area.height-height)/2) as i32;
+               if let Some(w)=s.clients.get_mut(&id) { w.x=x; w.y=y; w.width=width; w.height=height; }
+               let _=conn.configure_window(id,&ConfigureWindowAux::new().x(x).y(y).width(width).height(height));
+             }
+             s.client_order.retain(|w|*w!=id); s.client_order.push(id);
+             restack_managed_clients(&conn,&s);
+             arrange(&conn,root,&s);
+             let _=publish_client_lists(&conn,root,clientlist,clientlist_stacking,&s);
+           }
+         }
+       },
+       Action::CycleLayout=>{
+         let order=["master-stack","columns","monocle"];
+         let current=order.iter().position(|name|*name==s.settings.window.layout).unwrap_or(0);
+         let next=order[(current+1)%order.len()];
+         match apply_setting(&mut s,"window.layout",serde_json::json!(next)) {
+           Ok(())=>arrange(&conn,root,&s),
+           Err(error)=>failure=Some(OperationError{code:"setting_failed".into(),message:error.to_string(),retryable:false}),
+         }
+       },
        Action::Shutdown=>{should_shutdown=true;},
        Action::Operation(_,_)=>failure=Some(OperationError{code:"invalid_operation".into(),message:"nested operation envelopes are not supported".into(),retryable:false}),
      }
@@ -1424,6 +1558,11 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
         if let Err(error)=publish_workarea(&conn,root,net_workarea,&s){warn!(%error,"failed to refresh workarea after screen resize");}
     },
     Some(Event::PropertyNotify(e))=>{
+        if e.atom == u32::from(AtomEnum::WM_CLASS) {
+            let class = read_wm_class(&conn, e.window);
+            let mut s = state.lock().unwrap();
+            if let Some(window) = s.clients.get_mut(&e.window) { window.class = class; }
+        }
         if e.atom == wm_hints || e.atom == wm_normal_hints || e.atom == net_wm_strut || e.atom == net_wm_strut_partial || e.atom == net_wm_window_type || e.atom == wm_transient_for || e.atom == net_wm_state {
             let urgent = if e.atom == wm_hints { Some(read_urgent_hint(&conn, e.window)) } else { None };
             let size_hints = if e.atom == wm_normal_hints { Some(read_size_hints(&conn, e.window)) } else { None };
@@ -1533,8 +1672,9 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
         let assigned_monitor=conn.query_pointer(root).ok().and_then(|cookie|cookie.reply().ok()).map(|pointer|monitor_for_geometry(&s.monitors,pointer.root_x as i32,pointer.root_y as i32,1,1)).unwrap_or_else(||monitor_for_geometry(&s.monitors,g.x as i32,g.y as i32,g.width as u32,g.height as u32));
         if !dock { set_focused_monitor(&mut s,&assigned_monitor); }
         let ws=active_workspace_for(&s,&assigned_monitor);
-        s.clients.insert(e.window,WindowInfo{id:e.window,title,class:String::new(),workspace:ws,monitor:assigned_monitor,x:g.x as i32,y:g.y as i32,width:g.width as u32,height:g.height as u32,focused:!dock,floating,urgent:read_urgent_hint(&conn,e.window),dock,transient_for,modal,..Default::default()});
+        s.clients.insert(e.window,WindowInfo{id:e.window,title,class:read_wm_class(&conn,e.window),workspace:ws,monitor:assigned_monitor,x:g.x as i32,y:g.y as i32,width:g.width as u32,height:g.height as u32,focused:!dock,floating,urgent:read_urgent_hint(&conn,e.window),dock,transient_for,modal,..Default::default()});
         let _=conn.change_window_attributes(e.window,&ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE | EventMask::ENTER_WINDOW));
+        if !dock { grab_client_buttons(&conn,e.window); }
         if is_dock_window(&conn,e.window,net_wm_window_type,net_wm_window_type_dock) {
             if let Some(strut)=read_dock_strut(&conn,e.window,net_wm_strut_partial,net_wm_strut) { s.docks.insert(e.window,strut); }
         }
@@ -1580,42 +1720,87 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
              if e.value_mask.contains(xproto::ConfigWindow::HEIGHT) { client.height=e.height.into(); }
            }
            restack_managed_clients(&conn,&s);
-         } else { let s=state.lock().unwrap(); arrange(&conn,root,&s); }
+         } else { send_configure_notify(&conn,e.window); let s=state.lock().unwrap(); arrange(&conn,root,&s); }
        } else {
          let aux=ConfigureWindowAux::from_configure_request(&e);
          let _=conn.configure_window(e.window,&aux);
        }
      }, Some(Event::KeyPress(e))=>{
         let key=e.detail;
-        // The key grab lasts while the keys are held and would stop a popup or
-        // region selector from taking the keyboard, so end it now.
-        if [31,39,40,55,65,107].contains(&key) {
-            let _=conn.ungrab_keyboard(CURRENT_TIME);
-            let _=conn.flush();
-        }
-        if key==36 {
-            shortcuts::open_terminal();
-        } else if key==39 || key==107 {
-            shortcuts::screenshot(key==39);
-        } else if let Some(action)=match key { 65=>Some("launcher"), 40=>Some("dashboard"), 31=>Some("settings"), 55=>Some("clipboard"), _=>None } {
-            request_shell(&state,action);
-        } else if key==46 {
-            lock_screen(&mut locker);
-        } else if (10..=18).contains(&key) {
-            let mut s=state.lock().unwrap();
-            for w in s.clients.values_mut(){w.focused=false;}
-            switch_focused_workspace(&conn,root,&mut s,(key-9) as u32,None,workspace_atoms);
-        } else if key==113 || key==114 {
-            let mut s=state.lock().unwrap();
-            let delta=if key==114 {1} else {-1};
-            for w in s.clients.values_mut(){w.focused=false;}
-            switch_focused_workspace(&conn,root,&mut s,0,Some(delta),workspace_atoms);
-        } else if key==24 {
-            let s=state.lock().unwrap();
-            if let Some(w)=s.clients.values().find(|w|w.focused) {
-                if let Err(e)=request_close(&conn,w.id,wm_protocols,wm_delete){warn!(error=%e,"polite close failed")}
+        if keymap.is_super(key) {
+            super_tap.press(Instant::now());
+        } else {
+            super_tap.other_input();
+            if let Some(action)=keymap.lookup(key,u16::from(e.state)) {
+                use input::KeyAction;
+                // The grab lasts while keys are held and would stop a popup or
+                // region selector from taking the keyboard, so end it now.
+                if matches!(action,KeyAction::Launcher|KeyAction::Shell(_)|KeyAction::Screenshot{..}|KeyAction::Lock|KeyAction::Run(_)|KeyAction::Terminal) {
+                    let _=conn.ungrab_keyboard(CURRENT_TIME);
+                    let _=conn.flush();
+                }
+                match action {
+                    KeyAction::Terminal=>shortcuts::open_terminal(),
+                    KeyAction::Launcher=>request_shell(&state,"launcher"),
+                    KeyAction::Shell(name)=>request_shell(&state,name),
+                    KeyAction::Run(program)=>shortcuts::run(program),
+                    KeyAction::Screenshot{region}=>shortcuts::screenshot(region),
+                    KeyAction::Lock=>lock_screen(&mut locker),
+                    KeyAction::Workspace(n)=>{
+                        let mut s=state.lock().unwrap();
+                        for w in s.clients.values_mut(){w.focused=false;}
+                        switch_focused_workspace(&conn,root,&mut s,n,None,workspace_atoms);
+                    }
+                    KeyAction::WorkspaceStep(delta)=>{
+                        let mut s=state.lock().unwrap();
+                        for w in s.clients.values_mut(){w.focused=false;}
+                        switch_focused_workspace(&conn,root,&mut s,0,Some(delta),workspace_atoms);
+                    }
+                    KeyAction::CloseWindow=>{
+                        let s=state.lock().unwrap();
+                        if let Some(id)=focused_client_id(&s) {
+                            if let Err(e)=request_close(&conn,id,wm_protocols,wm_delete){warn!(error=%e,"polite close failed")}
+                        }
+                    }
+                    KeyAction::MoveToWorkspace(n)=>{
+                        let id=focused_client_id(&state.lock().unwrap());
+                        if let Some(id)=id { let _=key_tx.send(Action::Move(id,n)); }
+                    }
+                    KeyAction::MoveStep(delta)=>{
+                        let (id,target)={ let s=state.lock().unwrap(); (focused_client_id(&s),workspace_step_target(&s,delta)) };
+                        if let Some(id)=id { let _=key_tx.send(Action::Move(id,target)); }
+                    }
+                    KeyAction::FocusStep(delta)=>{ let _=key_tx.send(Action::FocusStep(delta)); }
+                    KeyAction::ToggleFloating=>{
+                        let id=focused_client_id(&state.lock().unwrap());
+                        if let Some(id)=id { let _=key_tx.send(Action::ToggleFloating(id)); }
+                    }
+                    KeyAction::CycleLayout=>{ let _=key_tx.send(Action::CycleLayout); }
+                }
             }
         }
+    }, Some(Event::KeyRelease(e))=>{
+        if keymap.is_super(e.detail) && super_tap.release(Instant::now()) {
+            let _=conn.ungrab_keyboard(CURRENT_TIME);
+            let _=conn.flush();
+            request_shell(&state,"launcher");
+        }
+    }, Some(Event::ButtonPress(e))=>{
+        // Click to focus: raise and focus the client, then replay the click.
+        super_tap.other_input();
+        {
+            let mut s=state.lock().unwrap();
+            let target=modal_focus_target(&s,e.event);
+            let eligible=s.clients.get(&target).is_some_and(|w|!w.dock && !w.minimized && w.workspace==active_workspace_for(&s,&w.monitor));
+            if eligible {
+                match activate_client(&conn,root,&mut s,target,wm_protocols,wm_take_focus,net_active_window,true) {
+                    Ok(())=>{ let _=publish_client_lists(&conn,root,clientlist,clientlist_stacking,&s); }
+                    Err(error)=>warn!(window=target,%error,"click-to-focus failed"),
+                }
+            }
+        }
+        let _=conn.allow_events(xproto::Allow::REPLAY_POINTER,CURRENT_TIME);
+        let _=conn.flush();
     }, Some(Event::ClientMessage(e))=>{
        let data=e.data.as_data32();
        if e.type_==net_close { let target=e.window; if target!=0 && target!=root { if let Err(err)=request_close(&conn,target,wm_protocols,wm_delete){warn!(window=target,error=%err,"EWMH close request failed");} } }
@@ -1632,6 +1817,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
                  set_focused_monitor(&mut s,&monitor);
                  for w in s.clients.values_mut(){w.focused=w.id==target;}
                  let _=conn.map_window(target);
+                 s.client_order.retain(|id|*id!=target); s.client_order.push(target); restack_managed_clients(&conn,&s);
                  if let Err(error)=focus_client(&conn,target,wm_protocols,wm_take_focus){warn!(window=target,%error,"ICCCM focus negotiation failed");}
                  let _=conn.change_property32(xproto::PropMode::REPLACE,root,net_active_window,AtomEnum::WINDOW,&[target]);
              }
@@ -2015,10 +2201,13 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
 fn stacking_order(state: &State) -> Vec<u32> {
     let layer = |id: &u32| -> u8 {
         let Some(window) = state.clients.get(id) else { return 1; };
-        if window.fullscreen { 4 }
-        else if window.dock { 3 }
-        else if window.above { 2 }
+        // Tiled windows sit under floating ones, so a clicked tiled window
+        // (monocle) never covers a dialog.
+        if window.fullscreen { 5 }
+        else if window.dock { 4 }
+        else if window.above { 3 }
         else if window.below { 0 }
+        else if window.floating { 2 }
         else { 1 }
     };
     let mut ids: Vec<u32> = state.client_order.iter()
@@ -2100,7 +2289,7 @@ mod monitor_tests {
     }
 
     #[test]
-    fn focus_follows_pointer_is_disabled_by_default() {
+    fn focus_follows_pointer_can_be_disabled() {
         let mut state = focus_test_state(false);
         state.clients.insert(42, WindowInfo { id: 42, monitor: "DP-1".into(), workspace: 1, ..Default::default() });
         assert_eq!(pointer_focus_target(&state, 42), None);
@@ -2382,5 +2571,46 @@ mod monitor_tests {
     #[test]
     fn empty_monitor_registry_is_safe() {
         assert_eq!(monitor_for_geometry(&[], 0, 0, 800, 600), "");
+    }
+}
+
+#[cfg(test)]
+mod input_and_stacking_tests {
+    use super::*;
+
+    #[test]
+    fn wm_class_prefers_the_class_over_the_instance() {
+        assert_eq!(parse_wm_class(b"alacritty\0Alacritty\0"), "Alacritty");
+        assert_eq!(parse_wm_class(b"kitty\0kitty\0"), "kitty");
+        assert_eq!(parse_wm_class(b"only-instance\0"), "only-instance");
+        assert_eq!(parse_wm_class(b""), "");
+    }
+
+    #[test]
+    fn stacking_puts_floating_over_tiled_and_docks_over_both() {
+        let mut state = State::default();
+        let add = |state: &mut State, id: u32, floating: bool, dock: bool| {
+            state.clients.insert(id, WindowInfo { id, floating, dock, ..Default::default() });
+            state.client_order.push(id);
+        };
+        add(&mut state, 1, true, true);
+        add(&mut state, 2, true, false);
+        add(&mut state, 3, false, false);
+        assert_eq!(stacking_order(&state), vec![3, 2, 1]);
+        state.client_order.retain(|id| *id != 3);
+        state.client_order.push(3);
+        assert_eq!(stacking_order(&state), vec![3, 2, 1]);
+    }
+
+    #[test]
+    fn raising_a_window_puts_it_last_within_its_layer() {
+        let mut state = State::default();
+        for id in [10u32, 11, 12] {
+            state.clients.insert(id, WindowInfo { id, ..Default::default() });
+            state.client_order.push(id);
+        }
+        state.client_order.retain(|id| *id != 10);
+        state.client_order.push(10);
+        assert_eq!(stacking_order(&state), vec![11, 12, 10]);
     }
 }

@@ -121,7 +121,7 @@ impl Default for WindowSettings {
     fn default() -> Self {
         Self {
             layout: "master-stack".into(),
-            focus_follows_pointer: false,
+            focus_follows_pointer: true,
             master_ratio: 0.58,
             floating_modifier: "super".into(),
         }

@@ -54,6 +54,14 @@ chmod +x "$MRX_SYSTEMCTL"
 export MRX_LOCK_COMMAND="$runtime/fake-locker"
 printf '#!/bin/sh\necho started >>"%s"\nexec sleep 2\n' "$runtime/locker.log" >"$MRX_LOCK_COMMAND"
 chmod +x "$MRX_LOCK_COMMAND"
+# Stand-ins for the audio and radio tools: tests must not touch real devices.
+mkdir -p "$runtime/mock-bin"
+for tool in wpctl brightnessctl nmcli bluetoothctl playerctl; do
+    printf '#!/bin/sh\necho "%s $*" >>"%s"\n[ "%s $1" = "wpctl get-volume" ] && echo "Volume: 0.45"\nexit 0\n' \
+        "$tool" "$runtime/controls.log" "$tool" >"$runtime/mock-bin/$tool"
+    chmod +x "$runtime/mock-bin/$tool"
+done
+export PATH="$runtime/mock-bin:$PATH"
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME/applications" "$XDG_DATA_DIRS" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 # Pixel and click-through checks need the bare root window.
@@ -779,6 +787,30 @@ xdotool mousemove --window "$right_panel_id" 895 21 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" 3
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
+
+# The clock opens the dashboard, which reads and operates the system tools.
+xdotool mousemove --window "$right_panel_id" 480 21 click 1
+wait_for_log "[MRX-POPUP] shown mode= popup  page= dashboard"
+for _ in $(seq 1 50); do
+    grep -q "wpctl get-volume" "$runtime/controls.log" 2>/dev/null && break
+    sleep 0.1
+done
+sleep 1
+popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
+"$shape_probe" "$popup_id" 360 372
+xdotool mousemove --window "$popup_id" 64 215 click 1
+for _ in $(seq 1 50); do
+    grep -q "wpctl set-mute" "$runtime/controls.log" && break
+    sleep 0.1
+done
+grep -q "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" "$runtime/controls.log" || {
+    cat "$runtime/controls.log" >&2
+    echo "Dashboard mute did not reach wpctl" >&2
+    exit 1
+}
+xdotool key Escape
+wait_for_log_count "[MRX-POPUP] dismissed= escape" 3
+echo "PASS: dashboard opens from the clock and operates audio"
 
 if [[ "${MRX_QT_POPUP_STRESS:-0}" == "1" ]]; then
 # Stress the pooled popup for 1,000 open/close cycles.

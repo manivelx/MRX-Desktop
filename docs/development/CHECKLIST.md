@@ -25,6 +25,7 @@
 - [ ] Widgets; settings. SDDM/Orbital login stays untouched.
 - [x] Fixed: the session entry used a bare `mrx-session`, which a display manager cannot find in `~/.local/bin`; the installer now writes absolute `Exec`/`TryExec`. SDDM registration is still an explicit `sudo` step and is untested on SDDM.
 - [x] The Quickshell tree (adapted from a Hyprland shell, with Hyprland and BSPWM code) is installed only when MRX's shell is missing or `MRX_INSTALL_QUICKSHELL=1`. It is still in the repository; removing it is the owner's decision.
+- [x] Dashboard from the clock: CPU, memory, volume, mute, brightness, Wi-Fi, Bluetooth, media (`wpctl`, `brightnessctl`, `nmcli`, `bluetoothctl`, `playerctl`; new IPC `system_status`/`control`, polled only while open). Unavailable tools show as disabled. Unit-tested and Xvfb-tested with stand-in tools; no real audio or radio device has been operated.
 - Project owner's choice (2026-12-05): physical testing happens after the complete build.
 
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)

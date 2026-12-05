@@ -1,0 +1,240 @@
+//! System readings and quick controls, backed by the tools already on the
+//! system. A reading is `None` when its tool is missing or fails, so clients can
+//! mark that control unavailable. Programs are run directly with fixed
+//! arguments; the only client-supplied value is a bounded number.
+use serde::{Deserialize, Serialize};
+use std::{io::Read, process::{Command, Stdio}, thread, time::{Duration, Instant}};
+
+const TIMEOUT: Duration = Duration::from_millis(900);
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Control {
+    /// Percent, 0 to 100.
+    Volume,
+    ToggleMute,
+    /// Percent, 1 to 100: a black screen cannot be undone by sight.
+    Brightness,
+    /// 0 is off, anything else on.
+    Wifi,
+    Bluetooth,
+    PlayPause,
+    NextTrack,
+    PreviousTrack,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Media {
+    pub playing: bool,
+    pub title: String,
+    pub artist: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Status {
+    pub cpu_percent: Option<u8>,
+    pub memory_percent: Option<u8>,
+    pub volume_percent: Option<u8>,
+    pub muted: Option<bool>,
+    pub brightness_percent: Option<u8>,
+    pub wifi_enabled: Option<bool>,
+    pub bluetooth_enabled: Option<bool>,
+    pub media: Option<Media>,
+}
+
+fn run(program: &str, args: &[&str]) -> Option<String> {
+    let mut child = Command::new(program)
+        .args(args)
+        .env("LC_ALL", "C.UTF-8")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    if !status.success() {
+        return None;
+    }
+    let mut output = String::new();
+    child.stdout.take()?.take(4096).read_to_string(&mut output).ok()?;
+    Some(output)
+}
+
+fn percent(value: f64) -> u8 {
+    value.round().clamp(0.0, 100.0) as u8
+}
+
+/// `Volume: 0.40` or `Volume: 0.40 [MUTED]`.
+fn parse_volume(text: &str) -> Option<(u8, bool)> {
+    let value: f64 = text.strip_prefix("Volume:")?.split_whitespace().next()?.parse().ok()?;
+    Some((percent(value * 100.0), text.contains("[MUTED]")))
+}
+
+/// `brightnessctl -m`: `device,class,current,50%,maximum`.
+fn parse_brightness(text: &str) -> Option<u8> {
+    let field = text.lines().next()?.split(',').nth(3)?;
+    field.strip_suffix('%')?.parse::<u8>().ok().filter(|v| *v <= 100)
+}
+
+fn parse_bluetooth(text: &str) -> Option<bool> {
+    text.lines().find_map(|line| match line.trim() {
+        "Powered: yes" => Some(true),
+        "Powered: no" => Some(false),
+        _ => None,
+    })
+}
+
+/// Busy and total jiffies from the first line of `/proc/stat`.
+fn parse_cpu(text: &str) -> Option<(u64, u64)> {
+    let mut fields = text.lines().next()?.split_whitespace();
+    if fields.next()? != "cpu" {
+        return None;
+    }
+    let values: Vec<u64> = fields.take(8).filter_map(|v| v.parse().ok()).collect();
+    if values.len() < 5 {
+        return None;
+    }
+    let total: u64 = values.iter().sum();
+    Some((total - values[3] - values[4], total))
+}
+
+fn parse_memory(text: &str) -> Option<u8> {
+    let field = |name: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(name))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|v| v.parse::<f64>().ok())
+    };
+    let total = field("MemTotal:")?;
+    (total > 0.0).then_some(())?;
+    Some(percent((total - field("MemAvailable:")?) * 100.0 / total))
+}
+
+fn cpu_percent() -> Option<u8> {
+    let sample = || parse_cpu(&std::fs::read_to_string("/proc/stat").ok()?);
+    let first = sample()?;
+    thread::sleep(Duration::from_millis(120));
+    let second = sample()?;
+    let total = second.1.checked_sub(first.1).filter(|v| *v > 0)?;
+    Some(percent(second.0.saturating_sub(first.0) as f64 * 100.0 / total as f64))
+}
+
+fn media() -> Option<Media> {
+    let state = run("playerctl", &["status"])?;
+    let playing = match state.trim() {
+        "Playing" => true,
+        "Paused" => false,
+        _ => return None,
+    };
+    let field = |name: &str| {
+        run("playerctl", &["metadata", name])
+            .map(|v| v.trim().chars().take(80).collect::<String>())
+            .unwrap_or_default()
+    };
+    Some(Media { playing, title: field("title"), artist: field("artist") })
+}
+
+/// Blocks for at most a few command timeouts; call it off the WM event loop.
+pub fn status() -> Status {
+    thread::scope(|scope| {
+        let cpu = scope.spawn(cpu_percent);
+        let volume = scope.spawn(|| {
+            run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]).and_then(|t| parse_volume(&t))
+        });
+        let brightness = scope.spawn(|| {
+            run("brightnessctl", &["-m", "-c", "backlight"]).and_then(|t| parse_brightness(&t))
+        });
+        let wifi = scope.spawn(|| match run("nmcli", &["radio", "wifi"])?.trim() {
+            "enabled" => Some(true),
+            "disabled" => Some(false),
+            _ => None,
+        });
+        let bluetooth =
+            scope.spawn(|| run("bluetoothctl", &["show"]).and_then(|t| parse_bluetooth(&t)));
+        let media = scope.spawn(media);
+        let volume = volume.join().ok().flatten();
+        Status {
+            cpu_percent: cpu.join().ok().flatten(),
+            memory_percent: std::fs::read_to_string("/proc/meminfo")
+                .ok()
+                .and_then(|t| parse_memory(&t)),
+            volume_percent: volume.map(|v| v.0),
+            muted: volume.map(|v| v.1),
+            brightness_percent: brightness.join().ok().flatten(),
+            wifi_enabled: wifi.join().ok().flatten(),
+            bluetooth_enabled: bluetooth.join().ok().flatten(),
+            media: media.join().ok().flatten(),
+        }
+    })
+}
+
+/// The program and arguments for a control, or why the value is unacceptable.
+fn command(control: Control, value: Option<u8>) -> Result<(&'static str, Vec<String>), &'static str> {
+    let level = |minimum: u8| {
+        value.filter(|v| (minimum..=100).contains(v)).ok_or("value out of range")
+    };
+    let on = || value.map(|v| v != 0).ok_or("value required");
+    let owned = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    Ok(match control {
+        Control::Volume => {
+            let level = format!("{}%", level(0)?);
+            ("wpctl", owned(&["set-volume", "@DEFAULT_AUDIO_SINK@", &level]))
+        }
+        Control::ToggleMute => ("wpctl", owned(&["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])),
+        Control::Brightness => {
+            let level = format!("{}%", level(1)?);
+            ("brightnessctl", owned(&["-c", "backlight", "set", &level]))
+        }
+        Control::Wifi => ("nmcli", owned(&["radio", "wifi", if on()? { "on" } else { "off" }])),
+        Control::Bluetooth => ("bluetoothctl", owned(&["power", if on()? { "on" } else { "off" }])),
+        Control::PlayPause => ("playerctl", owned(&["play-pause"])),
+        Control::NextTrack => ("playerctl", owned(&["next"])),
+        Control::PreviousTrack => ("playerctl", owned(&["previous"])),
+    })
+}
+
+pub fn apply(control: Control, value: Option<u8>) -> Result<(), String> {
+    let (program, args) = command(control, value)?;
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    run(program, &args)
+        .map(drop)
+        .ok_or_else(|| format!("{program} is missing, refused the request or timed out"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_tool_output() {
+        assert_eq!(parse_volume("Volume: 0.40\n"), Some((40, false)));
+        assert_eq!(parse_volume("Volume: 1.30 [MUTED]\n"), Some((100, true)));
+        assert_eq!(parse_volume("no sink"), None);
+        assert_eq!(parse_brightness("intel,backlight,500,50%,1000\n"), Some(50));
+        assert_eq!(parse_brightness(""), None);
+        assert_eq!(parse_bluetooth("Controller X\n\tPowered: yes\n"), Some(true));
+        assert_eq!(parse_bluetooth("No default controller available"), None);
+        assert_eq!(parse_cpu("cpu  10 0 10 70 10 0 0 0 0 0\n"), Some((20, 100)));
+        assert_eq!(parse_memory("MemTotal: 1000 kB\nMemAvailable: 250 kB\n"), Some(75));
+    }
+
+    #[test]
+    fn controls_use_fixed_arguments_and_bounded_values() {
+        assert_eq!(command(Control::Volume, Some(30)).unwrap().1[2], "30%");
+        assert!(command(Control::Volume, Some(101)).is_err());
+        assert!(command(Control::Brightness, Some(0)).is_err());
+        assert!(command(Control::Wifi, None).is_err());
+        assert_eq!(command(Control::Bluetooth, Some(0)).unwrap().1, ["power", "off"]);
+    }
+}

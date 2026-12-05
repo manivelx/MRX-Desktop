@@ -323,6 +323,33 @@ void IpcClient::logout() {
     sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("shutdown")}});
 }
 
+void IpcClient::refreshSystem() {
+    // One reading at a time. A failed request clears the flag on the next tick.
+    if (systemPending_) {
+        systemPending_ = false;
+        return;
+    }
+    systemPending_ = true;
+    sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("system_status")}},
+                [this](const QJsonObject &response) {
+                    systemPending_ = false;
+                    system_ = response.value(QStringLiteral("data")).toObject()
+                                  .value(QStringLiteral("system")).toObject().toVariantMap();
+                    emit systemChanged();
+                });
+}
+
+void IpcClient::control(const QString &name, int value) {
+    QJsonObject request{{QStringLiteral("command"), QStringLiteral("control")},
+                        {QStringLiteral("control"), name}};
+    if (value >= 0)
+        request.insert(QStringLiteral("value"), value);
+    sendCommand(request, [this](const QJsonObject &) {
+        systemPending_ = false;
+        refreshSystem();
+    });
+}
+
 void IpcClient::switchWorkspace(int id) {
     switchWorkspaceOnMonitor(activeMonitor_, id);
 }

@@ -406,6 +406,18 @@ fn handle_ipc_connection(mut stream: UnixStream, state: &Arc<Mutex<State>>, tx: 
                         enqueue_operation(state,tx,"focus_window",Action::Focus(id))
                     }
                     Request::Power { action } => power(action),
+                    Request::SystemStatus => match serde_json::to_value(mrx_core::system::status()) {
+                        Ok(value)=>{
+                            let mut response=Response::ok("system status");
+                            response.data=Some(BTreeMap::from([("system".to_string(),value)]));
+                            response
+                        }
+                        Err(error)=>Response::err_code("system_status_failed",error.to_string(),false),
+                    },
+                    Request::Control { control, value } => match mrx_core::system::apply(control,value) {
+                        Ok(())=>Response::ok("control applied"),
+                        Err(error)=>Response::err_code("control_failed",error,false),
+                    },
                     Request::DismissNotification { id } => {
                         let store=Arc::clone(&state.lock().unwrap().notifications);
                         let closed=store.lock().unwrap().close(id,mrx_core::notifications::CLOSED_DISMISSED);

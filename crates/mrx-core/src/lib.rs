@@ -7,6 +7,7 @@ pub mod notifications;
 pub mod applications;
 pub mod desktop_exec;
 pub mod layout;
+pub mod system;
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
@@ -441,6 +442,9 @@ pub enum Request {
     DismissNotification { id: u32 },
     /// Ask systemd-logind to suspend, restart or power off. Logging out is `shutdown`.
     Power { action: PowerAction },
+    /// Readings for the dashboard; polled only while it is open.
+    SystemStatus,
+    Control { control: system::Control, #[serde(default)] value: Option<u8> },
     MoveWindow { id: u32, workspace: u32 },
     MoveWindowToMonitor { id: u32, monitor: String, workspace: u32 },
     SetSetting { key: String, value: serde_json::Value },

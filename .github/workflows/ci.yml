@@ -66,7 +66,7 @@ jobs:
           cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/qtquick-probe --parallel
       - name: Lint Qt Quick QML
-        run: /usr/lib/qt6/bin/qmllint --max-warnings 0 -I build/qtquick-probe prototype/qtquick/qml/panel.qml prototype/qtquick/qml/popup.qml prototype/qtquick/qml/wallpaper.qml prototype/qtquick/qml/dock.qml prototype/qtquick/qml/toasts.qml prototype/qtquick/qml/design/DsChip.qml prototype/qtquick/qml/design/DsDotSlider.qml prototype/qtquick/qml/design/DsDotText.qml prototype/qtquick/qml/design/DsGallery.qml prototype/qtquick/qml/design/DsTile.qml prototype/qtquick/qml/design/DsToggle.qml
+        run: /usr/lib/qt6/bin/qmllint --max-warnings 0 -I build/qtquick-probe prototype/qtquick/qml/panel.qml prototype/qtquick/qml/popup.qml prototype/qtquick/qml/wallpaper.qml prototype/qtquick/qml/dock.qml prototype/qtquick/qml/toasts.qml prototype/qtquick/qml/design/DsChip.qml prototype/qtquick/qml/design/DsDashboard.qml prototype/qtquick/qml/design/DsDotSlider.qml prototype/qtquick/qml/design/DsDotText.qml prototype/qtquick/qml/design/DsGallery.qml prototype/qtquick/qml/design/DsTile.qml prototype/qtquick/qml/design/DsToggle.qml
       - name: Smoke test Qt Quick host on Xvfb (software renderer)
         run: bash ./tests/qtquick-prototype-smoke.sh
       - name: Verify compositor-present ARGB alpha and rounded transparency

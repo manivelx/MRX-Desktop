@@ -20,7 +20,7 @@ Item {
         return 1
     }
     width: page === "launcher" ? 420 : 360
-    height: page === "launcher" ? 500 : 356
+    height: page === "launcher" ? 500 : page === "dashboard" ? 372 : 356
 
     // Content reveal on each show and page change. The surface itself does not
     // move, because its geometry defines the X11 shape.
@@ -53,6 +53,14 @@ Item {
         color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.93 : 1.0)
         border.width: 1
         border.color: DsTheme.outline
+
+        DsDashboard {
+            anchors.fill: parent
+            visible: root.page === "dashboard"
+            mrxIpc: root.mrxIpc
+            active: root.page === "dashboard" && root.Window.window !== null
+                    && root.Window.window.visible
+        }
 
         Item {
             id: systemPage

@@ -535,6 +535,10 @@ public:
         showPage(monitorName, QStringLiteral("system"), QSize(360, 356));
     }
 
+    Q_INVOKABLE void showDashboard(const QString &monitorName) {
+        showPage(monitorName, QStringLiteral("dashboard"), QSize(360, 372));
+    }
+
     Q_INVOKABLE void showLauncher(const QString &monitorName) {
         showPage(monitorName, QStringLiteral("launcher"), QSize(420, 500));
     }
@@ -560,8 +564,8 @@ private:
         }
         popup_->resize(size);
         popup_->setTransientParent(panel);
-        // The launcher opens under its centred button; System Center sits at the right.
-        const int offset = page == QStringLiteral("launcher")
+        // Pages open under their centred button; System Center sits at the right.
+        const int offset = page != QStringLiteral("system")
                                ? (panel->width() - popup_->width()) / 2
                                : panel->width() - popup_->width() - 24;
         popup_->setPosition(
@@ -838,7 +842,8 @@ int main(int argc, char **argv) {
             const QString name = parentItem->objectName();
             if ((name == QStringLiteral("mrxWorkspaceInput") ||
                  name == QStringLiteral("mrxSystemInput") ||
-                 name == QStringLiteral("mrxLauncherInput")) && parentItem->isVisible()) {
+                 name == QStringLiteral("mrxLauncherInput") ||
+                 name == QStringLiteral("mrxDashboardInput")) && parentItem->isVisible()) {
                 const QRectF sceneRect = parentItem->mapRectToScene(parentItem->boundingRect());
                 const int left = qFloor(sceneRect.left() * scale);
                 const int top = qFloor(sceneRect.top() * scale);

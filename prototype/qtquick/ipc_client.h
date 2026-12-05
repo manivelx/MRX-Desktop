@@ -27,6 +27,7 @@ class IpcClient final : public QObject {
     Q_PROPERTY(qulonglong sequence READ sequence NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList applications READ applications NOTIFY applicationsChanged)
     Q_PROPERTY(QVariantList processes READ processes NOTIFY processesChanged)
+    Q_PROPERTY(QVariantMap system READ system NOTIFY systemChanged)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY snapshotChanged)
 
 public:
@@ -56,6 +57,9 @@ public:
     Q_INVOKABLE void dismissNotification(uint id);
     Q_INVOKABLE void power(const QString &action);
     Q_INVOKABLE void logout();
+    Q_INVOKABLE void refreshSystem();
+    Q_INVOKABLE void control(const QString &name, int value = -1);
+    QVariantMap system() const { return system_; }
     Q_INVOKABLE void switchWorkspaceOnMonitor(const QString &monitor, int id);
     Q_INVOKABLE QVariantList workspacesForMonitor(const QString &monitor) const;
     Q_INVOKABLE void setSetting(const QString &key, const QVariant &value);
@@ -71,6 +75,7 @@ signals:
     void applicationsChanged();
     void applicationLaunched();
     void processesChanged();
+    void systemChanged();
     void actionCompleted(const QString &message);
     void actionFailed(const QString &message);
 
@@ -110,6 +115,8 @@ private:
     quint64 applicationsGeneration_ = 0;
     QVariantList processes_;
     QVariantMap settings_;
+    QVariantMap system_;
+    bool systemPending_ = false;
     QVariantList windows_;
     QVariantList notifications_;
 };

@@ -58,6 +58,9 @@ set_source_files_properties(qml/design/DsToggle.qml PROPERTIES
 set_source_files_properties(qml/design/DsDotSlider.qml PROPERTIES
     QT_RESOURCE_ALIAS DsDotSlider.qml
 )
+set_source_files_properties(qml/design/DsDashboard.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsDashboard.qml
+)
 set_source_files_properties(qml/design/DsGallery.qml PROPERTIES
     QT_RESOURCE_ALIAS DsGallery.qml
 )
@@ -78,6 +81,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsToggle.qml
         qml/design/DsDotSlider.qml
         qml/design/DsGallery.qml
+        qml/design/DsDashboard.qml
 )
 
 target_link_libraries(mrx-qtquick-probe PRIVATE

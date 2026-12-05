@@ -114,6 +114,14 @@ Item {
             repeat: true
             onTriggered: clock.text = Qt.formatTime(new Date(), "HH:mm")
         }
+        MouseArea {
+            objectName: "mrxDashboardInput"
+            Accessible.role: Accessible.Button
+            Accessible.name: "Dashboard"
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.popupController.showDashboard(root.monitorName)
+        }
     }
 
     Island {

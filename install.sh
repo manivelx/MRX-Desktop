@@ -36,13 +36,13 @@ USER_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/mrx"
 QS_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/mrx"
 SESSION_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/xsessions"
 
-missing=()
-for command_name in qs; do
-  command -v "$command_name" >/dev/null 2>&1 || missing+=("$command_name")
-done
-if (("${#missing[@]}")); then
-  printf 'Missing recommended/build commands: %s\n' "${missing[*]}" >&2
-  echo "On Arch/CachyOS, run: ./install.sh --install-deps" >&2
+# MRX's own shell: built from source, or shipped in a release's bin directory.
+SHELL_SRC="${MRX_SHELL_BIN:-$BIN/mrx-shell}"
+if [[ -z "${MRX_SHELL_BIN:-}" && -z "${MRX_BIN_DIR:-}" && -x "$ROOT/build/qtquick-probe/mrx-qtquick-probe" ]]; then
+  SHELL_SRC="$ROOT/build/qtquick-probe/mrx-qtquick-probe"
+fi
+if [[ ! -x "$SHELL_SRC" ]] && ! command -v qs >/dev/null 2>&1; then
+  echo "No MRX shell found. Run ./build.sh first (dependencies: ./install.sh --install-deps)." >&2
   exit 1
 fi
 
@@ -71,6 +71,12 @@ backup_if_different() {
 for pair in mrx-wm mrxctl mrx-compositor; do
   backup_if_different "$BIN/$pair" "$USER_BIN/$pair"
 done
+if [[ -x "$SHELL_SRC" ]]; then
+  backup_if_different "$SHELL_SRC" "$USER_BIN/mrx-shell"
+  install -m755 "$SHELL_SRC" "$USER_BIN/mrx-shell"
+else
+  echo "Warning: MRX's own shell is not built; the session will fall back to Quickshell." >&2
+fi
 backup_if_different "$ROOT/session/mrx-session" "$USER_BIN/mrx-session"
 backup_if_different "$ROOT/session/mrx-wm-supervisor" "$USER_BIN/mrx-wm-supervisor"
 backup_if_different "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"

@@ -36,6 +36,12 @@ mkdir -p "$STAGE/bin" "$STAGE/config" "$STAGE/session" "$STAGE/scripts"
 install -m755 "$BIN_DIR/mrx-wm" "$STAGE/bin/mrx-wm"
 install -m755 "$BIN_DIR/mrxctl" "$STAGE/bin/mrxctl"
 install -m755 "$BIN_DIR/mrx-compositor" "$STAGE/bin/mrx-compositor"
+SHELL_SRC="${MRX_SHELL_BIN:-$ROOT/build/qtquick-probe/mrx-qtquick-probe}"
+if [[ -x "$SHELL_SRC" ]]; then
+  install -m755 "$SHELL_SRC" "$STAGE/bin/mrx-shell"
+else
+  echo "Note: MRX shell not built; this archive does not include it." >&2
+fi
 install -m755 "$ROOT/session/mrx-session" "$STAGE/session/mrx-session"
 install -m755 "$ROOT/session/mrx-wm-supervisor" "$STAGE/session/mrx-wm-supervisor"
 install -m644 "$ROOT/session/mrx.desktop" "$STAGE/session/mrx.desktop"

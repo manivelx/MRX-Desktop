@@ -706,7 +706,11 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "[MRX-DIAG] QGuiApplication constructed\n");
     std::fflush(stderr);
     // Make Qt runtime diagnostics deterministic in headless/Xvfb and interactive sessions.
-    QLoggingCategory::setFilterRules(QStringLiteral("*.debug=true\n*.info=true\n*.warning=true\n*.critical=true"));
+    // Debug categories are very noisy, so a real session only gets them on request.
+    QLoggingCategory::setFilterRules(
+        qEnvironmentVariableIntValue("MRX_QT_DEBUG") == 1
+            ? QStringLiteral("*.debug=true\n*.info=true")
+            : QStringLiteral("*.debug=false\n*.info=true"));
     qInstallMessageHandler(mrxQtMessageHandler);
     qInfo() << "[MRX-STARTUP] QGuiApplication constructed";
     const auto logScreen = [](const char *event, QScreen *screen) {

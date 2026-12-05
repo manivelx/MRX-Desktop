@@ -11,6 +11,8 @@ for name in mrx-wm mrxctl mrx-compositor; do
   printf 'new-%s\n' "$name" > "$TMP/bin/$name"
   chmod +x "$TMP/bin/$name"
 done
+printf 'new-mrx-shell\n' > "$TMP/bin/mrx-shell"
+chmod +x "$TMP/bin/mrx-shell"
 printf 'user-picom-config\n' > "$TMP/home/.config/mrx/picom.conf"
 printf 'user-settings\n' > "$TMP/home/.config/mrx/settings.toml"
 printf 'user-shell-file\n' > "$TMP/home/.config/quickshell/mrx/user.qml"
@@ -35,6 +37,7 @@ bash "$ROOT/install.sh"
 [[ "$(cat "$HOME/.local/bin/mrx-compositor")" == new-mrx-compositor ]]
 [[ "$(cat "$HOME/.local/bin/mrx-diagnose" | head -n1)" == '#!/usr/bin/env bash' ]]
 compgen -G "$HOME/.local/bin/mrx-wm.backup.*" >/dev/null
+[[ "$(cat "$HOME/.local/bin/mrx-shell")" == new-mrx-shell ]]
 compgen -G "$HOME/.local/bin/mrx-compositor.backup.*" >/dev/null
 compgen -G "$HOME/.local/bin/mrx-diagnose.backup.*" >/dev/null
 [[ -f "$HOME/.config/quickshell/mrx/user.qml" ]]
@@ -50,6 +53,7 @@ bash "$ROOT/uninstall.sh"
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == pre-existing-wm ]]
 [[ "$(cat "$HOME/.local/bin/mrx-compositor")" == pre-existing-compositor ]]
 [[ "$(cat "$HOME/.local/bin/mrx-diagnose")" == pre-existing-diagnose ]]
+[[ ! -e "$HOME/.local/bin/mrx-shell" ]]
 [[ ! -e "$HOME/.local/bin/mrxctl" && ! -e "$HOME/.local/bin/mrx-wm-supervisor" ]]
 [[ "$(cat "$HOME/.local/share/xsessions/mrx.desktop")" == pre-existing-session ]]
 [[ "$(cat "$HOME/.config/quickshell/mrx/user.qml")" == user-shell-file ]]

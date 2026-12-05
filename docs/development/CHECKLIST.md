@@ -19,7 +19,11 @@
 - [x] Fixed: MRX WM forwarded an unset sibling and stack mode on client resize requests, so the server rejected them for floating and dock windows; stored geometry now follows the request.
 - [x] Notifications: `mrx-wm` serves `org.freedesktop.Notifications` (new `zbus` dependency) only when no daemon owns the name; `MRX_NOTIFICATIONS=0` disables it. Snapshot gains `notifications` (max 5, text clamped) and IPC gains `dismiss_notification`, both additive to protocol v3. Cards show at the top right of the focused monitor; click dismisses. Unit, Xvfb and private-session-bus tested.
 - [ ] Not supported yet: notification actions, icons, history, do-not-disturb. Real applications, picom and hardware behaviour unverified.
+- [x] The MRX session starts MRX's own shell (installed as `mrx-shell`), restarting it up to three times if it fails; `MRX_SHELL=quickshell` keeps the older frontend. `build.sh`, `install.sh`, `uninstall.sh` and release packaging include it, and Quickshell is no longer required when it is built. Qt debug logging is off unless `MRX_QT_DEBUG=1`. Mocked session test plus one local installed-session run under Xvfb; not tried from SDDM.
+- [ ] No logout / reboot / shutdown control in the shell yet; needed before first use from SDDM.
+- [ ] Compositor: the session still starts Picom when present and none is running. `mrx-compositor` stays off until explicit acceptance and recovery testing.
 - [ ] Widgets; settings. SDDM/Orbital login stays untouched.
+- Project owner's choice (2026-12-05): physical testing happens after the complete build.
 
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)
 

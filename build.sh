@@ -14,6 +14,7 @@ bash ./tests/mrx-shell-backend.sh
 bash ./tests/diagnostics.sh
 bash ./tests/mrx-shell-capabilities.sh
 bash ./tests/installer-sandbox.sh
+bash ./tests/session-shell.sh
 bash ./tests/xvfb-server-check.sh
 bash ./tests/xvfb-smoke.sh
 bash ./tests/compositor-xvfb-smoke.sh
@@ -24,6 +25,8 @@ else
   echo "SKIP: live Quickshell smoke test requires qs, dbus-run-session, Xvfb and xdpyinfo."
 fi
 cargo build --release --workspace
+cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/qtquick-probe
 bash ./tests/package-release.sh
 
 echo "PASS: MRX validation suite, release archive and release build completed."

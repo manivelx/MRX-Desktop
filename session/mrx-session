@@ -43,17 +43,30 @@ mrxctl ping >/dev/null 2>&1 || { report_startup_failure "MRX window manager did 
 
 # Picom is optional. Never kill an existing compositor; the session is responsible
 # for ensuring only one compositor is active before selecting this session.
-if command -v picom >/dev/null 2>&1 && ! pgrep -u "$USER" -x picom >/dev/null 2>&1; then
+if command -v picom >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x picom >/dev/null 2>&1; then
   picom --config "$MRX_CONFIG_HOME/picom.conf" --daemon || true
 fi
 
 # Reuse the user's existing lock screen without editing its files.
 LOCK_LAUNCHER="$HOME/.local/share/quickshell-lockscreen/lock.sh"
-if command -v xss-lock >/dev/null 2>&1 && [[ -x "$LOCK_LAUNCHER" ]] && ! pgrep -u "$USER" -x xss-lock >/dev/null 2>&1; then
+if command -v xss-lock >/dev/null 2>&1 && [[ -x "$LOCK_LAUNCHER" ]] && ! pgrep -u "$(id -u)" -x xss-lock >/dev/null 2>&1; then
   xss-lock --transfer-sleep-lock -- "$LOCK_LAUNCHER" &
 fi
 
-# Quickshell frontend: same end4-pC QML, MRX Rust backend.
+# MRX's own shell is the default. MRX_SHELL=quickshell selects the older frontend.
+if command -v mrx-shell >/dev/null 2>&1 && [[ "${MRX_SHELL:-mrx}" != quickshell ]]; then
+  SHELL_LOG="$XDG_CACHE_HOME/mrx/shell.log"
+  : >"$SHELL_LOG"
+  # A clean exit ends the session; a crash restarts the shell up to three times.
+  for attempt in 1 2 3 4; do
+    mrx-shell >>"$SHELL_LOG" 2>&1 && exit 0
+    printf 'MRX shell exited with an error (attempt %s)\n' "$attempt" >>"$SHELL_LOG"
+    sleep 1
+  done
+  report_startup_failure "MRX shell keeps failing; see $SHELL_LOG"
+  exit 1
+fi
+
 if ! qs -c mrx; then
   report_startup_failure "Quickshell frontend failed to start"
   exit 1

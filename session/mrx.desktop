@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=MRX Rust Desktop (X11)
-Comment=Rust X11 desktop with end4-pC shell
+Comment=MRX window manager and shell on X11
 Exec=mrx-session
 TryExec=mrx-session
 Type=Application

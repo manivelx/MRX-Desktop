@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 missing=0
-for c in cargo rustc qs; do
+for c in cargo rustc cmake ninja; do
   if command -v "$c" >/dev/null 2>&1; then
     printf 'OK   %-14s %s\n' "$c" "$(command -v "$c")"
   else

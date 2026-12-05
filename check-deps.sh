@@ -12,6 +12,9 @@ done
 
 # Required by the Quickshell AI code-block component (org.kde.syntaxhighlighting).
 if command -v pacman >/dev/null 2>&1; then
+  for p in qt6-declarative qt6-svg; do
+    if pacman -Qq "$p" >/dev/null 2>&1; then echo "OK   $p"; else echo "MISS $p (install with: sudo pacman -S $p)"; missing=1; fi
+  done
   if pacman -Qq syntax-highlighting >/dev/null 2>&1; then
     echo "OK   syntax-highlighting"
   else

@@ -29,6 +29,12 @@
 - [x] Settings page (theme dark/light/manga, gaps, border, master size, animations, focus follows pointer) writing through the validated WM settings. Xvfb-tested.
 - [x] Shortcuts: Super+Space apps, Super+D dashboard, Super+I settings, Super+V clipboard (new snapshot field `shell_request`), Super+Return terminal (`MRX_TERMINAL`), Print and Super+Shift+S screenshots (`maim`, `xclip`). Popup shortcuts are Xvfb-tested; terminal and screenshots are not exercised end to end.
 - [x] Clipboard history: text only, in memory, 20 entries, password-manager-marked entries skipped. It lives in the Qt host, not Rust, because the host already owns the X clipboard connection; this is a deviation from the Rust-state rule.
+- [x] App icons in the launcher and dock from the icon theme (`MRX_ICON_THEME` overrides), letter fallback. Fixed: the dock read a non-existent window-class field.
+- [x] Startup animation once per session, skipped when animations are off, removed after 4 s at the latest. Xvfb-tested only.
+- [ ] Deferred, not built: Nought's Glyph Matrix, Essential Space and its own Apps (separate applications, not part of the shell).
+- [x] End to end in a throwaway HOME under Xvfb: install, start from the session entry, startup animation, desktop, four panels, terminal and close shortcuts, screenshot file, logout ending the session. Booting, SDDM, suspend, restart and shutdown cannot be run here: power actions are only tested against a stand-in.
+- [x] Fixed: quoted `Exec` in the session entry, which SDDM would have passed through literally (from reading SDDM's script behaviour; unverified on SDDM).
+- [ ] Physical GT 740 test: run `scripts/hardware-check.sh` inside the MRX session.
 - Project owner's choice (2026-12-05): physical testing happens after the complete build.
 
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)

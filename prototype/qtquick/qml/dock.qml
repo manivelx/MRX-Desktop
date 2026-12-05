@@ -51,13 +51,12 @@ Item {
                     }
                     Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
 
-                    Text {
+                    DsAppIcon {
                         anchors.centerIn: parent
-                        text: String(cell.modelData.appClass || cell.modelData.title || "?")
-                              .charAt(0).toUpperCase()
-                        color: cell.modelData.focused ? DsTheme.surface : DsTheme.ink
-                        font.pixelSize: DsTheme.textBody
-                        font.weight: Font.DemiBold
+                        // WM_CLASS usually matches the icon theme name.
+                        icon: String(cell.modelData["class"] || "").toLowerCase()
+                        fallback: String(cell.modelData["class"] || cell.modelData.title || "?")
+                        ink: cell.modelData.focused ? DsTheme.surface : DsTheme.ink
                     }
                 }
                 Rectangle {

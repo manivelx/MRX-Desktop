@@ -104,7 +104,13 @@ fi
 # Display managers do not search ~/.local/bin, so the entry needs absolute paths.
 SESSION_ENTRY="$(mktemp)"
 trap 'rm -f "$SESSION_ENTRY"' EXIT
-sed -e "s|^Exec=.*|Exec=\"$USER_BIN/mrx-session\"|" -e "s|^TryExec=.*|TryExec=$USER_BIN/mrx-session|" \
+# SDDM splits Exec on spaces without removing quotes, so quote only when required.
+EXEC_PATH="$USER_BIN/mrx-session"
+if [[ "$EXEC_PATH" =~ [^A-Za-z0-9_./+@-] ]]; then
+  echo "NOTE: $EXEC_PATH has special characters; SDDM may not be able to start this session." >&2
+  EXEC_PATH="\"$EXEC_PATH\""
+fi
+sed -e "s|^Exec=.*|Exec=$EXEC_PATH|" -e "s|^TryExec=.*|TryExec=$USER_BIN/mrx-session|" \
   "$ROOT/session/mrx.desktop" >"$SESSION_ENTRY"
 if [[ -e "$SESSION_DIR/mrx.desktop" ]] && ! cmp -s "$SESSION_ENTRY" "$SESSION_DIR/mrx.desktop"; then
   cp -a "$SESSION_DIR/mrx.desktop" "$SESSION_DIR/mrx.desktop.backup.$(date +%Y%m%d-%H%M%S-%N)"

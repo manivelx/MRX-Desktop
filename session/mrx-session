@@ -65,7 +65,8 @@ if command -v mrx-shell >/dev/null 2>&1 && [[ "${MRX_SHELL:-mrx}" != quickshell 
   # Logging out stops the window manager, which ends the session. A clean shell exit
   # also ends it; a shell crash restarts the shell up to three times.
   for attempt in 1 2 3 4; do
-    mrx-shell >>"$SHELL_LOG" 2>&1 &
+    # The startup animation plays on the first start, not after a crash restart.
+    MRX_SPLASH=$((attempt == 1)) mrx-shell >>"$SHELL_LOG" 2>&1 &
     SHELL_PID=$!
     status=0
     wait -n "$WM_PID" "$SHELL_PID" || status=$?

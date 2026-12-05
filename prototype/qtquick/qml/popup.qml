@@ -414,12 +414,11 @@ Item {
                         radius: 17
                         color: applicationDelegate.current ? DsTheme.ink : DsTheme.surface2
 
-                        Text {
+                        DsAppIcon {
                             anchors.centerIn: parent
-                            text: String(applicationDelegate.modelData.name || "A").charAt(0).toUpperCase()
-                            color: applicationDelegate.current ? DsTheme.surface : DsTheme.ink
-                            font.pixelSize: DsTheme.textBody
-                            font.weight: Font.DemiBold
+                            icon: applicationDelegate.modelData.icon || ""
+                            fallback: applicationDelegate.modelData.name || "A"
+                            ink: applicationDelegate.current ? DsTheme.surface : DsTheme.ink
                         }
                     }
                     Column {

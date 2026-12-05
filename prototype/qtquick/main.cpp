@@ -7,6 +7,7 @@
 #include <QColor>
 #include <QVariant>
 #include <QVariantMap>
+#include "app_icons.h"
 #include "clipboard_history.h"
 #include "ipc_client.h"
 #include <QQmlEngine>
@@ -753,6 +754,8 @@ int main(int argc, char **argv) {
     // Keep the IPC object alive until after the shared QML engine is destroyed.
     IpcClient ipc;
     QQmlEngine engine;
+    AppIconProvider::chooseTheme();
+    engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
     X11SurfaceAdapter x11;
     qInfo() << "[MRX-STARTUP] initializing isolated X11 surface adapter";
     std::fprintf(stderr, "[MRX-DIAG] X11 adapter valid=%d\n", x11.valid() ? 1 : 0);
@@ -779,6 +782,42 @@ int main(int argc, char **argv) {
         std::fflush(stderr);
     });
 
+
+    // The session sets MRX_SPLASH=1 for its first shell start only. The first
+    // snapshot says whether animations are wanted.
+    if (qEnvironmentVariableIntValue("MRX_SPLASH") == 1) {
+        auto *connection = new QMetaObject::Connection;
+        *connection = QObject::connect(&ipc, &IpcClient::snapshotChanged, &app,
+                                       [&ipc, &engine, connection] {
+            QObject::disconnect(*connection);
+            delete connection;
+            const QVariantMap animation =
+                ipc.settings().value(QStringLiteral("animation")).toMap();
+            QScreen *screen = QGuiApplication::primaryScreen();
+            if (!screen || !animation.value(QStringLiteral("enabled"), true).toBool())
+                return;
+            auto *splash = new QQuickView(&engine, nullptr);
+            splash->setTitle(QStringLiteral("MRX Splash"));
+            splash->setFlags(Qt::FramelessWindowHint | Qt::X11BypassWindowManagerHint);
+            splash->setColor(QColor("#050505"));
+            splash->setScreen(screen);
+            splash->setGeometry(screen->geometry());
+            splash->setResizeMode(QQuickView::SizeRootObjectToView);
+            splash->setInitialProperties({{QStringLiteral("distroLogo"), distroLogoUrl()}});
+            splash->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/splash.qml")));
+            if (splash->status() != QQuickView::Ready) {
+                qWarning() << "[MRX-SPLASH] QML failed" << splash->errors();
+                delete splash;
+                return;
+            }
+            QObject::connect(splash->rootObject(), SIGNAL(finished()), splash, SLOT(deleteLater()));
+            // Never leave the desktop covered if the animation stalls.
+            QTimer::singleShot(4000, splash, &QObject::deleteLater);
+            splash->show();
+            splash->raise();
+            qInfo() << "[MRX-SPLASH] shown";
+        });
+    }
 
     PopupView popup(&engine);
     auto *popupController = new PopupController(&popup, popupMode, &x11, &engine);

@@ -31,7 +31,9 @@ export PATH="$TMP/mock:$PATH"
 bash "$ROOT/install.sh"
 [[ "$(cat "$HOME/.config/mrx/picom.conf")" == user-picom-config ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
-grep -Fxq "Exec=\"$HOME/.local/bin/mrx-session\"" "$HOME/.local/share/xsessions/mrx.desktop"
+expected_exec="$HOME/.local/bin/mrx-session"
+[[ ! "$expected_exec" =~ [^A-Za-z0-9_./+@-] ]] || expected_exec="\"$expected_exec\""
+grep -Fxq "Exec=$expected_exec" "$HOME/.local/share/xsessions/mrx.desktop"
 grep -Fxq "TryExec=$HOME/.local/bin/mrx-session" "$HOME/.local/share/xsessions/mrx.desktop"
 # With MRX's own shell present, the older Quickshell tree is left alone.
 [[ "$(find "$HOME/.config/quickshell/mrx" -type f | wc -l)" -eq 1 ]]

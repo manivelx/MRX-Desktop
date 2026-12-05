@@ -19,6 +19,7 @@ qt_add_executable(mrx-qtquick-probe
     ipc_client.cpp
     ipc_client.h
     clipboard_history.h
+    app_icons.h
 )
 
 
@@ -68,6 +69,12 @@ set_source_files_properties(qml/design/DsSettings.qml PROPERTIES
 set_source_files_properties(qml/design/DsClipboard.qml PROPERTIES
     QT_RESOURCE_ALIAS DsClipboard.qml
 )
+set_source_files_properties(qml/design/DsAppIcon.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsAppIcon.qml
+)
+set_source_files_properties(qml/splash.qml PROPERTIES
+    QT_RESOURCE_ALIAS splash.qml
+)
 set_source_files_properties(qml/design/DsGallery.qml PROPERTIES
     QT_RESOURCE_ALIAS DsGallery.qml
 )
@@ -91,6 +98,8 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsDashboard.qml
         qml/design/DsSettings.qml
         qml/design/DsClipboard.qml
+        qml/design/DsAppIcon.qml
+        qml/splash.qml
 )
 
 target_link_libraries(mrx-qtquick-probe PRIVATE

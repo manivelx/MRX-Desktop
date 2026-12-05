@@ -22,6 +22,7 @@ class IpcClient final : public QObject {
     Q_PROPERTY(QVariantList monitors READ monitors NOTIFY snapshotChanged)
     Q_PROPERTY(int windowCount READ windowCount NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList windows READ windows NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantList notifications READ notifications NOTIFY snapshotChanged)
     Q_PROPERTY(QString compositor READ compositor NOTIFY snapshotChanged)
     Q_PROPERTY(qulonglong sequence READ sequence NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList applications READ applications NOTIFY applicationsChanged)
@@ -45,12 +46,14 @@ public:
     QVariantList processes() const { return processes_; }
     QVariantMap settings() const { return settings_; }
     QVariantList windows() const { return windows_; }
+    QVariantList notifications() const { return notifications_; }
 
     void start();
 
     Q_INVOKABLE void switchWorkspace(int id);
     Q_INVOKABLE void focusWindow(uint id);
     Q_INVOKABLE void closeWindow(uint id);
+    Q_INVOKABLE void dismissNotification(uint id);
     Q_INVOKABLE void switchWorkspaceOnMonitor(const QString &monitor, int id);
     Q_INVOKABLE QVariantList workspacesForMonitor(const QString &monitor) const;
     Q_INVOKABLE void setSetting(const QString &key, const QVariant &value);
@@ -106,4 +109,5 @@ private:
     QVariantList processes_;
     QVariantMap settings_;
     QVariantList windows_;
+    QVariantList notifications_;
 };

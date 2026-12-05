@@ -24,6 +24,9 @@ qt_add_executable(mrx-qtquick-probe
 set_source_files_properties(qml/panel.qml PROPERTIES
     QT_RESOURCE_ALIAS panel.qml
 )
+set_source_files_properties(qml/toasts.qml PROPERTIES
+    QT_RESOURCE_ALIAS toasts.qml
+)
 set_source_files_properties(qml/dock.qml PROPERTIES
     QT_RESOURCE_ALIAS dock.qml
 )
@@ -67,6 +70,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/popup.qml
         qml/wallpaper.qml
         qml/dock.qml
+        qml/toasts.qml
         qml/design/DsTheme.qml
         qml/design/DsDotText.qml
         qml/design/DsChip.qml

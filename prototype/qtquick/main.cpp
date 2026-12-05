@@ -64,6 +64,9 @@ constexpr int kPanelHeight = 42;
 constexpr int kDockHeight = 48;
 constexpr int kDockGap = 8;
 constexpr int kDockCell = 46;
+constexpr int kToastWidth = 360;
+constexpr int kToastHeight = 76;
+constexpr int kToastGap = 8;
 
 struct Surface {
     QRect rect; // device pixels, window-relative
@@ -1098,6 +1101,70 @@ int main(int argc, char **argv) {
         }
     };
 
+    // Notification cards at the top right of the focused monitor. The window
+    // bypasses the WM so it is never tiled or focused.
+    QScopedPointer<QQuickView> toasts;
+    auto syncToasts = [&]() {
+        const QVariantList items = ipc.notifications();
+        if (items.isEmpty() || !monitorRects.contains(ipc.activeMonitor())) {
+            if (toasts) {
+                toasts.reset();
+                qInfo() << "[MRX-TOAST] removed";
+            }
+            return;
+        }
+        const bool created = !toasts;
+        if (created) {
+            toasts.reset(new QQuickView(&engine, nullptr));
+            toasts->setTitle(QStringLiteral("MRX Notifications"));
+            toasts->setColor(compositingAvailable ? Qt::transparent : QColor("#0b0b0b"));
+            toasts->setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool |
+                             Qt::WindowDoesNotAcceptFocus | Qt::X11BypassWindowManagerHint);
+            toasts->setProperty("_q_xcb_wm_window_type", 0x000800);
+            toasts->setResizeMode(QQuickView::SizeRootObjectToView);
+            toasts->setInitialProperties({
+                {QStringLiteral("mrxIpc"), popupProperties.value(QStringLiteral("mrxIpc"))},
+                {QStringLiteral("compositingAvailable"), compositingAvailable}});
+            toasts->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/toasts.qml")));
+            if (toasts->status() == QQuickView::Error || !toasts->rootObject()) {
+                qWarning() << "[MRX-TOAST] QML failed" << toasts->errors();
+                toasts.reset();
+                return;
+            }
+            toasts->create();
+            const bool opaque = !compositingAvailable ||
+                                !x11.windowHasAlphaVisual(toasts->winId(), "toasts");
+            toasts->setProperty("mrxOpaqueShape", opaque);
+            if (opaque) {
+                toasts->setColor(QColor("#0b0b0b"));
+                toasts->rootObject()->setProperty("compositingAvailable", false);
+            }
+        }
+        const QRect monitor = monitorRects.value(ipc.activeMonitor());
+        const int count = int(items.size());
+        const QRect geometry(monitor.x() + monitor.width() - kToastWidth - 10,
+                             monitor.y() + kPanelHeight + 8, kToastWidth,
+                             count * (kToastHeight + kToastGap) - kToastGap);
+        const bool resized = toasts->geometry() != geometry;
+        if (resized)
+            toasts->setGeometry(geometry);
+        if (toasts->rootObject()->property("items").toList() != items)
+            toasts->rootObject()->setProperty("items", items);
+        if (created || resized) {
+            QQuickView *view = toasts.data();
+            // The cards are only laid out after the next frame.
+            QTimer::singleShot(60, view, [view, &x11] {
+                if (view->property("mrxOpaqueShape").toBool())
+                    x11.setSurfaceShape(view->winId(), collectSurfaces(view));
+            });
+        }
+        if (created) {
+            toasts->show();
+            qInfo() << "[MRX-TOAST] shown count=" << count;
+        }
+        toasts->raise();
+    };
+
     auto syncPanels = [&]() {
         QVariantList monitorList = ipc.monitors();
         if (monitorList.isEmpty()) {
@@ -1167,6 +1234,7 @@ int main(int argc, char **argv) {
         syncPanels();
         syncWallpapers();
         syncDocks();
+        syncToasts();
         for (PanelView *panel : panels)
             QTimer::singleShot(0, panel, [panel, updatePanelInputRegion] {
                 updatePanelInputRegion(panel);

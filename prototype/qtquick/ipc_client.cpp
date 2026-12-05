@@ -214,6 +214,7 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
         ++windowCount_;
         windows_.append(window.toObject().toVariantMap());
     }
+    notifications_ = snapshot.value(QStringLiteral("notifications")).toArray().toVariantList();
     sequence_ = static_cast<qulonglong>(qMax<qint64>(0, sequence));
     settings_ = snapshot.value(QStringLiteral("settings")).toObject().toVariantMap();
 
@@ -304,6 +305,11 @@ void IpcClient::focusWindow(uint id) {
 
 void IpcClient::closeWindow(uint id) {
     sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("close_window")},
+                            {QStringLiteral("id"), static_cast<qint64>(id)}});
+}
+
+void IpcClient::dismissNotification(uint id) {
+    sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("dismiss_notification")},
                             {QStringLiteral("id"), static_cast<qint64>(id)}});
 }
 

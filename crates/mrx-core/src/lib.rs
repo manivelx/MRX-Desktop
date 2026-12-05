@@ -3,6 +3,7 @@
 //! This crate deliberately contains no X11 or Qt code so the protocol and
 //! settings model can be tested without starting a graphical session.
 
+pub mod notifications;
 pub mod applications;
 pub mod desktop_exec;
 pub mod layout;
@@ -348,6 +349,8 @@ pub struct Snapshot {
     pub windows: Vec<WindowInfo>,
     pub settings: Settings,
     pub monitors: Vec<MonitorInfo>,
+    #[serde(default)]
+    pub notifications: Vec<notifications::Notification>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
@@ -416,6 +419,7 @@ pub enum Request {
     SwitchRelative { direction: String },
     FocusWindow { id: u32 },
     CloseWindow { id: u32 },
+    DismissNotification { id: u32 },
     MoveWindow { id: u32, workspace: u32 },
     MoveWindowToMonitor { id: u32, monitor: String, workspace: u32 },
     SetSetting { key: String, value: serde_json::Value },
@@ -659,7 +663,7 @@ mod tests {
 
     #[test]
     fn snapshot_carries_optional_subscription_sequence() {
-        let snapshot=Snapshot{sequence:Some(4),protocol_version:IPC_PROTOCOL_VERSION,compositor:"mrx-x11".into(),active_workspace:1,workspaces:vec![],windows:vec![],settings:Settings::default(),monitors:vec![]};
+        let snapshot=Snapshot{notifications:Vec::new(),sequence:Some(4),protocol_version:IPC_PROTOCOL_VERSION,compositor:"mrx-x11".into(),active_workspace:1,workspaces:vec![],windows:vec![],settings:Settings::default(),monitors:vec![]};
         let encoded=serde_json::to_string(&snapshot).unwrap();
         let decoded:Snapshot=serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded.sequence,Some(4));

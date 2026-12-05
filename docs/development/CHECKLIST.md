@@ -17,7 +17,9 @@
 - [x] `appearance.wallpaper` setting (`manga-dark` default, `manga-light`, `none`, or an absolute path), chosen in System Center and shown by the Qt host as one desktop-type window per monitor. MRX WM keeps desktop windows at the bottom, unmanaged. Unit and Xvfb tested; memory use on hardware unmeasured. A missing or unreadable custom path shows plain black. Because the default is `manga-dark`, it covers a wallpaper set by another tool inside an MRX session.
 - [x] Dock: one per monitor, shown only while the active workspace has windows; click focuses, middle click closes. Letters stand in for app icons (no icon backend); minimized entries are dimmed and cannot be restored (no IPC command yet). Xvfb tested. Multi-monitor placement, fullscreen overlap and hardware behaviour unverified.
 - [x] Fixed: MRX WM forwarded an unset sibling and stack mode on client resize requests, so the server rejected them for floating and dock windows; stored geometry now follows the request.
-- [ ] Notifications; widgets; settings. SDDM/Orbital login stays untouched.
+- [x] Notifications: `mrx-wm` serves `org.freedesktop.Notifications` (new `zbus` dependency) only when no daemon owns the name; `MRX_NOTIFICATIONS=0` disables it. Snapshot gains `notifications` (max 5, text clamped) and IPC gains `dismiss_notification`, both additive to protocol v3. Cards show at the top right of the focused monitor; click dismisses. Unit, Xvfb and private-session-bus tested.
+- [ ] Not supported yet: notification actions, icons, history, do-not-disturb. Real applications, picom and hardware behaviour unverified.
+- [ ] Widgets; settings. SDDM/Orbital login stays untouched.
 
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)
 

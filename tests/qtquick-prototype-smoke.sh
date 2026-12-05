@@ -8,7 +8,7 @@ ctl="$root/target/debug/mrxctl"
 for file in "$binary" "$wm" "$ctl"; do
     [[ -x "$file" ]] || { echo "Required executable is missing: $file" >&2; exit 1; }
 done
-for command_name in xvfb-run xdotool xprop xwininfo python3 timeout cc xrandr; do
+for command_name in dbus-run-session gdbus xvfb-run xdotool xprop xwininfo python3 timeout cc xrandr; do
     command -v "$command_name" >/dev/null || {
         echo "Required test command is missing: $command_name" >&2
         exit 1
@@ -27,7 +27,7 @@ cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-input-probe.c" -lX11 -o "$pro
 cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-keyboard-grab.c" -lX11 -o "$grab_probe"
 cc -std=c11 -Wall -Wextra -Werror "$root/tests/x11-shape-check.c" -lX11 -lXext -o "$shape_probe"
 
-xvfb-run -a -s "-screen 0 1920x1080x24" bash -s -- "$binary" "$wm" "$ctl" "$runtime" "$probe" "$grab_probe" "$shape_probe" <<'MRX_SMOKE_SCRIPT'
+xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- bash -s -- "$binary" "$wm" "$ctl" "$runtime" "$probe" "$grab_probe" "$shape_probe" <<'MRX_SMOKE_SCRIPT'
 set -Eeuo pipefail
 binary="$1"
 wm="$2"
@@ -696,6 +696,37 @@ if xdotool search --name '^MRX Dock$' >/dev/null 2>&1; then
     exit 1
 fi
 echo "PASS: dock lists real windows, focuses, closes and leaves with the last one"
+
+# A notification sent over D-Bus shows as a card; clicking it dismisses it.
+notify_call() {
+    gdbus call --session --dest org.freedesktop.Notifications \
+        --object-path /org/freedesktop/Notifications --method "org.freedesktop.Notifications.$@"
+}
+gdbus monitor --session --dest org.freedesktop.Notifications >"$runtime/notify-signals.log" 2>&1 &
+notify_monitor=$!
+sleep 0.5
+notify_call Notify smoke 0 "" "MRX smoke" "<b>plain</b> body" "[]" "{}" 0 >/dev/null
+toast_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Notifications$' | head -n1)"
+sleep 0.5
+"$shape_probe" "$toast_id" 360 76
+xdotool mousemove --window "$toast_id" 180 38 click 1
+for _ in $(seq 1 50); do
+    grep -q "NotificationClosed (uint32 1, uint32 2)" "$runtime/notify-signals.log" && break
+    sleep 0.1
+done
+grep -q "NotificationClosed (uint32 1, uint32 2)" "$runtime/notify-signals.log" || {
+    cat "$runtime/notify-signals.log" >&2
+    echo "Dismissal was not announced" >&2
+    exit 1
+}
+notify_call Notify smoke 0 "" "short" "" "[]" "{}" 300 >/dev/null
+sleep 1.5
+if xdotool search --name '^MRX Notifications$' >/dev/null 2>&1; then
+    echo "Expired notification stayed visible" >&2
+    exit 1
+fi
+kill "$notify_monitor" 2>/dev/null || true
+echo "PASS: notifications show, dismiss with a D-Bus signal and expire"
 
 # The Apps panel control opens the same pooled popup in launcher mode.
 xdotool mousemove --window "$right_panel_id" 414 21 click 1

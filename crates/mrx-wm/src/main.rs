@@ -1,10 +1,11 @@
 use anyhow::{Context, Result};
+mod notifications;
 use mrx_core::{HealthReport, OperationError, OperationResult, OperationStatus, Request, RequestEnvelope, Response, Settings, Snapshot, WindowInfo, WorkspaceInfo, MonitorInfo, IPC_PROTOCOL_VERSION};
 use std::{collections::BTreeMap, ffi::OsString, io::{BufRead, BufReader, Read, Write}, os::unix::{fs::{FileTypeExt, PermissionsExt}, net::{UnixListener, UnixStream}}, path::PathBuf, process::{Child, Command}, sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex, mpsc}, thread, time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
 use tracing::{debug, info, warn};
 use x11rb::{connection::{Connection, RequestConnection}, properties::{WmHints, WmSizeHints}, protocol::{randr::{self, ConnectionExt as RandrConnectionExt, NotifyMask}, xproto::{self, ConnectionExt as XprotoConnectionExt, AtomEnum, ChangeWindowAttributesAux, ConfigureWindowAux, EventMask, GrabMode, InputFocus, ModMask, Window}, Event}, rust_connection::RustConnection, wrapper::ConnectionExt as WrapperConnectionExt, CURRENT_TIME};
 
-#[derive(Default)] struct State { active:u32, clients:BTreeMap<u32,WindowInfo>, client_order:Vec<u32>, settings:Settings, monitors:Vec<MonitorInfo>, size_hints:BTreeMap<u32,WmSizeHints>, restore_geometry:BTreeMap<u32,(mrx_core::layout::Rect,bool)>, active_by_monitor:BTreeMap<String,u32>, focused_monitor:String, docks:BTreeMap<u32,DockStrut>, root_width:u32, root_height:u32, operations:BTreeMap<u64,OperationResult>, next_operation_id:u64, processes:BTreeMap<u32,mrx_core::ProcessInfo>, process_children:BTreeMap<u32,Child>, settings_history:Vec<Settings>, started_at:Option<Instant>, active_subscriptions:usize, subscription_events_sent:u64, subscription_bytes_sent:u64, subscription_disconnects:u64, subscription_slow_clients_dropped:u64, subscription_write_timeouts:u64, subscription_max_write_latency_ms:u64, snapshot_sequence:u64 }
+#[derive(Default)] struct State { active:u32, clients:BTreeMap<u32,WindowInfo>, client_order:Vec<u32>, settings:Settings, monitors:Vec<MonitorInfo>, size_hints:BTreeMap<u32,WmSizeHints>, restore_geometry:BTreeMap<u32,(mrx_core::layout::Rect,bool)>, active_by_monitor:BTreeMap<String,u32>, focused_monitor:String, docks:BTreeMap<u32,DockStrut>, root_width:u32, root_height:u32, operations:BTreeMap<u64,OperationResult>, next_operation_id:u64, processes:BTreeMap<u32,mrx_core::ProcessInfo>, process_children:BTreeMap<u32,Child>, settings_history:Vec<Settings>, started_at:Option<Instant>, active_subscriptions:usize, subscription_events_sent:u64, subscription_bytes_sent:u64, subscription_disconnects:u64, subscription_slow_clients_dropped:u64, subscription_write_timeouts:u64, subscription_max_write_latency_ms:u64, snapshot_sequence:u64, notifications:Arc<Mutex<mrx_core::notifications::NotificationStore>> }
 #[derive(Clone, Copy)]
 struct WorkspaceAtoms {
     current: u32,
@@ -132,7 +133,7 @@ fn snapshot(s:&State)->Snapshot {
         monitor.active_workspace = active_workspace_for(s, &monitor.name);
         monitor.focused = monitor.name == focused;
     }
-    Snapshot{sequence:None,protocol_version:mrx_core::IPC_PROTOCOL_VERSION,compositor:"mrx-x11".into(),active_workspace:active,workspaces,windows:s.clients.values().cloned().collect(),settings:s.settings.clone(),monitors}
+    Snapshot{sequence:None,protocol_version:mrx_core::IPC_PROTOCOL_VERSION,compositor:"mrx-x11".into(),active_workspace:active,workspaces,windows:s.clients.values().cloned().collect(),settings:s.settings.clone(),monitors,notifications:s.notifications.lock().unwrap().list()}
 }
 fn monitor_for_geometry(monitors: &[MonitorInfo], x: i32, y: i32, width: u32, height: u32) -> String {
     let center_x = x + (width / 2) as i32;
@@ -386,6 +387,12 @@ fn handle_ipc_connection(mut stream: UnixStream, state: &Arc<Mutex<State>>, tx: 
                     }
                     Request::FocusWindow { id } => {
                         enqueue_operation(state,tx,"focus_window",Action::Focus(id))
+                    }
+                    Request::DismissNotification { id } => {
+                        let store=Arc::clone(&state.lock().unwrap().notifications);
+                        let closed=store.lock().unwrap().close(id,mrx_core::notifications::CLOSED_DISMISSED);
+                        if closed { Response::ok("notification dismissed") }
+                        else { Response::err_code("unknown_notification","no such notification",false) }
                     }
                     Request::CloseWindow { id } => {
                         enqueue_operation(state,tx,"close_window",Action::Close(id))
@@ -993,7 +1000,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
   for monitor in &mut monitors { monitor.focused = monitor.name == primary; monitor.active_workspace = 1; }
   let active_by_monitor = monitors.iter().map(|m| (m.name.clone(), 1)).collect();
   let settings = Settings::load().context("failed to load MRX settings; refusing to start with defaults over an invalid configuration")?;
-  let state=Arc::new(Mutex::new(State{active:1,settings,monitors,active_by_monitor,focused_monitor:primary,root_width:screen.width_in_pixels as u32,root_height:screen.height_in_pixels as u32,started_at:Some(Instant::now()),..Default::default()}));
+  let state=Arc::new(Mutex::new(State{active:1,settings,monitors,active_by_monitor,focused_monitor:primary,root_width:screen.width_in_pixels as u32,root_height:screen.height_in_pixels as u32,started_at:Some(Instant::now()),..Default::default()})); notifications::start(Arc::clone(&state.lock().unwrap().notifications));
   let workspace_count=state.lock().unwrap().settings.workspace.count as u32;
  conn.change_property32(xproto::PropMode::REPLACE,root,count,AtomEnum::CARDINAL,&[workspace_count])?;
  publish_workarea(&conn,root,net_workarea,&state.lock().unwrap())?;

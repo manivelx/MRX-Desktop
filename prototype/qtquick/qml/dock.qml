@@ -53,9 +53,9 @@ Item {
 
                     DsAppIcon {
                         anchors.centerIn: parent
-                        // WM_CLASS usually matches the icon theme name.
-                        icon: String(cell.modelData["class"] || "").toLowerCase()
-                        fallback: String(cell.modelData["class"] || cell.modelData.title || "?")
+                        // The shell resolves the window class through desktop entries.
+                        icon: String(cell.modelData.iconName || "")
+                        fallback: String(cell.modelData.appClass || cell.modelData.title || "?")
                         ink: cell.modelData.focused ? DsTheme.surface : DsTheme.ink
                     }
                 }

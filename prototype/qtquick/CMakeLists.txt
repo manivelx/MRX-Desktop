@@ -20,6 +20,7 @@ qt_add_executable(mrx-qtquick-probe
     ipc_client.h
     clipboard_history.h
     app_icons.h
+    window_icons.h
 )
 
 
@@ -126,3 +127,9 @@ foreach(wallpaper manga-dark manga-light)
         PREFIX /mrx/wallpapers
         FILES "${MRX_ASSETS_DIR}/wallpapers/${wallpaper}.png")
 endforeach()
+
+# Unit test for the window-class to icon resolver (Qt Core only).
+enable_testing()
+qt_add_executable(mrx-window-icons-test window_icons_test.cpp window_icons.h)
+target_link_libraries(mrx-window-icons-test PRIVATE Qt6::Core)
+add_test(NAME window-icons COMMAND mrx-window-icons-test)

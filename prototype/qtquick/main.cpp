@@ -8,6 +8,7 @@
 #include <QVariant>
 #include <QVariantMap>
 #include "app_icons.h"
+#include "window_icons.h"
 #include "clipboard_history.h"
 #include "ipc_client.h"
 #include <QQmlEngine>
@@ -171,6 +172,7 @@ public:
             screenHeight_ = it.data->height_in_pixels;
         }
 
+        atoms_.shadow = internAtom(connection_, "_COMPTON_SHADOW");
         atoms_.strutPartial = internAtom(connection_, "_NET_WM_STRUT_PARTIAL");
         atoms_.strutLegacy = internAtom(connection_, "_NET_WM_STRUT");
         atoms_.desktop = internAtom(connection_, "_NET_WM_DESKTOP");
@@ -274,7 +276,21 @@ public:
         return true;
     }
 
+    // Tell a compositor (picom reads _COMPTON_SHADOW) not to draw a drop shadow
+    // for this window. The shell's windows are transparent rectangles that hold
+    // rounded surfaces, so a shadow would appear as a box behind the whole
+    // rectangle. This needs no change to the user's compositor configuration.
+    void excludeFromShadow(WId id) const {
+        if (!valid_ || !connection_ || !id || atoms_.shadow == XCB_ATOM_NONE)
+            return;
+        const uint32_t off = 0;
+        xcb_change_property(connection_, XCB_PROP_MODE_REPLACE, static_cast<xcb_window_t>(id),
+            atoms_.shadow, XCB_ATOM_CARDINAL, 32, 1, &off);
+        xcb_flush(connection_);
+    }
+
     bool setSurfaceShape(WId id, const QVector<Surface> &surfaces) const {
+        excludeFromShadow(id);
         // Without per-pixel alpha an X11 window is a rectangle, which shows
         // boxes around rounded surfaces. The bounding region is therefore the
         // union of the rounded surfaces that QML declares.
@@ -348,6 +364,7 @@ public:
     }
 
     bool setPanelRole(WId id, const QRect &geometry, bool bottomEdge = false) const {
+        excludeFromShadow(id);
         if (!valid_ || !id || geometry.width() <= 0 || geometry.height() <= 0 ||
             screenWidth_ <= 0 || screenHeight_ <= 0)
             return false;
@@ -404,6 +421,7 @@ public:
 
 private:
     struct Atoms {
+        xcb_atom_t shadow = XCB_ATOM_NONE;
         xcb_atom_t strutPartial = XCB_ATOM_NONE;
         xcb_atom_t strutLegacy = XCB_ATOM_NONE;
         xcb_atom_t desktop = XCB_ATOM_NONE;
@@ -854,6 +872,7 @@ int main(int argc, char **argv) {
     }
     popup.resize(360, 356);
     popup.create();
+    x11.excludeFromShadow(popup.winId());
     const bool popupHasAlphaVisual = x11.windowHasAlphaVisual(popup.winId(), "popup");
     const bool popupNeedsOpaqueShape = !compositingAvailable || !popupHasAlphaVisual;
     popupController->setOpaqueShapeFallback(popupNeedsOpaqueShape);
@@ -1063,6 +1082,7 @@ int main(int argc, char **argv) {
                 view->setResizeMode(QQuickView::SizeRootObjectToView);
                 view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/wallpaper.qml")));
                 wallpapers.insert(it.key(), view);
+                x11.excludeFromShadow(view->winId());
             }
             if (view->geometry() != it.value())
                 view->setGeometry(it.value());
@@ -1078,6 +1098,9 @@ int main(int argc, char **argv) {
     // One dock per monitor, only while its active workspace has windows, so an
     // empty desktop keeps the full work area.
     QHash<QString, QQuickView *> docks;
+    WindowIconResolver windowIcons;
+    windowIcons.load();
+    qInfo() << "[MRX-DOCK] window icon map entries=" << windowIcons.size();
     auto syncDocks = [&]() {
         QHash<QString, QVariantList> items;
         const QVariantList monitorList = ipc.monitors();
@@ -1095,6 +1118,8 @@ int main(int argc, char **argv) {
                     {QStringLiteral("id"), window.value(QStringLiteral("id"))},
                     {QStringLiteral("title"), window.value(QStringLiteral("title"))},
                     {QStringLiteral("appClass"), window.value(QStringLiteral("class"))},
+                    {QStringLiteral("iconName"),
+                     windowIcons.iconFor(window.value(QStringLiteral("class")).toString())},
                     {QStringLiteral("focused"), window.value(QStringLiteral("focused"))},
                     {QStringLiteral("minimized"), window.value(QStringLiteral("minimized"))}});
             }
@@ -1228,6 +1253,7 @@ int main(int argc, char **argv) {
             });
         }
         if (created) {
+            x11.excludeFromShadow(toasts->winId());
             toasts->show();
             qInfo() << "[MRX-TOAST] shown count=" << count;
         }

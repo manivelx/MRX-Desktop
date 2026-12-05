@@ -1,11 +1,12 @@
 use anyhow::{Context, Result};
 mod notifications;
+mod shortcuts;
 use mrx_core::{HealthReport, OperationError, OperationResult, OperationStatus, Request, RequestEnvelope, Response, Settings, Snapshot, WindowInfo, WorkspaceInfo, MonitorInfo, IPC_PROTOCOL_VERSION};
 use std::{collections::BTreeMap, ffi::OsString, io::{BufRead, BufReader, Read, Write}, os::unix::{fs::{FileTypeExt, PermissionsExt}, net::{UnixListener, UnixStream}}, path::PathBuf, process::{Child, Command}, sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex, mpsc}, thread, time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
 use tracing::{debug, info, warn};
 use x11rb::{connection::{Connection, RequestConnection}, properties::{WmHints, WmSizeHints}, protocol::{randr::{self, ConnectionExt as RandrConnectionExt, NotifyMask}, xproto::{self, ConnectionExt as XprotoConnectionExt, AtomEnum, ChangeWindowAttributesAux, ConfigureWindowAux, EventMask, GrabMode, InputFocus, ModMask, Window}, Event}, rust_connection::RustConnection, wrapper::ConnectionExt as WrapperConnectionExt, CURRENT_TIME};
 
-#[derive(Default)] struct State { active:u32, clients:BTreeMap<u32,WindowInfo>, client_order:Vec<u32>, settings:Settings, monitors:Vec<MonitorInfo>, size_hints:BTreeMap<u32,WmSizeHints>, restore_geometry:BTreeMap<u32,(mrx_core::layout::Rect,bool)>, active_by_monitor:BTreeMap<String,u32>, focused_monitor:String, docks:BTreeMap<u32,DockStrut>, root_width:u32, root_height:u32, operations:BTreeMap<u64,OperationResult>, next_operation_id:u64, processes:BTreeMap<u32,mrx_core::ProcessInfo>, process_children:BTreeMap<u32,Child>, settings_history:Vec<Settings>, started_at:Option<Instant>, active_subscriptions:usize, subscription_events_sent:u64, subscription_bytes_sent:u64, subscription_disconnects:u64, subscription_slow_clients_dropped:u64, subscription_write_timeouts:u64, subscription_max_write_latency_ms:u64, snapshot_sequence:u64, notifications:Arc<Mutex<mrx_core::notifications::NotificationStore>> }
+#[derive(Default)] struct State { active:u32, clients:BTreeMap<u32,WindowInfo>, client_order:Vec<u32>, settings:Settings, monitors:Vec<MonitorInfo>, size_hints:BTreeMap<u32,WmSizeHints>, restore_geometry:BTreeMap<u32,(mrx_core::layout::Rect,bool)>, active_by_monitor:BTreeMap<String,u32>, focused_monitor:String, docks:BTreeMap<u32,DockStrut>, root_width:u32, root_height:u32, operations:BTreeMap<u64,OperationResult>, next_operation_id:u64, processes:BTreeMap<u32,mrx_core::ProcessInfo>, process_children:BTreeMap<u32,Child>, settings_history:Vec<Settings>, started_at:Option<Instant>, active_subscriptions:usize, subscription_events_sent:u64, subscription_bytes_sent:u64, subscription_disconnects:u64, subscription_slow_clients_dropped:u64, subscription_write_timeouts:u64, subscription_max_write_latency_ms:u64, snapshot_sequence:u64, notifications:Arc<Mutex<mrx_core::notifications::NotificationStore>>, shell_request:Option<mrx_core::ShellRequest> }
 #[derive(Clone, Copy)]
 struct WorkspaceAtoms {
     current: u32,
@@ -51,9 +52,20 @@ fn lock_screen(running:&mut Option<Child>) {
 
 // X key grabs match modifiers exactly, so Num Lock and Caps Lock need their own grabs.
 fn grab_super_key(conn:&RustConnection,root:Window,key:u8) {
+    grab_key_with(conn,root,ModMask::M4,key);
+}
+
+fn grab_key_with(conn:&RustConnection,root:Window,modifiers:ModMask,key:u8) {
     for locks in [ModMask::from(0u16),ModMask::LOCK,ModMask::M2,ModMask::LOCK|ModMask::M2] {
-        let _=conn.grab_key(false,root,ModMask::M4|locks,key,GrabMode::ASYNC,GrabMode::ASYNC);
+        let _=conn.grab_key(false,root,modifiers|locks,key,GrabMode::ASYNC,GrabMode::ASYNC);
     }
+}
+
+fn request_shell(state:&Arc<Mutex<State>>,action:&str) {
+    let mut s=state.lock().unwrap();
+    let serial=s.shell_request.as_ref().map_or(1,|r|r.serial+1);
+    let monitor=focused_monitor_name(&s);
+    s.shell_request=Some(mrx_core::ShellRequest{serial,action:action.into(),monitor});
 }
 
 fn runtime_dir()->PathBuf { std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(||PathBuf::from(format!("/tmp/mrx-{}",std::env::var("USER").unwrap_or_else(|_|"user".into())))) }
@@ -150,7 +162,7 @@ fn snapshot(s:&State)->Snapshot {
         monitor.active_workspace = active_workspace_for(s, &monitor.name);
         monitor.focused = monitor.name == focused;
     }
-    Snapshot{sequence:None,protocol_version:mrx_core::IPC_PROTOCOL_VERSION,compositor:"mrx-x11".into(),active_workspace:active,workspaces,windows:s.clients.values().cloned().collect(),settings:s.settings.clone(),monitors,notifications:s.notifications.lock().unwrap().list()}
+    Snapshot{sequence:None,protocol_version:mrx_core::IPC_PROTOCOL_VERSION,compositor:"mrx-x11".into(),active_workspace:active,workspaces,windows:s.clients.values().cloned().collect(),settings:s.settings.clone(),monitors,notifications:s.notifications.lock().unwrap().list(),shell_request:s.shell_request.clone()}
 }
 fn monitor_for_geometry(monitors: &[MonitorInfo], x: i32, y: i32, width: u32, height: u32) -> String {
     let center_x = x + (width / 2) as i32;
@@ -1131,7 +1143,11 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
  }
  let (tx,rx)=mpsc::channel(); let ipc_state=state.clone(); thread::spawn(move||if let Err(e)=serve_ipc(ipc_state,tx){warn!(error=%e,"IPC server stopped")});
  // 10..=18: Super+1..9; 24: Super+Q; 46: Super+L; 113/114: Super+Left/Right.
- for key in (10..=18u8).chain([24,46,113,114]) { grab_super_key(&conn,root,key); }
+ // 31: I; 36: Return; 40: D; 55: V; 65: Space (evdev codes plus 8).
+ for key in (10..=18u8).chain([24,31,36,40,46,55,65,113,114]) { grab_super_key(&conn,root,key); }
+ // 39: Super+Shift+S; 107: Print.
+ grab_key_with(&conn,root,ModMask::M4|ModMask::SHIFT,39);
+ grab_key_with(&conn,root,ModMask::from(0u16),107);
  let mut locker:Option<Child>=None;
  conn.change_property32(xproto::PropMode::REPLACE,root,current,AtomEnum::CARDINAL,&[0])?;
  // Client lists were already published after startup adoption; do not erase them here.
@@ -1571,7 +1587,19 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
        }
      }, Some(Event::KeyPress(e))=>{
         let key=e.detail;
-        if key==46 {
+        // The key grab lasts while the keys are held and would stop a popup or
+        // region selector from taking the keyboard, so end it now.
+        if [31,39,40,55,65,107].contains(&key) {
+            let _=conn.ungrab_keyboard(CURRENT_TIME);
+            let _=conn.flush();
+        }
+        if key==36 {
+            shortcuts::open_terminal();
+        } else if key==39 || key==107 {
+            shortcuts::screenshot(key==39);
+        } else if let Some(action)=match key { 65=>Some("launcher"), 40=>Some("dashboard"), 31=>Some("settings"), 55=>Some("clipboard"), _=>None } {
+            request_shell(&state,action);
+        } else if key==46 {
             lock_screen(&mut locker);
         } else if (10..=18).contains(&key) {
             let mut s=state.lock().unwrap();

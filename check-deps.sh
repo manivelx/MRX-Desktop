@@ -30,7 +30,7 @@ for c in Xvfb Xephyr xdpyinfo xprop xwininfo xrandr python3 jq xdotool slop ffmp
   fi
 done
 
-for c in picom notify-send loginctl; do
+for c in picom notify-send loginctl wpctl brightnessctl nmcli bluetoothctl playerctl maim xclip; do
   if command -v "$c" >/dev/null 2>&1; then
     printf 'OPTIONAL %-10s %s\n' "$c" "$(command -v "$c")"
   else

@@ -5,6 +5,7 @@ import MRX.Probe 1.0
 Item {
     id: root
     required property var mrxIpc
+    required property var clipboardHistory
     property string armedPower: ""
     required property bool compositingAvailable
     required property string monitorName
@@ -19,8 +20,24 @@ Item {
         }
         return 1
     }
-    width: page === "launcher" ? 420 : 360
-    height: page === "launcher" ? 500 : page === "dashboard" ? 372 : 356
+    width: page === "launcher" || page === "clipboard" ? 420 : 360
+    height: page === "launcher" || page === "clipboard" ? 500
+            : page === "dashboard" ? 372 : page === "settings" ? 420 : 356
+
+    // The shell's views share one engine, so this themes all of them.
+    Binding {
+        target: DsTheme
+        property: "mode"
+        value: {
+            const theme = (root.mrxIpc.settings.appearance || {}).theme
+            return theme === "light" || theme === "manga" ? theme : "dark"
+        }
+    }
+    Binding {
+        target: DsTheme
+        property: "animate"
+        value: (root.mrxIpc.settings.animation || {}).enabled !== false
+    }
 
     // Content reveal on each show and page change. The surface itself does not
     // move, because its geometry defines the X11 shape.
@@ -53,6 +70,17 @@ Item {
         color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.93 : 1.0)
         border.width: 1
         border.color: DsTheme.outline
+
+        DsSettings {
+            anchors.fill: parent
+            visible: root.page === "settings"
+            mrxIpc: root.mrxIpc
+        }
+        DsClipboard {
+            anchors.fill: parent
+            visible: root.page === "clipboard"
+            history: root.clipboardHistory
+        }
 
         DsDashboard {
             anchors.fill: parent

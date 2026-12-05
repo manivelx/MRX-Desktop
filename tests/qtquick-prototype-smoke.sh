@@ -812,6 +812,32 @@ xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" 3
 echo "PASS: dashboard opens from the clock and operates audio"
 
+# Keyboard shortcuts reach the shell through the WM.
+xdotool key super+i
+wait_for_log "[MRX-POPUP] shown mode= popup  page= settings"
+sleep 0.5
+popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
+"$shape_probe" "$popup_id" 360 420
+# "+" on window gaps (default 8) is saved by the WM.
+xdotool mousemove --window "$popup_id" 316 126 click 1
+for _ in $(seq 1 50); do
+    grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" && break
+    sleep 0.1
+done
+grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" || {
+    cat "$MRX_CONFIG_HOME/settings.toml" >&2
+    echo "Settings page did not save the gap size" >&2
+    exit 1
+}
+xdotool key Escape
+wait_for_log_count "[MRX-POPUP] dismissed= escape" 4
+xdotool key super+v
+wait_for_log "[MRX-POPUP] shown mode= popup  page= clipboard"
+sleep 0.5
+xdotool key Escape
+wait_for_log_count "[MRX-POPUP] dismissed= escape" 5
+echo "PASS: shortcuts open settings and clipboard; a settings change is saved"
+
 if [[ "${MRX_QT_POPUP_STRESS:-0}" == "1" ]]; then
 # Stress the pooled popup for 1,000 open/close cycles.
 focus_before_stress="$focused_window"

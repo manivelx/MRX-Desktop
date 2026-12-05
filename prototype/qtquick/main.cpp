@@ -7,6 +7,7 @@
 #include <QColor>
 #include <QVariant>
 #include <QVariantMap>
+#include "clipboard_history.h"
 #include "ipc_client.h"
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -539,6 +540,18 @@ public:
         showPage(monitorName, QStringLiteral("dashboard"), QSize(360, 372));
     }
 
+    // A keyboard request from the WM.
+    void showRequested(const QString &action, const QString &monitorName) {
+        if (action == QStringLiteral("launcher"))
+            showLauncher(monitorName);
+        else if (action == QStringLiteral("dashboard"))
+            showDashboard(monitorName);
+        else if (action == QStringLiteral("settings"))
+            showPage(monitorName, action, QSize(360, 420));
+        else if (action == QStringLiteral("clipboard"))
+            showPage(monitorName, action, QSize(420, 500));
+    }
+
     Q_INVOKABLE void showLauncher(const QString &monitorName) {
         showPage(monitorName, QStringLiteral("launcher"), QSize(420, 500));
     }
@@ -771,6 +784,11 @@ int main(int argc, char **argv) {
     auto *popupController = new PopupController(&popup, popupMode, &x11, &engine);
     QObject::connect(&ipc, &IpcClient::applicationLaunched,
                      popupController, &PopupController::dismissLauncherAfterLaunch);
+    ClipboardHistory clipboardHistory;
+    QObject::connect(&ipc, &IpcClient::shellRequested,
+                     popupController, &PopupController::showRequested);
+    QObject::connect(&clipboardHistory, &ClipboardHistory::copied, &popup,
+                     [&popup] { popup.dismiss("clipboard-copied"); });
     const QVariantMap popupProperties{
         {QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
         {QStringLiteral("compositingAvailable"), compositingAvailable},
@@ -785,7 +803,10 @@ int main(int argc, char **argv) {
         popup.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     }
     popup.setResizeMode(QQuickView::SizeRootObjectToView);
-    popup.setInitialProperties(popupProperties);
+    QVariantMap popupOnlyProperties = popupProperties;
+    popupOnlyProperties.insert(QStringLiteral("clipboardHistory"),
+                               QVariant::fromValue(static_cast<QObject *>(&clipboardHistory)));
+    popup.setInitialProperties(popupOnlyProperties);
     popup.setSource(QUrl("qrc:/qt/qml/MRX/Probe/popup.qml"));
     qInfo() << "[MRX-STARTUP] popup QML source status=" << popup.status();
     if (popup.status() == QQuickView::Error) {

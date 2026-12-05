@@ -31,9 +31,10 @@ QtObject {
     readonly property int textBig: px(16)
 
     // Motion: short, decelerating, no bounce. Nothing animates while idle.
-    readonly property int motionFast: 130
-    readonly property int motionMedium: 240
-    readonly property int motionSlow: 380
+    property bool animate: true
+    readonly property int motionFast: animate ? 130 : 0
+    readonly property int motionMedium: animate ? 240 : 0
+    readonly property int motionSlow: animate ? 380 : 0
 
     function px(value) { return Math.round(value * scale) }
 }

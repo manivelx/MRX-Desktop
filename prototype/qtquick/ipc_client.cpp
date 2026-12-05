@@ -247,6 +247,15 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
                       << " workspace=" << activeWorkspace_
                       << " windows=" << windowCount_;
     emit snapshotChanged();
+
+    // The first snapshot after connecting only records the serial, so an old
+    // key press is not replayed.
+    const QJsonObject request = snapshot.value(QStringLiteral("shell_request")).toObject();
+    const qint64 serial = request.value(QStringLiteral("serial")).toInteger(0);
+    if (shellSerial_ >= 0 && serial != shellSerial_ && serial > 0)
+        emit shellRequested(request.value(QStringLiteral("action")).toString(),
+                            request.value(QStringLiteral("monitor")).toString());
+    shellSerial_ = serial;
 }
 
 QVariantList IpcClient::workspacesForMonitor(const QString &monitor) const {
@@ -266,6 +275,7 @@ void IpcClient::resetSubscription(QLocalSocket *socket, const QString &reason) {
         return;
 
     subscription_ = nullptr;
+    shellSerial_ = -1;
     setConnected(false);
     setStatus(reason.isEmpty() ? QStringLiteral("MRX WM disconnected") : reason);
     qWarning().noquote() << "[MRX-IPC] subscription reset:" << reason;

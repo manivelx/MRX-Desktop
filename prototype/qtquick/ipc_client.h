@@ -76,6 +76,7 @@ signals:
     void applicationLaunched();
     void processesChanged();
     void systemChanged();
+    void shellRequested(const QString &action, const QString &monitor);
     void actionCompleted(const QString &message);
     void actionFailed(const QString &message);
 
@@ -117,6 +118,7 @@ private:
     QVariantMap settings_;
     QVariantMap system_;
     bool systemPending_ = false;
+    qint64 shellSerial_ = -1;
     QVariantList windows_;
     QVariantList notifications_;
 };

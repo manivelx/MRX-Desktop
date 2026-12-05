@@ -18,6 +18,7 @@ qt_add_executable(mrx-qtquick-probe
     main.cpp
     ipc_client.cpp
     ipc_client.h
+    clipboard_history.h
 )
 
 
@@ -61,6 +62,12 @@ set_source_files_properties(qml/design/DsDotSlider.qml PROPERTIES
 set_source_files_properties(qml/design/DsDashboard.qml PROPERTIES
     QT_RESOURCE_ALIAS DsDashboard.qml
 )
+set_source_files_properties(qml/design/DsSettings.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsSettings.qml
+)
+set_source_files_properties(qml/design/DsClipboard.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsClipboard.qml
+)
 set_source_files_properties(qml/design/DsGallery.qml PROPERTIES
     QT_RESOURCE_ALIAS DsGallery.qml
 )
@@ -82,6 +89,8 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsDotSlider.qml
         qml/design/DsGallery.qml
         qml/design/DsDashboard.qml
+        qml/design/DsSettings.qml
+        qml/design/DsClipboard.qml
 )
 
 target_link_libraries(mrx-qtquick-probe PRIVATE

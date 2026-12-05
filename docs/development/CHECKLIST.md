@@ -23,6 +23,8 @@
 - [x] System Center has Log out, Sleep, Restart and Shut down, each needing a second click. Log out stops the WM and the session launcher then ends the session; the others send IPC `power`, and the WM runs `systemctl` as the user (logind/polkit decide). Tested with a fake `systemctl`; real power actions and SDDM logout are untested.
 - [ ] Compositor: the session still starts Picom when present and none is running. `mrx-compositor` stays off until explicit acceptance and recovery testing.
 - [ ] Widgets; settings. SDDM/Orbital login stays untouched.
+- [x] Fixed: the session entry used a bare `mrx-session`, which a display manager cannot find in `~/.local/bin`; the installer now writes absolute `Exec`/`TryExec`. SDDM registration is still an explicit `sudo` step and is untested on SDDM.
+- [x] The Quickshell tree (adapted from a Hyprland shell, with Hyprland and BSPWM code) is installed only when MRX's shell is missing or `MRX_INSTALL_QUICKSHELL=1`. It is still in the repository; removing it is the owner's decision.
 - Project owner's choice (2026-12-05): physical testing happens after the complete build.
 
 ## Qt Quick launcher fixes — branch `claude/ui-launcher-fixes` (2026-12-04, not merged)

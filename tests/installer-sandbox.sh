@@ -31,7 +31,10 @@ export PATH="$TMP/mock:$PATH"
 bash "$ROOT/install.sh"
 [[ "$(cat "$HOME/.config/mrx/picom.conf")" == user-picom-config ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
-[[ "$(cat "$HOME/.local/share/xsessions/mrx.desktop")" == "$(cat "$ROOT/session/mrx.desktop")" ]]
+grep -Fxq "Exec=\"$HOME/.local/bin/mrx-session\"" "$HOME/.local/share/xsessions/mrx.desktop"
+grep -Fxq "TryExec=$HOME/.local/bin/mrx-session" "$HOME/.local/share/xsessions/mrx.desktop"
+# With MRX's own shell present, the older Quickshell tree is left alone.
+[[ "$(find "$HOME/.config/quickshell/mrx" -type f | wc -l)" -eq 1 ]]
 [[ -x "$HOME/.local/bin/mrx-wm" && -x "$HOME/.local/bin/mrxctl" && -x "$HOME/.local/bin/mrx-compositor" && -x "$HOME/.local/bin/mrx-wm-supervisor" && -x "$HOME/.local/bin/mrx-diagnose" ]]
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == new-mrx-wm ]]
 [[ "$(cat "$HOME/.local/bin/mrx-compositor")" == new-mrx-compositor ]]
@@ -47,7 +50,7 @@ compgen -G "$HOME/.local/share/xsessions/mrx.desktop.backup.*" >/dev/null
 bash "$ROOT/install.sh"
 [[ "$(cat "$HOME/.config/mrx/picom.conf")" == user-picom-config ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
-compgen -G "$HOME/.config/quickshell/mrx.backup.*" >/dev/null
+! compgen -G "$HOME/.config/quickshell/mrx.backup.*" >/dev/null
 
 bash "$ROOT/uninstall.sh"
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == pre-existing-wm ]]
@@ -59,7 +62,14 @@ bash "$ROOT/uninstall.sh"
 [[ "$(cat "$HOME/.config/quickshell/mrx/user.qml")" == user-shell-file ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
 [[ "$(cat "$HOME/.config/mrx/picom.conf")" == user-picom-config ]]
-compgen -G "$HOME/.config/quickshell/mrx.removed.*" >/dev/null
+! compgen -G "$HOME/.config/quickshell/mrx.removed.*" >/dev/null
 [[ -d "$HOME/.config/mrx" ]]
 ! compgen -G "$HOME/.config/mrx.removed.*" >/dev/null
+# Without MRX's shell, Quickshell is installed, marked, and removed again.
+rm "$TMP/bin/mrx-shell"
+bash "$ROOT/install.sh"
+[[ -f "$HOME/.config/quickshell/mrx/.mrx-installed" && -f "$HOME/.config/quickshell/mrx/shell.qml" ]]
+bash "$ROOT/uninstall.sh"
+[[ "$(cat "$HOME/.config/quickshell/mrx/user.qml")" == user-shell-file ]]
+[[ ! -e "$HOME/.config/quickshell/mrx/shell.qml" ]]
 printf 'PASS: isolated install/reinstall, rollback restoration and preservation of user settings\n'

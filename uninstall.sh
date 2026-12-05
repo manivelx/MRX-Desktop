@@ -30,10 +30,11 @@ restore_latest_backup "$USER_BIN/mrx-wm-supervisor"
 restore_latest_backup "$USER_BIN/mrx-diagnose"
 restore_latest_backup "$SESSION_DIR/mrx.desktop"
 
-# Preserve the current MRX shell tree for recovery, then restore the user's
-# pre-install tree when one was backed up by install.sh.
-if [[ -d "$QS_CONFIG" ]]; then mv "$QS_CONFIG" "${QS_CONFIG}.removed.$(date +%Y%m%d-%H%M%S)"; fi
-restore_latest_backup "$QS_CONFIG"
+# Only touch a Quickshell tree that install.sh itself put there.
+if [[ -f "$QS_CONFIG/.mrx-installed" ]]; then
+  mv "$QS_CONFIG" "${QS_CONFIG}.removed.$(date +%Y%m%d-%H%M%S)"
+  restore_latest_backup "$QS_CONFIG"
+fi
 
 # The installer never overwrites settings.toml or picom.conf. Keep this
 # user-editable configuration directory in place on uninstall.

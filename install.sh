@@ -57,7 +57,7 @@ if [[ "${QT_QPA_PLATFORM:-xcb}" != "xcb" ]]; then
   echo "Warning: QT_QPA_PLATFORM is '${QT_QPA_PLATFORM}', expected xcb for MRX X11." >&2
 fi
 
-mkdir -p "$USER_BIN" "$USER_CONFIG" "$QS_CONFIG" "$SESSION_DIR"
+mkdir -p "$USER_BIN" "$USER_CONFIG" "$SESSION_DIR"
 
 # Keep pre-existing user files recoverable before replacing project-owned paths.
 backup_if_different() {
@@ -90,20 +90,31 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 # The Picom config is user-editable; never replace an existing one on reinstall.
 [[ -e "$USER_CONFIG/picom.conf" ]] || install -m644 "$ROOT/config/picom.conf" "$USER_CONFIG/picom.conf"
 
-# Preserve only the MRX-specific shell directory if reinstalling it.
-if [[ -d "$QS_CONFIG" ]]; then
-  cp -a "$QS_CONFIG" "${QS_CONFIG}.backup.$(date +%Y%m%d-%H%M%S-%N)"
+# The older Quickshell frontend (adapted from a Hyprland shell) is installed only
+# when MRX's own shell is not available, or when explicitly requested.
+if [[ ! -x "$SHELL_SRC" || "${MRX_INSTALL_QUICKSHELL:-0}" == 1 ]]; then
+  if [[ -d "$QS_CONFIG" ]]; then
+    cp -a "$QS_CONFIG" "${QS_CONFIG}.backup.$(date +%Y%m%d-%H%M%S-%N)"
+  fi
+  mkdir -p "$QS_CONFIG"
+  cp -a "$ROOT/shell/." "$QS_CONFIG/"
+  : >"$QS_CONFIG/.mrx-installed"
 fi
-cp -a "$ROOT/shell/." "$QS_CONFIG/"
-if [[ -e "$SESSION_DIR/mrx.desktop" ]] && ! cmp -s "$ROOT/session/mrx.desktop" "$SESSION_DIR/mrx.desktop"; then
+
+# Display managers do not search ~/.local/bin, so the entry needs absolute paths.
+SESSION_ENTRY="$(mktemp)"
+trap 'rm -f "$SESSION_ENTRY"' EXIT
+sed -e "s|^Exec=.*|Exec=\"$USER_BIN/mrx-session\"|" -e "s|^TryExec=.*|TryExec=$USER_BIN/mrx-session|" \
+  "$ROOT/session/mrx.desktop" >"$SESSION_ENTRY"
+if [[ -e "$SESSION_DIR/mrx.desktop" ]] && ! cmp -s "$SESSION_ENTRY" "$SESSION_DIR/mrx.desktop"; then
   cp -a "$SESSION_DIR/mrx.desktop" "$SESSION_DIR/mrx.desktop.backup.$(date +%Y%m%d-%H%M%S-%N)"
 fi
-install -m644 "$ROOT/session/mrx.desktop" "$SESSION_DIR/mrx.desktop"
+install -m644 "$SESSION_ENTRY" "$SESSION_DIR/mrx.desktop"
 
 # System-wide display-manager registration is deliberately opt-in.
 if [[ -d /usr/share/xsessions ]]; then
   echo "To register MRX system-wide in SDDM, run explicitly:"
-  echo "  sudo install -Dm644 '$ROOT/session/mrx.desktop' /usr/share/xsessions/mrx.desktop"
+  echo "  sudo install -Dm644 '$SESSION_DIR/mrx.desktop' /usr/share/xsessions/mrx.desktop"
 fi
 
 cat <<MSG

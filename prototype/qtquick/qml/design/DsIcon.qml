@@ -1,0 +1,113 @@
+import QtQuick
+import MRX.Probe 1.0
+
+// Line icons drawn in code, so they need no icon font or image files.
+// Names: wifi, bluetooth, speaker, mute, sun, bell, bell-off, moon, bolt,
+// focus, update, check, cup, gear, refresh, keyboard, lock, power, cloud, panel.
+Item {
+    id: root
+    property string name: ""
+    property color color: DsTheme.ink
+    property real size: 18
+    width: size
+    height: size
+
+    onNameChanged: canvas.requestPaint()
+    onColorChanged: canvas.requestPaint()
+    onSizeChanged: canvas.requestPaint()
+
+    Canvas {
+        id: canvas
+        anchors.fill: parent
+        renderTarget: Canvas.Image
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            const s = width / 24
+            ctx.scale(s, s)
+            ctx.strokeStyle = root.color
+            ctx.fillStyle = root.color
+            ctx.lineWidth = 1.8
+            ctx.lineCap = "round"
+            ctx.lineJoin = "round"
+            const arc = (x, y, r, a0, a1) => { ctx.beginPath(); ctx.arc(x, y, r, a0, a1); ctx.stroke() }
+            const line = pts => {
+                ctx.beginPath(); ctx.moveTo(pts[0], pts[1])
+                for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1])
+                ctx.stroke()
+            }
+            const dot = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill() }
+            const round = (x, y, w, h, r) => {
+                ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r)
+                ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r)
+                ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.stroke()
+            }
+            switch (root.name) {
+            case "wifi":
+                arc(12, 19, 14, -2.45, -0.69); arc(12, 19, 9.5, -2.45, -0.69)
+                arc(12, 19, 5, -2.45, -0.69); dot(12, 19, 1.4); break
+            case "bluetooth":
+                line([7, 7, 17, 16, 12, 21, 12, 3, 17, 8, 7, 17]); break
+            case "speaker":
+                line([4, 9.5, 8, 9.5, 13, 5, 13, 19, 8, 14.5, 4, 14.5, 4, 9.5])
+                arc(13, 12, 4.5, -0.9, 0.9); arc(13, 12, 8, -0.9, 0.9); break
+            case "mute":
+                line([4, 9.5, 8, 9.5, 13, 5, 13, 19, 8, 14.5, 4, 14.5, 4, 9.5])
+                line([16, 9.5, 21, 14.5]); line([21, 9.5, 16, 14.5]); break
+            case "sun":
+                arc(12, 12, 4, 0, Math.PI * 2)
+                for (let i = 0; i < 8; ++i) {
+                    const a = i * Math.PI / 4
+                    line([12 + Math.cos(a) * 7, 12 + Math.sin(a) * 7, 12 + Math.cos(a) * 9.5, 12 + Math.sin(a) * 9.5])
+                }
+                break
+            case "bell": case "bell-off":
+                ctx.beginPath(); ctx.moveTo(6, 17); ctx.lineTo(6, 11); ctx.arc(12, 11, 6, Math.PI, 0)
+                ctx.lineTo(18, 17); ctx.closePath(); ctx.stroke()
+                line([4.5, 17, 19.5, 17]); arc(12, 19.5, 1.8, 0, Math.PI)
+                if (root.name === "bell-off") line([4, 4, 20, 20])
+                break
+            case "moon":
+                ctx.beginPath(); ctx.arc(12, 12, 8, 0.9, 5.4); ctx.arc(15, 9, 6.2, 5.0, 1.2, true); ctx.stroke(); break
+            case "bolt":
+                line([13, 3, 6, 13.5, 11.5, 13.5, 10.5, 21, 18, 10, 12.5, 10, 13, 3]); break
+            case "focus":
+                arc(12, 12, 8.5, 0, Math.PI * 2); arc(12, 12, 4.5, 0, Math.PI * 2); dot(12, 12, 1.4); break
+            case "update":
+                arc(12, 12, 8.5, 0, Math.PI * 2); line([12, 7.5, 12, 15.5]); line([8.5, 12.5, 12, 16, 15.5, 12.5]); break
+            case "check":
+                arc(12, 12, 8.5, 0, Math.PI * 2); line([8, 12.3, 11, 15.2, 16.2, 9.2]); break
+            case "cup":
+                line([5, 9, 5, 15, 8, 19, 15, 19, 18, 15, 18, 9, 5, 9]); arc(18.5, 12, 2.6, -1.4, 1.4)
+                line([8, 3, 8, 6]); line([12, 3, 12, 6]); break
+            case "gear":
+                arc(12, 12, 3, 0, Math.PI * 2)
+                for (let i = 0; i < 8; ++i) {
+                    const a = i * Math.PI / 4
+                    line([12 + Math.cos(a) * 6.2, 12 + Math.sin(a) * 6.2, 12 + Math.cos(a) * 9, 12 + Math.sin(a) * 9])
+                }
+                arc(12, 12, 6.2, 0, Math.PI * 2); break
+            case "refresh":
+                arc(12, 12, 7.5, 0.6, 5.5); line([18.5, 4.5, 18.5, 9, 14, 9]); break
+            case "keyboard":
+                round(3, 6, 18, 12, 2.5)
+                for (let i = 0; i < 4; ++i) dot(7 + i * 3.4, 10, 0.9)
+                for (let i = 0; i < 3; ++i) dot(8.7 + i * 3.4, 13.5, 0.9)
+                line([8, 16, 16, 16]); break
+            case "lock":
+                round(5.5, 11, 13, 9, 2.2); arc(12, 11, 4, Math.PI, 0); break
+            case "power":
+                arc(12, 13, 7.5, -2.2, -0.94, true); line([12, 3.5, 12, 12]); break
+            case "cloud":
+                ctx.beginPath(); ctx.moveTo(7, 18); ctx.arc(7.5, 14, 4, Math.PI / 2, Math.PI * 1.5)
+                ctx.arc(12, 9.5, 4.5, Math.PI, Math.PI * 1.9); ctx.arc(16.5, 14, 4, -Math.PI / 2, Math.PI / 2)
+                ctx.closePath(); ctx.stroke(); break
+            case "chart":
+                line([6, 19, 6, 12]); line([12, 19, 12, 5]); line([18, 19, 18, 9]); break
+            case "panel":
+                round(3.5, 5, 17, 14, 3); line([8, 16, 16, 16]); break
+            default: break
+            }
+        }
+    }
+}

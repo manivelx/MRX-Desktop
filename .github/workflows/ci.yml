@@ -30,6 +30,7 @@ jobs:
       - run: bash ./tests/diagnostics.sh
       - run: bash ./tests/mrx-shell-capabilities.sh
       - run: bash ./tests/installer-sandbox.sh
+      - run: bash ./tests/update-script.sh
       - run: bash ./tests/session-shell.sh
       - run: bash ./tests/xvfb-server-check.sh
       - run: bash ./tests/xvfb-smoke.sh

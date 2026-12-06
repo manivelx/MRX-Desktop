@@ -25,6 +25,10 @@ QtObject {
     readonly property int radiusCard: px(manga ? 6 : 20)
     readonly property int radiusChip: px(manga ? 4 : 13)
 
+    // Inter for text and JetBrains Mono for small labels; Qt falls back when missing.
+    readonly property string sansFamily: "Inter"
+    readonly property string monoFamily: "JetBrains Mono"
+
     readonly property int textMicro: px(9)
     readonly property int textSmall: px(11)
     readonly property int textBody: px(13)

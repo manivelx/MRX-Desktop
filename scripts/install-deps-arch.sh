@@ -30,7 +30,7 @@ packages=(
   tesseract tesseract-data-eng translate-shell libqalculate
   thunar eza fish kitty starship coreutils curl wget ripgrep rsync
   # Fonts (official repositories only: one unknown name aborts the whole transaction)
-  fontconfig ttf-jetbrains-mono-nerd
+  fontconfig ttf-jetbrains-mono-nerd inter-font
   # X11 and software rendering diagnostics
   pciutils kmod mesa-utils
 )

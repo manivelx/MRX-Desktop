@@ -99,6 +99,12 @@ set_source_files_properties(qml/design/DsDisplays.qml PROPERTIES
 set_source_files_properties(qml/design/DsGame.qml PROPERTIES
     QT_RESOURCE_ALIAS DsGame.qml
 )
+set_source_files_properties(qml/design/DsIcon.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsIcon.qml
+)
+set_source_files_properties(qml/design/DsControl.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsControl.qml
+)
 set_source_files_properties(qml/design/DsSession.qml PROPERTIES
     QT_RESOURCE_ALIAS DsSession.qml
 )
@@ -153,6 +159,8 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsProcesses.qml
         qml/design/DsDisplays.qml
         qml/design/DsGame.qml
+        qml/design/DsIcon.qml
+        qml/design/DsControl.qml
         qml/design/DsSession.qml
         qml/design/DsSettings.qml
         qml/design/DsClipboard.qml

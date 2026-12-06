@@ -8,6 +8,7 @@ Item {
     required property var clipboardHistory
     required property var store
     required property var tools
+    property var popupController: null
     property string armedPower: ""
     required property bool compositingAvailable
     required property string monitorName
@@ -22,9 +23,9 @@ Item {
         }
         return 1
     }
-    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : page === "processes" ? 420 : 360
+    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : page === "processes" ? 420 : page === "control" ? 516 : 360
     height: page === "launcher" || page === "clipboard" ? 500
-            : page === "dashboard" ? 372 : page === "settings" ? 420
+            : page === "control" ? 540 : page === "dashboard" ? 372 : page === "settings" ? 420
             : page === "session" ? 330 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
             : page === "displays" || page === "game" ? 260 : 356
@@ -81,6 +82,16 @@ Item {
             anchors.fill: parent
             visible: root.page === "settings"
             mrxIpc: root.mrxIpc
+        }
+        DsControl {
+            id: controlPage
+            anchors.fill: parent
+            visible: root.page === "control"
+            mrxIpc: root.mrxIpc
+            store: root.store
+            tools: root.tools
+            popupController: root.popupController
+            monitorName: root.monitorName
         }
         DsProcesses {
             anchors.fill: parent

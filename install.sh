@@ -88,6 +88,15 @@ install -m755 "$BIN/mrx-compositor" "$USER_BIN/mrx-compositor"
 install -m755 "$ROOT/session/mrx-session" "$USER_BIN/mrx-session"
 install -m755 "$ROOT/session/mrx-wm-supervisor" "$USER_BIN/mrx-wm-supervisor"
 install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
+install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+install -m644 "$ROOT/session/systemd/mrx-update.service" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.service"
+install -m644 "$ROOT/session/systemd/mrx-update.timer" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.timer"
+# Remember which checkout to update from; the timer stays off until `mrx-update auto on`.
+if [[ ! -e "$USER_CONFIG/update.conf" ]]; then
+  printf 'REPO="%s"\nBRANCH="%s"\nAUTO="off"\n' "$ROOT" \
+    "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo claude/ui-foundation)" >"$USER_CONFIG/update.conf"
+fi
 [[ -e "$USER_CONFIG/settings.toml" ]] || install -m644 "$ROOT/config/settings.toml" "$USER_CONFIG/settings.toml"
 # The Picom config is user-editable; never replace an existing one on reinstall.
 [[ -e "$USER_CONFIG/picom.conf" ]] || install -m644 "$ROOT/config/picom.conf" "$USER_CONFIG/picom.conf"

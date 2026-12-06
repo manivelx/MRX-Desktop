@@ -577,7 +577,7 @@ public:
     void setOpaqueShapeFallback(bool enabled) { opaqueShapeFallback_ = enabled; }
 
     Q_INVOKABLE void showPopup(const QString &monitorName) {
-        showPage(monitorName, QStringLiteral("system"), QSize(360, 356));
+        showPage(monitorName, QStringLiteral("control"), QSize(516, 540));
     }
 
     Q_INVOKABLE void showDashboard(const QString &monitorName) {
@@ -604,9 +604,8 @@ public:
             showPage(monitorName, action, QSize(360, 340));
         else if (action == QStringLiteral("notifications"))
             showPage(monitorName, action, QSize(360, 420));
-        // The control centre is the dashboard: volume, brightness, radios, media.
         else if (action == QStringLiteral("control"))
-            showDashboard(monitorName);
+            showPage(monitorName, action, QSize(516, 540));
     }
 
     Q_INVOKABLE void showLauncher(const QString &monitorName) {
@@ -914,6 +913,8 @@ int main(int argc, char **argv) {
                                QVariant::fromValue(static_cast<QObject *>(&systemTools)));
     popupOnlyProperties.insert(QStringLiteral("store"),
                                QVariant::fromValue(static_cast<QObject *>(&essentialStore)));
+    popupOnlyProperties.insert(QStringLiteral("popupController"),
+                               QVariant::fromValue(static_cast<QObject *>(popupController)));
     popupOnlyProperties.insert(QStringLiteral("clipboardHistory"),
                                QVariant::fromValue(static_cast<QObject *>(&clipboardHistory)));
     popup.setInitialProperties(popupOnlyProperties);

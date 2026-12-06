@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# mrx-update: keep an MRX checkout current and reinstall it.
+#   mrx-update check          fetch and record whether new commits exist
+#   mrx-update apply          fast-forward, rebuild, back up old binaries, reinstall
+#   mrx-update status         show what is installed and what was last found
+#   mrx-update auto on|off    daily check (and apply when "on") through a systemd user timer
+#   mrx-update rollback       restore the binaries saved before the last apply
+# It never touches the kernel, NVIDIA driver, SDDM theme, BSPWM session or Picom config.
+set -euo pipefail
+
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/mrx/update.conf"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/mrx"
+STATE="$STATE_DIR/update.json"
+BACKUPS="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/backups"
+BIN="$HOME/.local/bin"
+UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+FILES=(mrx-wm mrxctl mrx-compositor mrx-shell mrx-session mrx-wm-supervisor)
+
+REPO="" BRANCH="claude/ui-foundation" AUTO="off"
+# shellcheck disable=SC1090
+[[ -f "$CONF" ]] && source "$CONF"
+[[ -n "$REPO" && -d "$REPO/.git" ]] || {
+  echo "mrx-update: no MRX checkout configured. Set REPO=/path/to/MRX-Desktop in $CONF" >&2
+  exit 1
+}
+mkdir -p "$STATE_DIR" "$BACKUPS"
+git_() { git -C "$REPO" "$@"; }
+
+write_state() { # state behind
+  printf '{"state":"%s","behind":%s,"checked":"%s","branch":"%s"}\n' \
+    "$1" "$2" "$(date -Is)" "$BRANCH" >"$STATE.tmp" && mv "$STATE.tmp" "$STATE"
+}
+
+cmd_check() {
+  if ! git_ fetch --quiet origin "$BRANCH" 2>/dev/null; then
+    echo "mrx-update: cannot reach the remote (offline?)" >&2
+    write_state unknown 0
+    exit 0
+  fi
+  local behind
+  behind="$(git_ rev-list --count "HEAD..origin/$BRANCH")"
+  if [[ "$behind" -gt 0 ]]; then
+    write_state available "$behind"
+    echo "$behind new commit(s) on $BRANCH. Run: mrx-update apply"
+  else
+    write_state current 0
+    echo "MRX is up to date ($(git_ rev-parse --short HEAD))."
+  fi
+}
+
+backup_binaries() {
+  local dir="$BACKUPS/$(date +%Y%m%d-%H%M%S)-$(git_ rev-parse --short HEAD)"
+  mkdir -p "$dir"
+  for f in "${FILES[@]}"; do [[ -e "$BIN/$f" ]] && cp -a "$BIN/$f" "$dir/"; done
+  echo "$dir"
+}
+
+cmd_apply() {
+  exec 9>"$STATE_DIR/update.lock"
+  flock -n 9 || { echo "mrx-update: another update is running" >&2; exit 1; }
+  if [[ -n "$(git_ status --porcelain --untracked-files=no)" ]]; then
+    echo "mrx-update: the checkout has local changes; commit or stash them first" >&2
+    exit 1
+  fi
+  [[ "$(git_ rev-parse --abbrev-ref HEAD)" == "$BRANCH" ]] || {
+    echo "mrx-update: checkout is not on $BRANCH" >&2; exit 1; }
+  git_ fetch --quiet origin "$BRANCH"
+  local old; old="$(git_ rev-parse --short HEAD)"
+  git_ merge --ff-only "origin/$BRANCH"
+  local backup; backup="$(backup_binaries)"
+  echo "Previous binaries saved in $backup"
+  if ! ( cd "$REPO" && cargo build --release --workspace \
+         && cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null \
+         && cmake --build build/qtquick-probe ); then
+    echo "mrx-update: build failed; going back to $old. Installed files are unchanged." >&2
+    git_ reset --hard --quiet "$old"
+    write_state unknown 0
+    exit 1
+  fi
+  ( cd "$REPO" && ./install.sh )
+  write_state current 0
+  echo "Updated to $(git_ rev-parse --short HEAD). Log out and back in to run the new session."
+}
+
+cmd_rollback() {
+  local last; last="$(find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d | sort | tail -n1)"
+  [[ -n "$last" ]] || { echo "mrx-update: no backup to restore" >&2; exit 1; }
+  for f in "${FILES[@]}"; do [[ -e "$last/$f" ]] && install -m755 "$last/$f" "$BIN/$f"; done
+  echo "Restored binaries from $last. Log out and back in to use them."
+}
+
+cmd_status() {
+  echo "checkout : $REPO ($BRANCH @ $(git_ rev-parse --short HEAD))"
+  echo "auto     : $AUTO"
+  [[ -f "$STATE" ]] && echo "last check: $(cat "$STATE")" || echo "last check: never"
+}
+
+set_conf() { # key value
+  mkdir -p "$(dirname "$CONF")"; touch "$CONF"
+  if grep -q "^$1=" "$CONF"; then sed -i "s|^$1=.*|$1=\"$2\"|" "$CONF"; else echo "$1=\"$2\"" >>"$CONF"; fi
+}
+
+cmd_auto() {
+  case "${1:-}" in
+    on)  set_conf AUTO on;  systemctl --user enable --now mrx-update.timer ;;
+    off) set_conf AUTO off; systemctl --user disable --now mrx-update.timer ;;
+    *) echo "usage: mrx-update auto on|off" >&2; exit 2 ;;
+  esac
+  echo "Automatic updates: $1"
+}
+
+cmd_timer() { # run by the systemd timer
+  cmd_check
+  [[ "$AUTO" == on && "$(grep -c '"available"' "$STATE" 2>/dev/null || true)" -gt 0 ]] && cmd_apply || true
+}
+
+case "${1:-status}" in
+  check) cmd_check ;;
+  apply) cmd_apply ;;
+  rollback) cmd_rollback ;;
+  status) cmd_status ;;
+  auto) shift; cmd_auto "${1:-}" ;;
+  timer) cmd_timer ;;
+  *) echo "usage: mrx-update check|apply|status|auto on|off|rollback" >&2; exit 2 ;;
+esac

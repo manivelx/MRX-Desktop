@@ -233,7 +233,7 @@ Item {
         x: 12
         y: 124
         width: parent.width - 24
-        height: 280
+        height: 420
 
         readonly property real cell: (width - 16) / 3
 
@@ -331,6 +331,14 @@ Item {
             }
             Tile {
                 width: parent.parent.cell
+                icon: "panel"
+                title: "Dock"
+                sub: root.store.dockAutoHide ? "AUTO HIDE" : "ALWAYS SHOWN"
+                on: root.store.dockAutoHide
+                onClicked: root.store.dockAutoHide = !root.store.dockAutoHide
+            }
+            Tile {
+                width: parent.parent.cell * 3 + 16
                 icon: root.tools.update.state === "available" ? "update" : "check"
                 title: "Updates"
                 sub: root.tools.update.state === "available" ? root.tools.update.behind + " NEW"
@@ -342,7 +350,7 @@ Item {
 
         // Media.
         Rectangle {
-            y: 148
+            y: 216
             width: parent.width
             height: 76
             radius: 14
@@ -415,7 +423,7 @@ Item {
 
         // Usage rows.
         Rectangle {
-            y: 232
+            y: 304
             width: parent.width
             height: 112
             radius: 14
@@ -499,14 +507,43 @@ Item {
             onTriggered: root.tools.refreshProcesses() }
     }
 
-    // NET
-    Column {
+    // NET: a radar that scans for networks.
+    Item {
+        id: netPage
         visible: root.tab === 2
         x: 12
         y: 124
         width: parent.width - 24
-        spacing: 8
+        height: 400
+        onVisibleChanged: if (visible) root.tools.scan("wifi")
+        Rectangle {
+            width: parent.width
+            height: 252
+            radius: 14
+            color: DsTheme.surface2
+            DsRadar {
+                anchors.centerIn: parent
+                width: 230
+                height: 230
+                centerIcon: "wifi"
+                running: netPage.visible
+                blips: netPage.visible ? root.tools.nearby : []
+            }
+            Mono {
+                x: 14
+                y: 12
+                text: root.tools.scanning ? "SCANNING…" : root.tools.nearby.length + " NETWORKS"
+            }
+            RoundButton {
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                y: 8
+                icon: "refresh"
+                onClicked: root.tools.scan("wifi")
+            }
+        }
         Tile {
+            y: 262
             width: parent.width
             icon: "wifi"
             title: "Wi-Fi"
@@ -516,6 +553,7 @@ Item {
             onClicked: root.mrxIpc.control("wifi", root.info.wifi_enabled ? 0 : 1)
         }
         Tile {
+            y: 314
             width: parent.width
             icon: "cloud"
             title: "WARP"
@@ -524,7 +562,53 @@ Item {
             available: root.quick.hasWarp === true
             onClicked: root.tools.toggleWarp()
         }
-        Mono { width: parent.width; wrapMode: Text.Wrap; text: "WIRED CONNECTIONS ARE MANAGED BY NETWORKMANAGER" }
+    }
+
+    // BT: the same radar, for Bluetooth devices.
+    Item {
+        id: btPage
+        visible: root.tab === 4
+        x: 12
+        y: 124
+        width: parent.width - 24
+        height: 400
+        onVisibleChanged: if (visible) root.tools.scan("bluetooth")
+        Rectangle {
+            width: parent.width
+            height: 252
+            radius: 14
+            color: DsTheme.surface2
+            DsRadar {
+                anchors.centerIn: parent
+                width: 230
+                height: 230
+                centerIcon: "bluetooth"
+                running: btPage.visible
+                blips: btPage.visible ? root.tools.nearby : []
+            }
+            Mono {
+                x: 14
+                y: 12
+                text: root.tools.scanning ? "SCANNING…" : root.tools.nearby.length + " DEVICES"
+            }
+            RoundButton {
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                y: 8
+                icon: "refresh"
+                onClicked: root.tools.scan("bluetooth")
+            }
+        }
+        Tile {
+            y: 262
+            width: parent.width
+            icon: "bluetooth"
+            title: "Bluetooth"
+            sub: root.known("bluetooth_enabled") ? (root.info.bluetooth_enabled ? "ON" : "OFF") : "UNAVAILABLE"
+            on: root.info.bluetooth_enabled === true
+            available: root.known("bluetooth_enabled") && root.mrxIpc.connected
+            onClicked: root.mrxIpc.control("bluetooth", root.info.bluetooth_enabled ? 0 : 1)
+        }
     }
 
     // SOUND
@@ -552,25 +636,6 @@ Item {
             value: root.known("brightness_percent") ? root.info.brightness_percent / 100 : 0
             onMoved: requested => root.mrxIpc.control("brightness", Math.max(1, Math.round(requested * 20) * 5))
         }
-    }
-
-    // BT
-    Column {
-        visible: root.tab === 4
-        x: 12
-        y: 124
-        width: parent.width - 24
-        spacing: 8
-        Tile {
-            width: parent.width
-            icon: "bluetooth"
-            title: "Bluetooth"
-            sub: root.known("bluetooth_enabled") ? (root.info.bluetooth_enabled ? "ON" : "OFF") : "UNAVAILABLE"
-            on: root.info.bluetooth_enabled === true
-            available: root.known("bluetooth_enabled") && root.mrxIpc.connected
-            onClicked: root.mrxIpc.control("bluetooth", root.info.bluetooth_enabled ? 0 : 1)
-        }
-        Mono { width: parent.width; wrapMode: Text.Wrap; text: "PAIR NEW DEVICES WITH BLUETOOTHCTL OR BLUEMAN" }
     }
 
     // Footer.

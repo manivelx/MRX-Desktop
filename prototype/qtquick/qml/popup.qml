@@ -25,7 +25,7 @@ Item {
     }
     width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : page === "processes" ? 420 : page === "control" ? 516 : 360
     height: page === "launcher" || page === "clipboard" ? 500
-            : page === "control" ? 540 : page === "dashboard" ? 372 : page === "settings" ? 420
+            : page === "control" ? 600 : page === "settings" ? 420
             : page === "session" ? 330 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
             : page === "displays" || page === "game" ? 260 : 356
@@ -129,14 +129,6 @@ Item {
             anchors.fill: parent
             visible: root.page === "clipboard"
             history: root.clipboardHistory
-        }
-
-        DsDashboard {
-            anchors.fill: parent
-            visible: root.page === "dashboard"
-            mrxIpc: root.mrxIpc
-            active: root.page === "dashboard" && root.Window.window !== null
-                    && root.Window.window.visible
         }
 
         Item {

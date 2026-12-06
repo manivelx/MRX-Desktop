@@ -52,6 +52,23 @@ if command -v picom >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x picom >/dev/null
   picom --config "$MRX_CONFIG_HOME/picom.conf" --daemon || true
 fi
 
+# Idle behaviour: lock after MRX_LOCK_SECONDS without input (default 300), then
+# switch the screen off MRX_SCREEN_OFF_SECONDS after the last input (default 600).
+# Set either to 0 to disable it. "noblank" stops X blanking before the locker runs.
+if command -v xset >/dev/null 2>&1; then
+  lock_seconds="${MRX_LOCK_SECONDS:-300}"
+  off_seconds="${MRX_SCREEN_OFF_SECONDS:-600}"
+  [[ "$lock_seconds" =~ ^[0-9]+$ ]] || lock_seconds=300
+  [[ "$off_seconds" =~ ^[0-9]+$ ]] || off_seconds=600
+  xset s noblank 2>/dev/null || true
+  xset s "$lock_seconds" "$lock_seconds" 2>/dev/null || true
+  if [[ "$off_seconds" -gt 0 ]]; then
+    xset +dpms dpms 0 0 "$off_seconds" 2>/dev/null || true
+  else
+    xset -dpms 2>/dev/null || true
+  fi
+fi
+
 # MRX's own full-screen locker runs on idle, suspend and Super+L. xss-lock keeps
 # it running before the machine sleeps.
 if command -v xss-lock >/dev/null 2>&1 && command -v mrx-lock >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x xss-lock >/dev/null 2>&1; then

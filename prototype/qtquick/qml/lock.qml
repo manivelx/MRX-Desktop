@@ -57,30 +57,30 @@ Rectangle {
             id: entry
             visible: root.primary
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 260
-            height: 44
+            width: 292
+            height: 46
             x: 0
 
             Rectangle {
                 anchors.fill: parent
-                radius: height / 2
+                radius: 14
                 color: Qt.rgba(0, 0, 0, 0.55)
                 border.width: 1
                 border.color: root.failed ? DsTheme.accent : DsTheme.outline
                 Behavior on border.color { ColorAnimation { duration: 150 } }
             }
 
-            // One red dot per typed character.
+            // One small dot per typed character.
             Row {
                 anchors.centerIn: parent
                 spacing: 8
                 Repeater {
                     model: Math.min(root.entered.length, 14)
                     Rectangle {
-                        width: 8
-                        height: 8
+                        width: 7
+                        height: 7
                         radius: 4
-                        color: DsTheme.accent
+                        color: DsTheme.ink
                         scale: 0
                         Component.onCompleted: scale = 1
                         Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutBack } }
@@ -90,7 +90,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 visible: root.entered.length === 0
-                text: locker.busy ? "CHECKING" : (root.failed ? "TRY AGAIN" : "ENTER PASSWORD")
+                text: locker.busy ? "CHECKING" : (root.failed ? "TRY AGAIN" : "PASSWORD")
                 color: root.failed ? DsTheme.accent : DsTheme.inkDim
                 font.pixelSize: 11
                 font.letterSpacing: 2.4

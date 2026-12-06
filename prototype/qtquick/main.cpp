@@ -67,9 +67,9 @@ void mrxQtMessageHandler(QtMsgType type, const QMessageLogContext &context, cons
 namespace {
 
 constexpr int kPanelHeight = 42;
-constexpr int kDockHeight = 48;
+constexpr int kDockHeight = 58;
 constexpr int kDockGap = 8;
-constexpr int kDockCell = 46;
+constexpr int kDockCell = 52;
 constexpr int kToastWidth = 360;
 constexpr int kToastHeight = 76;
 constexpr int kToastGap = 8;
@@ -580,8 +580,9 @@ public:
         showPage(monitorName, QStringLiteral("system"), QSize(360, 356));
     }
 
+    // The old dashboard is gone: every route opens the control centre.
     Q_INVOKABLE void showDashboard(const QString &monitorName) {
-        showPage(monitorName, QStringLiteral("dashboard"), QSize(360, 372));
+        showPage(monitorName, QStringLiteral("control"), QSize(516, 600));
     }
 
     // A keyboard request from the WM, or a button on the edge rail.
@@ -605,7 +606,7 @@ public:
         else if (action == QStringLiteral("notifications"))
             showPage(monitorName, action, QSize(360, 420));
         else if (action == QStringLiteral("control"))
-            showPage(monitorName, action, QSize(516, 540));
+            showPage(monitorName, action, QSize(516, 600));
     }
 
     Q_INVOKABLE void showLauncher(const QString &monitorName) {
@@ -734,7 +735,7 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "[MRX-DIAG] main entered argc=%d\n", argc);
     std::fflush(stderr);
     QByteArray renderLoop = "auto";
-    QByteArray popupMode = "popup";
+    QByteArray popupMode = "utility";
     QByteArray graphicsApi = "opengl";
     int exitAfterMs = -1;
     for (int i = 1; i < argc; ++i) {
@@ -1157,6 +1158,8 @@ int main(int argc, char **argv) {
     // One dock per monitor, only while its active workspace has windows, so an
     // empty desktop keeps the full work area.
     QHash<QString, QQuickView *> docks;
+    QHash<QString, bool> dockHover;
+    std::function<void()> syncDocksLater;
     WindowIconResolver windowIcons;
     windowIcons.load();
     qInfo() << "[MRX-DOCK] window icon map entries=" << windowIcons.size();
@@ -1200,9 +1203,15 @@ int main(int argc, char **argv) {
                 continue;
             const QRect monitor = monitorRects.value(it.key());
             const int width = qMin(int(it.value().size()) * kDockCell + 12, monitor.width() - 40);
-            const QRect geometry(monitor.x() + (monitor.width() - width) / 2,
-                                 monitor.y() + monitor.height() - kDockHeight - kDockGap,
-                                 width, kDockHeight);
+            const bool autoHide = essentialStore.dockAutoHide();
+            const bool revealed = !autoHide || dockHover.value(it.key(), false);
+            const QRect fullGeometry(monitor.x() + (monitor.width() - width) / 2,
+                                     monitor.y() + monitor.height() - kDockHeight - kDockGap,
+                                     width, kDockHeight);
+            // Hidden: a thin strip at the bottom edge that reveals the dock on hover.
+            const QRect stripGeometry(fullGeometry.x(), monitor.y() + monitor.height() - 4, width, 4);
+            const QRect geometry = revealed ? fullGeometry : stripGeometry;
+            const QRect strutGeometry = autoHide ? stripGeometry : fullGeometry;
             QQuickView *view = docks.value(it.key(), nullptr);
             const bool created = !view;
             if (created) {
@@ -1213,8 +1222,19 @@ int main(int argc, char **argv) {
                                Qt::Tool | Qt::WindowDoesNotAcceptFocus);
                 view->setProperty("_q_xcb_wm_window_type", 0x000004);
                 view->setResizeMode(QQuickView::SizeRootObjectToView);
+                auto *dockHost = new EdgeHost(view);
+                const QString dockName = it.key();
+                dockHost->onWide = [&dockHover, &syncDocksLater, dockName](bool hovered) {
+                    if (dockHover.value(dockName, false) == hovered)
+                        return;
+                    dockHover.insert(dockName, hovered);
+                    if (syncDocksLater)
+                        syncDocksLater();
+                };
                 view->setInitialProperties({
                     {QStringLiteral("mrxIpc"), popupProperties.value(QStringLiteral("mrxIpc"))},
+                    {QStringLiteral("dockHost"), QVariant::fromValue(static_cast<QObject *>(dockHost))},
+                    {QStringLiteral("autoHide"), autoHide},
                     {QStringLiteral("compositingAvailable"), compositingAvailable}});
                 view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/dock.qml")));
                 if (view->status() == QQuickView::Error || !view->rootObject()) {
@@ -1235,12 +1255,18 @@ int main(int argc, char **argv) {
             }
             if (view->rootObject()->property("items").toList() != it.value())
                 view->rootObject()->setProperty("items", it.value());
+            view->rootObject()->setProperty("autoHide", autoHide);
             const bool moved = view->geometry() != geometry;
             if (moved)
                 view->setGeometry(geometry);
-            if (created || moved) {
-                if (!x11.setBottomDockRole(view->winId(), geometry))
+            // The reserved strip only changes with the setting, not on every hover.
+            const bool strutChanged = view->property("mrxStrut").toRect() != strutGeometry;
+            if (created || strutChanged) {
+                view->setProperty("mrxStrut", strutGeometry);
+                if (!x11.setBottomDockRole(view->winId(), strutGeometry))
                     qWarning() << "[MRX-DOCK] could not publish strut" << it.key();
+            }
+            if (created || moved) {
                 // After the resize has reached the scene graph.
                 QTimer::singleShot(0, view, [view, &x11] {
                     if (view->property("mrxOpaqueShape").toBool())
@@ -1253,6 +1279,9 @@ int main(int argc, char **argv) {
             }
         }
     };
+
+    syncDocksLater = [&syncDocks] { QTimer::singleShot(0, [&syncDocks] { syncDocks(); }); };
+    QObject::connect(&essentialStore, &EssentialStore::changed, &app, [&syncDocks] { syncDocks(); });
 
     // Panels that slide out from the screen edges: Essential on the left of the
     // leftmost monitor, the media rail on the right of the rightmost one.

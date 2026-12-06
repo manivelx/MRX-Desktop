@@ -69,9 +69,6 @@ set_source_files_properties(qml/design/DsToggle.qml PROPERTIES
 set_source_files_properties(qml/design/DsDotSlider.qml PROPERTIES
     QT_RESOURCE_ALIAS DsDotSlider.qml
 )
-set_source_files_properties(qml/design/DsDashboard.qml PROPERTIES
-    QT_RESOURCE_ALIAS DsDashboard.qml
-)
 set_source_files_properties(qml/design/DsNotifications.qml PROPERTIES
     QT_RESOURCE_ALIAS DsNotifications.qml
 )
@@ -104,6 +101,9 @@ set_source_files_properties(qml/design/DsIcon.qml PROPERTIES
 )
 set_source_files_properties(qml/design/DsControl.qml PROPERTIES
     QT_RESOURCE_ALIAS DsControl.qml
+)
+set_source_files_properties(qml/design/DsRadar.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsRadar.qml
 )
 set_source_files_properties(qml/design/DsSession.qml PROPERTIES
     QT_RESOURCE_ALIAS DsSession.qml
@@ -149,7 +149,6 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsToggle.qml
         qml/design/DsDotSlider.qml
         qml/design/DsGallery.qml
-        qml/design/DsDashboard.qml
         qml/design/DsNotifications.qml
         qml/design/DsGlyph.qml
         qml/design/DsEssentialApp.qml
@@ -161,6 +160,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsGame.qml
         qml/design/DsIcon.qml
         qml/design/DsControl.qml
+        qml/design/DsRadar.qml
         qml/design/DsSession.qml
         qml/design/DsSettings.qml
         qml/design/DsClipboard.qml

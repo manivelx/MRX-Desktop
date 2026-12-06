@@ -151,7 +151,7 @@ Item {
             Accessible.name: "Dashboard"
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.popupController.showDashboard(root.monitorName)
+            onClicked: root.popupController.showRequested("control", root.monitorName)
         }
     }
 
@@ -210,17 +210,17 @@ Item {
             spacing: 12
             Stat {
                 icon: "chart"
-                value: root.sys.cpu_percent !== undefined ? root.sys.cpu_percent + "%" : ""
+                value: root.sys.cpu_percent !== undefined && root.sys.cpu_percent !== null ? root.sys.cpu_percent + "%" : ""
                 alert: root.sys.cpu_percent >= 90
             }
             Stat {
                 icon: "panel"
-                value: root.sys.memory_percent !== undefined ? root.sys.memory_percent + "%" : ""
+                value: root.sys.memory_percent !== undefined && root.sys.memory_percent !== null ? root.sys.memory_percent + "%" : ""
                 alert: root.sys.memory_percent >= 90
             }
             Stat {
                 icon: root.sys.muted ? "mute" : "speaker"
-                value: root.sys.volume_percent !== undefined
+                value: root.sys.volume_percent !== undefined && root.sys.volume_percent !== null
                        ? (root.sys.muted ? "MUTE" : root.sys.volume_percent + "%") : ""
                 alert: root.sys.muted === true
             }

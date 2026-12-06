@@ -788,29 +788,29 @@ wait_for_log_count "[MRX-POPUP] shown mode= popup" 3
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
 
-# The clock opens the dashboard, which reads and operates the system tools.
+# The clock opens the control centre, which reads and operates the system tools.
 xdotool mousemove --window "$right_panel_id" 480 21 click 1
-wait_for_log "[MRX-POPUP] shown mode= popup  page= dashboard"
+wait_for_log "[MRX-POPUP] shown mode= popup  page= control"
 for _ in $(seq 1 50); do
     grep -q "wpctl get-volume" "$runtime/controls.log" 2>/dev/null && break
     sleep 0.1
 done
 sleep 1
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
-"$shape_probe" "$popup_id" 360 372
-xdotool mousemove --window "$popup_id" 64 215 click 1
+"$shape_probe" "$popup_id" 516 600
+xdotool mousemove --window "$popup_id" 50 198 click 1
 for _ in $(seq 1 50); do
     grep -q "wpctl set-mute" "$runtime/controls.log" && break
     sleep 0.1
 done
 grep -q "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" "$runtime/controls.log" || {
     cat "$runtime/controls.log" >&2
-    echo "Dashboard mute did not reach wpctl" >&2
+    echo "Control centre mute did not reach wpctl" >&2
     exit 1
 }
 xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" 3
-echo "PASS: dashboard opens from the clock and operates audio"
+echo "PASS: control centre opens from the clock and operates audio"
 
 # Keyboard shortcuts reach the shell through the WM.
 xdotool key super+i

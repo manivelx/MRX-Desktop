@@ -577,7 +577,7 @@ public:
     void setOpaqueShapeFallback(bool enabled) { opaqueShapeFallback_ = enabled; }
 
     Q_INVOKABLE void showPopup(const QString &monitorName) {
-        showPage(monitorName, QStringLiteral("control"), QSize(516, 540));
+        showPage(monitorName, QStringLiteral("system"), QSize(360, 356));
     }
 
     Q_INVOKABLE void showDashboard(const QString &monitorName) {

@@ -563,7 +563,7 @@ wait_for_log "[MRX-POPUP] shown mode= popup"
 wait_for_log "[MRX-POPUP] grabs pointer= true"
 
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
-"$shape_probe" "$popup_id" 516 540
+"$shape_probe" "$popup_id" 360 356
 echo "PASS: no-compositor popup bounding shape clips square corners and preserves its centre"
 xwininfo -id "$popup_id" | grep -q 'Override Redirect State: yes' || {
     xwininfo -id "$popup_id"

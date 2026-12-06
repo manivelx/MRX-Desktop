@@ -797,8 +797,8 @@ for _ in $(seq 1 50); do
 done
 sleep 1
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
-"$shape_probe" "$popup_id" 516 600
-xdotool mousemove --window "$popup_id" 50 198 click 1
+"$shape_probe" "$popup_id" 460 580
+xdotool mousemove --window "$popup_id" 330 143 click 1
 for _ in $(seq 1 50); do
     grep -q "wpctl set-mute" "$runtime/controls.log" && break
     sleep 0.1

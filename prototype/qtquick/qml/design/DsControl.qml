@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import MRX.Probe 1.0
 
-// Control centre: quick tiles, media, live usage and the system buttons.
+// Control centre: five tabs (Main, Usage, Net, Sound, BT), a footer of system buttons.
 Item {
     id: root
     required property var mrxIpc
@@ -12,14 +12,24 @@ Item {
     required property string monitorName
     property int tab: 0
     property date now: new Date()
+    property var cpuHistory: []
     readonly property var info: mrxIpc.system
     readonly property var metrics: tools.metrics
     readonly property var quick: tools.quick
+    readonly property var machine: tools.machine
     readonly property var media: info.media || null
     readonly property string mono: DsTheme.monoFamily
+    readonly property real contentWidth: width - 24
 
     function known(key) { return info[key] !== undefined && info[key] !== null }
     function reset() { tab = 0 }
+    function gb(value) { return value === undefined ? "-" : value.toFixed(1) + " GB" }
+    function rate(bytes) {
+        if (bytes === undefined) return "0 B/S"
+        if (bytes > 1048576) return (bytes / 1048576).toFixed(1) + " MB/S"
+        if (bytes > 1024) return Math.round(bytes / 1024) + " KB/S"
+        return bytes + " B/S"
+    }
 
     Timer {
         interval: 1000
@@ -28,13 +38,20 @@ Item {
         onTriggered: root.now = new Date()
     }
     Timer {
-        interval: 2500
+        interval: 2000
         running: root.visible
         repeat: true
         triggeredOnStart: true
-        onTriggered: { root.mrxIpc.refreshSystem(); root.tools.refreshMetrics() }
+        onTriggered: {
+            root.mrxIpc.refreshSystem()
+            root.tools.refreshMetrics()
+            root.tools.refreshMachine()
+            const next = root.cpuHistory.slice(-59)
+            next.push(root.known("cpu_percent") ? root.info.cpu_percent : 0)
+            root.cpuHistory = next
+        }
     }
-    onVisibleChanged: if (visible) tools.refreshQuick()
+    onVisibleChanged: if (visible) { tools.refreshQuick(); tools.refreshOutputs() }
 
     component Mono: Text {
         color: DsTheme.inkDim
@@ -42,8 +59,14 @@ Item {
         font.pixelSize: 9
         font.letterSpacing: 1.1
     }
+    component Section: Mono {
+        font.pixelSize: 8
+        font.letterSpacing: 1.6
+        color: DsTheme.inkFaint
+    }
 
-    // A tile in the quick grid. `on` gives the white, active look.
+    // One tile. `fill` (0..1, or -1 for none) draws a thin track along the bottom edge
+    // and lets a drag across the tile set the value.
     component Tile: Rectangle {
         id: tile
         property string icon: ""
@@ -51,14 +74,16 @@ Item {
         property string sub: ""
         property bool on: false
         property bool available: true
+        property real fill: -1
         signal clicked()
-        height: 44
-        radius: 13
+        signal dragged(real fraction)
+        signal released()
+        height: 46
+        radius: 12
         color: on ? DsTheme.ink : DsTheme.surface2
-        opacity: available ? 1 : 0.45
+        opacity: available ? 1 : 0.6
         Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
         Rectangle {
-            id: badge
             x: 8
             anchors.verticalCenter: parent.verticalCenter
             width: 28
@@ -92,23 +117,64 @@ Item {
                 elide: Text.ElideRight
             }
         }
+        Rectangle {
+            visible: tile.fill >= 0
+            x: 44
+            y: parent.height - 7
+            width: parent.width - 58
+            height: 2
+            radius: 1
+            color: tile.on ? "#cfcfcf" : DsTheme.surface3
+            Rectangle {
+                width: parent.width * Math.max(0, Math.min(1, tile.fill))
+                height: parent.height
+                radius: 1
+                color: tile.on ? DsTheme.surface : DsTheme.ink
+            }
+        }
         MouseArea {
             anchors.fill: parent
             enabled: tile.available
             cursorShape: Qt.PointingHandCursor
-            onClicked: tile.clicked()
+            property bool dragging: false
+            onPressed: mouse => dragging = false
+            onPositionChanged: mouse => {
+                if (tile.fill < 0 || !pressed) return
+                dragging = true
+                tile.dragged(Math.max(0, Math.min(1, (mouse.x - 44) / (tile.width - 58))))
+            }
+            onReleased: { if (dragging) tile.released() }
+            onClicked: if (!dragging) tile.clicked()
         }
     }
 
-    // Dotted level bar for usage rows.
+    component RoundButton: Rectangle {
+        id: button
+        property string icon: ""
+        property bool on: false
+        signal clicked()
+        width: 30
+        height: 30
+        radius: 15
+        color: on ? DsTheme.ink : area.containsMouse ? DsTheme.surface3 : DsTheme.surface2
+        DsIcon { anchors.centerIn: parent; size: 13; name: button.icon; color: button.on ? DsTheme.surface : DsTheme.ink }
+        MouseArea {
+            id: area
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: button.clicked()
+        }
+    }
+
+    // A row of dots that fills with a value (0..1).
     component Level: Item {
         id: level
-        property real value: 0      // 0..1
-        property int dots: 44
+        property real value: 0
+        property int dots: 46
         height: 8
         Row {
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 0
             Repeater {
                 model: level.dots
                 Item {
@@ -127,60 +193,61 @@ Item {
         }
     }
 
-    component RoundButton: Rectangle {
-        id: button
-        property string icon: ""
-        property bool on: false
-        signal clicked()
-        width: 32
-        height: 32
-        radius: 16
-        color: on ? DsTheme.ink : area.containsMouse ? DsTheme.surface3 : DsTheme.surface2
-        DsIcon { anchors.centerIn: parent; size: 14; name: button.icon; color: button.on ? DsTheme.surface : DsTheme.ink }
-        MouseArea {
-            id: area
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: button.clicked()
+    // A history graph: one dot column per sample.
+    component Spark: Canvas {
+        id: spark
+        property var samples: []
+        onSamplesChanged: requestPaint()
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.reset()
+            const n = 60
+            const step = width / n
+            for (let i = 0; i < n; ++i) {
+                const index = spark.samples.length - n + i
+                const v = index >= 0 ? spark.samples[index] : 0
+                const h = Math.max(1, v / 100 * (height - 4))
+                ctx.fillStyle = index >= 0 ? Qt.alpha(DsTheme.ink, 0.9) : Qt.alpha(DsTheme.ink, 0.2)
+                ctx.fillRect(i * step + 1, height - h - 1, Math.max(1, step - 2), h)
+            }
         }
+    }
+
+    component Card: Rectangle {
+        radius: 14
+        color: DsTheme.surface2
     }
 
     // Header: clock, seconds and the date.
     DsDotText {
-        x: 14
+        x: 16
         y: 14
-        pitch: 3.2
+        pitch: 3
         text: Qt.formatTime(root.now, "HH:mm")
     }
     Text {
-        x: 14 + 5 * 3.2 * 5.6
-        y: 38
+        x: 16 + 5 * 3 * 5.6 + 6
+        y: 40
         text: Qt.formatTime(root.now, "ss")
         color: DsTheme.inkDim
         font.family: root.mono
-        font.pixelSize: 11
+        font.pixelSize: 10
     }
     Column {
         anchors.right: parent.right
-        anchors.rightMargin: 14
+        anchors.rightMargin: 16
         y: 16
         spacing: 2
-        Text {
-            anchors.right: parent.right
-            text: Qt.formatDate(root.now, "dddd d MMMM")
-            color: DsTheme.ink
-            font.pixelSize: 11
-        }
+        Text { anchors.right: parent.right; text: Qt.formatDate(root.now, "dddd d MMMM"); color: DsTheme.ink; font.pixelSize: 11 }
         Mono { anchors.right: parent.right; text: "CALENDAR" }
     }
 
     // Tabs.
     Row {
         id: tabs
-        x: 6
-        y: 66
-        width: parent.width - 12
+        x: 12
+        y: 64
+        width: parent.width - 24
         Repeater {
             model: [
                 { name: "Main", icon: "panel" }, { name: "Usage", icon: "chart" },
@@ -191,29 +258,37 @@ Item {
                 id: tabItem
                 required property var modelData
                 required property int index
+                readonly property bool current: root.tab === index
                 width: tabs.width / 5
-                height: 50
+                height: 48
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    radius: 11
+                    color: tabItem.current ? DsTheme.surface2 : "transparent"
+                }
                 Column {
                     anchors.centerIn: parent
-                    spacing: 5
+                    spacing: 4
                     DsIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        size: 18
+                        size: 16
                         name: tabItem.modelData.icon
-                        color: root.tab === tabItem.index ? DsTheme.ink : DsTheme.inkDim
+                        color: tabItem.current ? DsTheme.accent : DsTheme.inkDim
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: tabItem.modelData.name
-                        color: root.tab === tabItem.index ? DsTheme.ink : DsTheme.inkDim
+                        color: tabItem.current ? DsTheme.ink : DsTheme.inkDim
                         font.pixelSize: 9
                     }
                 }
                 Rectangle {
-                    visible: root.tab === tabItem.index
+                    visible: tabItem.current
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    width: 16
+                    anchors.bottomMargin: 2
+                    width: 14
                     height: 2
                     radius: 1
                     color: DsTheme.accent
@@ -227,32 +302,32 @@ Item {
         }
     }
 
-    // MAIN
-    Item {
+    // ---------------------------------------------------------------- MAIN
+    Column {
+        id: mainPage
         visible: root.tab === 0
         x: 12
-        y: 124
-        width: parent.width - 24
-        height: 420
-
+        y: 120
+        width: root.contentWidth
+        spacing: 8
         readonly property real cell: (width - 16) / 3
 
         Grid {
             columns: 3
             spacing: 8
             Tile {
-                width: parent.parent.cell
+                width: mainPage.cell
                 icon: "wifi"
                 title: "Wi-Fi"
                 sub: root.known("wifi_enabled")
-                     ? (root.info.wifi_enabled ? (root.quick.ssid ? String(root.quick.ssid).toUpperCase() : "ON") : "OFF")
+                     ? (root.info.wifi_enabled ? (root.quick.ssid ? String(root.quick.ssid).toUpperCase() : "NOT CONNECTED") : "OFF")
                      : "UNAVAILABLE"
-                on: root.info.wifi_enabled === true
+                on: root.info.wifi_enabled === true && !!root.quick.ssid
                 available: root.known("wifi_enabled") && root.mrxIpc.connected
                 onClicked: root.mrxIpc.control("wifi", root.info.wifi_enabled ? 0 : 1)
             }
             Tile {
-                width: parent.parent.cell
+                width: mainPage.cell
                 icon: "bluetooth"
                 title: "Bluetooth"
                 sub: root.known("bluetooth_enabled") ? (root.info.bluetooth_enabled ? "ON" : "OFF") : "UNAVAILABLE"
@@ -260,51 +335,54 @@ Item {
                 available: root.known("bluetooth_enabled") && root.mrxIpc.connected
                 onClicked: root.mrxIpc.control("bluetooth", root.info.bluetooth_enabled ? 0 : 1)
             }
+            // Drag across a slider tile to change the level; click toggles mute.
             Tile {
-                width: parent.parent.cell
-                icon: "cloud"
-                title: "WARP"
-                sub: !root.quick.hasWarp ? "NOT INSTALLED" : root.quick.warp === "on" ? "ON" : "OFF"
-                on: root.quick.warp === "on"
-                available: root.quick.hasWarp === true
-                onClicked: root.tools.toggleWarp()
-            }
-            // Mute and brightness as a pair of round buttons.
-            Item {
-                width: parent.parent.cell
-                height: 44
-                Tile {
-                    width: (parent.width - 8) / 2
-                    icon: root.info.muted ? "mute" : "speaker"
-                    title: ""
-                    on: root.info.muted === true
-                    available: root.known("muted") && root.mrxIpc.connected
-                    onClicked: root.mrxIpc.control("toggle_mute")
-                    Column { visible: false }
-                }
-                Tile {
-                    x: (parent.width + 8) / 2
-                    width: (parent.width - 8) / 2
-                    icon: "sun"
-                    title: ""
-                    on: root.known("brightness_percent")
-                    available: root.known("brightness_percent") && root.mrxIpc.connected
-                    onClicked: {
-                        const now = root.info.brightness_percent
-                        root.mrxIpc.control("brightness", now < 40 ? 60 : now < 80 ? 100 : 25)
-                    }
-                }
+                id: soundTile
+                width: mainPage.cell
+                property real pending: -1
+                icon: root.info.muted ? "mute" : "speaker"
+                title: "Sound"
+                sub: root.info.muted ? "MUTED" : (root.known("volume_percent") ? Math.round(fill * 100) + "%" : "UNAVAILABLE")
+                fill: pending >= 0 ? pending : (root.known("volume_percent") ? root.info.volume_percent / 100 : -1)
+                on: root.info.muted === false
+                available: root.known("volume_percent") && root.mrxIpc.connected
+                onClicked: root.mrxIpc.control("toggle_mute")
+                onDragged: fraction => pending = fraction
+                onReleased: { root.mrxIpc.control("volume", Math.round(pending * 20) * 5); pending = -1 }
             }
             Tile {
-                width: parent.parent.cell
+                id: lightTile
+                width: mainPage.cell
+                property real pending: -1
+                icon: "sun"
+                title: "Light"
+                sub: root.known("brightness_percent") ? Math.round(fill * 100) + "%" : "NO BACKLIGHT"
+                fill: pending >= 0 ? pending : (root.known("brightness_percent") ? root.info.brightness_percent / 100 : -1)
+                on: root.known("brightness_percent")
+                available: root.known("brightness_percent") && root.mrxIpc.connected
+                onClicked: root.mrxIpc.control("brightness", root.info.brightness_percent < 50 ? 100 : 30)
+                onDragged: fraction => pending = Math.max(0.05, fraction)
+                onReleased: { root.mrxIpc.control("brightness", Math.max(1, Math.round(pending * 20) * 5)); pending = -1 }
+            }
+            Tile {
+                width: mainPage.cell
                 icon: root.mrxIpc.doNotDisturb ? "bell-off" : "bell"
                 title: "Notify"
                 sub: root.mrxIpc.doNotDisturb ? "SILENCED" : "ON"
-                on: false
+                on: !root.mrxIpc.doNotDisturb
                 onClicked: root.mrxIpc.doNotDisturb = !root.mrxIpc.doNotDisturb
             }
             Tile {
-                width: parent.parent.cell
+                width: mainPage.cell
+                icon: "record"
+                title: "Recording"
+                sub: root.quick.recording ? "STOP" : (root.quick.hasRecorder ? "SCREEN" : "NO FFMPEG")
+                on: root.quick.recording === true
+                available: root.quick.hasRecorder === true
+                onClicked: root.tools.toggleRecording()
+            }
+            Tile {
+                width: mainPage.cell
                 icon: "moon"
                 title: "Night light"
                 sub: !root.quick.hasNightLight ? "NOT INSTALLED" : root.quick.nightlight ? "WARM · 3500K" : "OFF"
@@ -313,24 +391,7 @@ Item {
                 onClicked: root.tools.toggleNightLight()
             }
             Tile {
-                width: parent.parent.cell
-                icon: "bolt"
-                title: "Power profile"
-                sub: !root.quick.hasProfiles ? "NOT INSTALLED"
-                     : String(root.quick.profile || "").replace("-", " ").toUpperCase()
-                available: root.quick.hasProfiles === true
-                onClicked: root.tools.cycleProfile()
-            }
-            Tile {
-                width: parent.parent.cell
-                icon: "focus"
-                title: "Focus"
-                sub: root.store.widgetsHidden ? "WIDGETS HIDDEN" : "OFF"
-                on: root.store.widgetsHidden
-                onClicked: root.store.widgetsHidden = !root.store.widgetsHidden
-            }
-            Tile {
-                width: parent.parent.cell
+                width: mainPage.cell
                 icon: "panel"
                 title: "Dock"
                 sub: root.store.dockAutoHide ? "AUTO HIDE" : "ALWAYS SHOWN"
@@ -338,7 +399,7 @@ Item {
                 onClicked: root.store.dockAutoHide = !root.store.dockAutoHide
             }
             Tile {
-                width: parent.parent.cell * 3 + 16
+                width: mainPage.cell
                 icon: root.tools.update.state === "available" ? "update" : "check"
                 title: "Updates"
                 sub: root.tools.update.state === "available" ? root.tools.update.behind + " NEW"
@@ -349,29 +410,26 @@ Item {
         }
 
         // Media.
-        Rectangle {
-            y: 216
+        Card {
             width: parent.width
-            height: 76
-            radius: 14
-            color: DsTheme.surface2
+            height: 70
             Rectangle {
                 x: 10
-                y: 10
-                width: 56
-                height: 56
+                y: 9
+                width: 52
+                height: 52
                 radius: 10
                 color: DsTheme.surface3
-                DsIcon { anchors.centerIn: parent; size: 22; name: "speaker"; color: DsTheme.inkFaint }
+                DsIcon { anchors.centerIn: parent; size: 20; name: "speaker"; color: DsTheme.inkFaint }
             }
             Column {
-                x: 76
+                x: 72
                 y: 12
-                width: parent.width - 76 - 70
+                width: parent.width - 72 - 100
                 spacing: 2
                 Text {
                     width: parent.width
-                    text: root.media ? (root.media.title || "Unknown") : "Nothing playing"
+                    text: root.media ? (root.media.title || "Unknown") : "Nothing is playing"
                     textFormat: Text.PlainText
                     color: root.media ? DsTheme.ink : DsTheme.inkFaint
                     font.pixelSize: 13
@@ -389,16 +447,9 @@ Item {
                 }
             }
             Row {
-                anchors.right: parent.right
-                anchors.rightMargin: 10
-                y: 12
-                spacing: 4
-                RoundButton { width: 26; height: 26; icon: "chart"; visible: false }
-            }
-            Row {
-                x: 76
-                y: 48
-                spacing: 8
+                x: 72
+                y: 44
+                spacing: 12
                 Text { text: "‹‹"; color: DsTheme.inkDim; font.pixelSize: 13
                     MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor
                         onClicked: root.mrxIpc.control("previous_track") } }
@@ -411,9 +462,8 @@ Item {
             }
             DsGlyph {
                 anchors.right: parent.right
-                anchors.rightMargin: 10
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 10
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
                 mode: "rhythm"
                 style: "bar"
                 dot: 3.2
@@ -421,24 +471,20 @@ Item {
             }
         }
 
-        // Usage rows.
-        Rectangle {
-            y: 304
+        // Live usage.
+        Card {
             width: parent.width
-            height: 112
-            radius: 14
-            color: DsTheme.surface2
+            height: 96
             Column {
                 x: 14
                 y: 10
                 width: parent.width - 28
-                spacing: 7
+                spacing: 6
                 Repeater {
                     model: [
                         { label: "CPU", value: root.info.cpu_percent, extra: root.metrics.cpuTemp },
                         { label: "RAM", value: root.metrics.ram, extra: -1 },
-                        { label: "ZRAM", value: root.metrics.zram, extra: -1 },
-                        { label: "GPU", value: root.metrics.gpu, extra: root.metrics.gpuTemp }
+                        { label: "ZRAM", value: root.metrics.zram, extra: -1 }
                     ]
                     delegate: Item {
                         id: usage
@@ -449,13 +495,13 @@ Item {
                         Mono { y: 3; text: usage.modelData.label; width: 40 }
                         Level {
                             x: 44
-                            width: parent.width - 44 - 90
+                            width: parent.width - 44 - 86
                             anchors.verticalCenter: parent.verticalCenter
                             value: usage.known ? usage.modelData.value / 100 : 0
                         }
                         Text {
                             anchors.right: parent.right
-                            anchors.rightMargin: usage.modelData.extra >= 0 ? 46 : 0
+                            anchors.rightMargin: usage.modelData.extra >= 0 ? 40 : 0
                             text: usage.known ? usage.modelData.value + "%" : "-"
                             color: DsTheme.ink
                             font.family: root.mono
@@ -475,173 +521,284 @@ Item {
         }
     }
 
-    // USAGE
-    Item {
+    // --------------------------------------------------------------- USAGE
+    Column {
         visible: root.tab === 1
         x: 12
-        y: 124
-        width: parent.width - 24
-        height: 280
-        Column {
+        y: 120
+        width: root.contentWidth
+        spacing: 6
+        Section { text: "PROCESSOR" }
+        Card {
             width: parent.width
-            spacing: 6
-            Mono { text: "BUSIEST PROCESSES" }
-            Repeater {
-                model: root.tools.processes.slice(0, 8)
-                delegate: Rectangle {
-                    id: proc
-                    required property var modelData
-                    width: parent.width
-                    height: 26
-                    radius: 8
-                    color: DsTheme.surface2
-                    Text { x: 10; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 120
-                        text: proc.modelData.name; color: DsTheme.ink; font.pixelSize: 11; elide: Text.ElideRight }
-                    Text { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
-                        text: proc.modelData.cpu.toFixed(1) + "% · " + proc.modelData.mem.toFixed(1) + "%"
-                        color: DsTheme.inkDim; font.family: root.mono; font.pixelSize: 10 }
+            height: 94
+            Mono { x: 14; y: 10; text: "CPU" }
+            Text {
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                y: 8
+                text: (root.known("cpu_percent") ? root.info.cpu_percent : 0) + "%"
+                color: DsTheme.ink
+                font.family: root.mono
+                font.pixelSize: 11
+            }
+            Spark { x: 14; y: 28; width: parent.width - 28; height: 34; samples: root.cpuHistory }
+            Text {
+                x: 14
+                y: 70
+                width: parent.width - 28
+                text: root.machine.cpuModel || ""
+                color: DsTheme.inkDim
+                font.pixelSize: 10
+                elide: Text.ElideRight
+            }
+        }
+        Section { text: "MEMORY" }
+        Card {
+            width: parent.width
+            height: 86
+            Column {
+                x: 14
+                y: 10
+                width: parent.width - 28
+                spacing: 4
+                Item {
+                    width: parent.width; height: 18
+                    Mono { y: 3; text: "RAM" }
+                    Level { x: 44; width: parent.width - 44 - 40; anchors.verticalCenter: parent.verticalCenter; value: (root.metrics.ram >= 0 ? root.metrics.ram : 0) / 100 }
+                    Text { anchors.right: parent.right; text: root.metrics.ram >= 0 ? root.metrics.ram + "%" : "-"; color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10 }
+                }
+                Text {
+                    text: root.gb(root.machine.ramUsed) + " used · " + root.gb(root.machine.ramTotal - root.machine.ramUsed) + " free · " + root.gb(root.machine.ramTotal)
+                    color: DsTheme.inkDim; font.pixelSize: 10
+                }
+                Item {
+                    width: parent.width; height: 18
+                    Mono { y: 3; text: "ZRAM" }
+                    Level { x: 44; width: parent.width - 44 - 40; anchors.verticalCenter: parent.verticalCenter; value: (root.metrics.zram >= 0 ? root.metrics.zram : 0) / 100 }
+                    Text { anchors.right: parent.right; text: root.metrics.zram >= 0 ? root.metrics.zram + "%" : "-"; color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10 }
                 }
             }
         }
-        Timer { interval: 2500; running: root.visible && root.tab === 1; repeat: true; triggeredOnStart: true
-            onTriggered: root.tools.refreshProcesses() }
+        Section { text: "STORAGE" }
+        Card {
+            width: parent.width
+            height: 52
+            Item {
+                x: 14; y: 8; width: parent.width - 28; height: 18
+                Mono { y: 3; text: "DISK" }
+                Level {
+                    x: 44; width: parent.width - 44 - 40; anchors.verticalCenter: parent.verticalCenter
+                    value: root.machine.diskTotal > 0 ? root.machine.diskUsed / root.machine.diskTotal : 0
+                }
+                Text {
+                    anchors.right: parent.right
+                    text: root.machine.diskTotal > 0 ? Math.round(100 * root.machine.diskUsed / root.machine.diskTotal) + "%" : "-"
+                    color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10
+                }
+            }
+            Text {
+                x: 14; y: 32
+                text: root.gb(root.machine.diskUsed) + " used · " + root.gb(root.machine.diskTotal - root.machine.diskUsed) + " free · " + root.gb(root.machine.diskTotal)
+                color: DsTheme.inkDim; font.pixelSize: 10
+            }
+        }
+        Section { text: "MACHINE" }
+        Card {
+            width: parent.width
+            height: 66
+            Column {
+                x: 14; y: 10; spacing: 3
+                Text { text: root.machine.os || "Linux"; color: DsTheme.ink; font.pixelSize: 12; font.weight: Font.Medium }
+                Text { text: "Kernel " + (root.machine.kernel || "-"); color: DsTheme.inkDim; font.pixelSize: 10 }
+                Text { text: "Up " + (root.machine.uptime || "-"); color: DsTheme.inkDim; font.pixelSize: 10 }
+            }
+        }
     }
 
-    // NET: a radar that scans for networks.
+    // ----------------------------------------------------------------- NET
     Item {
         id: netPage
         visible: root.tab === 2
         x: 12
-        y: 124
-        width: parent.width - 24
+        y: 120
+        width: root.contentWidth
         height: 400
-        onVisibleChanged: if (visible) root.tools.scan("wifi")
-        Rectangle {
+        onVisibleChanged: if (visible && root.info.wifi_enabled !== false) root.tools.scan("wifi")
+        Row {
             width: parent.width
-            height: 252
-            radius: 14
-            color: DsTheme.surface2
-            DsRadar {
-                anchors.centerIn: parent
-                width: 230
-                height: 230
-                centerIcon: "wifi"
-                running: netPage.visible
-                blips: netPage.visible ? root.tools.nearby : []
+            height: 28
+            Item {
+                width: parent.width - 50
+                height: 28
+                DsIcon { size: 14; y: 7; name: "wifi"; color: DsTheme.ink }
+                Text { x: 22; text: "Wi-Fi"; color: DsTheme.ink; font.pixelSize: 15; font.weight: Font.Medium }
             }
-            Mono {
-                x: 14
-                y: 12
-                text: root.tools.scanning ? "SCANNING…" : root.tools.nearby.length + " NETWORKS"
-            }
-            RoundButton {
-                anchors.right: parent.right
-                anchors.rightMargin: 10
-                y: 8
-                icon: "refresh"
-                onClicked: root.tools.scan("wifi")
+            DsToggle {
+                anchors.verticalCenter: parent.verticalCenter
+                label: "Wi-Fi"
+                enabled: root.known("wifi_enabled") && root.mrxIpc.connected
+                checked: root.info.wifi_enabled === true
+                onToggled: requested => root.mrxIpc.control("wifi", requested ? 1 : 0)
             }
         }
-        Tile {
-            y: 262
-            width: parent.width
-            icon: "wifi"
-            title: "Wi-Fi"
-            sub: root.known("wifi_enabled") ? (root.info.wifi_enabled ? (root.quick.ssid ? String(root.quick.ssid).toUpperCase() : "ON · NO NETWORK") : "OFF") : "UNAVAILABLE"
-            on: root.info.wifi_enabled === true
-            available: root.known("wifi_enabled") && root.mrxIpc.connected
-            onClicked: root.mrxIpc.control("wifi", root.info.wifi_enabled ? 0 : 1)
+        Mono {
+            y: 32
+            text: root.info.wifi_enabled === false ? "OFF" : (root.quick.ssid ? String(root.quick.ssid).toUpperCase() : "NOT CONNECTED")
         }
-        Tile {
-            y: 314
-            width: parent.width
-            icon: "cloud"
-            title: "WARP"
-            sub: !root.quick.hasWarp ? "NOT INSTALLED" : root.quick.warp === "on" ? "CONNECTED" : "OFF"
-            on: root.quick.warp === "on"
-            available: root.quick.hasWarp === true
-            onClicked: root.tools.toggleWarp()
+        Mono { x: parent.width / 2 - width / 2; y: 52; text: "↑ " + root.rate(root.machine.up) }
+        DsRadar {
+            x: (parent.width - width) / 2
+            y: 66
+            width: 300
+            height: 290
+            centerIcon: "wifi"
+            running: netPage.visible && root.info.wifi_enabled !== false
+            dim: root.info.wifi_enabled === false
+            joined: !!root.quick.ssid && root.info.wifi_enabled !== false
+            title: root.info.wifi_enabled === false ? "OFF" : (root.quick.ssid ? String(root.quick.ssid) : (root.tools.scanning ? "LOOKING" : "NONE"))
+            subtitle: root.quick.ssid ? "" : ""
+            blips: netPage.visible && root.info.wifi_enabled !== false
+                   ? root.tools.nearby.filter(b => !b.connected) : []
+            onPicked: blip => root.tools.joinNetwork(blip.name)
+        }
+        Mono { x: parent.width / 2 - width / 2; y: 360; text: "↓ " + root.rate(root.machine.down) }
+        Mono {
+            x: parent.width / 2 - width / 2
+            y: 380
+            font.pixelSize: 7
+            text: "CLICK A DOT TO JOIN · REFRESH TO SCAN AGAIN"
+            color: DsTheme.inkFaint
+        }
+        RoundButton {
+            x: parent.width - width
+            y: 62
+            icon: "refresh"
+            onClicked: root.tools.scan("wifi")
         }
     }
 
-    // BT: the same radar, for Bluetooth devices.
-    Item {
-        id: btPage
-        visible: root.tab === 4
-        x: 12
-        y: 124
-        width: parent.width - 24
-        height: 400
-        onVisibleChanged: if (visible) root.tools.scan("bluetooth")
-        Rectangle {
-            width: parent.width
-            height: 252
-            radius: 14
-            color: DsTheme.surface2
-            DsRadar {
-                anchors.centerIn: parent
-                width: 230
-                height: 230
-                centerIcon: "bluetooth"
-                running: btPage.visible
-                blips: btPage.visible ? root.tools.nearby : []
-            }
-            Mono {
-                x: 14
-                y: 12
-                text: root.tools.scanning ? "SCANNING…" : root.tools.nearby.length + " DEVICES"
-            }
-            RoundButton {
-                anchors.right: parent.right
-                anchors.rightMargin: 10
-                y: 8
-                icon: "refresh"
-                onClicked: root.tools.scan("bluetooth")
-            }
-        }
-        Tile {
-            y: 262
-            width: parent.width
-            icon: "bluetooth"
-            title: "Bluetooth"
-            sub: root.known("bluetooth_enabled") ? (root.info.bluetooth_enabled ? "ON" : "OFF") : "UNAVAILABLE"
-            on: root.info.bluetooth_enabled === true
-            available: root.known("bluetooth_enabled") && root.mrxIpc.connected
-            onClicked: root.mrxIpc.control("bluetooth", root.info.bluetooth_enabled ? 0 : 1)
-        }
-    }
-
-    // SOUND
+    // --------------------------------------------------------------- SOUND
     Column {
         visible: root.tab === 3
         x: 16
-        y: 130
+        y: 120
         width: parent.width - 32
-        spacing: 12
-        Mono { text: "VOLUME · " + (root.known("volume_percent") ? (root.info.muted ? "MUTED" : root.info.volume_percent + "%") : "UNAVAILABLE") }
+        spacing: 8
+        Row {
+            spacing: 8
+            DsIcon { size: 14; y: 3; name: "speaker"; color: DsTheme.ink }
+            Text { text: "Sound"; color: DsTheme.ink; font.pixelSize: 15; font.weight: Font.Medium }
+        }
         DsDotSlider {
             width: parent.width
-            dots: 36
+            dots: 44
             label: "Volume"
             enabled: root.known("volume_percent") && root.mrxIpc.connected
             value: root.known("volume_percent") ? root.info.volume_percent / 100 : 0
             onMoved: requested => root.mrxIpc.control("volume", Math.round(requested * 20) * 5)
         }
-        Mono { text: "BRIGHTNESS · " + (root.known("brightness_percent") ? root.info.brightness_percent + "%" : "UNAVAILABLE") }
+        Mono { text: root.known("volume_percent") ? (root.info.muted ? "MUTED" : root.info.volume_percent + "%") : "UNAVAILABLE" }
+        Section { topPadding: 6; text: "OUTPUT" }
+        Repeater {
+            model: root.tools.outputs
+            delegate: Rectangle {
+                id: device
+                required property var modelData
+                width: parent.width
+                height: 34
+                radius: 10
+                color: modelData.current ? DsTheme.surface3 : DsTheme.surface2
+                Text {
+                    x: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 60
+                    text: device.modelData.name
+                    color: DsTheme.ink
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                }
+                Mono {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: device.modelData.current
+                    text: "ON"
+                    color: DsTheme.accent
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.tools.setOutput(device.modelData.id)
+                }
+            }
+        }
+        Mono { visible: root.tools.outputs.length === 0; text: "NO OUTPUT DEVICES FOUND" }
+        Section { topPadding: 6; text: "DISPLAY" }
         DsDotSlider {
             width: parent.width
-            dots: 36
+            dots: 44
             label: "Brightness"
             enabled: root.known("brightness_percent") && root.mrxIpc.connected
             value: root.known("brightness_percent") ? root.info.brightness_percent / 100 : 0
             onMoved: requested => root.mrxIpc.control("brightness", Math.max(1, Math.round(requested * 20) * 5))
         }
+        Mono { text: root.known("brightness_percent") ? "BRIGHTNESS " + root.info.brightness_percent + "%" : "NO BACKLIGHT · USE FN KEYS OR NIGHT LIGHT" }
+        Section { topPadding: 6; text: "APPS" }
+        Text { text: "Per-app volume comes later."; color: DsTheme.inkFaint; font.pixelSize: 11 }
     }
 
-    // Footer.
+    // ------------------------------------------------------------------ BT
+    Item {
+        id: btPage
+        visible: root.tab === 4
+        x: 12
+        y: 120
+        width: root.contentWidth
+        height: 400
+        onVisibleChanged: if (visible && root.info.bluetooth_enabled === true) root.tools.scan("bluetooth")
+        Row {
+            width: parent.width
+            height: 28
+            Item {
+                width: parent.width - 50
+                height: 28
+                DsIcon { size: 14; y: 7; name: "bluetooth"; color: DsTheme.ink }
+                Text { x: 22; text: "Bluetooth"; color: DsTheme.ink; font.pixelSize: 15; font.weight: Font.Medium }
+            }
+            DsToggle {
+                anchors.verticalCenter: parent.verticalCenter
+                label: "Bluetooth"
+                enabled: root.known("bluetooth_enabled") && root.mrxIpc.connected
+                checked: root.info.bluetooth_enabled === true
+                onToggled: requested => root.mrxIpc.control("bluetooth", requested ? 1 : 0)
+            }
+        }
+        Mono { y: 32; text: root.info.bluetooth_enabled === true ? "ON" : "OFF" }
+        DsRadar {
+            x: (parent.width - width) / 2
+            y: 60
+            width: 300
+            height: 290
+            centerIcon: "bluetooth"
+            running: btPage.visible && root.info.bluetooth_enabled === true
+            dim: root.info.bluetooth_enabled !== true
+            title: root.info.bluetooth_enabled === true ? (root.tools.scanning ? "LOOKING" : "") : "OFF"
+            blips: btPage.visible && root.info.bluetooth_enabled === true ? root.tools.nearby : []
+        }
+        RoundButton {
+            x: parent.width - width
+            y: 58
+            icon: "refresh"
+            visible: root.info.bluetooth_enabled === true
+            onClicked: root.tools.scan("bluetooth")
+        }
+    }
+
+    // -------------------------------------------------------------- footer
     Rectangle {
         x: 12
-        y: parent.height - 52
+        y: parent.height - 50
         width: parent.width - 24
         height: 40
         radius: 14
@@ -657,27 +814,14 @@ Item {
         }
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: 4
+            anchors.rightMargin: 5
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
-            RoundButton {
-                icon: "moon"; on: root.quick.nightlight === true
-                onClicked: root.tools.toggleNightLight()
-            }
-            RoundButton {
-                icon: "gear"
-                onClicked: root.popupController.showRequested("settings", root.monitorName)
-            }
+            RoundButton { icon: "moon"; on: root.quick.nightlight === true; onClicked: root.tools.toggleNightLight() }
+            RoundButton { icon: "gear"; onClicked: root.popupController.showRequested("settings", root.monitorName) }
             RoundButton { icon: "refresh"; onClicked: root.tools.checkUpdates() }
-            RoundButton {
-                icon: "keyboard"
-                onClicked: root.popupController.showRequested("clipboard", root.monitorName)
-            }
             RoundButton { icon: "lock"; onClicked: root.mrxIpc.lockScreen() }
-            RoundButton {
-                icon: "power"
-                onClicked: root.popupController.showRequested("session", root.monitorName)
-            }
+            RoundButton { icon: "power"; onClicked: root.popupController.showRequested("session", root.monitorName) }
         }
     }
 }

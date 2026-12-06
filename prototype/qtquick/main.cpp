@@ -582,7 +582,7 @@ public:
 
     // The old dashboard is gone: every route opens the control centre.
     Q_INVOKABLE void showDashboard(const QString &monitorName) {
-        showPage(monitorName, QStringLiteral("control"), QSize(516, 600));
+        showPage(monitorName, QStringLiteral("control"), QSize(460, 580));
     }
 
     // A keyboard request from the WM, or a button on the edge rail.
@@ -606,7 +606,7 @@ public:
         else if (action == QStringLiteral("notifications"))
             showPage(monitorName, action, QSize(360, 420));
         else if (action == QStringLiteral("control"))
-            showPage(monitorName, action, QSize(516, 600));
+            showPage(monitorName, action, QSize(460, 580));
     }
 
     Q_INVOKABLE void showLauncher(const QString &monitorName) {

@@ -32,7 +32,6 @@ Item {
         property string icon: ""
         property string value: ""
         property bool alert: false
-        visible: value !== ""
         spacing: 4
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         DsIcon {
@@ -42,6 +41,7 @@ Item {
             color: stat.alert ? DsTheme.accent : DsTheme.inkDim
         }
         Text {
+            visible: stat.value !== ""
             anchors.verticalCenter: parent.verticalCenter
             text: stat.value
             color: stat.alert ? DsTheme.accent : DsTheme.ink
@@ -196,18 +196,62 @@ Item {
         onTriggered: root.mrxIpc.refreshSystem()
     }
 
-    // Live readings; each one hides itself when the backend has no value.
+    // The red control-centre button beside the clock, as in the reference.
     Island {
-        id: statusIsland
-        x: root.width - 10 - 110 - 6 - width
-        width: statusRow.width + 22
+        id: ccIsland
+        x: clockIsland.x + clockIsland.width + 6
+        width: 30
         Accessible.role: Accessible.Button
         Accessible.name: "Control centre"
+        Rectangle {
+            anchors.centerIn: parent
+            width: 8
+            height: 15
+            radius: 4
+            color: "transparent"
+            border.width: 2
+            border.color: DsTheme.accent
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 3
+                width: 2
+                height: 3
+                radius: 1
+                color: DsTheme.accent
+            }
+        }
+        MouseArea {
+            objectName: "mrxControlInput"
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.popupController.showRequested("control", root.monitorName)
+        }
+    }
+
+    // Live readings on the right; each hides itself when the backend has no value.
+    // Clicking them opens the System Center page (workspaces and layout).
+    Island {
+        id: statusIsland
+        x: root.width - 10 - width
+        width: statusRow.width + 24
+        Accessible.role: Accessible.Button
+        Accessible.name: root.mrxIpc.connected ? "System Center" : "System Center, offline"
 
         Row {
             id: statusRow
             anchors.centerIn: parent
-            spacing: 12
+            spacing: 11
+            Stat {
+                icon: "wifi"
+                value: root.sys.wifi_enabled === true ? "" : root.sys.wifi_enabled === false ? "OFF" : ""
+                visible: root.sys.wifi_enabled !== undefined
+                alert: root.sys.wifi_enabled === false
+            }
+            Stat {
+                icon: "bluetooth"
+                value: root.sys.bluetooth_enabled === false ? "OFF" : ""
+                visible: root.sys.bluetooth_enabled !== undefined
+            }
             Stat {
                 icon: "chart"
                 value: root.sys.cpu_percent !== undefined && root.sys.cpu_percent !== null ? root.sys.cpu_percent + "%" : ""
@@ -225,44 +269,20 @@ Item {
                 alert: root.sys.muted === true
             }
             Stat {
-                icon: "wifi"
-                value: root.sys.wifi_enabled === true ? "ON" : root.sys.wifi_enabled === false ? "OFF" : ""
+                icon: "bolt"
+                value: root.sys.battery_percent !== undefined && root.sys.battery_percent !== null ? root.sys.battery_percent + "%" : ""
+                alert: root.sys.battery_percent <= 15
             }
             Stat {
                 icon: root.mrxIpc.doNotDisturb ? "bell-off" : "bell"
-                value: root.mrxIpc.doNotDisturb ? "DND" : ""
-                alert: true
+                value: ""
+                alert: root.mrxIpc.doNotDisturb
             }
-        }
-        MouseArea {
-            objectName: "mrxControlInput"
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.popupController.showRequested("control", root.monitorName)
-        }
-    }
-
-    Island {
-        x: root.width - width - 10
-        width: 110
-        Accessible.role: Accessible.Button
-        Accessible.name: root.mrxIpc.connected ? "System Center" : "System Center, offline"
-
-        Row {
-            anchors.centerIn: parent
-            spacing: 8
             Rectangle {
-                width: 7
-                height: 7
-                radius: 4
+                visible: !root.mrxIpc.connected
+                width: 7; height: 7; radius: 4
                 anchors.verticalCenter: parent.verticalCenter
-                color: root.mrxIpc.connected ? DsTheme.inkDim : DsTheme.accent
-            }
-            Text {
-                text: root.mrxIpc.connected ? "SYSTEM" : "OFFLINE"
-                color: DsTheme.ink
-                font.pixelSize: DsTheme.textMicro
-                font.letterSpacing: 1.4
+                color: DsTheme.accent
             }
         }
         MouseArea {

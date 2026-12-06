@@ -102,6 +102,8 @@ Item {
                 ctx.beginPath(); ctx.moveTo(7, 18); ctx.arc(7.5, 14, 4, Math.PI / 2, Math.PI * 1.5)
                 ctx.arc(12, 9.5, 4.5, Math.PI, Math.PI * 1.9); ctx.arc(16.5, 14, 4, -Math.PI / 2, Math.PI / 2)
                 ctx.closePath(); ctx.stroke(); break
+            case "record":
+                arc(12, 12, 7, 0, Math.PI * 2); dot(12, 12, 3); break
             case "chart":
                 line([6, 19, 6, 12]); line([12, 19, 12, 5]); line([18, 19, 18, 9]); break
             case "panel":

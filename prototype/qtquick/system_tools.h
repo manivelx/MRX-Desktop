@@ -9,6 +9,10 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QProcess>
+#include <QDateTime>
+#include <QRegularExpression>
+#include <QStorageInfo>
+#include <QSysInfo>
 #include <QSet>
 #include <QTimer>
 #include <QVariantList>
@@ -28,6 +32,8 @@ class SystemTools final : public QObject {
     Q_PROPERTY(bool scanning READ scanning NOTIFY nearbyChanged)
     // Quick-settings state: ssid, profile, warp, nightlight, caffeine and which tools exist.
     Q_PROPERTY(QVariantMap quick READ quick NOTIFY quickChanged)
+    Q_PROPERTY(QVariantMap machine READ machine NOTIFY machineChanged)
+    Q_PROPERTY(QVariantList outputs READ outputs NOTIFY outputsChanged)
     // state: current, available or unknown; behind: commits; checked: text.
     Q_PROPERTY(QVariantMap update READ update NOTIFY updateChanged)
 
@@ -37,6 +43,8 @@ public:
 
     QVariantMap metrics() const { return metrics_; }
     QVariantMap quick() const { return quick_; }
+    QVariantMap machine() const { return machine_; }
+    QVariantList outputs() const { return outputs_; }
     QVariantMap update() const { return update_; }
 
     Q_INVOKABLE void refreshMetrics() {
@@ -165,7 +173,116 @@ public:
         }
     }
 
+    // System facts for the Usage tab: OS, kernel, uptime, memory and disk in GB, network rates.
+    Q_INVOKABLE void refreshMachine() {
+        QVariantMap m = machine_;
+        if (!m.contains(QStringLiteral("os"))) {
+            QFile osr(QStringLiteral("/etc/os-release"));
+            if (osr.open(QIODevice::ReadOnly)) {
+                for (const QByteArray &line : osr.readAll().split('\n'))
+                    if (line.startsWith("PRETTY_NAME="))
+                        m.insert(QStringLiteral("os"), QString::fromUtf8(line.mid(12)).remove(QLatin1Char('"')));
+            }
+            QFile cpu(QStringLiteral("/proc/cpuinfo"));
+            if (cpu.open(QIODevice::ReadOnly)) {
+                for (const QByteArray &line : cpu.readAll().split('\n'))
+                    if (line.startsWith("model name")) {
+                        m.insert(QStringLiteral("cpuModel"), QString::fromUtf8(line.mid(line.indexOf(':') + 1)).trimmed());
+                        break;
+                    }
+            }
+            m.insert(QStringLiteral("kernel"), QSysInfo::kernelVersion());
+            m.insert(QStringLiteral("host"), QSysInfo::machineHostName());
+        }
+        QFile up(QStringLiteral("/proc/uptime"));
+        if (up.open(QIODevice::ReadOnly)) {
+            const int minutes = int(up.readAll().split(' ').value(0).toDouble() / 60);
+            m.insert(QStringLiteral("uptime"), minutes >= 60 ? QStringLiteral("%1h %2m").arg(minutes / 60).arg(minutes % 60)
+                                                              : QStringLiteral("%1m").arg(minutes));
+        }
+        QFile mem(QStringLiteral("/proc/meminfo"));
+        if (mem.open(QIODevice::ReadOnly)) {
+            qint64 total = 0, available = 0;
+            for (const QByteArray &line : mem.readAll().split('\n')) {
+                const QList<QByteArray> parts = line.simplified().split(' ');
+                if (parts.size() < 2) continue;
+                if (parts.at(0) == "MemTotal:") total = parts.at(1).toLongLong();
+                else if (parts.at(0) == "MemAvailable:") available = parts.at(1).toLongLong();
+            }
+            m.insert(QStringLiteral("ramTotal"), double(total) / 1048576.0);
+            m.insert(QStringLiteral("ramUsed"), double(total - available) / 1048576.0);
+        }
+        const QStorageInfo root = QStorageInfo::root();
+        if (root.isValid()) {
+            m.insert(QStringLiteral("diskTotal"), double(root.bytesTotal()) / 1073741824.0);
+            m.insert(QStringLiteral("diskUsed"), double(root.bytesTotal() - root.bytesAvailable()) / 1073741824.0);
+        }
+        // Network rate from the byte counters, summed over real interfaces.
+        QFile net(QStringLiteral("/proc/net/dev"));
+        if (net.open(QIODevice::ReadOnly)) {
+            qint64 rx = 0, tx = 0;
+            for (const QByteArray &line : net.readAll().split('\n')) {
+                const int colon = line.indexOf(':');
+                if (colon < 0) continue;
+                const QByteArray name = line.left(colon).trimmed();
+                if (name == "lo" || name.startsWith("docker") || name.startsWith("veth") || name.startsWith("br-")) continue;
+                const QList<QByteArray> f = line.mid(colon + 1).simplified().split(' ');
+                if (f.size() < 9) continue;
+                rx += f.at(0).toLongLong();
+                tx += f.at(8).toLongLong();
+            }
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            if (netStamp_ > 0 && now > netStamp_) {
+                const double secs = double(now - netStamp_) / 1000.0;
+                m.insert(QStringLiteral("down"), qint64(qMax<qint64>(0, rx - netRx_) / secs));
+                m.insert(QStringLiteral("up"), qint64(qMax<qint64>(0, tx - netTx_) / secs));
+            }
+            netRx_ = rx; netTx_ = tx; netStamp_ = now;
+        }
+        machine_ = m;
+        emit machineChanged();
+    }
+
+    // Playback devices from `wpctl status`; the default one is flagged.
+    Q_INVOKABLE void refreshOutputs() {
+        if (QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty())
+            return;
+        capture(QStringLiteral("wpctl"), {QStringLiteral("status")}, [this](const QString &out) {
+            QVariantList list;
+            bool inSinks = false;
+            for (const QString &raw : out.split(QLatin1Char('\n'))) {
+                const QString line = QString(raw).remove(QStringLiteral("│")).remove(QStringLiteral("├")).remove(QStringLiteral("└")).remove(QStringLiteral("─"));
+                const QString trimmed = line.trimmed();
+                if (trimmed.startsWith(QLatin1String("Sinks:"))) { inSinks = true; continue; }
+                if (inSinks && (trimmed.isEmpty() || trimmed.endsWith(QLatin1Char(':')))) { if (!list.isEmpty()) break; else continue; }
+                if (!inSinks) continue;
+                static const QRegularExpression re(QStringLiteral("^(\\*?)\\s*(\\d+)\\.\\s+(.+?)(\\s+\\[vol:.*)?$"));
+                const auto match = re.match(trimmed);
+                if (match.hasMatch())
+                    list.append(QVariantMap{{QStringLiteral("id"), match.captured(2).toInt()},
+                                            {QStringLiteral("name"), match.captured(3)},
+                                            {QStringLiteral("current"), !match.captured(1).isEmpty()}});
+            }
+            outputs_ = list;
+            emit outputsChanged();
+        });
+    }
+
+    Q_INVOKABLE void setOutput(int id) {
+        QProcess::startDetached(QStringLiteral("wpctl"), {QStringLiteral("set-default"), QString::number(id)});
+        QTimer::singleShot(400, this, [this] { refreshOutputs(); });
+    }
+
+    // Join a network that NetworkManager already knows (or an open one).
+    Q_INVOKABLE void joinNetwork(const QString &name) {
+        if (name.isEmpty())
+            return;
+        capture(QStringLiteral("nmcli"), {QStringLiteral("dev"), QStringLiteral("wifi"), QStringLiteral("connect"), name},
+                [this](const QString &) { QTimer::singleShot(1500, this, [this] { refreshQuick(); }); });
+    }
+
     Q_INVOKABLE void refreshQuick() {
+        setQuick(QStringLiteral("hasRecorder"), !QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty());
         const auto has = [](const char *program) {
             return !QStandardPaths::findExecutable(QString::fromLatin1(program)).isEmpty();
         };
@@ -195,6 +312,30 @@ public:
                              ? QStringLiteral("on") : QStringLiteral("off"));
             });
         refreshUpdateInfo();
+    }
+
+    // Screen recording with ffmpeg's X11 grab; a second call stops it cleanly.
+    Q_INVOKABLE void toggleRecording() {
+        if (recorder_ && recorder_->state() != QProcess::NotRunning) {
+            recorder_->write("q");
+            recorder_->closeWriteChannel();
+            return;
+        }
+        if (QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty())
+            return;
+        const QString dir = QDir::homePath() + QStringLiteral("/Videos");
+        QDir().mkpath(dir);
+        const QString file = dir + QStringLiteral("/mrx-") +
+                             QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")) + QStringLiteral(".mkv");
+        delete recorder_;
+        recorder_ = new QProcess(this);
+        connect(recorder_, &QProcess::finished, this, [this] { setQuick(QStringLiteral("recording"), false); });
+        recorder_->start(QStringLiteral("ffmpeg"), {QStringLiteral("-loglevel"), QStringLiteral("error"),
+            QStringLiteral("-f"), QStringLiteral("x11grab"), QStringLiteral("-framerate"), QStringLiteral("30"),
+            QStringLiteral("-i"), qEnvironmentVariable("DISPLAY", QStringLiteral(":0")),
+            QStringLiteral("-c:v"), QStringLiteral("libx264"), QStringLiteral("-preset"), QStringLiteral("ultrafast"),
+            QStringLiteral("-crf"), QStringLiteral("28"), file});
+        setQuick(QStringLiteral("recording"), true);
     }
 
     Q_INVOKABLE void cycleProfile() {
@@ -308,6 +449,8 @@ signals:
     void processesChanged();
     void metricsChanged();
     void nearbyChanged();
+    void machineChanged();
+    void outputsChanged();
     void quickChanged();
     void updateChanged();
 
@@ -341,6 +484,10 @@ private:
     QVariantMap metrics_{{QStringLiteral("ram"), -1}, {QStringLiteral("zram"), -1}, {QStringLiteral("gpu"), -1},
                          {QStringLiteral("cpuTemp"), -1}, {QStringLiteral("gpuTemp"), -1}};
     QVariantMap quick_;
+    QVariantMap machine_;
+    QProcess *recorder_ = nullptr;
+    QVariantList outputs_;
+    qint64 netRx_ = 0, netTx_ = 0, netStamp_ = 0;
     QVariantList nearby_;
     bool scanning_ = false;
     int scanGeneration_ = 0;

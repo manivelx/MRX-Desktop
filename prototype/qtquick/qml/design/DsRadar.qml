@@ -8,6 +8,10 @@ Item {
     property bool running: false
     property var blips: []           // { name, strength (0..100 or -1), connected }
     property string centerIcon: "wifi"
+    property string title: ""        // e.g. LOOKING or the joined network
+    property string subtitle: ""
+    property bool joined: false      // true: the centre is the red joined disc
+    property bool dim: false         // radio off: no rings animate, centre shows a power sign
     signal picked(var blip)
 
     implicitWidth: 220
@@ -27,7 +31,8 @@ Item {
             const ctx = getContext("2d")
             ctx.reset()
             const cx = width / 2, cy = height / 2, r = Math.min(cx, cy) - 2
-            ctx.strokeStyle = Qt.alpha(DsTheme.ink, 0.16)
+            ctx.strokeStyle = Qt.alpha(DsTheme.accent, 0.35)
+            ctx.setLineDash([1, 5])
             ctx.lineWidth = 1
             for (let i = 1; i <= 3; ++i) {
                 ctx.beginPath()
@@ -35,7 +40,6 @@ Item {
                 ctx.stroke()
             }
             ctx.beginPath()
-            ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy)
             ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r)
             ctx.stroke()
         }
@@ -130,6 +134,26 @@ Item {
                     PauseAnimation { duration: 400 + (root.hash(blip.modelData.name) % 900) }
                 }
             }
+            Rectangle {
+                x: 12
+                anchors.verticalCenter: parent.verticalCenter
+                height: 18
+                width: label.implicitWidth + 14
+                radius: 9
+                color: DsTheme.surface3
+                border.width: 1
+                border.color: DsTheme.outline
+                visible: blip.modelData.name.length > 0
+                Text {
+                    id: label
+                    anchors.centerIn: parent
+                    text: blip.modelData.name
+                    color: DsTheme.ink
+                    font.pixelSize: 9
+                    elide: Text.ElideRight
+                    width: Math.min(implicitWidth, 90)
+                }
+            }
             MouseArea {
                 anchors.fill: parent
                 anchors.margins: -6
@@ -139,14 +163,45 @@ Item {
         }
     }
 
+    // Centre: a dark disc while looking, the red joined disc once connected.
     Rectangle {
+        id: core
         anchors.centerIn: parent
-        width: 34
-        height: 34
-        radius: 17
-        color: DsTheme.surface3
+        width: root.joined ? 88 : 72
+        height: width
+        radius: width / 2
+        color: root.joined ? DsTheme.accent : DsTheme.surface2
         border.width: 1
-        border.color: DsTheme.outline
-        DsIcon { anchors.centerIn: parent; size: 16; name: root.centerIcon; color: DsTheme.ink }
+        border.color: root.joined ? DsTheme.accent : DsTheme.outline
+        Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+        Column {
+            anchors.centerIn: parent
+            spacing: 3
+            DsIcon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: 18
+                name: root.dim ? "power" : root.centerIcon
+                color: root.joined ? "#ffffff" : DsTheme.ink
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: text.length > 0
+                text: root.title
+                color: root.joined ? "#ffffff" : DsTheme.inkDim
+                font.family: DsTheme.monoFamily
+                font.pixelSize: 8
+                font.letterSpacing: 1
+                elide: Text.ElideRight
+                width: Math.min(implicitWidth, core.width - 10)
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: text.length > 0
+                text: root.subtitle
+                color: root.joined ? "#ffd9d9" : DsTheme.inkFaint
+                font.family: DsTheme.monoFamily
+                font.pixelSize: 8
+            }
+        }
     }
 }

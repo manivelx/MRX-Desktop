@@ -23,9 +23,9 @@ Item {
         }
         return 1
     }
-    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : page === "processes" ? 420 : page === "control" ? 516 : 360
+    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : page === "processes" ? 420 : page === "control" ? 460 : 360
     height: page === "launcher" || page === "clipboard" ? 500
-            : page === "control" ? 600 : page === "settings" ? 420
+            : page === "control" ? 580 : page === "settings" ? 420
             : page === "session" ? 330 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
             : page === "displays" || page === "game" ? 260 : 356

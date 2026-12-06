@@ -570,8 +570,10 @@ public:
             showPage(monitorName, action, QSize(360, 420));
         else if (action == QStringLiteral("clipboard"))
             showPage(monitorName, action, QSize(420, 500));
-        // Until their own panels exist, the session and control keys open System Center.
-        else if (action == QStringLiteral("session") || action == QStringLiteral("control") ||
+        else if (action == QStringLiteral("session"))
+            showPage(monitorName, action, QSize(300, 330));
+        // Until their own panels exist, the control keys open System Center.
+        else if (action == QStringLiteral("control") ||
                  action == QStringLiteral("notifications"))
             showPopup(monitorName);
     }

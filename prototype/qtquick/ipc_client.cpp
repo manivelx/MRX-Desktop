@@ -1,3 +1,5 @@
+#include <QProcess>
+#include <QCoreApplication>
 #include "ipc_client.h"
 
 #include <QDir>
@@ -598,4 +600,10 @@ void IpcClient::sendCommand(const QJsonObject &request,
     });
 
     socket->connectToServer(socketPath(), QIODevice::ReadWrite);
+}
+
+void IpcClient::lockScreen() {
+    // The installed link is `mrx-lock`; fall back to this binary in lock mode.
+    if (!QProcess::startDetached(QStringLiteral("mrx-lock"), {}))
+        QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--lock")});
 }

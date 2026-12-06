@@ -20,9 +20,10 @@ Item {
         }
         return 1
     }
-    width: page === "launcher" || page === "clipboard" ? 420 : 360
+    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : 360
     height: page === "launcher" || page === "clipboard" ? 500
-            : page === "dashboard" ? 372 : page === "settings" ? 420 : 356
+            : page === "dashboard" ? 372 : page === "settings" ? 420
+            : page === "session" ? 330 : 356
 
     // The shell's views share one engine, so this themes all of them.
     Binding {
@@ -43,6 +44,7 @@ Item {
     // move, because its geometry defines the X11 shape.
     function reveal() {
         armedPower = ""
+        sessionPage.reset()
         revealAnimation.restart()
     }
 
@@ -74,6 +76,12 @@ Item {
         DsSettings {
             anchors.fill: parent
             visible: root.page === "settings"
+            mrxIpc: root.mrxIpc
+        }
+        DsSession {
+            id: sessionPage
+            anchors.fill: parent
+            visible: root.page === "session"
             mrxIpc: root.mrxIpc
         }
         DsClipboard {

@@ -57,6 +57,8 @@ public:
     Q_INVOKABLE void dismissNotification(uint id);
     Q_INVOKABLE void power(const QString &action);
     Q_INVOKABLE void logout();
+    // Start the full-screen locker (this program under its locker name).
+    Q_INVOKABLE void lockScreen();
     Q_INVOKABLE void refreshSystem();
     Q_INVOKABLE void control(const QString &name, int value = -1);
     QVariantMap system() const { return system_; }

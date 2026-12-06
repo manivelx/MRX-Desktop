@@ -8,6 +8,7 @@
 #include <QVariant>
 #include <QVariantMap>
 #include "app_icons.h"
+#include "essential_store.h"
 #include "lock_main.h"
 #include "window_icons.h"
 #include "clipboard_history.h"
@@ -1066,6 +1067,7 @@ int main(int argc, char **argv) {
 
     // One desktop-type window per monitor shows the wallpaper chosen in Rust settings.
     QHash<QString, QQuickView *> wallpapers;
+    EssentialStore essentialStore;
     QHash<QString, QRect> monitorRects;
     auto syncWallpapers = [&]() {
         const QString choice = ipc.settings().value(QStringLiteral("appearance")).toMap()
@@ -1097,6 +1099,10 @@ int main(int argc, char **argv) {
                                Qt::WindowStaysOnBottomHint);
                 view->setProperty("_q_xcb_wm_window_type", 0x000002);
                 view->setResizeMode(QQuickView::SizeRootObjectToView);
+                view->setInitialProperties(
+                    {{QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
+                     {QStringLiteral("store"),
+                      QVariant::fromValue(static_cast<QObject *>(&essentialStore))}});
                 view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/wallpaper.qml")));
                 wallpapers.insert(it.key(), view);
                 x11.excludeFromShadow(view->winId());

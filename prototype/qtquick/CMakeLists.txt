@@ -23,6 +23,7 @@ qt_add_executable(mrx-qtquick-probe
     clipboard_history.h
     app_icons.h
     window_icons.h
+    essential_store.h
     lock_main.cpp
     lock_main.h
     pam_auth.h
@@ -72,6 +73,12 @@ set_source_files_properties(qml/design/DsDashboard.qml PROPERTIES
 set_source_files_properties(qml/design/DsNotifications.qml PROPERTIES
     QT_RESOURCE_ALIAS DsNotifications.qml
 )
+set_source_files_properties(qml/design/DsGlyph.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsGlyph.qml
+)
+set_source_files_properties(qml/design/DsEssentialApp.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsEssentialApp.qml
+)
 set_source_files_properties(qml/design/DsSession.qml PROPERTIES
     QT_RESOURCE_ALIAS DsSession.qml
 )
@@ -83,6 +90,9 @@ set_source_files_properties(qml/design/DsClipboard.qml PROPERTIES
 )
 set_source_files_properties(qml/design/DsAppIcon.qml PROPERTIES
     QT_RESOURCE_ALIAS DsAppIcon.qml
+)
+set_source_files_properties(qml/design/DsDesktopWidgets.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsDesktopWidgets.qml
 )
 set_source_files_properties(qml/lock.qml PROPERTIES
     QT_RESOURCE_ALIAS lock.qml
@@ -112,12 +122,15 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsGallery.qml
         qml/design/DsDashboard.qml
         qml/design/DsNotifications.qml
+        qml/design/DsGlyph.qml
+        qml/design/DsEssentialApp.qml
         qml/design/DsSession.qml
         qml/design/DsSettings.qml
         qml/design/DsClipboard.qml
         qml/design/DsAppIcon.qml
         qml/splash.qml
         qml/lock.qml
+        qml/design/DsDesktopWidgets.qml
 )
 
 target_link_libraries(mrx-qtquick-probe PRIVATE
@@ -154,3 +167,6 @@ enable_testing()
 qt_add_executable(mrx-window-icons-test window_icons_test.cpp window_icons.h)
 target_link_libraries(mrx-window-icons-test PRIVATE Qt6::Core)
 add_test(NAME window-icons COMMAND mrx-window-icons-test)
+qt_add_executable(mrx-essential-store-test essential_store_test.cpp essential_store.h)
+target_link_libraries(mrx-essential-store-test PRIVATE Qt6::Core)
+add_test(NAME essential-store COMMAND mrx-essential-store-test)

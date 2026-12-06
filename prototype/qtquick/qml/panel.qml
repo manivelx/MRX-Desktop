@@ -12,6 +12,7 @@ Item {
     required property var popupController
     required property int panelWidth
     required property string monitorName
+    property var store: null
     width: panelWidth
     height: 42
 
@@ -20,7 +21,10 @@ Item {
         : DsTheme.surface
 
     // Workspaces are shown with kanji numerals, as in the reference.
+    // Bar options live in the shell preferences; everything is on by default.
+    function barOn(key) { return store ? store.prefs["bar_" + key] !== false : true }
     function numeral(name) {
+        if (store && store.prefs["bar_kanji"] === false) return name
         const kanji = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
         const n = parseInt(name)
         return n >= 1 && n <= 10 ? kanji[n - 1] : name
@@ -244,37 +248,42 @@ Item {
             Stat {
                 icon: "wifi"
                 value: root.sys.wifi_enabled === true ? "" : root.sys.wifi_enabled === false ? "OFF" : ""
-                visible: root.sys.wifi_enabled !== undefined
+                visible: root.barOn("wifi") && root.sys.wifi_enabled !== undefined
                 alert: root.sys.wifi_enabled === false
             }
             Stat {
                 icon: "bluetooth"
                 value: root.sys.bluetooth_enabled === false ? "OFF" : ""
-                visible: root.sys.bluetooth_enabled !== undefined
+                visible: root.barOn("bluetooth") && root.sys.bluetooth_enabled !== undefined
             }
             Stat {
                 icon: "chart"
+                visible: root.barOn("cpu")
                 value: root.sys.cpu_percent !== undefined && root.sys.cpu_percent !== null ? root.sys.cpu_percent + "%" : ""
                 alert: root.sys.cpu_percent >= 90
             }
             Stat {
                 icon: "panel"
+                visible: root.barOn("memory")
                 value: root.sys.memory_percent !== undefined && root.sys.memory_percent !== null ? root.sys.memory_percent + "%" : ""
                 alert: root.sys.memory_percent >= 90
             }
             Stat {
                 icon: root.sys.muted ? "mute" : "speaker"
+                visible: root.barOn("volume")
                 value: root.sys.volume_percent !== undefined && root.sys.volume_percent !== null
                        ? (root.sys.muted ? "MUTE" : root.sys.volume_percent + "%") : ""
                 alert: root.sys.muted === true
             }
             Stat {
                 icon: "bolt"
+                visible: root.barOn("battery") && root.sys.battery_percent !== undefined && root.sys.battery_percent !== null
                 value: root.sys.battery_percent !== undefined && root.sys.battery_percent !== null ? root.sys.battery_percent + "%" : ""
                 alert: root.sys.battery_percent <= 15
             }
             Stat {
                 icon: root.mrxIpc.doNotDisturb ? "bell-off" : "bell"
+                visible: root.barOn("notifications")
                 value: ""
                 alert: root.mrxIpc.doNotDisturb
             }

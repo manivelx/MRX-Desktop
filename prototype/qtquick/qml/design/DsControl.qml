@@ -420,7 +420,19 @@ Item {
                 height: 52
                 radius: 10
                 color: DsTheme.surface3
-                DsIcon { anchors.centerIn: parent; size: 20; name: "speaker"; color: DsTheme.inkFaint }
+                DsIcon {
+                    anchors.centerIn: parent; size: 20; name: "speaker"; color: DsTheme.inkFaint
+                    visible: art.status !== Image.Ready
+                }
+                Image {
+                    id: art
+                    anchors.fill: parent
+                    source: root.media && root.media.art_url ? root.media.art_url : ""
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectCrop
+                    sourceSize: Qt.size(104, 104)
+                    visible: status === Image.Ready
+                }
             }
             Column {
                 x: 72

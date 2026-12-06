@@ -28,6 +28,9 @@ pub struct Media {
     pub playing: bool,
     pub title: String,
     pub artist: String,
+    /// `mpris:artUrl`: a `file://`, `http(s)://` or empty value.
+    #[serde(default)]
+    pub art_url: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -142,7 +145,11 @@ fn media() -> Option<Media> {
             .map(|v| v.trim().chars().take(80).collect::<String>())
             .unwrap_or_default()
     };
-    Some(Media { playing, title: field("title"), artist: field("artist") })
+    let art_url = run("playerctl", &["metadata", "mpris:artUrl"])
+        .map(|v| v.trim().to_string())
+        .filter(|v| v.len() < 1024)
+        .unwrap_or_default();
+    Some(Media { playing, title: field("title"), artist: field("artist"), art_url })
 }
 
 /// Blocks for at most a few command timeouts; call it off the WM event loop.

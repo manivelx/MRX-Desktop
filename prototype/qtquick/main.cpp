@@ -576,6 +576,8 @@ public:
 
     void setOpaqueShapeFallback(bool enabled) { opaqueShapeFallback_ = enabled; }
 
+    Q_INVOKABLE void closePopup() { popup_->dismiss("button"); }
+
     Q_INVOKABLE void showPopup(const QString &monitorName) {
         showPage(monitorName, QStringLiteral("system"), QSize(360, 356));
     }
@@ -592,7 +594,7 @@ public:
         else if (action == QStringLiteral("dashboard"))
             showDashboard(monitorName);
         else if (action == QStringLiteral("settings"))
-            showPage(monitorName, action, QSize(360, 420));
+            showPage(monitorName, action, QSize(1040, 640));
         else if (action == QStringLiteral("clipboard"))
             showPage(monitorName, action, QSize(420, 500));
         else if (action == QStringLiteral("session"))
@@ -891,6 +893,13 @@ int main(int argc, char **argv) {
     ClipboardHistory clipboardHistory;
     EssentialStore essentialStore;
     SystemTools systemTools;
+    // Idle times chosen in Settings are applied to X each session.
+    if (essentialStore.pref(QStringLiteral("idle_set"), false).toBool())
+        systemTools.applyIdle(essentialStore.pref(QStringLiteral("idle_lock_min"), 5).toInt() * 60,
+                              essentialStore.pref(QStringLiteral("idle_off_min"), 10).toInt() * 60);
+    if (essentialStore.pref(QStringLiteral("repeat_set"), false).toBool())
+        systemTools.applyKeyRepeat(essentialStore.pref(QStringLiteral("repeat_delay"), 300).toInt(),
+                                   essentialStore.pref(QStringLiteral("repeat_rate"), 30).toInt());
     QObject::connect(&ipc, &IpcClient::shellRequested,
                      popupController, &PopupController::showRequested);
     QObject::connect(&clipboardHistory, &ClipboardHistory::copied, &popup,
@@ -1047,6 +1056,8 @@ int main(int argc, char **argv) {
         panelProperties.insert(QStringLiteral("distroLogo"), distroLogoUrl());
         panelProperties.insert(QStringLiteral("panelWidth"), geometry.width());
         panelProperties.insert(QStringLiteral("monitorName"), monitorName);
+        panelProperties.insert(QStringLiteral("store"),
+            QVariant::fromValue(static_cast<QObject *>(&essentialStore)));
         panelProperties.insert(QStringLiteral("popupController"),
             QVariant::fromValue(static_cast<QObject *>(popupController)));
         panel->setTitle("MRX Qt Quick Prototype Panel");
@@ -1187,6 +1198,30 @@ int main(int argc, char **argv) {
             }
         }
 
+        // Windows present: the dock tucks away and only a hover at the bottom edge
+        // reveals it. An empty workspace shows it with pinned launchers instead.
+        QSet<QString> busy;
+        for (auto it = items.cbegin(); it != items.cend(); ++it)
+            busy.insert(it.key());
+        static const QList<QPair<QString, QString>> pinned = {
+            {QStringLiteral("firefox"), QStringLiteral("firefox.desktop")},
+            {QStringLiteral("thunar"), QStringLiteral("thunar.desktop")},
+            {QStringLiteral("chromium"), QStringLiteral("chromium.desktop")}};
+        for (const QVariant &value : monitorList) {
+            const QString name = value.toMap().value(QStringLiteral("name")).toString();
+            if (busy.contains(name))
+                continue;
+            for (const auto &pin : pinned)
+                items[name].append(QVariantMap{
+                    {QStringLiteral("id"), -1},
+                    {QStringLiteral("title"), pin.first},
+                    {QStringLiteral("appClass"), pin.first},
+                    {QStringLiteral("desktopId"), pin.second},
+                    {QStringLiteral("iconName"), windowIcons.iconFor(pin.first)},
+                    {QStringLiteral("focused"), false},
+                    {QStringLiteral("minimized"), false}});
+        }
+
         const QStringList existing = docks.keys();
         for (const QString &name : existing) {
             if (items.value(name).isEmpty() || !monitorRects.contains(name)) {
@@ -1203,14 +1238,19 @@ int main(int argc, char **argv) {
                 continue;
             const QRect monitor = monitorRects.value(it.key());
             const int width = qMin(int(it.value().size()) * kDockCell + 12, monitor.width() - 40);
-            const bool autoHide = essentialStore.dockAutoHide();
+            const bool autoHide = busy.contains(it.key()) || essentialStore.dockAutoHide();
             const bool revealed = !autoHide || dockHover.value(it.key(), false);
             const QRect fullGeometry(monitor.x() + (monitor.width() - width) / 2,
                                      monitor.y() + monitor.height() - kDockHeight - kDockGap,
                                      width, kDockHeight);
             // Hidden: a thin strip at the bottom edge that reveals the dock on hover.
             const QRect stripGeometry(fullGeometry.x(), monitor.y() + monitor.height() - 4, width, 4);
-            const QRect geometry = revealed ? fullGeometry : stripGeometry;
+            // Revealed while auto-hiding, the window reaches the screen edge, so the
+            // pointer that summoned it is still over it and the dock does not flicker.
+            const QRect revealedGeometry = autoHide
+                ? QRect(fullGeometry.x(), fullGeometry.y(), width, kDockHeight + kDockGap)
+                : fullGeometry;
+            const QRect geometry = revealed ? revealedGeometry : stripGeometry;
             const QRect strutGeometry = autoHide ? stripGeometry : fullGeometry;
             QQuickView *view = docks.value(it.key(), nullptr);
             const bool created = !view;
@@ -1224,12 +1264,26 @@ int main(int argc, char **argv) {
                 view->setResizeMode(QQuickView::SizeRootObjectToView);
                 auto *dockHost = new EdgeHost(view);
                 const QString dockName = it.key();
-                dockHost->onWide = [&dockHover, &syncDocksLater, dockName](bool hovered) {
+                // Showing is immediate; hiding waits a moment, because resizing the
+                // window under the pointer can report a brief false leave.
+                auto *hideTimer = new QTimer(dockHost);
+                hideTimer->setSingleShot(true);
+                hideTimer->setInterval(350);
+                auto apply = [&dockHover, &syncDocksLater, dockName](bool hovered) {
                     if (dockHover.value(dockName, false) == hovered)
                         return;
                     dockHover.insert(dockName, hovered);
                     if (syncDocksLater)
                         syncDocksLater();
+                };
+                QObject::connect(hideTimer, &QTimer::timeout, dockHost, [apply]() { apply(false); });
+                dockHost->onWide = [hideTimer, apply](bool hovered) {
+                    if (hovered) {
+                        hideTimer->stop();
+                        apply(true);
+                    } else {
+                        hideTimer->start();
+                    }
                 };
                 view->setInitialProperties({
                     {QStringLiteral("mrxIpc"), popupProperties.value(QStringLiteral("mrxIpc"))},

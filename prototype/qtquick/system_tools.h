@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QStandardPaths>
 #include <QDir>
+#include <QFileInfo>
 #include <QProcess>
 #include <QDateTime>
 #include <QRegularExpression>
@@ -33,6 +34,7 @@ class SystemTools final : public QObject {
     // Quick-settings state: ssid, profile, warp, nightlight, caffeine and which tools exist.
     Q_PROPERTY(QVariantMap quick READ quick NOTIFY quickChanged)
     Q_PROPERTY(QVariantMap machine READ machine NOTIFY machineChanged)
+    Q_PROPERTY(QVariantList backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(QVariantList outputs READ outputs NOTIFY outputsChanged)
     // state: current, available or unknown; behind: commits; checked: text.
     Q_PROPERTY(QVariantMap update READ update NOTIFY updateChanged)
@@ -338,6 +340,54 @@ public:
         setQuick(QStringLiteral("recording"), true);
     }
 
+    // Idle behaviour through the X screensaver and DPMS. Zero turns a part off.
+    Q_INVOKABLE void applyIdle(int lockSeconds, int screenOffSeconds) {
+        if (QStandardPaths::findExecutable(QStringLiteral("xset")).isEmpty())
+            return;
+        lockSeconds = qBound(0, lockSeconds, 86400);
+        screenOffSeconds = qBound(0, screenOffSeconds, 86400);
+        QProcess::startDetached(QStringLiteral("xset"), {QStringLiteral("s"), QStringLiteral("noblank")});
+        QProcess::startDetached(QStringLiteral("xset"), {QStringLiteral("s"), QString::number(lockSeconds), QString::number(lockSeconds)});
+        if (screenOffSeconds > 0)
+            QProcess::startDetached(QStringLiteral("xset"), {QStringLiteral("+dpms"), QStringLiteral("dpms"), QStringLiteral("0"), QStringLiteral("0"), QString::number(screenOffSeconds)});
+        else
+            QProcess::startDetached(QStringLiteral("xset"), {QStringLiteral("-dpms")});
+    }
+
+    // Key repeat: delay in milliseconds and repeats per second.
+    Q_INVOKABLE void applyKeyRepeat(int delayMs, int rate) {
+        if (QStandardPaths::findExecutable(QStringLiteral("xset")).isEmpty())
+            return;
+        QProcess::startDetached(QStringLiteral("xset"), {QStringLiteral("r"), QStringLiteral("rate"),
+                                QString::number(qBound(150, delayMs, 1000)), QString::number(qBound(5, rate, 60))});
+    }
+
+    // Settings backups are profiles written by the window manager.
+    Q_INVOKABLE void backupSettings() {
+        const QString name = QStringLiteral("backup-") + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+        capture(QStringLiteral("mrxctl"), {QStringLiteral("profile"), QStringLiteral("export"), name},
+                [this](const QString &) { refreshBackups(); });
+    }
+    Q_INVOKABLE void restoreBackup(const QString &name) {
+        capture(QStringLiteral("mrxctl"), {QStringLiteral("profile"), QStringLiteral("import"), name}, [](const QString &) {});
+    }
+    Q_INVOKABLE void refreshBackups() {
+        QString base = qEnvironmentVariable("MRX_CONFIG_HOME");
+        if (base.isEmpty()) {
+            const QString xdg = qEnvironmentVariable("XDG_CONFIG_HOME");
+            base = (xdg.isEmpty() ? QDir::homePath() + QStringLiteral("/.config") : xdg) + QStringLiteral("/mrx");
+        }
+        QVariantList list;
+        const QFileInfoList files = QDir(base + QStringLiteral("/profiles"))
+            .entryInfoList({QStringLiteral("*.toml")}, QDir::Files, QDir::Time);
+        for (const QFileInfo &file : files)
+            list.append(QVariantMap{{QStringLiteral("name"), file.completeBaseName()},
+                                    {QStringLiteral("when"), file.lastModified().toString(QStringLiteral("dd/MM/yyyy HH:mm"))}});
+        backups_ = list.mid(0, 12);
+        emit backupsChanged();
+    }
+    QVariantList backups() const { return backups_; }
+
     Q_INVOKABLE void cycleProfile() {
         const QString now = quick_.value(QStringLiteral("profile")).toString();
         const QString next = now == QLatin1String("balanced") ? QStringLiteral("performance")
@@ -450,6 +500,7 @@ signals:
     void metricsChanged();
     void nearbyChanged();
     void machineChanged();
+    void backupsChanged();
     void outputsChanged();
     void quickChanged();
     void updateChanged();
@@ -487,6 +538,7 @@ private:
     QVariantMap machine_;
     QProcess *recorder_ = nullptr;
     QVariantList outputs_;
+    QVariantList backups_;
     qint64 netRx_ = 0, netTx_ = 0, netStamp_ = 0;
     QVariantList nearby_;
     bool scanning_ = false;

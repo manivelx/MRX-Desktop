@@ -23,6 +23,7 @@ class EssentialStore final : public QObject {
     Q_PROPERTY(QString glyphStyle READ glyphStyle WRITE setGlyphStyle NOTIFY changed)
     Q_PROPERTY(bool widgetsHidden READ widgetsHidden WRITE setWidgetsHidden NOTIFY changed)
     Q_PROPERTY(bool dockAutoHide READ dockAutoHide WRITE setDockAutoHide NOTIFY changed)
+    Q_PROPERTY(QVariantMap prefs READ prefs NOTIFY changed)
 
 public:
     static constexpr int kMaxNotes = 500;
@@ -44,6 +45,19 @@ public:
     QString glyphMode() const { return glyphMode_; }
     QString glyphStyle() const { return glyphStyle_; }
 
+    QVariantMap prefs() const { return prefs_; }
+    // Small shell preferences (bar indicators, idle times, ...). Keys are short words.
+    Q_INVOKABLE QVariant pref(const QString &key, const QVariant &fallback = {}) const {
+        return prefs_.contains(key) ? prefs_.value(key) : fallback;
+    }
+    Q_INVOKABLE void setPref(const QString &key, const QVariant &value) {
+        if (key.isEmpty() || key.size() > 40 || prefs_.value(key) == value)
+            return;
+        if (!prefs_.contains(key) && prefs_.size() >= 64)
+            return;
+        prefs_.insert(key, value);
+        commit();
+    }
     bool dockAutoHide() const { return dockAutoHide_; }
     void setDockAutoHide(bool hide) {
         if (hide == dockAutoHide_)
@@ -186,6 +200,7 @@ private:
             glyphStyle_ = style;
         widgetsHidden_ = root.value(QStringLiteral("widgets_hidden")).toBool();
         dockAutoHide_ = root.value(QStringLiteral("dock_auto_hide")).toBool();
+        prefs_ = root.value(QStringLiteral("prefs")).toObject().toVariantMap();
         lastId_ = root.value(QStringLiteral("last_id")).toInt();
         for (const QVariant &item : std::as_const(notes_))
             lastId_ = qMax(lastId_, item.toMap().value(QStringLiteral("id")).toInt());
@@ -205,12 +220,14 @@ private:
             {QStringLiteral("glyph_style"), glyphStyle_},
             {QStringLiteral("widgets_hidden"), widgetsHidden_},
             {QStringLiteral("dock_auto_hide"), dockAutoHide_},
+            {QStringLiteral("prefs"), QJsonObject::fromVariantMap(prefs_)},
             {QStringLiteral("last_id"), lastId_}};
         file.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
         file.commit();
     }
 
     QString path_;
+    QVariantMap prefs_;
     QVariantList notes_;
     QVariantList apps_;
     QString glyphMode_ = QStringLiteral("clock");

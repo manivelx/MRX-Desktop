@@ -21,6 +21,7 @@ class EssentialStore final : public QObject {
     Q_PROPERTY(QVariantList apps READ apps NOTIFY changed)
     Q_PROPERTY(QString glyphMode READ glyphMode WRITE setGlyphMode NOTIFY changed)
     Q_PROPERTY(QString glyphStyle READ glyphStyle WRITE setGlyphStyle NOTIFY changed)
+    Q_PROPERTY(bool widgetsHidden READ widgetsHidden WRITE setWidgetsHidden NOTIFY changed)
 
 public:
     static constexpr int kMaxNotes = 500;
@@ -42,6 +43,13 @@ public:
     QString glyphMode() const { return glyphMode_; }
     QString glyphStyle() const { return glyphStyle_; }
 
+    bool widgetsHidden() const { return widgetsHidden_; }
+    void setWidgetsHidden(bool hidden) {
+        if (hidden == widgetsHidden_)
+            return;
+        widgetsHidden_ = hidden;
+        commit();
+    }
     void setGlyphMode(const QString &mode) {
         if (!kModes.contains(mode) || mode == glyphMode_)
             return;
@@ -168,6 +176,7 @@ private:
         const QString style = root.value(QStringLiteral("glyph_style")).toString();
         if (kStyles.contains(style))
             glyphStyle_ = style;
+        widgetsHidden_ = root.value(QStringLiteral("widgets_hidden")).toBool();
         lastId_ = root.value(QStringLiteral("last_id")).toInt();
         for (const QVariant &item : std::as_const(notes_))
             lastId_ = qMax(lastId_, item.toMap().value(QStringLiteral("id")).toInt());
@@ -185,6 +194,7 @@ private:
             {QStringLiteral("apps"), QJsonArray::fromVariantList(apps_)},
             {QStringLiteral("glyph_mode"), glyphMode_},
             {QStringLiteral("glyph_style"), glyphStyle_},
+            {QStringLiteral("widgets_hidden"), widgetsHidden_},
             {QStringLiteral("last_id"), lastId_}};
         file.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
         file.commit();
@@ -195,6 +205,7 @@ private:
     QVariantList apps_;
     QString glyphMode_ = QStringLiteral("clock");
     QString glyphStyle_ = QStringLiteral("matrix");
+    bool widgetsHidden_ = false;
     int lastId_ = 0;
 };
 

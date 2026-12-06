@@ -24,6 +24,8 @@ qt_add_executable(mrx-qtquick-probe
     app_icons.h
     window_icons.h
     essential_store.h
+    process_list.h
+    system_tools.h
     lock_main.cpp
     lock_main.h
     pam_auth.h
@@ -88,6 +90,15 @@ set_source_files_properties(qml/design/DsRail.qml PROPERTIES
 set_source_files_properties(qml/design/DsGlyphPanel.qml PROPERTIES
     QT_RESOURCE_ALIAS DsGlyphPanel.qml
 )
+set_source_files_properties(qml/design/DsProcesses.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsProcesses.qml
+)
+set_source_files_properties(qml/design/DsDisplays.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsDisplays.qml
+)
+set_source_files_properties(qml/design/DsGame.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsGame.qml
+)
 set_source_files_properties(qml/design/DsSession.qml PROPERTIES
     QT_RESOURCE_ALIAS DsSession.qml
 )
@@ -139,6 +150,9 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsEssentialPanel.qml
         qml/design/DsRail.qml
         qml/design/DsGlyphPanel.qml
+        qml/design/DsProcesses.qml
+        qml/design/DsDisplays.qml
+        qml/design/DsGame.qml
         qml/design/DsSession.qml
         qml/design/DsSettings.qml
         qml/design/DsClipboard.qml
@@ -186,3 +200,6 @@ add_test(NAME window-icons COMMAND mrx-window-icons-test)
 qt_add_executable(mrx-essential-store-test essential_store_test.cpp essential_store.h)
 target_link_libraries(mrx-essential-store-test PRIVATE Qt6::Core)
 add_test(NAME essential-store COMMAND mrx-essential-store-test)
+qt_add_executable(mrx-process-list-test process_list_test.cpp process_list.h)
+target_link_libraries(mrx-process-list-test PRIVATE Qt6::Core)
+add_test(NAME process-list COMMAND mrx-process-list-test)

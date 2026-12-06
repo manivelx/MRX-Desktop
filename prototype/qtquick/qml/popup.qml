@@ -7,6 +7,7 @@ Item {
     required property var mrxIpc
     required property var clipboardHistory
     required property var store
+    required property var tools
     property string armedPower: ""
     required property bool compositingAvailable
     required property string monitorName
@@ -21,11 +22,12 @@ Item {
         }
         return 1
     }
-    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : 360
+    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : page === "processes" ? 420 : 360
     height: page === "launcher" || page === "clipboard" ? 500
             : page === "dashboard" ? 372 : page === "settings" ? 420
             : page === "session" ? 330 : page === "notifications" ? 420
-            : page === "glyph" ? 340 : 356
+            : page === "glyph" ? 340 : page === "processes" ? 460
+            : page === "displays" || page === "game" ? 260 : 356
 
     // The shell's views share one engine, so this themes all of them.
     Binding {
@@ -79,6 +81,22 @@ Item {
             anchors.fill: parent
             visible: root.page === "settings"
             mrxIpc: root.mrxIpc
+        }
+        DsProcesses {
+            anchors.fill: parent
+            visible: root.page === "processes"
+            tools: root.tools
+        }
+        DsDisplays {
+            anchors.fill: parent
+            visible: root.page === "displays"
+            mrxIpc: root.mrxIpc
+        }
+        DsGame {
+            anchors.fill: parent
+            visible: root.page === "game"
+            mrxIpc: root.mrxIpc
+            store: root.store
         }
         DsGlyphPanel {
             anchors.fill: parent

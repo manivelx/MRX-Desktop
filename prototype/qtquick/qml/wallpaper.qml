@@ -21,6 +21,6 @@ Item {
         anchors.fill: parent
         mrxIpc: root.mrxIpc
         store: root.store
-        visible: root.width > 900
+        visible: root.width > 900 && !(root.store && root.store.widgetsHidden)
     }
 }

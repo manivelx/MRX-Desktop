@@ -9,6 +9,7 @@
 #include <QVariantMap>
 #include "app_icons.h"
 #include "essential_store.h"
+#include "system_tools.h"
 #include "lock_main.h"
 #include "window_icons.h"
 #include "clipboard_history.h"
@@ -595,6 +596,10 @@ public:
             showPage(monitorName, action, QSize(420, 500));
         else if (action == QStringLiteral("session"))
             showPage(monitorName, action, QSize(300, 330));
+        else if (action == QStringLiteral("processes"))
+            showPage(monitorName, action, QSize(420, 460));
+        else if (action == QStringLiteral("displays") || action == QStringLiteral("game"))
+            showPage(monitorName, action, QSize(360, 260));
         else if (action == QStringLiteral("glyph"))
             showPage(monitorName, action, QSize(360, 340));
         else if (action == QStringLiteral("notifications"))
@@ -885,6 +890,7 @@ int main(int argc, char **argv) {
                      popupController, &PopupController::dismissLauncherAfterLaunch);
     ClipboardHistory clipboardHistory;
     EssentialStore essentialStore;
+    SystemTools systemTools;
     QObject::connect(&ipc, &IpcClient::shellRequested,
                      popupController, &PopupController::showRequested);
     QObject::connect(&clipboardHistory, &ClipboardHistory::copied, &popup,
@@ -904,6 +910,8 @@ int main(int argc, char **argv) {
     }
     popup.setResizeMode(QQuickView::SizeRootObjectToView);
     QVariantMap popupOnlyProperties = popupProperties;
+    popupOnlyProperties.insert(QStringLiteral("tools"),
+                               QVariant::fromValue(static_cast<QObject *>(&systemTools)));
     popupOnlyProperties.insert(QStringLiteral("store"),
                                QVariant::fromValue(static_cast<QObject *>(&essentialStore)));
     popupOnlyProperties.insert(QStringLiteral("clipboardHistory"),
@@ -1472,7 +1480,11 @@ int main(int argc, char **argv) {
     syncEdges();
     // Super+A slides the Essential panel out without the pointer.
     QObject::connect(&ipc, &IpcClient::shellRequested, &app,
-                     [&edges](const QString &action, const QString &) {
+                     [&edges, &systemTools](const QString &action, const QString &) {
+        if (action == QStringLiteral("ocr")) {
+            systemTools.runOcr();
+            return;
+        }
         if (action != QStringLiteral("essential"))
             return;
         if (QQuickView *left = edges.value(QStringLiteral("left"), nullptr))

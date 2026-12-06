@@ -38,6 +38,7 @@ int main(int argc, char **argv) {
         store.setGlyphMode(QStringLiteral("face"));
         store.setGlyphMode(QStringLiteral("nonsense"));
         store.setGlyphStyle(QStringLiteral("strip"));
+        store.setWidgetsHidden(true);
     }
     {
         EssentialStore again(path);
@@ -48,6 +49,7 @@ int main(int argc, char **argv) {
         CHECK(app1.value(QStringLiteral("data")).toMap().value(QStringLiteral("count")).toInt() == 3);
         CHECK(again.glyphMode() == QStringLiteral("face"));
         CHECK(again.glyphStyle() == QStringLiteral("strip"));
+        CHECK(again.widgetsHidden());
         // Ids keep growing after a reload.
         CHECK(again.addNote(QStringLiteral("later")) > app1.value(QStringLiteral("id")).toInt());
         again.removeNote(again.notes().first().toMap().value(QStringLiteral("id")).toInt());

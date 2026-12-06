@@ -41,22 +41,22 @@ Item {
         y: 58
         spacing: 8
         DsChip {
-            width: 90; height: 30; label: "SPACE"; selected: root.tab === 0
+            width: 76; height: 30; label: "SPACE"; selected: root.tab === 0
             onClicked: { root.tab = 0; input.text = "" }
         }
         DsChip {
-            width: 90; height: 30; label: "APPS"; selected: root.tab === 1
+            width: 76; height: 30; label: "APPS"; selected: root.tab === 1
             onClicked: { root.tab = 1; input.text = "" }
         }
-        Item { width: 20; height: 1 }
+        Item { width: 12; height: 1 }
         DsChip {
             visible: root.tab === 1
-            width: 74; height: 30; label: "YOURS"; selected: root.appsTab === 0
+            width: 66; height: 30; label: "YOURS"; selected: root.appsTab === 0
             onClicked: root.appsTab = 0
         }
         DsChip {
             visible: root.tab === 1
-            width: 80; height: 30; label: "PRESETS"; selected: root.appsTab === 1
+            width: 76; height: 30; label: "PRESETS"; selected: root.appsTab === 1
             onClicked: root.appsTab = 1
         }
     }

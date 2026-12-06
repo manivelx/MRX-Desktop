@@ -834,6 +834,9 @@ wait_for_log_count "[MRX-POPUP] dismissed= escape" 4
 xdotool key super+v
 wait_for_log "[MRX-POPUP] shown mode= popup  page= clipboard"
 sleep 0.5
+popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
+xdotool windowfocus "$popup_id" 2>/dev/null || true
+sleep 0.3
 xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" 5
 echo "PASS: shortcuts open settings and clipboard; a settings change is saved"

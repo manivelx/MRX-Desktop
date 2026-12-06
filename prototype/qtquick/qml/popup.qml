@@ -23,7 +23,7 @@ Item {
     width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : 360
     height: page === "launcher" || page === "clipboard" ? 500
             : page === "dashboard" ? 372 : page === "settings" ? 420
-            : page === "session" ? 330 : 356
+            : page === "session" ? 330 : page === "notifications" ? 420 : 356
 
     // The shell's views share one engine, so this themes all of them.
     Binding {
@@ -76,6 +76,11 @@ Item {
         DsSettings {
             anchors.fill: parent
             visible: root.page === "settings"
+            mrxIpc: root.mrxIpc
+        }
+        DsNotifications {
+            anchors.fill: parent
+            visible: root.page === "notifications"
             mrxIpc: root.mrxIpc
         }
         DsSession {

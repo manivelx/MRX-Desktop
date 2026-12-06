@@ -572,10 +572,11 @@ public:
             showPage(monitorName, action, QSize(420, 500));
         else if (action == QStringLiteral("session"))
             showPage(monitorName, action, QSize(300, 330));
-        // Until their own panels exist, the control keys open System Center.
-        else if (action == QStringLiteral("control") ||
-                 action == QStringLiteral("notifications"))
-            showPopup(monitorName);
+        else if (action == QStringLiteral("notifications"))
+            showPage(monitorName, action, QSize(360, 420));
+        // The control centre is the dashboard: volume, brightness, radios, media.
+        else if (action == QStringLiteral("control"))
+            showDashboard(monitorName);
     }
 
     Q_INVOKABLE void showLauncher(const QString &monitorName) {

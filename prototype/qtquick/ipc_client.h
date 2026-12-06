@@ -23,6 +23,8 @@ class IpcClient final : public QObject {
     Q_PROPERTY(int windowCount READ windowCount NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList windows READ windows NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList notifications READ notifications NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantList notificationHistory READ notificationHistory NOTIFY historyChanged)
+    Q_PROPERTY(bool doNotDisturb READ doNotDisturb WRITE setDoNotDisturb NOTIFY historyChanged)
     Q_PROPERTY(QString compositor READ compositor NOTIFY snapshotChanged)
     Q_PROPERTY(qulonglong sequence READ sequence NOTIFY snapshotChanged)
     Q_PROPERTY(QVariantList applications READ applications NOTIFY applicationsChanged)
@@ -47,7 +49,28 @@ public:
     QVariantList processes() const { return processes_; }
     QVariantMap settings() const { return settings_; }
     QVariantList windows() const { return windows_; }
-    QVariantList notifications() const { return notifications_; }
+    QVariantList notifications() const {
+        if (!doNotDisturb_)
+            return notifications_;
+        QVariantList critical;  // Do Not Disturb still lets critical ones through.
+        for (const QVariant &item : notifications_)
+            if (item.toMap().value(QStringLiteral("urgency")).toInt() >= 2)
+                critical.append(item);
+        return critical;
+    }
+    QVariantList notificationHistory() const { return history_; }
+    bool doNotDisturb() const { return doNotDisturb_; }
+    void setDoNotDisturb(bool on) {
+        if (doNotDisturb_ == on)
+            return;
+        doNotDisturb_ = on;
+        emit historyChanged();
+        emit snapshotChanged();
+    }
+    Q_INVOKABLE void clearNotificationHistory() {
+        history_.clear();
+        emit historyChanged();
+    }
 
     void start();
 
@@ -78,6 +101,7 @@ signals:
     void applicationLaunched();
     void processesChanged();
     void systemChanged();
+    void historyChanged();
     void shellRequested(const QString &action, const QString &monitor);
     void actionCompleted(const QString &message);
     void actionFailed(const QString &message);
@@ -123,4 +147,6 @@ private:
     qint64 shellSerial_ = -1;
     QVariantList windows_;
     QVariantList notifications_;
+    QVariantList history_;
+    bool doNotDisturb_ = false;
 };

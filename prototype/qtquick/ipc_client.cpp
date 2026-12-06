@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include "ipc_client.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -217,6 +218,26 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
         windows_.append(window.toObject().toVariantMap());
     }
     notifications_ = snapshot.value(QStringLiteral("notifications")).toArray().toVariantList();
+    // Keep what was shown, so the notification centre outlives the pop-ups.
+    bool historyGrew = false;
+    for (const QVariant &item : std::as_const(notifications_)) {
+        const QVariantMap entry = item.toMap();
+        const qulonglong id = entry.value(QStringLiteral("id")).toULongLong();
+        bool known = false;
+        for (const QVariant &old : std::as_const(history_))
+            known = known || old.toMap().value(QStringLiteral("id")).toULongLong() == id;
+        if (!known) {
+            QVariantMap stored = entry;
+            stored.insert(QStringLiteral("time"),
+                          QDateTime::currentDateTime().toString(QStringLiteral("HH:mm")));
+            history_.append(stored);
+            historyGrew = true;
+        }
+    }
+    while (history_.size() > 50)
+        history_.removeFirst();
+    if (historyGrew)
+        emit historyChanged();
     sequence_ = static_cast<qulonglong>(qMax<qint64>(0, sequence));
     settings_ = snapshot.value(QStringLiteral("settings")).toObject().toVariantMap();
 

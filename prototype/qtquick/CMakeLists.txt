@@ -69,6 +69,9 @@ set_source_files_properties(qml/design/DsDotSlider.qml PROPERTIES
 set_source_files_properties(qml/design/DsDashboard.qml PROPERTIES
     QT_RESOURCE_ALIAS DsDashboard.qml
 )
+set_source_files_properties(qml/design/DsNotifications.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsNotifications.qml
+)
 set_source_files_properties(qml/design/DsSession.qml PROPERTIES
     QT_RESOURCE_ALIAS DsSession.qml
 )
@@ -108,6 +111,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsDotSlider.qml
         qml/design/DsGallery.qml
         qml/design/DsDashboard.qml
+        qml/design/DsNotifications.qml
         qml/design/DsSession.qml
         qml/design/DsSettings.qml
         qml/design/DsClipboard.qml

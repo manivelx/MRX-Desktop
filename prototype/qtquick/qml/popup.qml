@@ -6,6 +6,7 @@ Item {
     id: root
     required property var mrxIpc
     required property var clipboardHistory
+    required property var store
     property string armedPower: ""
     required property bool compositingAvailable
     required property string monitorName
@@ -23,7 +24,8 @@ Item {
     width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : 360
     height: page === "launcher" || page === "clipboard" ? 500
             : page === "dashboard" ? 372 : page === "settings" ? 420
-            : page === "session" ? 330 : page === "notifications" ? 420 : 356
+            : page === "session" ? 330 : page === "notifications" ? 420
+            : page === "glyph" ? 340 : 356
 
     // The shell's views share one engine, so this themes all of them.
     Binding {
@@ -77,6 +79,11 @@ Item {
             anchors.fill: parent
             visible: root.page === "settings"
             mrxIpc: root.mrxIpc
+        }
+        DsGlyphPanel {
+            anchors.fill: parent
+            visible: root.page === "glyph"
+            store: root.store
         }
         DsNotifications {
             anchors.fill: parent

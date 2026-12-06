@@ -282,6 +282,16 @@ public:
     // for this window. The shell's windows are transparent rectangles that hold
     // rounded surfaces, so a shadow would appear as a box behind the whole
     // rectangle. This needs no change to the user's compositor configuration.
+    // Give the keyboard back to whatever is under the pointer; used when a panel
+    // that held the focus slides away.
+    void releaseInputFocus() const {
+        if (!valid_ || !connection_)
+            return;
+        xcb_set_input_focus(connection_, XCB_INPUT_FOCUS_POINTER_ROOT,
+                            XCB_INPUT_FOCUS_POINTER_ROOT, XCB_CURRENT_TIME);
+        xcb_flush(connection_);
+    }
+
     void excludeFromShadow(WId id) const {
         if (!valid_ || !connection_ || !id || atoms_.shadow == XCB_ATOM_NONE)
             return;
@@ -511,6 +521,18 @@ protected:
     }
 };
 
+// Lets an edge panel's QML ask the shell to widen or narrow its window.
+class EdgeHost final : public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    std::function<void(bool)> onWide;
+    Q_INVOKABLE void setWide(bool wide) {
+        if (onWide)
+            onWide(wide);
+    }
+};
+
 class PopupController final : public QObject {
     Q_OBJECT
 public:
@@ -561,8 +583,8 @@ public:
         showPage(monitorName, QStringLiteral("dashboard"), QSize(360, 372));
     }
 
-    // A keyboard request from the WM.
-    void showRequested(const QString &action, const QString &monitorName) {
+    // A keyboard request from the WM, or a button on the edge rail.
+    Q_INVOKABLE void showRequested(const QString &action, const QString &monitorName) {
         if (action == QStringLiteral("launcher"))
             showLauncher(monitorName);
         else if (action == QStringLiteral("dashboard"))
@@ -573,6 +595,8 @@ public:
             showPage(monitorName, action, QSize(420, 500));
         else if (action == QStringLiteral("session"))
             showPage(monitorName, action, QSize(300, 330));
+        else if (action == QStringLiteral("glyph"))
+            showPage(monitorName, action, QSize(360, 340));
         else if (action == QStringLiteral("notifications"))
             showPage(monitorName, action, QSize(360, 420));
         // The control centre is the dashboard: volume, brightness, radios, media.
@@ -860,6 +884,7 @@ int main(int argc, char **argv) {
     QObject::connect(&ipc, &IpcClient::applicationLaunched,
                      popupController, &PopupController::dismissLauncherAfterLaunch);
     ClipboardHistory clipboardHistory;
+    EssentialStore essentialStore;
     QObject::connect(&ipc, &IpcClient::shellRequested,
                      popupController, &PopupController::showRequested);
     QObject::connect(&clipboardHistory, &ClipboardHistory::copied, &popup,
@@ -879,6 +904,8 @@ int main(int argc, char **argv) {
     }
     popup.setResizeMode(QQuickView::SizeRootObjectToView);
     QVariantMap popupOnlyProperties = popupProperties;
+    popupOnlyProperties.insert(QStringLiteral("store"),
+                               QVariant::fromValue(static_cast<QObject *>(&essentialStore)));
     popupOnlyProperties.insert(QStringLiteral("clipboardHistory"),
                                QVariant::fromValue(static_cast<QObject *>(&clipboardHistory)));
     popup.setInitialProperties(popupOnlyProperties);
@@ -1067,7 +1094,6 @@ int main(int argc, char **argv) {
 
     // One desktop-type window per monitor shows the wallpaper chosen in Rust settings.
     QHash<QString, QQuickView *> wallpapers;
-    EssentialStore essentialStore;
     QHash<QString, QRect> monitorRects;
     auto syncWallpapers = [&]() {
         const QString choice = ipc.settings().value(QStringLiteral("appearance")).toMap()
@@ -1218,6 +1244,88 @@ int main(int argc, char **argv) {
         }
     };
 
+    // Panels that slide out from the screen edges: Essential on the left of the
+    // leftmost monitor, the media rail on the right of the rightmost one.
+    QHash<QString, QQuickView *> edges;
+    auto syncEdges = [&]() {
+        if (monitorRects.isEmpty()) {
+            qDeleteAll(edges);
+            edges.clear();
+            return;
+        }
+        QString leftName, rightName;
+        for (auto it = monitorRects.cbegin(); it != monitorRects.cend(); ++it) {
+            if (leftName.isEmpty() || it.value().x() < monitorRects.value(leftName).x())
+                leftName = it.key();
+            if (rightName.isEmpty() || it.value().right() > monitorRects.value(rightName).right())
+                rightName = it.key();
+        }
+        const auto ensure = [&](const QString &side, const QString &monitorName) {
+            const QRect mon = monitorRects.value(monitorName);
+            const bool left = side == QStringLiteral("left");
+            const int panelWidth = left ? 400 : 380;
+            const int top = mon.y() + kPanelHeight;
+            const int height = left ? mon.height() - kPanelHeight : 320;
+            const int y = left ? top : top + (mon.height() - kPanelHeight - height) / 3;
+            const int x = left ? mon.x() : mon.x() + mon.width() - panelWidth;
+            const QRect wide(x, y, panelWidth, height);
+            const QRect narrow(left ? mon.x() : mon.x() + mon.width() - 3, y, 3, height);
+            QQuickView *view = edges.value(side, nullptr);
+            const bool created = !view;
+            if (created) {
+                view = new QQuickView(&engine, nullptr);
+                view->setTitle(QStringLiteral("MRX Edge ") + side);
+                view->setColor(compositingAvailable ? Qt::transparent : QColor("#0b0b0b"));
+                view->setFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool |
+                               Qt::X11BypassWindowManagerHint);
+                view->setResizeMode(QQuickView::SizeRootObjectToView);
+                view->setInitialProperties({
+                    {QStringLiteral("side"), side},
+                    {QStringLiteral("panelWidth"), panelWidth},
+                    {QStringLiteral("mrxIpc"),
+                     QVariant::fromValue(static_cast<QObject *>(&ipc))},
+                    {QStringLiteral("store"),
+                     QVariant::fromValue(static_cast<QObject *>(&essentialStore))},
+                    {QStringLiteral("popupController"),
+                     QVariant::fromValue(static_cast<QObject *>(popupController))},
+                    {QStringLiteral("monitorName"), monitorName},
+                    {QStringLiteral("compositingAvailable"), compositingAvailable}});
+                view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/edge.qml")));
+                if (view->status() == QQuickView::Error || !view->rootObject()) {
+                    qWarning() << "[MRX-EDGE] QML failed" << view->errors();
+                    delete view;
+                    return;
+                }
+                auto *host = new EdgeHost(view);
+                host->onWide = [view, &x11](bool wideRequested) {
+                    view->setProperty("mrxIsWide", wideRequested);
+                    const QRect target =
+                        view->property(wideRequested ? "mrxWide" : "mrxNarrow").toRect();
+                    if (view->geometry() != target)
+                        view->setGeometry(target);
+                    if (!wideRequested && view->isActive())
+                        x11.releaseInputFocus();
+                };
+                view->rootObject()->setProperty("edgeHost", QVariant::fromValue(static_cast<QObject *>(host)));
+                edges.insert(side, view);
+            }
+            view->setProperty("mrxWide", wide);
+            view->setProperty("mrxNarrow", narrow);
+            const bool isWide = view->property("mrxIsWide").toBool();
+            const QRect wanted = isWide ? wide : narrow;
+            if (view->geometry() != wanted)
+                view->setGeometry(wanted);
+            if (created) {
+                view->create();
+                x11.excludeFromShadow(view->winId());
+                view->show();
+                qInfo() << "[MRX-EDGE] shown side=" << side << "monitor=" << monitorName;
+            }
+        };
+        ensure(QStringLiteral("left"), leftName);
+        ensure(QStringLiteral("right"), rightName);
+    };
+
     // Notification cards at the top right of the focused monitor. The window
     // bypasses the WM so it is never tiled or focused.
     QScopedPointer<QQuickView> toasts;
@@ -1352,6 +1460,7 @@ int main(int argc, char **argv) {
         syncPanels();
         syncWallpapers();
         syncDocks();
+        syncEdges();
         syncToasts();
         for (PanelView *panel : panels)
             QTimer::singleShot(0, panel, [panel, updatePanelInputRegion] {
@@ -1360,6 +1469,15 @@ int main(int argc, char **argv) {
     });
     syncPanels();
     syncWallpapers();
+    syncEdges();
+    // Super+A slides the Essential panel out without the pointer.
+    QObject::connect(&ipc, &IpcClient::shellRequested, &app,
+                     [&edges](const QString &action, const QString &) {
+        if (action != QStringLiteral("essential"))
+            return;
+        if (QQuickView *left = edges.value(QStringLiteral("left"), nullptr))
+            QMetaObject::invokeMethod(left->rootObject(), "openNow");
+    });
     syncDocks();
     qInfo() << "[MRX-STARTUP] monitor-aware Qt panel manager started";
     QObject::connect(&popup, &QQuickWindow::frameSwapped, &app,
@@ -1401,4 +1519,6 @@ int main(int argc, char **argv) {
     return eventLoopResult;
 }
 
+// Xlib defines Bool as a macro, which breaks the generated meta-object code.
+#undef Bool
 #include "main.moc"

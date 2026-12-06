@@ -270,7 +270,8 @@ fn stream_ipc_snapshots(
         match probe.read(&mut incoming) {
             Ok(0)=>return Ok(()),
             Ok(_)=>anyhow::bail!("unexpected client data on snapshot subscription"),
-            Err(error) if matches!(error.kind(),std::io::ErrorKind::WouldBlock|std::io::ErrorKind::TimedOut)=>{},
+            // A signal (such as a child exiting) interrupts the read; that is not a disconnect.
+            Err(error) if matches!(error.kind(),std::io::ErrorKind::WouldBlock|std::io::ErrorKind::TimedOut|std::io::ErrorKind::Interrupted)=>{},
             Err(error)=>return Err(error.into()),
         }
     }

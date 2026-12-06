@@ -79,6 +79,15 @@ set_source_files_properties(qml/design/DsGlyph.qml PROPERTIES
 set_source_files_properties(qml/design/DsEssentialApp.qml PROPERTIES
     QT_RESOURCE_ALIAS DsEssentialApp.qml
 )
+set_source_files_properties(qml/design/DsEssentialPanel.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsEssentialPanel.qml
+)
+set_source_files_properties(qml/design/DsRail.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsRail.qml
+)
+set_source_files_properties(qml/design/DsGlyphPanel.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsGlyphPanel.qml
+)
 set_source_files_properties(qml/design/DsSession.qml PROPERTIES
     QT_RESOURCE_ALIAS DsSession.qml
 )
@@ -93,6 +102,9 @@ set_source_files_properties(qml/design/DsAppIcon.qml PROPERTIES
 )
 set_source_files_properties(qml/design/DsDesktopWidgets.qml PROPERTIES
     QT_RESOURCE_ALIAS DsDesktopWidgets.qml
+)
+set_source_files_properties(qml/edge.qml PROPERTIES
+    QT_RESOURCE_ALIAS edge.qml
 )
 set_source_files_properties(qml/lock.qml PROPERTIES
     QT_RESOURCE_ALIAS lock.qml
@@ -124,12 +136,16 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsNotifications.qml
         qml/design/DsGlyph.qml
         qml/design/DsEssentialApp.qml
+        qml/design/DsEssentialPanel.qml
+        qml/design/DsRail.qml
+        qml/design/DsGlyphPanel.qml
         qml/design/DsSession.qml
         qml/design/DsSettings.qml
         qml/design/DsClipboard.qml
         qml/design/DsAppIcon.qml
         qml/splash.qml
         qml/lock.qml
+        qml/edge.qml
         qml/design/DsDesktopWidgets.qml
 )
 

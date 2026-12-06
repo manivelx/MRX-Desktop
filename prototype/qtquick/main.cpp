@@ -67,9 +67,9 @@ void mrxQtMessageHandler(QtMsgType type, const QMessageLogContext &context, cons
 namespace {
 
 constexpr int kPanelHeight = 42;
-constexpr int kDockHeight = 58;
+constexpr int kDockHeight = 44;
 constexpr int kDockGap = 8;
-constexpr int kDockCell = 52;
+constexpr int kDockCell = 40;
 constexpr int kToastWidth = 360;
 constexpr int kToastHeight = 76;
 constexpr int kToastGap = 8;

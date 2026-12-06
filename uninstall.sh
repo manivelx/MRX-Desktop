@@ -20,7 +20,7 @@ restore_latest_backup() {
   echo "Restored pre-existing file: $destination"
 }
 
-rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-compositor" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$SESSION_DIR/mrx.desktop"
+rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-compositor" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$USER_BIN/mrx-brightness" "$SESSION_DIR/mrx.desktop"
 restore_latest_backup "$USER_BIN/mrx-shell"
 restore_latest_backup "$USER_BIN/mrx-wm"
 restore_latest_backup "$USER_BIN/mrxctl"

@@ -152,6 +152,12 @@ private:
 
 int mrxLockMain(int argc, char *argv[]) {
     qputenv("QT_QPA_PLATFORM", "xcb");
+    // An input method (ibus, fcitx) sits between the keyboard and the window and can
+    // swallow or delay keys on a grabbed, override-redirect window. The lock reads
+    // raw key events only.
+    qputenv("QT_IM_MODULE", "none");
+    qputenv("XMODIFIERS", "@im=none");
+    qunsetenv("GTK_IM_MODULE");
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("mrx-lock"));
 

@@ -240,6 +240,7 @@ Item {
 
                 Repeater {
                     model: [
+                        { label: "DWINDLE", value: "dwindle" },
                         { label: "MASTER", value: "master-stack" },
                         { label: "MONO", value: "monocle" },
                         { label: "COLUMNS", value: "columns" }
@@ -247,7 +248,7 @@ Item {
 
                     delegate: DsChip {
                         required property var modelData
-                        width: (324 - 16) / 3
+                        width: (324 - 24) / 4
                         height: 28
                         label: modelData.label
                         selected: systemPage.layoutName === modelData.value

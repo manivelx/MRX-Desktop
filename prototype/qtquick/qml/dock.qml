@@ -38,7 +38,7 @@ Item {
             delegate: Item {
                 id: cell
                 required property var modelData
-                width: 52
+                width: 40
                 height: ListView.view.height
 
                 Accessible.role: Accessible.Button
@@ -47,14 +47,14 @@ Item {
                 Rectangle {
                     id: tile
                     anchors.centerIn: parent
-                    anchors.verticalCenterOffset: -3
-                    width: 40
-                    height: 40
-                    radius: 13
+                    anchors.verticalCenterOffset: -2
+                    width: 30
+                    height: 30
+                    radius: 10
                     color: cell.modelData.focused ? DsTheme.ink
                            : area.containsMouse ? DsTheme.surface3 : DsTheme.surface2
                     opacity: cell.modelData.minimized ? 0.45 : 1
-                    scale: area.containsMouse && !cell.modelData.minimized ? 1.14 : 1
+                    scale: area.containsMouse && !cell.modelData.minimized ? 1.12 : 1
 
                     Behavior on scale {
                         NumberAnimation { duration: DsTheme.motionFast; easing.type: Easing.OutBack }
@@ -63,8 +63,8 @@ Item {
 
                     DsAppIcon {
                         anchors.centerIn: parent
-                        width: 26
-                        height: 26
+                        width: 20
+                        height: 20
                         // The shell resolves the window class through desktop entries.
                         icon: String(cell.modelData.iconName || "")
                         fallback: String(cell.modelData.appClass || cell.modelData.title || "?")
@@ -74,10 +74,10 @@ Item {
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 6
-                    width: cell.modelData.focused ? 14 : 4
-                    height: 3
-                    radius: 2
+                    anchors.bottomMargin: 3
+                    width: cell.modelData.focused ? 10 : 3
+                    height: 2
+                    radius: 1
                     color: cell.modelData.focused ? DsTheme.accent : DsTheme.inkFaint
 
                     Behavior on width {

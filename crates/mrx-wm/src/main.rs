@@ -1541,7 +1541,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
          }
        },
        Action::CycleLayout=>{
-         let order=["master-stack","columns","monocle"];
+         let order=["dwindle","master-stack","columns","monocle"];
          let current=order.iter().position(|name|*name==s.settings.window.layout).unwrap_or(0);
          let next=order[(current+1)%order.len()];
          match apply_setting(&mut s,"window.layout",serde_json::json!(next)) {
@@ -1760,6 +1760,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
                     KeyAction::Launcher=>request_shell(&state,"launcher"),
                     KeyAction::Shell(name)=>request_shell(&state,name),
                     KeyAction::Run(program)=>shortcuts::run(program),
+                    KeyAction::RunArgs(program,args)=>shortcuts::run_args(program,args),
                     KeyAction::Screenshot{region}=>shortcuts::screenshot(region),
                     KeyAction::Lock=>{ last_lock_start=Instant::now(); lock_screen(&mut locker) },
                     KeyAction::Workspace(n)=>{
@@ -2186,7 +2187,7 @@ fn switch_focused_workspace(
 
 fn arrange(conn: &RustConnection, _root: Window, s: &State) {
     use mrx_core::layout::{arrange as calculate, LayoutKind};
-    let layout = LayoutKind::parse(&s.settings.window.layout).unwrap_or(LayoutKind::MasterStack);
+    let layout = LayoutKind::parse(&s.settings.window.layout).unwrap_or(LayoutKind::Dwindle);
     let fallback = s.monitors.iter().find(|m| m.focused).or_else(|| s.monitors.first()).cloned().unwrap_or_default();
     let monitors = if s.monitors.is_empty() { vec![fallback] } else { s.monitors.clone() };
     for monitor in &monitors {

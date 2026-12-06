@@ -45,6 +45,18 @@ pub fn run(program: &'static str) {
     }
 }
 
+/// Like `run`, with fixed arguments.
+pub fn run_args(program: &'static str, args: &'static [&'static str]) {
+    match Command::new(program).args(args).spawn() {
+        Ok(mut child) => {
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+        Err(error) => warn!(program, %error, "could not start the program"),
+    }
+}
+
 fn screenshot_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|home| Path::new(&home).join("Pictures/Screenshots"))
 }

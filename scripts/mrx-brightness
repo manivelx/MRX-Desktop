@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# mrx-brightness up|down: backlight when there is one (laptops), otherwise
+# software dimming through xrandr (desktop monitors with no backlight device).
+set -u
+step=10
+dir="${1:-up}"
+if command -v brightnessctl >/dev/null 2>&1 && brightnessctl -c backlight -m 2>/dev/null | grep -q .; then
+  [[ "$dir" == up ]] && brightnessctl -q -c backlight set "${step}%+" || brightnessctl -q -c backlight set "${step}%-"
+  exit 0
+fi
+command -v xrandr >/dev/null 2>&1 || exit 1
+state="${XDG_RUNTIME_DIR:-/tmp}/mrx-brightness"
+level="$(cat "$state" 2>/dev/null || echo 100)"
+[[ "$dir" == up ]] && level=$((level + step)) || level=$((level - step))
+((level > 100)) && level=100
+((level < 20)) && level=20
+echo "$level" >"$state"
+value="$(awk -v l="$level" 'BEGIN{printf "%.2f", l/100}')"
+for output in $(xrandr --query | awk '/ connected/{print $1}'); do
+  xrandr --output "$output" --brightness "$value"
+done

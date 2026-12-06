@@ -628,7 +628,7 @@ PY
     cat "$MRX_CONFIG_HOME/settings.toml" >&2 2>/dev/null || true
     return 1
 }
-xdotool mousemove --window "$popup_id" 282 242 click 1
+xdotool mousemove --window "$popup_id" 298 242 click 1
 wait_for_layout columns
 "$ctl" snapshot >"$runtime/layout-snapshot.json"
 python3 - "$runtime/layout-snapshot.json" <<'PY'
@@ -639,7 +639,7 @@ snapshot = response.get("snapshot", response)
 assert snapshot["settings"]["window"]["layout"] == "columns", snapshot["settings"]
 print("PASS: System Center Columns action updates Rust settings and snapshot state")
 PY
-xdotool mousemove --window "$popup_id" 78 242 click 1
+xdotool mousemove --window "$popup_id" 132 242 click 1
 wait_for_layout master-stack
 echo "PASS: System Center can restore the master-stack layout"
 

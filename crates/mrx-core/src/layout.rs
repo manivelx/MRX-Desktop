@@ -11,6 +11,8 @@ pub struct Rect {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LayoutKind {
+    /// Every new window halves the space of the last one, alternating across and down.
+    Dwindle,
     MasterStack,
     Columns,
     Monocle,
@@ -19,6 +21,7 @@ pub enum LayoutKind {
 impl LayoutKind {
     pub fn parse(value: &str) -> Option<Self> {
         match value {
+            "dwindle" => Some(Self::Dwindle),
             "master-stack" => Some(Self::MasterStack),
             "columns" => Some(Self::Columns),
             "monocle" => Some(Self::Monocle),
@@ -51,6 +54,30 @@ pub fn arrange(
     }
 
     match layout {
+        LayoutKind::Dwindle => {
+            let mut out: Vec<Rect> = Vec::with_capacity(count);
+            let mut rest = Rect { x: inner_x, y: inner_y, width: inner_w, height: inner_h };
+            for i in 0..count {
+                if i == count - 1 {
+                    out.push(rest);
+                    break;
+                }
+                if i % 2 == 0 && rest.width > g + 1 {
+                    // Split across: this window takes the left half.
+                    let w = ((rest.width - g) / 2).max(1);
+                    out.push(Rect { width: w, ..rest });
+                    rest = Rect { x: rest.x + (w + g) as i32, width: rest.width.saturating_sub(w + g).max(1), ..rest };
+                } else if rest.height > g + 1 {
+                    // Split down: this window takes the top half.
+                    let h = ((rest.height - g) / 2).max(1);
+                    out.push(Rect { height: h, ..rest });
+                    rest = Rect { y: rest.y + (h + g) as i32, height: rest.height.saturating_sub(h + g).max(1), ..rest };
+                } else {
+                    out.push(rest);
+                }
+            }
+            out
+        }
         LayoutKind::MasterStack => {
             let ratio = if master_ratio.is_finite() { master_ratio.clamp(0.2, 0.8) } else { 0.58 };
             let column_gap = g.min(inner_w.saturating_sub(1));
@@ -88,6 +115,26 @@ pub fn arrange(
 mod tests {
     use super::*;
     fn area() -> Rect { Rect { x: 0, y: 0, width: 1920, height: 1080 } }
+
+    #[test]
+    fn dwindle_halves_the_remaining_space_each_time() {
+        let two = arrange(area(), 2, LayoutKind::Dwindle, 0.5, 0);
+        assert_eq!(two[0].width, 960);
+        assert_eq!(two[1].width, 960);
+        let three = arrange(area(), 3, LayoutKind::Dwindle, 0.5, 0);
+        assert_eq!((three[1].height, three[2].height), (540, 540));
+        assert_eq!(three[1].width, three[2].width);
+        // Nothing overlaps and everything stays inside the area.
+        let many = arrange(area(), 7, LayoutKind::Dwindle, 0.5, 8);
+        for (i, a) in many.iter().enumerate() {
+            assert!(a.x >= 0 && a.y >= 0 && a.x as u32 + a.width <= 1920 && a.y as u32 + a.height <= 1080);
+            for b in many.iter().skip(i + 1) {
+                let apart = a.x as i64 + a.width as i64 <= b.x as i64 || b.x as i64 + b.width as i64 <= a.x as i64
+                    || a.y as i64 + a.height as i64 <= b.y as i64 || b.y as i64 + b.height as i64 <= a.y as i64;
+                assert!(apart, "{a:?} overlaps {b:?}");
+            }
+        }
+    }
 
     #[test]
     fn empty_workspace_has_no_rectangles() {

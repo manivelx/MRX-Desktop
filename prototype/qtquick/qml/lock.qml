@@ -124,6 +124,8 @@ Rectangle {
     }
 
     Keys.onPressed: event => {
+        if (Qt.application.arguments.indexOf("--debug-keys") >= 0)
+            console.log("mrx-lock key", event.key, JSON.stringify(event.text), event.isAutoRepeat)
         if (!root.primary || locker.busy)
             return
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {

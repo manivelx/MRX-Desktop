@@ -52,6 +52,7 @@ install -m755 "$ROOT/scripts/hardware-report.sh" "$STAGE/scripts/hardware-report
 install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$STAGE/scripts/mrx-diagnose.sh"
 install -m755 "$ROOT/scripts/hardware-check.sh" "$STAGE/scripts/hardware-check.sh"
 install -m755 "$ROOT/scripts/mrx-update" "$STAGE/scripts/mrx-update"
+install -m755 "$ROOT/scripts/mrx-brightness" "$STAGE/scripts/mrx-brightness"
 mkdir -p "$STAGE/session/systemd"
 install -m644 "$ROOT/session/systemd/mrx-update.service" "$STAGE/session/systemd/mrx-update.service"
 install -m644 "$ROOT/session/systemd/mrx-update.timer" "$STAGE/session/systemd/mrx-update.timer"

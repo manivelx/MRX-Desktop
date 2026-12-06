@@ -120,9 +120,9 @@ impl Default for WorkspaceSettings {
 impl Default for WindowSettings {
     fn default() -> Self {
         Self {
-            layout: "master-stack".into(),
+            layout: "dwindle".into(),
             focus_follows_pointer: true,
-            master_ratio: 0.58,
+            master_ratio: 0.5,
             floating_modifier: "super".into(),
         }
     }
@@ -236,7 +236,7 @@ impl Settings {
             "workspace animation duration cannot exceed 2000 ms"
         );
         anyhow::ensure!(
-            matches!(self.window.layout.as_str(), "master-stack" | "monocle" | "columns"),
+            matches!(self.window.layout.as_str(), "dwindle" | "master-stack" | "monocle" | "columns"),
             "unsupported layout: {}",
             self.window.layout
         );

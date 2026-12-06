@@ -25,6 +25,19 @@ const KEYSYM_LEFT: u32 = 0xff51;
 const KEYSYM_RIGHT: u32 = 0xff53;
 const KEYSYM_PRINT: u32 = 0xff61;
 const KEYSYM_SPACE: u32 = 0x20;
+const KEYSYM_UP: u32 = 0xff52;
+const KEYSYM_DOWN: u32 = 0xff54;
+const XF86_VOLUME_DOWN: u32 = 0x1008_ff11;
+const XF86_MUTE: u32 = 0x1008_ff12;
+const XF86_VOLUME_UP: u32 = 0x1008_ff13;
+const XF86_BRIGHTNESS_UP: u32 = 0x1008_ff02;
+const XF86_BRIGHTNESS_DOWN: u32 = 0x1008_ff03;
+
+const VOLUME_UP: KeyAction = KeyAction::RunArgs("wpctl", &["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"]);
+const VOLUME_DOWN: KeyAction = KeyAction::RunArgs("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]);
+const VOLUME_MUTE: KeyAction = KeyAction::RunArgs("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+const BRIGHTNESS_UP: KeyAction = KeyAction::RunArgs("mrx-brightness", &["up"]);
+const BRIGHTNESS_DOWN: KeyAction = KeyAction::RunArgs("mrx-brightness", &["down"]);
 
 /// What a key combination does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +53,8 @@ pub enum KeyAction {
     Shell(&'static str),
     /// Start a program by name, without a shell.
     Run(&'static str),
+    /// Start a program with fixed arguments, without a shell.
+    RunArgs(&'static str, &'static [&'static str]),
     Workspace(u32),
     MoveToWorkspace(u32),
     WorkspaceStep(i32),
@@ -78,6 +93,20 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(letter('l'), SUPER, Lock),
         bind(letter('q'), SUPER, CloseWindow),
         bind(letter('k'), SUPER, Run("kate")),
+        bind(letter('w'), SUPER, Run("firefox")),
+        bind(letter('o'), SUPER, Run("chromium")),
+        bind(letter('e'), SUPER, Run("thunar")),
+        // Media keys. Many keyboards send these for Fn plus the arrow keys; Super+Alt
+        // plus the arrows does the same where the Fn key is invisible to the system.
+        bind(XF86_VOLUME_UP, 0, VOLUME_UP),
+        bind(XF86_VOLUME_DOWN, 0, VOLUME_DOWN),
+        bind(XF86_MUTE, 0, VOLUME_MUTE),
+        bind(XF86_BRIGHTNESS_UP, 0, BRIGHTNESS_UP),
+        bind(XF86_BRIGHTNESS_DOWN, 0, BRIGHTNESS_DOWN),
+        bind(KEYSYM_RIGHT, SUPER | ALT, VOLUME_UP),
+        bind(KEYSYM_LEFT, SUPER | ALT, VOLUME_DOWN),
+        bind(KEYSYM_UP, SUPER | ALT, BRIGHTNESS_UP),
+        bind(KEYSYM_DOWN, SUPER | ALT, BRIGHTNESS_DOWN),
         bind(letter('d'), SUPER, Shell("dashboard")),
         bind(letter('v'), SUPER, Shell("clipboard")),
         bind(letter('x'), SUPER, Shell("session")),
@@ -197,17 +226,24 @@ impl Keymap {
 #[derive(Debug, Default)]
 pub struct SuperTap {
     pressed_at: Option<Instant>,
+    last_release: Option<Instant>,
     clean: bool,
 }
 
 impl SuperTap {
-    const LIMIT: Duration = Duration::from_millis(600);
+    const LIMIT: Duration = Duration::from_millis(350);
+    /// X delivers key auto-repeat as a release followed at once by a press.
+    const REPEAT_GAP: Duration = Duration::from_millis(25);
 
     pub fn press(&mut self, now: Instant) {
         // A repeat of the held key must not restart the timer.
         if self.pressed_at.is_none() {
+            let repeating = self
+                .last_release
+                .is_some_and(|at| now.saturating_duration_since(at) <= Self::REPEAT_GAP);
             self.pressed_at = Some(now);
-            self.clean = true;
+            // A held key is a modifier, never a tap.
+            self.clean = !repeating;
         }
     }
 
@@ -223,6 +259,7 @@ impl SuperTap {
             .is_some_and(|at| self.clean && now.saturating_duration_since(at) <= Self::LIMIT);
         self.pressed_at = None;
         self.clean = false;
+        self.last_release = Some(now);
         tap
     }
 }
@@ -243,6 +280,22 @@ mod tests {
         set(10, '1' as u32, '!' as u32);
         set(133, KEYSYM_SUPER_L, 0);
         (8, 2, rows)
+    }
+
+    #[test]
+    fn held_super_with_auto_repeat_is_never_a_tap() {
+        let start = Instant::now();
+        let mut tap = SuperTap::default();
+        tap.press(start);
+        // Auto-repeat after the initial delay: release then press 1 ms apart.
+        for i in 0..10u64 {
+            let at = start + Duration::from_millis(300 + i * 30);
+            let released = tap.release(at);
+            if i > 0 {
+                assert!(!released, "repeat {i} counted as a tap");
+            }
+            tap.press(at + Duration::from_millis(1));
+        }
     }
 
     #[test]

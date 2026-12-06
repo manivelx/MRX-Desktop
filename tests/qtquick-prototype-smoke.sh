@@ -1251,6 +1251,9 @@ if grep -Fq "[MRX-POPUP] grabs pointer=" "$qt_log"; then
     echo "Utility fallback must not attempt popup pointer/keyboard grabs" >&2
     exit 1
 fi
+# The popup is dismissed only after it has been active, so make sure it was.
+xdotool windowfocus --sync "$utility_popup_id" 2>/dev/null || true
+sleep 0.5
 xdotool windowfocus --sync "$probe_id"
 wait_for_log "[MRX-POPUP] dismissed= focus-out"
 if xdotool search --onlyvisible --name "^MRX Qt Quick Prototype Popup$" >/dev/null 2>&1; then

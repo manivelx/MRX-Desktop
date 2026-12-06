@@ -19,6 +19,37 @@ Item {
         ? Qt.rgba(DsTheme.surface.r, DsTheme.surface.g, DsTheme.surface.b, 0.93)
         : DsTheme.surface
 
+    // Workspaces are shown with kanji numerals, as in the reference.
+    function numeral(name) {
+        const kanji = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+        const n = parseInt(name)
+        return n >= 1 && n <= 10 ? kanji[n - 1] : name
+    }
+    readonly property var sys: mrxIpc.system
+
+    component Stat: Row {
+        id: stat
+        property string icon: ""
+        property string value: ""
+        property bool alert: false
+        visible: value !== ""
+        spacing: 4
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        DsIcon {
+            anchors.verticalCenter: parent.verticalCenter
+            size: 11
+            name: stat.icon
+            color: stat.alert ? DsTheme.accent : DsTheme.inkDim
+        }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: stat.value
+            color: stat.alert ? DsTheme.accent : DsTheme.ink
+            font.family: DsTheme.monoFamily
+            font.pixelSize: 10
+        }
+    }
+
     component Island: Rectangle {
         objectName: "mrxSurface"
         y: 6
@@ -80,7 +111,7 @@ Item {
                     Text {
                         id: chipLabel
                         anchors.centerIn: parent
-                        text: chip.modelData.name
+                        text: root.numeral(chip.modelData.name)
                         color: chip.modelData.active || chip.modelData.windows > 0
                                ? DsTheme.ink : DsTheme.inkFaint
                         font.pixelSize: DsTheme.textSmall
@@ -157,7 +188,60 @@ Item {
         }
     }
 
-    // Hardware readings from the reference are absent: MRX has no backend for them yet.
+    Timer {
+        interval: 5000
+        running: root.mrxIpc.connected
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.mrxIpc.refreshSystem()
+    }
+
+    // Live readings; each one hides itself when the backend has no value.
+    Island {
+        id: statusIsland
+        x: root.width - 10 - 110 - 6 - width
+        width: statusRow.width + 22
+        Accessible.role: Accessible.Button
+        Accessible.name: "Control centre"
+
+        Row {
+            id: statusRow
+            anchors.centerIn: parent
+            spacing: 12
+            Stat {
+                icon: "chart"
+                value: root.sys.cpu_percent !== undefined ? root.sys.cpu_percent + "%" : ""
+                alert: root.sys.cpu_percent >= 90
+            }
+            Stat {
+                icon: "panel"
+                value: root.sys.memory_percent !== undefined ? root.sys.memory_percent + "%" : ""
+                alert: root.sys.memory_percent >= 90
+            }
+            Stat {
+                icon: root.sys.muted ? "mute" : "speaker"
+                value: root.sys.volume_percent !== undefined
+                       ? (root.sys.muted ? "MUTE" : root.sys.volume_percent + "%") : ""
+                alert: root.sys.muted === true
+            }
+            Stat {
+                icon: "wifi"
+                value: root.sys.wifi_enabled === true ? "ON" : root.sys.wifi_enabled === false ? "OFF" : ""
+            }
+            Stat {
+                icon: root.mrxIpc.doNotDisturb ? "bell-off" : "bell"
+                value: root.mrxIpc.doNotDisturb ? "DND" : ""
+                alert: true
+            }
+        }
+        MouseArea {
+            objectName: "mrxControlInput"
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.popupController.showRequested("control", root.monitorName)
+        }
+    }
+
     Island {
         x: root.width - width - 10
         width: 110

@@ -975,6 +975,7 @@ int main(int argc, char **argv) {
             const QString name = parentItem->objectName();
             if ((name == QStringLiteral("mrxWorkspaceInput") ||
                  name == QStringLiteral("mrxSystemInput") ||
+                 name == QStringLiteral("mrxControlInput") ||
                  name == QStringLiteral("mrxLauncherInput") ||
                  name == QStringLiteral("mrxDashboardInput")) && parentItem->isVisible()) {
                 const QRectF sceneRect = parentItem->mapRectToScene(parentItem->boundingRect());

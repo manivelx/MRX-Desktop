@@ -1240,6 +1240,20 @@ int main(int argc, char **argv) {
                 delete panel;
                 return nullptr;
             }
+            // Islands grow and shrink (now playing, workspaces): keep the shape in step.
+            auto *shapeTimer = new QTimer(panel);
+            shapeTimer->setInterval(400);
+            QObject::connect(shapeTimer, &QTimer::timeout, panel, [panel, &x11, last = QVector<QRect>()]() mutable {
+                const QVector<Surface> now = collectSurfaces(panel);
+                QVector<QRect> rects;
+                for (const Surface &surface : now)
+                    rects.append(surface.rect);
+                if (rects == last || !panel->isVisible())
+                    return;
+                last = rects;
+                x11.setSurfaceShape(panel->winId(), now);
+            });
+            shapeTimer->start();
         }
         qInfo() << "[MRX-STARTUP] panel native window created monitor="
                 << monitorName << "geometry=" << geometry;

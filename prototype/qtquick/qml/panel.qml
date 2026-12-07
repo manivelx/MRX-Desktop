@@ -119,7 +119,45 @@ Item {
 
     Island {
         x: 10
-        width: workspaces.width + 16
+        width: workspaces.width + 16 + (nowPlaying.visible ? nowPlaying.width + 12 : 0)
+
+        // What is playing, as in the reference bar: a play/pause glyph (red while
+        // playing) and the title. Click toggles playback, right click skips.
+        Item {
+            id: nowPlaying
+            readonly property var media: root.sys.media || null
+            visible: media !== null
+            x: workspaces.x + workspaces.width + 12
+            width: 136
+            height: parent.height
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                DsIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: 12
+                    name: nowPlaying.media && nowPlaying.media.playing ? "play" : "pause"
+                    color: nowPlaying.media && nowPlaying.media.playing ? DsTheme.accent : DsTheme.inkDim
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 112
+                    text: nowPlaying.media ? (nowPlaying.media.title || "Unknown") : ""
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: DsTheme.inkDim
+                    font.pixelSize: DsTheme.textSmall
+                }
+            }
+            MouseArea {
+                objectName: "mrxMediaInput"
+                anchors.fill: parent
+                anchors.margins: -4
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: mouse => root.mrxIpc.control(mouse.button === Qt.RightButton ? "next_track" : "play_pause")
+            }
+        }
 
         // One underline that slides; it lives outside the delegates, which are
         // recreated on every snapshot.

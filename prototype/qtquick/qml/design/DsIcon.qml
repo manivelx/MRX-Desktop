@@ -113,6 +113,20 @@ Item {
                 line([6, 19, 6, 12]); line([12, 19, 12, 5]); line([18, 19, 18, 9]); break
             case "panel":
                 round(3.5, 5, 17, 14, 3); line([8, 16, 16, 16]); break
+            case "essential":
+                round(8.5, 3.5, 7, 17, 3.5); dot(12, 8, 0.9); break
+            case "clipboard":
+                round(5.5, 5, 13, 16, 2); round(9, 3, 6, 4, 1.5); line([8.5, 11, 15.5, 11]); line([8.5, 14.5, 13.5, 14.5]); break
+            case "glyph":
+                for (let gx = 0; gx < 3; gx++) for (let gy = 0; gy < 3; gy++) dot(6.5 + gx * 5.5, 6.5 + gy * 5.5, 1.3); break
+            case "play":
+                line([8, 5.5, 18.5, 12]); line([18.5, 12, 8, 18.5]); line([8, 18.5, 8, 5.5]); break
+            case "pause":
+                line([9, 6, 9, 18]); line([15, 6, 15, 18]); break
+            case "next":
+                line([6, 6, 14, 12]); line([14, 12, 6, 18]); line([6, 18, 6, 6]); line([17.5, 6, 17.5, 18]); break
+            case "prev":
+                line([18, 6, 10, 12]); line([10, 12, 18, 18]); line([18, 18, 18, 6]); line([6.5, 6, 6.5, 18]); break
             case "cpu":
                 round(6.5, 6.5, 11, 11, 2.5); round(9.5, 9.5, 5, 5, 1)
                 line([9.5, 3, 9.5, 6.5]); line([14.5, 3, 14.5, 6.5]); line([9.5, 17.5, 9.5, 21]); line([14.5, 17.5, 14.5, 21])

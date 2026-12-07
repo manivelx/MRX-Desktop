@@ -36,11 +36,38 @@ Item {
         radius: DsTheme.radiusChip
         color: DsTheme.surface2
 
-        Column {
+        Rectangle {
+            id: cover
             x: 14
             y: 14
-            width: parent.width - 28
-            spacing: 2
+            width: 64
+            height: 64
+            radius: 12
+            color: DsTheme.surface3
+            clip: true
+            DsIcon {
+                anchors.centerIn: parent
+                size: 22
+                name: "speaker"
+                color: DsTheme.inkFaint
+                visible: art.status !== Image.Ready
+            }
+            Image {
+                id: art
+                anchors.fill: parent
+                source: root.media && root.media.art_url ? root.media.art_url : ""
+                asynchronous: true
+                cache: true
+                fillMode: Image.PreserveAspectCrop
+                sourceSize: Qt.size(128, 128)
+                visible: status === Image.Ready
+            }
+        }
+        Column {
+            x: 90
+            y: 18
+            width: parent.width - 90 - 14
+            spacing: 3
             Text {
                 width: parent.width
                 text: root.media ? (root.media.title || "Unknown") : "Nothing playing"
@@ -61,16 +88,37 @@ Item {
         }
         Row {
             x: 14
-            y: 62
+            y: 92
             spacing: 8
-            DsChip { width: 34; height: 34; label: "‹‹"; onClicked: root.mrxIpc.control("previous_track") }
-            DsChip {
-                width: 40; height: 34
-                label: root.media && root.media.playing ? "❚❚" : "▶"
-                selected: true
-                onClicked: root.mrxIpc.control("play_pause")
+            Repeater {
+                model: [
+                    { icon: "prev", cmd: "previous_track", wide: false },
+                    { icon: root.media && root.media.playing ? "pause" : "play", cmd: "play_pause", wide: true },
+                    { icon: "next", cmd: "next_track", wide: false }
+                ]
+                delegate: Rectangle {
+                    id: transport
+                    required property var modelData
+                    width: modelData.wide ? 48 : 38
+                    height: 36
+                    radius: 18
+                    color: modelData.wide ? DsTheme.ink : (transportArea.containsMouse ? DsTheme.surface3 : DsTheme.surface)
+                    Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
+                    DsIcon {
+                        anchors.centerIn: parent
+                        size: 16
+                        name: transport.modelData.icon
+                        color: transport.modelData.wide ? DsTheme.surface : DsTheme.ink
+                    }
+                    MouseArea {
+                        id: transportArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.mrxIpc.control(transport.modelData.cmd)
+                    }
+                }
             }
-            DsChip { width: 34; height: 34; label: "››"; onClicked: root.mrxIpc.control("next_track") }
         }
         DsGlyph {
             x: 12
@@ -89,12 +137,12 @@ Item {
         spacing: 12
         Repeater {
             model: [
-                { letter: "A", action: "essential", name: "Essential" },
-                { letter: "N", action: "notifications", name: "Alerts" },
-                { letter: "V", action: "clipboard", name: "Clipboard" },
-                { letter: "G", action: "glyph", name: "Glyph" },
-                { letter: "C", action: "control", name: "Control" },
-                { letter: "S", action: "settings", name: "Settings" }
+                { icon: "essential", action: "essential", name: "Essential" },
+                { icon: "bell", action: "notifications", name: "Alerts" },
+                { icon: "clipboard", action: "clipboard", name: "Clipboard" },
+                { icon: "glyph", action: "glyph", name: "Glyph" },
+                { icon: "sun", action: "control", name: "Control" },
+                { icon: "gear", action: "settings", name: "Settings" }
             ]
             delegate: Rectangle {
                 id: button
@@ -106,12 +154,11 @@ Item {
                 Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.name
-                Text {
+                DsIcon {
                     anchors.centerIn: parent
-                    text: button.modelData.letter
-                    color: DsTheme.ink
-                    font.pixelSize: DsTheme.textSmall
-                    font.weight: Font.DemiBold
+                    size: 17
+                    name: button.modelData.icon
+                    color: area.containsMouse ? DsTheme.accent : DsTheme.ink
                 }
                 MouseArea {
                     id: area

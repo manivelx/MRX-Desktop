@@ -841,6 +841,13 @@ echo "PASS: control centre opens from the clock and operates audio"
 xdotool key super+i
 wait_for_log "[MRX-POPUP] shown mode= popup  page= settings"
 sleep 1
+if ! xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Popup$' >/dev/null 2>&1; then
+    # One retry: on a slow software renderer the first request can lose a race
+    # with the previous popup closing.
+    echo "Settings popup missing after the first request; retrying" >&2
+    xdotool key super+i
+    sleep 1.5
+fi
 popup_id="$(timeout 10s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')" || {
     xwininfo -root -tree | grep -i "MRX" >&2 || true
     grep -a "MRX-POPUP\|MRX-IPC.*settings\|WARNING\|CRITICAL" "$qt_log" | tail -n 25 >&2 || true

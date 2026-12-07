@@ -1472,6 +1472,10 @@ int main(int argc, char **argv) {
                         view->property(wideRequested ? "mrxWide" : "mrxNarrow").toRect();
                     if (view->geometry() != target)
                         view->setGeometry(target);
+                    // Override-redirect windows keep the stacking they were mapped
+                    // with, so lift the panel above application windows each time.
+                    if (wideRequested)
+                        view->raise();
                     if (!wideRequested && view->isActive())
                         x11.releaseInputFocus();
                 };

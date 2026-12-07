@@ -220,14 +220,16 @@ Item {
 
     // Header: clock, seconds and the date.
     DsDotText {
+        id: clockDots
         x: 16
         y: 14
         pitch: 3
         text: Qt.formatTime(root.now, "HH:mm")
     }
     Text {
-        x: 16 + 5 * 3 * 5.6 + 6
-        y: 40
+        // Beside the time, on its baseline.
+        x: clockDots.x + clockDots.width + 6
+        y: clockDots.y + clockDots.height - height
         text: Qt.formatTime(root.now, "ss")
         color: DsTheme.inkDim
         font.family: root.mono

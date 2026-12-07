@@ -9,6 +9,7 @@ Item {
     property int panelWidth: 400
     property var mrxIpc: null
     property var store: null
+    property var tools: null
     property var popupController: null
     property string monitorName: ""
     property bool compositingAvailable: true
@@ -92,7 +93,7 @@ Item {
     }
     Component {
         id: essential
-        DsEssentialPanel { store: root.store }
+        DsEssentialPanel { store: root.store; tools: root.tools }
     }
     Component {
         id: rail

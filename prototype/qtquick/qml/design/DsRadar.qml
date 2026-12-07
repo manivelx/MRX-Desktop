@@ -56,7 +56,7 @@ Item {
         anchors.fill: parent
         visible: root.running
         opacity: root.running ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 250 } }
+        Behavior on opacity { NumberAnimation { duration: 150 } }
         Canvas {
             anchors.fill: parent
             onPaint: {
@@ -83,7 +83,7 @@ Item {
         RotationAnimator on rotation {
             from: 0
             to: 360
-            duration: 2600
+            duration: 1800
             loops: Animation.Infinite
             running: root.running && root.visible
         }
@@ -106,7 +106,7 @@ Item {
             height: 14
             scale: 0
             Component.onCompleted: scale = 1
-            Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack } }
+            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
 
             Rectangle {
                 id: ping
@@ -129,8 +129,8 @@ Item {
                     running: root.running && root.visible
                     loops: Animation.Infinite
                     ParallelAnimation {
-                        NumberAnimation { target: ring; property: "scale"; from: 1; to: 2.4; duration: 1400 }
-                        NumberAnimation { target: ring; property: "opacity"; from: 0.8; to: 0; duration: 1400 }
+                        NumberAnimation { target: ring; property: "scale"; from: 1; to: 2.4; duration: 900 }
+                        NumberAnimation { target: ring; property: "opacity"; from: 0.8; to: 0; duration: 900 }
                     }
                     PauseAnimation { duration: 400 + (root.hash(blip.modelData.name) % 900) }
                 }

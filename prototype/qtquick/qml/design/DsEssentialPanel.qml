@@ -7,6 +7,9 @@ import MRX.Probe 1.0
 Item {
     id: root
     required property var store
+    property var tools: null
+    property var shots: []
+    onTabChanged: if (tab === 2 && tools) shots = tools.screenshots(30)
     property int tab: 0        // 0 space, 1 apps
     property int appsTab: 0    // 0 yours, 1 presets
     property int expandedId: 0
@@ -24,13 +27,13 @@ Item {
         x: 14
         y: 20
         pitch: 2.6
-        text: root.tab === 0 ? "ESSENTIAL SPACE" : "ESSENTIAL APPS"
+        text: root.tab === 0 ? "ESSENTIAL SPACE" : (root.tab === 2 ? "SCREENSHOTS" : "ESSENTIAL APPS")
     }
     Text {
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 24
-        text: root.tab === 0 ? root.store.notes.length + " SAVED" : root.store.apps.length + " BUILT"
+        text: root.tab === 0 ? root.store.notes.length + " SAVED" : (root.tab === 2 ? root.shots.length + " SHOTS" : root.store.apps.length + " BUILT")
         color: DsTheme.inkDim
         font.pixelSize: DsTheme.textMicro
         font.letterSpacing: 1.6
@@ -48,7 +51,11 @@ Item {
             width: 76; height: 30; label: "APPS"; selected: root.tab === 1
             onClicked: { root.tab = 1; input.text = "" }
         }
-        Item { width: 12; height: 1 }
+        DsChip {
+            width: 76; height: 30; label: "SHOTS"; selected: root.tab === 2
+            onClicked: { root.tab = 2; input.text = "" }
+        }
+        Item { width: 12; height: 1; visible: root.tab === 1 }
         DsChip {
             visible: root.tab === 1
             width: 66; height: 30; label: "YOURS"; selected: root.appsTab === 0
@@ -112,6 +119,68 @@ Item {
             anchors.centerIn: parent
             visible: notesList.count === 0
             text: input.text.length > 0 ? "NOTHING MATCHES" : "CAPTURE YOUR FIRST THOUGHT"
+            color: DsTheme.inkFaint
+            font.pixelSize: DsTheme.textSmall
+            font.letterSpacing: 2
+        }
+    }
+
+    // SHOTS: recent screenshots. Drag one out to drop it into any app, click to open.
+    Flickable {
+        id: shotsView
+        visible: root.tab === 2
+        x: 14
+        y: 100
+        width: parent.width - 28
+        height: parent.height - 100 - 70
+        contentHeight: shotsGrid.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Grid {
+            id: shotsGrid
+            columns: 3
+            spacing: 8
+            Repeater {
+                model: root.shots
+                delegate: Item {
+                    id: shot
+                    required property var modelData
+                    width: (shotsView.width - 16) / 3
+                    height: width * 0.66
+                    Rectangle {
+                        id: card
+                        width: shot.width
+                        height: shot.height
+                        radius: 10
+                        color: DsTheme.surface2
+                        clip: true
+                        Drag.active: shotMouse.drag.active
+                        Drag.dragType: Drag.Automatic
+                        Drag.supportedActions: Qt.CopyAction
+                        Drag.mimeData: ({ "text/uri-list": shot.modelData.url })
+                        Image {
+                            anchors.fill: parent
+                            source: shot.modelData.url
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize: Qt.size(240, 160)
+                        }
+                        MouseArea {
+                            id: shotMouse
+                            anchors.fill: parent
+                            drag.target: card
+                            cursorShape: Qt.OpenHandCursor
+                            onClicked: Qt.openUrlExternally(shot.modelData.url)
+                            onReleased: { card.x = 0; card.y = 0 }
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            anchors.centerIn: parent
+            visible: root.shots.length === 0
+            text: "NO SCREENSHOTS YET"
             color: DsTheme.inkFaint
             font.pixelSize: DsTheme.textSmall
             font.letterSpacing: 2

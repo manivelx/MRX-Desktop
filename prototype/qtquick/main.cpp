@@ -1557,6 +1557,7 @@ int main(int argc, char **argv) {
                     {QStringLiteral("popupController"),
                      QVariant::fromValue(static_cast<QObject *>(popupController))},
                     {QStringLiteral("monitorName"), monitorName},
+                    {QStringLiteral("tools"), QVariant::fromValue(static_cast<QObject *>(&systemTools))},
                     {QStringLiteral("compositingAvailable"), compositingAvailable}});
                 view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/edge.qml")));
                 if (view->status() == QQuickView::Error || !view->rootObject()) {

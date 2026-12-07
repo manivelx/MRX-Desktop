@@ -131,6 +131,22 @@ public:
 
     // Cheap check of what is connected right now (Bluetooth devices and the Wi-Fi
     // network). The panels call it often so a link made elsewhere shows up at once.
+    // The newest screenshots in ~/Pictures/Screenshots, as file URLs.
+    Q_INVOKABLE QVariantList screenshots(int limit = 30) const {
+        const QDir dir(QDir::homePath() + QStringLiteral("/Pictures/Screenshots"));
+        QVariantList out;
+        const QFileInfoList files = dir.entryInfoList({QStringLiteral("*.png"), QStringLiteral("*.jpg")},
+                                                      QDir::Files, QDir::Time);
+        for (const QFileInfo &file : files) {
+            if (out.size() >= limit)
+                break;
+            out.append(QVariantMap{{QStringLiteral("url"), QUrl::fromLocalFile(file.absoluteFilePath()).toString()},
+                                   {QStringLiteral("name"), file.fileName()},
+                                   {QStringLiteral("modified"), file.lastModified().toSecsSinceEpoch()}});
+        }
+        return out;
+    }
+
     Q_INVOKABLE void refreshLinks() {
         capture(QStringLiteral("bluetoothctl"), {QStringLiteral("devices"), QStringLiteral("Connected")},
                 [this](const QString &out) {

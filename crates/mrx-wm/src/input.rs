@@ -94,6 +94,7 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(letter('q'), SUPER, CloseWindow),
         bind(letter('k'), SUPER, Run("kate")),
         bind(letter('w'), SUPER, Run("firefox")),
+        bind(letter('d'), SUPER, Run("kdeconnect-app")),
         bind(letter('o'), SUPER, Run("chromium")),
         bind(letter('e'), SUPER, Run("thunar")),
         // Media keys. Many keyboards send these for Fn plus the arrow keys; Super+Alt
@@ -107,7 +108,7 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(KEYSYM_LEFT, SUPER | ALT, VOLUME_DOWN),
         bind(KEYSYM_UP, SUPER | ALT, BRIGHTNESS_UP),
         bind(KEYSYM_DOWN, SUPER | ALT, BRIGHTNESS_DOWN),
-        bind(letter('d'), SUPER, Shell("dashboard")),
+        bind(letter('c'), SUPER, Shell("dashboard")),
         bind(letter('v'), SUPER, Shell("clipboard")),
         bind(letter('x'), SUPER, Shell("session")),
         bind(letter('a'), SUPER, Shell("essential")),

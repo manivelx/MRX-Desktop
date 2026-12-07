@@ -1195,7 +1195,10 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
      let fullscreen=existing_states.contains(&net_wm_state_fullscreen);
      let maximized_horz=existing_states.contains(&net_wm_state_maximized_horz);
      let maximized_vert=existing_states.contains(&net_wm_state_maximized_vert);
-     let above=existing_states.contains(&net_wm_state_above);
+     // Windows of the MRX shell (edge panels, popups) always float above clients.
+     let shell_window = read_wm_class(&conn,window).contains("mrx-qtquick-probe");
+     let above=existing_states.contains(&net_wm_state_above) || shell_window;
+     let floating = floating || shell_window;
      let below=existing_states.contains(&net_wm_state_below) && !above;
      let modal=existing_states.contains(&net_wm_state_modal);
      s.clients.insert(window,WindowInfo{
@@ -1679,7 +1682,8 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
          let transient_for=read_transient_for(&conn,e.window).unwrap_or(0);
          let initial_states=read_atom_list(&conn,e.window,net_wm_state);
          let modal=initial_states.contains(&net_wm_state_modal);
-         let floating = dock || transient_for!=0 || has_fixed_size(size_hints.as_ref());
+         let shell_window = read_wm_class(&conn,e.window).contains("mrx-qtquick-probe");
+         let floating = dock || shell_window || transient_for!=0 || has_fixed_size(size_hints.as_ref());
         let title=conn.get_property(false,e.window,AtomEnum::WM_NAME,AtomEnum::STRING,0,1024).ok()
             .and_then(|cookie|cookie.reply().ok()).map(|reply|String::from_utf8_lossy(&reply.value).to_string()).unwrap_or_default();
         if !dock { for client in s.clients.values_mut(){client.focused=false;} }
@@ -1688,7 +1692,7 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
         let assigned_monitor=conn.query_pointer(root).ok().and_then(|cookie|cookie.reply().ok()).map(|pointer|monitor_for_geometry(&s.monitors,pointer.root_x as i32,pointer.root_y as i32,1,1)).unwrap_or_else(||monitor_for_geometry(&s.monitors,g.x as i32,g.y as i32,g.width as u32,g.height as u32));
         if !dock { set_focused_monitor(&mut s,&assigned_monitor); }
         let ws=active_workspace_for(&s,&assigned_monitor);
-        s.clients.insert(e.window,WindowInfo{id:e.window,title,class:read_wm_class(&conn,e.window),workspace:ws,monitor:assigned_monitor,x:g.x as i32,y:g.y as i32,width:g.width as u32,height:g.height as u32,focused:!dock,floating,urgent:read_urgent_hint(&conn,e.window),dock,transient_for,modal,..Default::default()});
+        s.clients.insert(e.window,WindowInfo{id:e.window,title,class:read_wm_class(&conn,e.window),workspace:ws,monitor:assigned_monitor,x:g.x as i32,y:g.y as i32,width:g.width as u32,height:g.height as u32,focused:!dock,floating,urgent:read_urgent_hint(&conn,e.window),dock,above:shell_window,transient_for,modal,..Default::default()});
         let _=conn.change_window_attributes(e.window,&ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE | EventMask::ENTER_WINDOW));
         if !dock { grab_client_buttons(&conn,e.window); }
         if is_dock_window(&conn,e.window,net_wm_window_type,net_wm_window_type_dock) {

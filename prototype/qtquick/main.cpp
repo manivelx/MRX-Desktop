@@ -376,6 +376,23 @@ public:
         return setPanelRole(id, geometry, true);
     }
 
+    // Global pointer position and button state, used to close utility popups when
+    // the user clicks anywhere else (empty desktop included).
+    bool queryPointer(int &x, int &y, bool &pressed) const {
+        if (!connection_)
+            return false;
+        const xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(connection_)).data;
+        std::unique_ptr<xcb_query_pointer_reply_t, decltype(&free)> reply(
+            xcb_query_pointer_reply(connection_, xcb_query_pointer(connection_, screen->root), nullptr), &free);
+        if (!reply)
+            return false;
+        x = reply->root_x;
+        y = reply->root_y;
+        pressed = (reply->mask & (XCB_KEY_BUT_MASK_BUTTON_1 | XCB_KEY_BUT_MASK_BUTTON_2 |
+                                  XCB_KEY_BUT_MASK_BUTTON_3)) != 0;
+        return true;
+    }
+
     bool setPanelRole(WId id, const QRect &geometry, bool bottomEdge = false) const {
         excludeFromShadow(id);
         if (!valid_ || !id || geometry.width() <= 0 || geometry.height() <= 0 ||
@@ -589,6 +606,15 @@ public:
 
     // A keyboard request from the WM, or a button on the edge rail.
     Q_INVOKABLE void showRequested(const QString &action, const QString &monitorName) {
+        // The same request while that page is open closes it (Super opens and
+        // closes the launcher; the bar buttons toggle their panels).
+        const QString page = action == QStringLiteral("dashboard") ? QStringLiteral("control") : action;
+        if (popup_->isVisible() && popup_->rootObject() &&
+            popup_->rootObject()->property("page").toString() == page &&
+            popup_->rootObject()->property("monitorName").toString() == monitorName) {
+            popup_->dismiss("toggle");
+            return;
+        }
         if (action == QStringLiteral("launcher"))
             showLauncher(monitorName);
         else if (action == QStringLiteral("dashboard"))
@@ -672,6 +698,7 @@ private:
         } else {
             popup_->setOutsideDismissEnabled(false);
             popup_->requestActivate();
+            startOutsideWatch();
         }
         if (popup_->rootObject())
             QMetaObject::invokeMethod(popup_->rootObject(), "reveal");
@@ -683,6 +710,41 @@ private:
     }
 
 private:
+    void startOutsideWatch() {
+        if (!x11_)
+            return;
+        if (!outsideTimer_) {
+            outsideTimer_ = new QTimer(this);
+            outsideTimer_->setInterval(20);
+            connect(outsideTimer_, &QTimer::timeout, this, [this] {
+                if (!popup_->isVisible()) {
+                    outsideTimer_->stop();
+                    return;
+                }
+                int x = 0, y = 0;
+                bool pressed = false;
+                if (!x11_->queryPointer(x, y, pressed))
+                    return;
+                const bool fresh = pressed && !outsidePressed_;
+                outsidePressed_ = pressed;
+                if (!fresh)
+                    return;
+                const QPoint point(x, y);
+                if (popup_->geometry().contains(point))
+                    return;
+                // The bar buttons toggle their own popups.
+                for (QQuickView *panel : std::as_const(panels_))
+                    if (panel->isVisible() && panel->geometry().contains(point))
+                        return;
+                popup_->dismiss("outside-click");
+            });
+        }
+        outsidePressed_ = true; // the click that opened the popup is still down
+        outsideTimer_->start();
+    }
+
+    QTimer *outsideTimer_ = nullptr;
+    bool outsidePressed_ = false;
     PopupView *popup_ = nullptr;
     QByteArray mode_;
     X11SurfaceAdapter *x11_ = nullptr;
@@ -1191,6 +1253,10 @@ int main(int argc, char **argv) {
             const QVariantList windows = ipc.windows();
             for (const QVariant &entry : windows) {
                 const QVariantMap window = entry.toMap();
+                // The shell's own panels and popups are not apps.
+                if (window.value(QStringLiteral("class")).toString().contains(
+                        QStringLiteral("mrx-qtquick-probe")))
+                    continue;
                 if (window.value(QStringLiteral("monitor")).toString() != name ||
                     window.value(QStringLiteral("workspace")).toInt() != workspace)
                     continue;

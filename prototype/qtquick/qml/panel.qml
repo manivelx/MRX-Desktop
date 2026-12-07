@@ -13,6 +13,7 @@ Item {
     required property int panelWidth
     required property string monitorName
     property var store: null
+    property var tools: null
     width: panelWidth
     height: 42
 
@@ -30,6 +31,14 @@ Item {
         return n >= 1 && n <= 10 ? kanji[n - 1] : name
     }
     readonly property var sys: mrxIpc.system
+    // GPU and disk readings are not part of the IPC status; sample them here.
+    Timer {
+        interval: 4000
+        running: root.tools !== null && (root.barOn("gpu") || root.barOn("disk"))
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.tools.refreshMetrics()
+    }
 
     // One reading in the status island. Clicking opens the matching control
     // centre page; resting the pointer on it shows a hover card with a graph.
@@ -288,18 +297,32 @@ Item {
                 visible: root.barOn("bluetooth") && root.sys.bluetooth_enabled !== undefined
             }
             Stat {
-                icon: "chart"
+                icon: "cpu"
                 target: "cpu"; tab: 1
                 visible: root.barOn("cpu")
                 value: root.sys.cpu_percent !== undefined && root.sys.cpu_percent !== null ? root.sys.cpu_percent + "%" : ""
                 alert: root.sys.cpu_percent >= 90
             }
             Stat {
-                icon: "panel"
+                icon: "ram"
                 target: "memory"; tab: 1
                 visible: root.barOn("memory")
                 value: root.sys.memory_percent !== undefined && root.sys.memory_percent !== null ? root.sys.memory_percent + "%" : ""
                 alert: root.sys.memory_percent >= 90
+            }
+            Stat {
+                icon: "gpu"
+                target: "gpu"; tab: 1
+                visible: root.barOn("gpu") && root.tools && root.tools.metrics.gpu >= 0
+                value: root.tools && root.tools.metrics.gpu >= 0 ? root.tools.metrics.gpu + "%" : ""
+                alert: root.tools && root.tools.metrics.gpu >= 90
+            }
+            Stat {
+                icon: "disk"
+                target: "disk"; tab: 1
+                visible: root.barOn("disk") && root.tools && root.tools.metrics.disk >= 0
+                value: root.tools && root.tools.metrics.disk >= 0 ? root.tools.metrics.disk + "%" : ""
+                alert: root.tools && root.tools.metrics.disk >= 95
             }
             Stat {
                 icon: root.sys.muted ? "mute" : "speaker"

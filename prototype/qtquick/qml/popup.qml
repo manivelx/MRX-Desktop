@@ -30,7 +30,7 @@ Item {
             : page === "control" ? 580 : page === "settings" ? 640
             : page === "session" ? 350 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
-            : page === "displays" || page === "game" ? 260 : page === "stat" ? 190 : 356
+            : page === "displays" || page === "game" ? 260 : page === "stat" ? 268 : 356
 
     // Fit the control centre's window to the page it shows.
     function fitControl() {
@@ -146,6 +146,7 @@ Item {
             anchors.fill: parent
             visible: root.page === "stat"
             mrxIpc: root.mrxIpc
+            tools: root.tools
             kind: root.statKind
         }
         DsSession {

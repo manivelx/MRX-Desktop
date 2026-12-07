@@ -13,6 +13,7 @@ Item {
     property bool joined: false      // true: the centre is the red joined disc
     property bool dim: false         // radio off: no rings animate, centre shows a power sign
     signal picked(var blip)
+    signal centerClicked()
 
     implicitWidth: 220
     implicitHeight: 220
@@ -173,7 +174,12 @@ Item {
         color: root.joined ? DsTheme.accent : DsTheme.surface2
         border.width: 1
         border.color: root.joined ? DsTheme.accent : DsTheme.outline
-        Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.centerClicked()
+        }
         Column {
             anchors.centerIn: parent
             spacing: 3

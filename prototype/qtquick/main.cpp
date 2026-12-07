@@ -619,7 +619,7 @@ public:
             return; // never replace a panel the user opened
         if (popup_->rootObject())
             popup_->rootObject()->setProperty("statKind", kind);
-        showPage(monitorName, QStringLiteral("stat"), QSize(300, 190), true);
+        showPage(monitorName, QStringLiteral("stat"), QSize(300, 268), true);
     }
     Q_INVOKABLE void hideHover() {
         if (popup_->isVisible() && popup_->rootObject() &&
@@ -1198,6 +1198,8 @@ int main(int argc, char **argv) {
         panelProperties.insert(QStringLiteral("distroLogo"), distroLogoUrl());
         panelProperties.insert(QStringLiteral("panelWidth"), geometry.width());
         panelProperties.insert(QStringLiteral("monitorName"), monitorName);
+        panelProperties.insert(QStringLiteral("tools"),
+            QVariant::fromValue(static_cast<QObject *>(&systemTools)));
         panelProperties.insert(QStringLiteral("store"),
             QVariant::fromValue(static_cast<QObject *>(&essentialStore)));
         panelProperties.insert(QStringLiteral("popupController"),

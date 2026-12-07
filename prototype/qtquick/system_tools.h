@@ -98,6 +98,9 @@ public:
                 break;
             }
         }
+        const QStorageInfo rootDisk = QStorageInfo::root();
+        if (rootDisk.isValid() && rootDisk.bytesTotal() > 0)
+            next.insert(QStringLiteral("disk"), int(100.0 * double(rootDisk.bytesTotal() - rootDisk.bytesAvailable()) / double(rootDisk.bytesTotal())));
         metrics_ = next;
         emit metricsChanged();
         if (!gpuProbe_ && !QStandardPaths::findExecutable(QStringLiteral("nvidia-smi")).isEmpty()) {
@@ -188,7 +191,19 @@ public:
                                                      {QStringLiteral("strength"), -1},
                                                      {QStringLiteral("connected"), false}});
                     }
-                    finish();
+                    // Devices that are already connected are shown as connected.
+                    capture(QStringLiteral("bluetoothctl"), {QStringLiteral("devices"), QStringLiteral("Connected")},
+                            [this, finish, stale](const QString &joined) {
+                        if (stale()) return;
+                        for (int i = 0; i < btNearby_.size(); ++i) {
+                            QVariantMap device = btNearby_.at(i).toMap();
+                            if (joined.contains(device.value(QStringLiteral("address")).toString(), Qt::CaseInsensitive)) {
+                                device.insert(QStringLiteral("connected"), true);
+                                btNearby_[i] = device;
+                            }
+                        }
+                        finish();
+                    });
                 });
             });
         }
@@ -319,14 +334,20 @@ public:
     }
 
     // Connect a Bluetooth device; an unpaired one is paired and trusted first.
-    Q_INVOKABLE void connectBluetooth(const QString &address, const QString &name) {
+    Q_INVOKABLE void connectBluetooth(const QString &address, const QString &name, bool alreadyConnected = false) {
         if (address.isEmpty())
             return;
+        if (alreadyConnected) {
+            // Nothing to do: report it as joined instead of "connecting" forever.
+            setConnection(QStringLiteral("bluetooth"), name, QStringLiteral("connected"));
+            return;
+        }
         setConnection(QStringLiteral("bluetooth"), name, QStringLiteral("connecting"));
         capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("15"),
                 QStringLiteral("connect"), address}, [this, address, name](const QString &out) {
-            if (out.contains(QLatin1String("Connection successful"))) {
+            if (out.contains(QLatin1String("Connection successful")) || out.contains(QLatin1String("AlreadyConnected"))) {
                 setConnection(QStringLiteral("bluetooth"), name, QStringLiteral("connected"));
+                QTimer::singleShot(600, this, [this] { scan(QStringLiteral("bluetooth")); });
                 return;
             }
             // Not paired yet: pair, trust, then connect.
@@ -597,7 +618,7 @@ private:
         process->start(program, args);
     }
 
-    QVariantMap metrics_{{QStringLiteral("ram"), -1}, {QStringLiteral("zram"), -1}, {QStringLiteral("gpu"), -1},
+    QVariantMap metrics_{{QStringLiteral("ram"), -1}, {QStringLiteral("zram"), -1}, {QStringLiteral("gpu"), -1}, {QStringLiteral("disk"), -1},
                          {QStringLiteral("cpuTemp"), -1}, {QStringLiteral("gpuTemp"), -1}};
     QVariantMap quick_;
     QVariantMap machine_;

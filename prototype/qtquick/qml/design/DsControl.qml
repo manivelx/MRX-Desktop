@@ -231,12 +231,10 @@ Item {
 
     // The panel is only as tall as the page it shows (header + page + footer);
     // the radar pages keep a fixed, roomy height.
-    readonly property int desiredHeight: {
-        const pageHeight = tab === 0 ? mainPage.height
-                         : tab === 1 ? usagePage.height
-                         : tab === 3 ? soundPage.height : 400
-        return 120 + pageHeight + 14 + 50
-    }
+    // One height for every tab, so switching tabs never resizes the window. The
+    // usage page scrolls when it is longer than the main page.
+    readonly property int pageHeight: Math.max(mainPage.height, 400)
+    readonly property int desiredHeight: 120 + pageHeight + 14 + 50
 
     // Header: clock, seconds and the date.
     DsDotText {
@@ -556,11 +554,21 @@ Item {
     }
 
     // --------------------------------------------------------------- USAGE
+    Flickable {
+        id: usageScroll
+        visible: root.tab === 1
+        x: 0
+        y: 120
+        width: root.width
+        height: root.pageHeight
+        contentWidth: width
+        contentHeight: usagePage.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
     Column {
         id: usagePage
-        visible: root.tab === 1
         x: 12
-        y: 120
+        y: 0
         width: root.contentWidth
         spacing: 6
         Section { text: "PROCESSOR" }
@@ -615,7 +623,23 @@ Item {
                 }
             }
         }
-        Section { text: "STORAGE" }
+        Section { text: "GRAPHICS" }
+        Card {
+            width: parent.width
+            height: 52
+            Item {
+                x: 14; y: 8; width: parent.width - 28; height: 18
+                Mono { y: 3; text: "GPU" }
+                Level { x: 44; width: parent.width - 44 - 40; anchors.verticalCenter: parent.verticalCenter; value: (root.metrics.gpu >= 0 ? root.metrics.gpu : 0) / 100 }
+                Text { anchors.right: parent.right; text: root.metrics.gpu >= 0 ? root.metrics.gpu + "%" : "-"; color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10 }
+            }
+            Text {
+                x: 14; y: 32
+                text: root.metrics.gpuTemp > 0 ? "Temperature " + root.metrics.gpuTemp + "°C" : "Load and temperature need nvidia-smi"
+                color: DsTheme.inkDim; font.pixelSize: 10
+            }
+        }
+        Section { text: "STORAGE (SSD)" }
         Card {
             width: parent.width
             height: 52
@@ -649,6 +673,7 @@ Item {
                 Text { text: "Up " + (root.machine.uptime || "-"); color: DsTheme.inkDim; font.pixelSize: 10 }
             }
         }
+    }
     }
 
     // ----------------------------------------------------------------- NET
@@ -697,6 +722,7 @@ Item {
             blips: netPage.visible && root.info.wifi_enabled !== false
                    ? root.tools.wifiNearby.filter(b => !b.connected) : []
             onPicked: blip => root.tools.joinNetwork(blip.name)
+            onCenterClicked: root.mrxIpc.control("wifi", root.info.wifi_enabled === false ? 1 : 0)
         }
         Mono { x: parent.width / 2 - width / 2; y: 360; text: "↓ " + root.rate(root.machine.down) }
         Mono {
@@ -818,11 +844,15 @@ Item {
             width: 300
             height: 290
             centerIcon: "bluetooth"
+            readonly property var joinedDevice: root.tools.bluetoothNearby.find(d => d.connected === true) || null
+            joined: joinedDevice !== null && root.info.bluetooth_enabled === true
+            subtitle: joinedDevice ? joinedDevice.name.substring(0, 14) : ""
             running: btPage.visible && root.info.bluetooth_enabled === true
             dim: root.info.bluetooth_enabled !== true
-            title: root.info.bluetooth_enabled === true ? root.connectLabel("bluetooth", root.tools.bluetoothScanning ? "LOOKING" : "") : "OFF"
+            title: root.info.bluetooth_enabled === true ? root.connectLabel("bluetooth", joinedDevice ? "CONNECTED" : (root.tools.bluetoothScanning ? "LOOKING" : "")) : "OFF"
             blips: btPage.visible && root.info.bluetooth_enabled === true ? root.tools.bluetoothNearby : []
-            onPicked: blip => root.tools.connectBluetooth(blip.address || "", blip.name)
+            onPicked: blip => root.tools.connectBluetooth(blip.address || "", blip.name, blip.connected === true)
+            onCenterClicked: root.mrxIpc.control("bluetooth", root.info.bluetooth_enabled === true ? 0 : 1)
         }
         RoundButton {
             x: parent.width - width

@@ -698,6 +698,22 @@ wait_for_active() {
     exit 1
 }
 sleep 0.5
+# With windows open the dock is a thin strip; hovering it reveals the dock.
+dock_height() { xwininfo -id "$dock_id" | awk '/Height:/ {print $2}'; }
+(( $(dock_height) < 20 )) || {
+    echo "Dock should hide while windows are open" >&2
+    exit 1
+}
+xdotool mousemove --window "$dock_id" 29 2
+for _ in $(seq 1 50); do
+    (( $(dock_height) > 20 )) && break
+    sleep 0.1
+done
+(( $(dock_height) > 20 )) || {
+    echo "Dock did not reveal on hover" >&2
+    exit 1
+}
+sleep 0.3
 xdotool mousemove --window "$dock_id" 29 24 click 1
 wait_for_active "$window_one_hex"
 xdotool mousemove --window "$dock_id" 29 24 click 2
@@ -710,15 +726,13 @@ if xwininfo -id "$window_one" >/dev/null 2>&1; then
     exit 1
 fi
 kill "$client_one" "$client_two" 2>/dev/null || true
-for _ in $(seq 1 50); do
-    xdotool search --name '^MRX Dock$' >/dev/null 2>&1 || break
-    sleep 0.1
-done
-if xdotool search --name '^MRX Dock$' >/dev/null 2>&1; then
-    echo "Dock stayed after the last window closed" >&2
+# The last window is gone: the dock stays, showing the pinned launchers.
+sleep 0.5
+xdotool search --name '^MRX Dock$' >/dev/null 2>&1 || {
+    echo "Dock should stay on an empty desktop" >&2
     exit 1
-fi
-echo "PASS: dock lists real windows, focuses, closes and leaves with the last one"
+}
+echo "PASS: dock hides with windows, reveals on hover, focuses, closes, and stays as a launcher when empty"
 
 # A notification sent over D-Bus shows as a card; clicking it dismisses it.
 notify_call() {

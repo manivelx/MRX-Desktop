@@ -85,10 +85,11 @@ Item {
             active: root.page === "settings"
             source: "DsSettingsApp.qml"
             onLoaded: {
-                item.mrxIpc = Qt.binding(() => root.mrxIpc)
-                item.store = Qt.binding(() => root.store)
-                item.tools = Qt.binding(() => root.tools)
-                item.popupController = Qt.binding(() => root.popupController)
+                const app = item as DsSettingsApp
+                app.mrxIpc = Qt.binding(() => root.mrxIpc)
+                app.store = Qt.binding(() => root.store)
+                app.tools = Qt.binding(() => root.tools)
+                app.popupController = Qt.binding(() => root.popupController)
             }
         }
         DsControl {

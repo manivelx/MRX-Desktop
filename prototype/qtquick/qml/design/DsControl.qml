@@ -218,6 +218,17 @@ Item {
         color: DsTheme.surface2
     }
 
+    // Status text for a connect attempt on this kind of radio, else the fallback.
+    function connectLabel(kind, fallback) {
+        const c = tools.connection || ({})
+        if (c.kind !== kind)
+            return fallback
+        return c.state === "connecting" ? "CONNECTING"
+             : c.state === "connected" ? "CONNECTED"
+             : c.state === "failed" ? "FAILED"
+             : c.state === "password" ? "PASSWORD" : fallback
+    }
+
     // The panel is only as tall as the page it shows (header + page + footer);
     // the radar pages keep a fixed, roomy height.
     readonly property int desiredHeight: {
@@ -680,10 +691,11 @@ Item {
             running: netPage.visible && root.info.wifi_enabled !== false
             dim: root.info.wifi_enabled === false
             joined: !!root.quick.ssid && root.info.wifi_enabled !== false
-            title: root.info.wifi_enabled === false ? "OFF" : (root.quick.ssid ? String(root.quick.ssid) : (root.tools.scanning ? "LOOKING" : "NONE"))
+            title: root.info.wifi_enabled === false ? "OFF"
+                   : root.connectLabel("wifi", root.quick.ssid ? String(root.quick.ssid) : (root.tools.wifiScanning ? "LOOKING" : "NONE"))
             subtitle: root.quick.ssid ? "" : ""
             blips: netPage.visible && root.info.wifi_enabled !== false
-                   ? root.tools.nearby.filter(b => !b.connected) : []
+                   ? root.tools.wifiNearby.filter(b => !b.connected) : []
             onPicked: blip => root.tools.joinNetwork(blip.name)
         }
         Mono { x: parent.width / 2 - width / 2; y: 360; text: "↓ " + root.rate(root.machine.down) }
@@ -808,8 +820,9 @@ Item {
             centerIcon: "bluetooth"
             running: btPage.visible && root.info.bluetooth_enabled === true
             dim: root.info.bluetooth_enabled !== true
-            title: root.info.bluetooth_enabled === true ? (root.tools.scanning ? "LOOKING" : "") : "OFF"
-            blips: btPage.visible && root.info.bluetooth_enabled === true ? root.tools.nearby : []
+            title: root.info.bluetooth_enabled === true ? root.connectLabel("bluetooth", root.tools.bluetoothScanning ? "LOOKING" : "") : "OFF"
+            blips: btPage.visible && root.info.bluetooth_enabled === true ? root.tools.bluetoothNearby : []
+            onPicked: blip => root.tools.connectBluetooth(blip.address || "", blip.name)
         }
         RoundButton {
             x: parent.width - width
@@ -817,6 +830,64 @@ Item {
             icon: "refresh"
             visible: root.info.bluetooth_enabled === true
             onClicked: root.tools.scan("bluetooth")
+        }
+    }
+
+
+    // Password prompt for a secured Wi-Fi network that is not saved yet.
+    Rectangle {
+        id: passwordCard
+        readonly property var conn: root.tools.connection || ({})
+        visible: root.tab === 2 && conn.kind === "wifi" && conn.state === "password"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 190
+        width: parent.width - 48
+        height: 132
+        radius: 18
+        color: DsTheme.surface2
+        border.width: 1
+        border.color: DsTheme.outline
+        onVisibleChanged: if (visible) { passwordInput.text = ""; passwordInput.forceActiveFocus() }
+        Mono { x: 16; y: 14; text: "PASSWORD FOR " + String(passwordCard.conn.name || "").toUpperCase() }
+        Rectangle {
+            x: 16
+            y: 40
+            width: parent.width - 32
+            height: 36
+            radius: 18
+            color: DsTheme.surface
+            border.width: 1
+            border.color: passwordInput.activeFocus ? DsTheme.ink : DsTheme.outline
+            TextInput {
+                id: passwordInput
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                verticalAlignment: TextInput.AlignVCenter
+                echoMode: TextInput.Password
+                color: DsTheme.ink
+                font.pixelSize: 13
+                clip: true
+                onAccepted: if (text.length > 0) root.tools.joinNetwork(String(passwordCard.conn.name), text)
+            }
+        }
+        Row {
+            x: 16
+            y: 88
+            spacing: 8
+            DsChip {
+                width: 120
+                height: 30
+                label: "CONNECT"
+                selected: true
+                onClicked: if (passwordInput.text.length > 0) root.tools.joinNetwork(String(passwordCard.conn.name), passwordInput.text)
+            }
+            DsChip {
+                width: 90
+                height: 30
+                label: "CANCEL"
+                onClicked: root.tools.clearConnection()
+            }
         }
     }
 

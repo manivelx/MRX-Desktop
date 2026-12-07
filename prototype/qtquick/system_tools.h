@@ -29,8 +29,13 @@ class SystemTools final : public QObject {
     Q_PROPERTY(QVariantList processes READ processes NOTIFY processesChanged)
     // ram, zram, gpu (percent, -1 when unknown), cpuTemp and gpuTemp (degrees C, -1 when unknown).
     Q_PROPERTY(QVariantMap metrics READ metrics NOTIFY metricsChanged)
-    Q_PROPERTY(QVariantList nearby READ nearby NOTIFY nearbyChanged)
-    Q_PROPERTY(bool scanning READ scanning NOTIFY nearbyChanged)
+    Q_PROPERTY(QVariantList wifiNearby READ wifiNearby NOTIFY nearbyChanged)
+    Q_PROPERTY(QVariantList bluetoothNearby READ bluetoothNearby NOTIFY nearbyChanged)
+    Q_PROPERTY(bool wifiScanning READ wifiScanning NOTIFY nearbyChanged)
+    Q_PROPERTY(bool bluetoothScanning READ bluetoothScanning NOTIFY nearbyChanged)
+    // What the last connect attempt is doing: kind ("wifi"/"bluetooth"), name and
+    // state ("", "connecting", "connected", "failed", "password").
+    Q_PROPERTY(QVariantMap connection READ connection NOTIFY connectionChanged)
     // Quick-settings state: ssid, profile, warp, nightlight, caffeine and which tools exist.
     Q_PROPERTY(QVariantMap quick READ quick NOTIFY quickChanged)
     Q_PROPERTY(QVariantMap machine READ machine NOTIFY machineChanged)
@@ -116,40 +121,53 @@ public:
         }
     }
 
-    QVariantList nearby() const { return nearby_; }
-    bool scanning() const { return scanning_; }
+    QVariantList wifiNearby() const { return wifiNearby_; }
+    QVariantList bluetoothNearby() const { return btNearby_; }
+    bool wifiScanning() const { return wifiScanning_; }
+    bool bluetoothScanning() const { return btScanning_; }
+    QVariantMap connection() const { return connection_; }
 
     // Look for networks or Bluetooth devices; results appear in `nearby`.
     Q_INVOKABLE void scan(const QString &kind) {
-        // A newer scan (for example after switching tabs) makes older results stale.
-        const int generation = ++scanGeneration_;
-        scanning_ = true;
-        nearby_.clear();
+        const bool wifi = kind == QLatin1String("wifi");
+        // A newer scan of the same kind makes older results stale; the two kinds
+        // keep separate lists so one page never shows the other's devices.
+        const int generation = wifi ? ++wifiGeneration_ : ++btGeneration_;
+        QVariantList &list = wifi ? wifiNearby_ : btNearby_;
+        bool &scanning = wifi ? wifiScanning_ : btScanning_;
+        const auto stale = [this, wifi, generation] {
+            return generation != (wifi ? wifiGeneration_ : btGeneration_);
+        };
+        scanning = true;
+        list.clear();
         emit nearbyChanged();
-        const auto finish = [this, generation] {
-            if (generation != scanGeneration_)
+        const auto finish = [this, wifi, stale] {
+            if (stale())
                 return;
-            scanning_ = false;
+            (wifi ? wifiScanning_ : btScanning_) = false;
             emit nearbyChanged();
         };
-        if (kind == QLatin1String("wifi")) {
+        if (wifi) {
             if (QStandardPaths::findExecutable(QStringLiteral("nmcli")).isEmpty()) { finish(); return; }
             capture(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"),
-                    QStringLiteral("IN-USE,SIGNAL,SSID"), QStringLiteral("dev"), QStringLiteral("wifi"),
+                    QStringLiteral("IN-USE,SIGNAL,SECURITY,SSID"), QStringLiteral("dev"), QStringLiteral("wifi"),
                     QStringLiteral("list"), QStringLiteral("--rescan"), QStringLiteral("yes")},
-                    [this, finish, generation](const QString &out) {
-                if (generation != scanGeneration_) return;
+                    [this, finish, stale](const QString &out) {
+                if (stale()) return;
                 QSet<QString> seen;
-                for (const QString &line : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-                    // IN-USE:SIGNAL:SSID — the SSID is last and may itself contain colons.
+                for (const QString &raw : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                    // IN-USE:SIGNAL:SECURITY:SSID, with ':' inside values escaped as '\:'.
+                    QString line = raw;
+                    line.replace(QStringLiteral("\\:"), QStringLiteral("\x01"));
                     const QStringList parts = line.split(QLatin1Char(':'));
-                    if (parts.size() < 3) continue;
-                    const QString name = parts.mid(2).join(QLatin1Char(':'));
+                    if (parts.size() < 4) continue;
+                    const QString name = parts.mid(3).join(QLatin1Char(':')).replace(QLatin1Char('\x01'), QLatin1Char(':'));
                     if (name.isEmpty() || seen.contains(name)) continue;
                     seen.insert(name);
-                    nearby_.append(QVariantMap{{QStringLiteral("name"), name},
-                                               {QStringLiteral("strength"), parts.at(1).toInt()},
-                                               {QStringLiteral("connected"), parts.at(0) == QLatin1String("*")}});
+                    wifiNearby_.append(QVariantMap{{QStringLiteral("name"), name},
+                                                   {QStringLiteral("strength"), parts.at(1).toInt()},
+                                                   {QStringLiteral("secured"), !parts.at(2).isEmpty() && parts.at(2) != QLatin1String("--")},
+                                                   {QStringLiteral("connected"), parts.at(0) == QLatin1String("*")}});
                 }
                 finish();
             });
@@ -157,17 +175,18 @@ public:
             if (QStandardPaths::findExecutable(QStringLiteral("bluetoothctl")).isEmpty()) { finish(); return; }
             // A short discovery pass, then everything the controller knows about.
             capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("4"),
-                    QStringLiteral("scan"), QStringLiteral("on")}, [this, finish, generation](const QString &) {
-                if (generation != scanGeneration_) return;
+                    QStringLiteral("scan"), QStringLiteral("on")}, [this, finish, stale](const QString &) {
+                if (stale()) return;
                 capture(QStringLiteral("bluetoothctl"), {QStringLiteral("devices")},
-                        [this, finish, generation](const QString &out) {
-                    if (generation != scanGeneration_) return;
+                        [this, finish, stale](const QString &out) {
+                    if (stale()) return;
                     for (const QString &line : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
                         const QStringList parts = line.split(QLatin1Char(' '));
                         if (parts.size() < 3 || parts.at(0) != QLatin1String("Device")) continue;
-                        nearby_.append(QVariantMap{{QStringLiteral("name"), parts.mid(2).join(QLatin1Char(' '))},
-                                                   {QStringLiteral("strength"), -1},
-                                                   {QStringLiteral("connected"), false}});
+                        btNearby_.append(QVariantMap{{QStringLiteral("name"), parts.mid(2).join(QLatin1Char(' '))},
+                                                     {QStringLiteral("address"), parts.at(1)},
+                                                     {QStringLiteral("strength"), -1},
+                                                     {QStringLiteral("connected"), false}});
                     }
                     finish();
                 });
@@ -276,12 +295,57 @@ public:
     }
 
     // Join a network that NetworkManager already knows (or an open one).
-    Q_INVOKABLE void joinNetwork(const QString &name) {
+    // Join a Wi-Fi network. A saved or open network connects straight away; one
+    // that needs a password sets state "password" so the page can ask for it.
+    Q_INVOKABLE void joinNetwork(const QString &name, const QString &password = QString()) {
         if (name.isEmpty())
             return;
-        capture(QStringLiteral("nmcli"), {QStringLiteral("dev"), QStringLiteral("wifi"), QStringLiteral("connect"), name},
-                [this](const QString &) { QTimer::singleShot(1500, this, [this] { refreshQuick(); }); });
+        setConnection(QStringLiteral("wifi"), name, QStringLiteral("connecting"));
+        QStringList args{QStringLiteral("-w"), QStringLiteral("20"), QStringLiteral("dev"),
+                         QStringLiteral("wifi"), QStringLiteral("connect"), name};
+        if (!password.isEmpty())
+            args << QStringLiteral("password") << password;
+        capture(QStringLiteral("nmcli"), args, [this, name, password](const QString &out) {
+            const QString text = out.toLower();
+            if (text.contains(QLatin1String("successfully activated")))
+                setConnection(QStringLiteral("wifi"), name, QStringLiteral("connected"));
+            else if (password.isEmpty() && (text.contains(QLatin1String("secrets were required")) ||
+                                            text.contains(QLatin1String("password"))))
+                setConnection(QStringLiteral("wifi"), name, QStringLiteral("password"));
+            else
+                setConnection(QStringLiteral("wifi"), name, QStringLiteral("failed"));
+            QTimer::singleShot(1500, this, [this] { refreshQuick(); scan(QStringLiteral("wifi")); });
+        });
     }
+
+    // Connect a Bluetooth device; an unpaired one is paired and trusted first.
+    Q_INVOKABLE void connectBluetooth(const QString &address, const QString &name) {
+        if (address.isEmpty())
+            return;
+        setConnection(QStringLiteral("bluetooth"), name, QStringLiteral("connecting"));
+        capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("15"),
+                QStringLiteral("connect"), address}, [this, address, name](const QString &out) {
+            if (out.contains(QLatin1String("Connection successful"))) {
+                setConnection(QStringLiteral("bluetooth"), name, QStringLiteral("connected"));
+                return;
+            }
+            // Not paired yet: pair, trust, then connect.
+            capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("20"),
+                    QStringLiteral("pair"), address}, [this, address, name](const QString &) {
+                capture(QStringLiteral("bluetoothctl"), {QStringLiteral("trust"), address},
+                        [this, address, name](const QString &) {
+                    capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("15"),
+                            QStringLiteral("connect"), address}, [this, name](const QString &result) {
+                        setConnection(QStringLiteral("bluetooth"), name,
+                                      result.contains(QLatin1String("Connection successful"))
+                                          ? QStringLiteral("connected") : QStringLiteral("failed"));
+                    });
+                });
+            });
+        });
+    }
+
+    Q_INVOKABLE void clearConnection() { setConnection(QString(), QString(), QString()); }
 
     Q_INVOKABLE void refreshQuick() {
         setQuick(QStringLiteral("hasRecorder"), !QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty());
@@ -499,6 +563,7 @@ signals:
     void processesChanged();
     void metricsChanged();
     void nearbyChanged();
+    void connectionChanged();
     void machineChanged();
     void backupsChanged();
     void outputsChanged();
@@ -540,9 +605,26 @@ private:
     QVariantList outputs_;
     QVariantList backups_;
     qint64 netRx_ = 0, netTx_ = 0, netStamp_ = 0;
-    QVariantList nearby_;
-    bool scanning_ = false;
-    int scanGeneration_ = 0;
+    QVariantList wifiNearby_;
+    QVariantList btNearby_;
+    bool wifiScanning_ = false;
+    bool btScanning_ = false;
+    int wifiGeneration_ = 0;
+    int btGeneration_ = 0;
+    QVariantMap connection_;
+    void setConnection(const QString &kind, const QString &name, const QString &state) {
+        connection_ = QVariantMap{{QStringLiteral("kind"), kind}, {QStringLiteral("name"), name},
+                                  {QStringLiteral("state"), state}};
+        emit connectionChanged();
+        if (state == QLatin1String("connected") || state == QLatin1String("failed")) {
+            // The result stays visible for a few seconds, then clears.
+            QTimer::singleShot(4000, this, [this, name, state] {
+                if (connection_.value(QStringLiteral("name")).toString() == name &&
+                    connection_.value(QStringLiteral("state")).toString() == state)
+                    setConnection(QString(), QString(), QString());
+            });
+        }
+    }
     QVariantMap update_{{QStringLiteral("state"), QStringLiteral("unknown")}, {QStringLiteral("behind"), 0}};
     QProcess *gpuProbe_ = nullptr;
     bool nightOn_ = false;

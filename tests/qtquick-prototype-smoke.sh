@@ -700,6 +700,10 @@ wait_for_active() {
 sleep 0.5
 # With windows open the dock is a thin strip; hovering it reveals the dock.
 dock_height() { xwininfo -id "$dock_id" | awk '/Height:/ {print $2}'; }
+for _ in $(seq 1 50); do
+    (( $(dock_height) < 20 )) && break
+    sleep 0.1
+done
 (( $(dock_height) < 20 )) || {
     echo "Dock should hide while windows are open" >&2
     exit 1

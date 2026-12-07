@@ -13,3 +13,9 @@ Rust dependencies are resolved through Cargo manifests. Generate and review a de
 ## Other assets
 
 Before adding fonts, icons, wallpapers, screenshots, translations or other media, record their source and license here or in an adjacent notice file. Remove assets whose redistribution rights cannot be established.
+
+## Terminal configuration (config/terminal)
+
+The kitty, starship, fastfetch and fish settings are adapted from the Nought
+project (https://github.com/0xbbuddha/nought), MIT License, Copyright (c) 2026
+the Nothing rice contributors. Its kitty search kitten (GPL-3.0) is not included.

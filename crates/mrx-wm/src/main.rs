@@ -1785,11 +1785,12 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
                     }
                     KeyAction::MoveToWorkspace(n)=>{
                         let id=focused_client_id(&state.lock().unwrap());
-                        if let Some(id)=id { let _=key_tx.send(Action::Move(id,n)); }
+                        // The view follows the window to its new workspace.
+                        if let Some(id)=id { let _=key_tx.send(Action::Move(id,n)); let _=key_tx.send(Action::Switch(n)); }
                     }
                     KeyAction::MoveStep(delta)=>{
                         let (id,target)={ let s=state.lock().unwrap(); (focused_client_id(&s),workspace_step_target(&s,delta)) };
-                        if let Some(id)=id { let _=key_tx.send(Action::Move(id,target)); }
+                        if let Some(id)=id { let _=key_tx.send(Action::Move(id,target)); let _=key_tx.send(Action::Switch(target)); }
                     }
                     KeyAction::FocusStep(delta)=>{ let _=key_tx.send(Action::FocusStep(delta)); }
                     KeyAction::ToggleFloating=>{

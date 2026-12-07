@@ -1725,7 +1725,11 @@ fn main()->Result<()> { tracing_subscriber::fmt().with_env_filter("info").init()
     }, Some(Event::UnmapNotify(e))=>{
         let mut s=state.lock().unwrap();
         let dock_removed=s.docks.remove(&e.window).is_some();
-        let removed=s.clients.get(&e.window).is_some_and(|w|!w.minimized && (w.dock || w.workspace==active_workspace_for(&s,&w.monitor)));
+        // The WM hides windows itself when workspaces change. Those unmaps are reported back
+        // later, possibly after the window was shown again (a quick switch, or a move that
+        // follows the window). Only a window that is really unmapped now has withdrawn.
+        let still_mapped=conn.get_window_attributes(e.window).ok().and_then(|c|c.reply().ok()).is_some_and(|a|a.map_state==xproto::MapState::VIEWABLE);
+        let removed=!still_mapped && s.clients.get(&e.window).is_some_and(|w|!w.minimized && (w.dock || w.workspace==active_workspace_for(&s,&w.monitor)));
         if removed {
             s.clients.remove(&e.window);s.size_hints.remove(&e.window);s.restore_geometry.remove(&e.window);s.client_order.retain(|id|*id!=e.window);
             let _=set_wm_state(&conn,e.window,wm_state,0);

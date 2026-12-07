@@ -1,10 +1,23 @@
 //! Programs started by keyboard shortcuts. All are run directly, without a
 //! shell, and reaped on a helper thread.
-use std::{ffi::OsString, path::{Path, PathBuf}, process::Command, thread};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+    process::Command,
+    thread,
+};
 use tracing::warn;
 
 // Alacritty is the default terminal.
-const TERMINALS: [&str; 7] = ["alacritty", "kitty", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "xterm"];
+const TERMINALS: [&str; 7] = [
+    "alacritty",
+    "kitty",
+    "wezterm",
+    "konsole",
+    "gnome-terminal",
+    "xfce4-terminal",
+    "xterm",
+];
 
 fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
     std::env::split_paths(path).any(|dir| dir.join(name).is_file())
@@ -12,9 +25,12 @@ fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
 
 /// `MRX_TERMINAL`, or the first common terminal installed.
 fn terminal_program(chosen: Option<OsString>, path: &std::ffi::OsStr) -> Option<OsString> {
-    chosen
-        .filter(|value| !value.is_empty())
-        .or_else(|| TERMINALS.iter().find(|name| on_path(name, path)).map(OsString::from))
+    chosen.filter(|value| !value.is_empty()).or_else(|| {
+        TERMINALS
+            .iter()
+            .find(|name| on_path(name, path))
+            .map(OsString::from)
+    })
 }
 
 pub fn open_terminal() {
@@ -109,7 +125,10 @@ mod tests {
     #[test]
     fn chosen_terminal_wins_and_missing_ones_are_skipped() {
         let empty = std::ffi::OsStr::new("/nonexistent");
-        assert_eq!(terminal_program(Some("foo".into()), empty), Some("foo".into()));
+        assert_eq!(
+            terminal_program(Some("foo".into()), empty),
+            Some("foo".into())
+        );
         assert_eq!(terminal_program(Some("".into()), empty), None);
     }
 }

@@ -67,7 +67,12 @@ impl Server {
 
 fn run(store: Arc<Mutex<NotificationStore>>) -> zbus::Result<()> {
     let connection = zbus::blocking::connection::Builder::session()?
-        .serve_at(PATH, Server { store: Arc::clone(&store) })?
+        .serve_at(
+            PATH,
+            Server {
+                store: Arc::clone(&store),
+            },
+        )?
         .build()?;
     connection.request_name_with_flags(NAME, zbus::fdo::RequestNameFlags::DoNotQueue.into())?;
     info!("notification service ready");
@@ -79,7 +84,13 @@ fn run(store: Arc<Mutex<NotificationStore>>) -> zbus::Result<()> {
             store.take_closed()
         };
         for (id, reason) in closed {
-            connection.emit_signal(None::<&str>, PATH, NAME, "NotificationClosed", &(id, reason))?;
+            connection.emit_signal(
+                None::<&str>,
+                PATH,
+                NAME,
+                "NotificationClosed",
+                &(id, reason),
+            )?;
         }
     }
 }

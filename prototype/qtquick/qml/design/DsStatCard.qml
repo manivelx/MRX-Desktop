@@ -26,6 +26,15 @@ Item {
     }
     readonly property int gpuValue: tools && tools.metrics.gpu !== undefined ? tools.metrics.gpu : -1
     readonly property int diskValue: tools && tools.metrics.disk !== undefined ? tools.metrics.disk : -1
+    readonly property bool resource: kind === "cpu" || kind === "memory" || kind === "gpu" || kind === "disk"
+    readonly property string detail: {
+        if (kind === "wifi") return tools && tools.quick.ssid ? "Connected to " + tools.quick.ssid : (sys.wifi_enabled === false ? "Wi-Fi is off" : "Not connected")
+        if (kind === "bluetooth") return sys.bluetooth_enabled === false ? "Bluetooth is off"
+                                       : (tools && tools.bluetoothConnected ? "Connected: " + tools.bluetoothConnected : "No device connected")
+        if (kind === "volume") return "Scroll or click to adjust"
+        if (kind === "notifications") return mrxIpc.doNotDisturb ? "Do not disturb is on" : "Click to open the list"
+        return ""
+    }
     readonly property bool graph: kind === "cpu" || kind === "memory"
 
     Text {
@@ -85,7 +94,19 @@ Item {
         }
     }
     // Every reading at a glance, whichever one was hovered.
+    Text {
+        visible: !root.resource
+        x: 20
+        y: 84
+        width: parent.width - 40
+        wrapMode: Text.WordWrap
+        text: root.detail
+        color: DsTheme.inkDim
+        font.family: DsTheme.sansFamily
+        font.pixelSize: DsTheme.textSmall
+    }
     Column {
+        visible: root.resource
         x: 20
         y: root.graph ? 152 : 92
         width: parent.width - 40

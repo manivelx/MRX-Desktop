@@ -619,7 +619,9 @@ public:
             return; // never replace a panel the user opened
         if (popup_->rootObject())
             popup_->rootObject()->setProperty("statKind", kind);
-        showPage(monitorName, QStringLiteral("stat"), QSize(300, 268), true);
+        const bool resource = kind == QLatin1String("cpu") || kind == QLatin1String("memory") ||
+                              kind == QLatin1String("gpu") || kind == QLatin1String("disk");
+        showPage(monitorName, QStringLiteral("stat"), QSize(300, resource ? 268 : 126), true);
     }
     Q_INVOKABLE void hideHover() {
         if (popup_->isVisible() && popup_->rootObject() &&
@@ -727,8 +729,8 @@ private:
                                ? (panel->width() - popup_->width()) / 2
                                : panel->width() - popup_->width() - 24;
         int x = panel->geometry().x() + qMax(8, offset);
-        if (hover)
-            x = panel->geometry().x() + panel->width() - popup_->width() - 12;
+        if (hover || page == QStringLiteral("notifications"))
+            x = panel->geometry().x() + panel->width() - popup_->width() - 12; // top right corner
         // Wide pages (Settings) are wider than a half-screen panel: centre them on
         // the monitor and keep them inside it.
         if (const QScreen *screen = panel->screen()) {
@@ -748,11 +750,16 @@ private:
         popup_->setPosition(popupPos_);
         popup_->show();
         if (opaqueShapeFallback_) {
-            QTimer::singleShot(0, popup_, [this] {
-                if (!x11_ || !x11_->setSurfaceShape(popup_->winId(), collectSurfaces(popup_))) {
-                    qWarning() << "[MRX-X11] Could not update resized popup rounded shape";
-                }
-            });
+            // Twice: the QML root can still be resizing to the new page on the first pass.
+            for (const int delay : {0, 70}) {
+                QTimer::singleShot(delay, popup_, [this] {
+                    if (!popup_->isVisible())
+                        return;
+                    if (!x11_ || !x11_->setSurfaceShape(popup_->winId(), collectSurfaces(popup_))) {
+                        qWarning() << "[MRX-X11] Could not update resized popup rounded shape";
+                    }
+                });
+            }
         }
         if (mode_ == "popup") {
             popup_->setOutsideDismissEnabled(true);
@@ -814,7 +821,7 @@ private:
         outsideTimer_->start();
     }
 
-    int lastControlHeight_ = 576;
+    int lastControlHeight_ = 620;
     QPoint popupPos_;
     QTimer *outsideTimer_ = nullptr;
     bool outsidePressed_ = false;

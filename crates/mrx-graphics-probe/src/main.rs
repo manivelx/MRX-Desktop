@@ -1,12 +1,17 @@
 use anyhow::{bail, Context, Result};
-use std::{thread, time::{Duration, Instant}};
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 use x11rb::{
     connection::Connection,
     protocol::{
         composite::{ConnectionExt as CompositeExt, Redirect},
         damage::{ConnectionExt as DamageExt, ReportLevel},
-        xproto::{ConnectionExt as XprotoExt, CreateWindowAux, ImageFormat, Rectangle, WindowClass},
-        render::{ConnectionExt as RenderExt, Color, CreatePictureAux, PictOp},
+        render::{Color, ConnectionExt as RenderExt, CreatePictureAux, PictOp},
+        xproto::{
+            ConnectionExt as XprotoExt, CreateWindowAux, ImageFormat, Rectangle, WindowClass,
+        },
         Event,
     },
     COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, NONE,
@@ -91,7 +96,11 @@ fn main() -> Result<()> {
     conn.flush().context("flush initial capture setup")?;
 
     // Clear startup/map damage before creating a fresh deterministic update.
-    while conn.poll_for_event().context("drain startup X11 events")?.is_some() {}
+    while conn
+        .poll_for_event()
+        .context("drain startup X11 events")?
+        .is_some()
+    {}
     conn.damage_subtract(damage_id, NONE, NONE)
         .context("clear initial XDamage region")?
         .check()
@@ -153,26 +162,47 @@ fn main() -> Result<()> {
     let destination_format = visual_format(screen.root_visual)
         .context("XRender has no picture format for the root visual")?;
 
-    let destination_pixmap = conn.generate_id().context("allocate XRender destination pixmap")?;
+    let destination_pixmap = conn
+        .generate_id()
+        .context("allocate XRender destination pixmap")?;
     conn.create_pixmap(screen.root_depth, destination_pixmap, screen.root, 64, 64)
         .context("create XRender destination pixmap")?
         .check()
         .context("create XRender destination pixmap")?;
-    let source_picture = conn.generate_id().context("allocate XRender source picture")?;
-    conn.render_create_picture(source_picture, pixmap, source_format, &CreatePictureAux::new())
-        .context("create picture for XComposite named pixmap")?
-        .check()
-        .context("create picture for XComposite named pixmap")?;
-    let destination_picture = conn.generate_id().context("allocate XRender destination picture")?;
-    conn.render_create_picture(destination_picture, destination_pixmap, destination_format, &CreatePictureAux::new())
-        .context("create off-screen XRender destination picture")?
-        .check()
-        .context("create off-screen XRender destination picture")?;
+    let source_picture = conn
+        .generate_id()
+        .context("allocate XRender source picture")?;
+    conn.render_create_picture(
+        source_picture,
+        pixmap,
+        source_format,
+        &CreatePictureAux::new(),
+    )
+    .context("create picture for XComposite named pixmap")?
+    .check()
+    .context("create picture for XComposite named pixmap")?;
+    let destination_picture = conn
+        .generate_id()
+        .context("allocate XRender destination picture")?;
+    conn.render_create_picture(
+        destination_picture,
+        destination_pixmap,
+        destination_format,
+        &CreatePictureAux::new(),
+    )
+    .context("create off-screen XRender destination picture")?
+    .check()
+    .context("create off-screen XRender destination picture")?;
     conn.render_fill_rectangles(
         PictOp::CLEAR,
         destination_picture,
         Color::default(),
-        &[Rectangle { x: 0, y: 0, width: 64, height: 64 }],
+        &[Rectangle {
+            x: 0,
+            y: 0,
+            width: 64,
+            height: 64,
+        }],
     )
     .context("clear XRender destination")?
     .check()
@@ -196,7 +226,15 @@ fn main() -> Result<()> {
     .context("composite captured pixmap with XRender")?;
     conn.flush().context("flush XRender composition")?;
     let rendered = conn
-        .get_image(ImageFormat::Z_PIXMAP, destination_pixmap, 0, 0, 64, 64, u32::MAX)
+        .get_image(
+            ImageFormat::Z_PIXMAP,
+            destination_pixmap,
+            0,
+            0,
+            64,
+            64,
+            u32::MAX,
+        )
         .context("read back XRender destination pixels")?
         .reply()
         .context("read back XRender destination pixels")?;
@@ -246,6 +284,8 @@ fn main() -> Result<()> {
         "PASS: XRender {}.{} composited the captured pixmap into a readable off-screen destination",
         render_version.major_version, render_version.minor_version
     );
-    println!("NOTE: capture ran only on a disposable probe window; managed clients were not redirected");
+    println!(
+        "NOTE: capture ran only on a disposable probe window; managed clients were not redirected"
+    );
     Ok(())
 }

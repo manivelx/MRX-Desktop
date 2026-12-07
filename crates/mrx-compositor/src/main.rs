@@ -10,8 +10,8 @@ use x11rb::{
         shape::SK,
         xfixes::ConnectionExt as XFixesExt,
         xproto::{
-            ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as XprotoExt, CreateWindowAux,
-            EventMask, MapState, WindowClass,
+            ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as XprotoExt,
+            CreateWindowAux, EventMask, MapState, WindowClass,
         },
         Event,
     },
@@ -42,8 +42,16 @@ struct Compositor {
     stacking: Vec<u32>,
 }
 
-fn visual_format(formats: &x11rb::protocol::render::QueryPictFormatsReply, screen: usize, visual: u32) -> Option<u32> {
-    formats.screens.get(screen)?.depths.iter()
+fn visual_format(
+    formats: &x11rb::protocol::render::QueryPictFormatsReply,
+    screen: usize,
+    visual: u32,
+) -> Option<u32> {
+    formats
+        .screens
+        .get(screen)?
+        .depths
+        .iter()
         .flat_map(|depth| depth.visuals.iter())
         .find(|entry| entry.visual == visual)
         .map(|entry| entry.format)
@@ -67,21 +75,37 @@ fn track_window<C: Connection>(
         Err(_) => return Ok(None),
     };
     let Some(format) = visual_format(formats, screen_num, attributes.visual) else {
-        warn!(window, visual=attributes.visual, "skipping window without an XRender visual format");
+        warn!(
+            window,
+            visual = attributes.visual,
+            "skipping window without an XRender visual format"
+        );
         return Ok(None);
     };
 
     let pixmap = conn.generate_id()?;
-    if conn.composite_name_window_pixmap(window, pixmap)?.check().is_err() {
+    if conn
+        .composite_name_window_pixmap(window, pixmap)?
+        .check()
+        .is_err()
+    {
         return Ok(None);
     }
     let picture = conn.generate_id()?;
-    if conn.render_create_picture(picture, pixmap, format, &CreatePictureAux::new())?.check().is_err() {
+    if conn
+        .render_create_picture(picture, pixmap, format, &CreatePictureAux::new())?
+        .check()
+        .is_err()
+    {
         let _ = conn.free_pixmap(pixmap);
         return Ok(None);
     }
     let damage = conn.generate_id()?;
-    if conn.damage_create(damage, window, ReportLevel::NON_EMPTY)?.check().is_err() {
+    if conn
+        .damage_create(damage, window, ReportLevel::NON_EMPTY)?
+        .check()
+        .is_err()
+    {
         let _ = conn.render_free_picture(picture);
         let _ = conn.free_pixmap(pixmap);
         return Ok(None);
@@ -105,11 +129,20 @@ impl Compositor {
         screen_num: usize,
         formats: &x11rb::protocol::render::QueryPictFormatsReply,
     ) -> Result<()> {
-        if window == self.root || window == self.owner || window == self.overlay || self.surfaces.contains_key(&window) {
+        if window == self.root
+            || window == self.owner
+            || window == self.overlay
+            || self.surfaces.contains_key(&window)
+        {
             return Ok(());
         }
         if let Some(surface) = track_window(conn, window, screen_num, formats)? {
-            info!(window, width=surface.width, height=surface.height, "captured managed X11 window");
+            info!(
+                window,
+                width = surface.width,
+                height = surface.height,
+                "captured managed X11 window"
+            );
             self.surfaces.insert(window, surface);
             self.stacking.push(window);
         }
@@ -125,7 +158,12 @@ impl Compositor {
         self.stacking.retain(|candidate| *candidate != window);
     }
 
-    fn refresh_stacking<C: Connection>(&mut self, conn: &C, screen_num: usize, formats: &x11rb::protocol::render::QueryPictFormatsReply) -> Result<()> {
+    fn refresh_stacking<C: Connection>(
+        &mut self,
+        conn: &C,
+        screen_num: usize,
+        formats: &x11rb::protocol::render::QueryPictFormatsReply,
+    ) -> Result<()> {
         let children = conn.query_tree(self.root)?.reply()?.children;
         let mut next = Vec::with_capacity(children.len());
         for window in children {
@@ -143,15 +181,41 @@ impl Compositor {
 
     fn render<C: Connection>(&self, conn: &C) -> Result<()> {
         conn.render_composite(
-            PictOp::SRC, self.root_picture, NONE, self.overlay_picture,
-            0, 0, 0, 0, 0, 0, self.width, self.height,
-        )?.check().context("copy root background to compositor overlay")?;
+            PictOp::SRC,
+            self.root_picture,
+            NONE,
+            self.overlay_picture,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            self.width,
+            self.height,
+        )?
+        .check()
+        .context("copy root background to compositor overlay")?;
         for window in &self.stacking {
-            let Some(surface) = self.surfaces.get(window) else { continue };
+            let Some(surface) = self.surfaces.get(window) else {
+                continue;
+            };
             conn.render_composite(
-                PictOp::OVER, surface.picture, NONE, self.overlay_picture,
-                0, 0, 0, 0, surface.x, surface.y, surface.width, surface.height,
-            )?.check().with_context(|| format!("composite X11 window {window:#x}"))?;
+                PictOp::OVER,
+                surface.picture,
+                NONE,
+                self.overlay_picture,
+                0,
+                0,
+                0,
+                0,
+                surface.x,
+                surface.y,
+                surface.width,
+                surface.height,
+            )?
+            .check()
+            .with_context(|| format!("composite X11 window {window:#x}"))?;
         }
         conn.flush().context("flush composed frame")?;
         Ok(())
@@ -194,7 +258,10 @@ fn run() -> Result<()> {
     let formats = conn.render_query_pict_formats()?.reply()?;
 
     let selection_name = format!("_NET_WM_CM_S{screen_num}");
-    let selection = conn.intern_atom(false, selection_name.as_bytes())?.reply()?.atom;
+    let selection = conn
+        .intern_atom(false, selection_name.as_bytes())?
+        .reply()?
+        .atom;
     let manager_atom = conn.intern_atom(false, b"MANAGER")?.reply()?.atom;
     let existing_owner = conn.get_selection_owner(selection)?.reply()?.owner;
     if existing_owner != NONE {
@@ -203,41 +270,69 @@ fn run() -> Result<()> {
 
     let owner = conn.generate_id()?;
     conn.create_window(
-        0, owner, root, 0, 0, 1, 1, 0, WindowClass::INPUT_ONLY, COPY_FROM_PARENT,
+        0,
+        owner,
+        root,
+        0,
+        0,
+        1,
+        1,
+        0,
+        WindowClass::INPUT_ONLY,
+        COPY_FROM_PARENT,
         &CreateWindowAux::new().event_mask(EventMask::STRUCTURE_NOTIFY),
-    )?.check().context("create compositor selection owner window")?;
-    conn.set_selection_owner(owner, selection, CURRENT_TIME)?.check()?;
+    )?
+    .check()
+    .context("create compositor selection owner window")?;
+    conn.set_selection_owner(owner, selection, CURRENT_TIME)?
+        .check()?;
     conn.flush()?;
     if conn.get_selection_owner(selection)?.reply()?.owner != owner {
         bail!("failed to acquire compositor selection {selection_name}");
     }
     let announcement = ClientMessageEvent::new(
-        32, root, manager_atom, [CURRENT_TIME, selection, owner, 0, 0],
+        32,
+        root,
+        manager_atom,
+        [CURRENT_TIME, selection, owner, 0, 0],
     );
-    conn.send_event(false, root, EventMask::STRUCTURE_NOTIFY, announcement)?.check()?;
+    conn.send_event(false, root, EventMask::STRUCTURE_NOTIFY, announcement)?
+        .check()?;
 
     conn.change_window_attributes(
         root,
-        &ChangeWindowAttributesAux::new().event_mask(EventMask::SUBSTRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE),
-    )?.check().context("select root window lifecycle events")?;
+        &ChangeWindowAttributesAux::new()
+            .event_mask(EventMask::SUBSTRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE),
+    )?
+    .check()
+    .context("select root window lifecycle events")?;
     conn.composite_redirect_subwindows(root, Redirect::MANUAL)?
-        .check().context("redirect root subwindows (another compositor may own redirection)")?;
-    let overlay = conn.composite_get_overlay_window(root)?.reply()?.overlay_win;
+        .check()
+        .context("redirect root subwindows (another compositor may own redirection)")?;
+    let overlay = conn
+        .composite_get_overlay_window(root)?
+        .reply()?
+        .overlay_win;
     conn.change_window_attributes(
         overlay,
         &ChangeWindowAttributesAux::new().event_mask(EventMask::EXPOSURE),
-    )?.check().context("select compositor overlay expose events")?;
+    )?
+    .check()
+    .context("select compositor overlay expose events")?;
 
     // The Composite Overlay Window is server-managed, but its default input
     // shape is not guaranteed to be empty. Explicitly make it click-through so
     // pointer events reach the managed application windows underneath.
     let input_region = conn.generate_id()?;
     conn.xfixes_create_region(input_region, &[])?
-        .check().context("create empty compositor overlay input region")?;
+        .check()
+        .context("create empty compositor overlay input region")?;
     conn.xfixes_set_window_shape_region(overlay, SK::INPUT, 0, 0, input_region)?
-        .check().context("make compositor overlay input-transparent")?;
+        .check()
+        .context("make compositor overlay input-transparent")?;
     conn.xfixes_destroy_region(input_region)?
-        .check().context("release temporary compositor input region")?;
+        .check()
+        .context("release temporary compositor input region")?;
 
     // The Composite Overlay Window remains outside the normal root child
     // stacking tree and is reserved exclusively for compositor output.
@@ -249,32 +344,53 @@ fn run() -> Result<()> {
         .context("XRender has no picture format for root visual")?;
     let root_picture = conn.generate_id()?;
     conn.render_create_picture(root_picture, root, root_format, &CreatePictureAux::new())?
-        .check().context("create root background picture")?;
+        .check()
+        .context("create root background picture")?;
     let overlay_picture = conn.generate_id()?;
-    conn.render_create_picture(overlay_picture, overlay, overlay_format, &CreatePictureAux::new())?
-        .check().context("create compositor overlay picture")?;
+    conn.render_create_picture(
+        overlay_picture,
+        overlay,
+        overlay_format,
+        &CreatePictureAux::new(),
+    )?
+    .check()
+    .context("create compositor overlay picture")?;
 
     let mut compositor = Compositor {
-        root, owner, overlay, selection, root_picture, overlay_picture,
-        width: screen.width_in_pixels, height: screen.height_in_pixels,
-        surfaces: HashMap::new(), stacking: Vec::new(),
+        root,
+        owner,
+        overlay,
+        selection,
+        root_picture,
+        overlay_picture,
+        width: screen.width_in_pixels,
+        height: screen.height_in_pixels,
+        surfaces: HashMap::new(),
+        stacking: Vec::new(),
     };
     compositor.refresh_stacking(&conn, screen_num, &formats)?;
     compositor.render(&conn)?;
 
     info!(
-        composite_major=composite.major_version, composite_minor=composite.minor_version,
-        damage_major=damage.major_version, damage_minor=damage.minor_version,
-        render_major=render.major_version, render_minor=render.minor_version,
-        xfixes_major=xfixes.major_version, xfixes_minor=xfixes.minor_version,
-        overlay, "MRX X11 compositor is ready"
+        composite_major = composite.major_version,
+        composite_minor = composite.minor_version,
+        damage_major = damage.major_version,
+        damage_minor = damage.minor_version,
+        render_major = render.major_version,
+        render_minor = render.minor_version,
+        xfixes_major = xfixes.major_version,
+        xfixes_minor = xfixes.minor_version,
+        overlay,
+        "MRX X11 compositor is ready"
     );
     println!("READY: MRX compositor owns {selection_name}, overlay={overlay:#x}, renderer=xrender, input=empty");
     conn.flush()?;
 
     let mut running = true;
     while running {
-        let event = conn.wait_for_event().context("wait for X11 compositor event")?;
+        let event = conn
+            .wait_for_event()
+            .context("wait for X11 compositor event")?;
         let mut dirty = false;
         let mut pending = Some(event);
         while let Some(event) = pending {
@@ -302,7 +418,11 @@ fn run() -> Result<()> {
                 }
                 Event::CirculateNotify(_) => dirty = true,
                 Event::DamageNotify(event) => {
-                    if let Some((window, surface)) = compositor.surfaces.iter().find(|(_, surface)| surface.damage == event.damage) {
+                    if let Some((window, surface)) = compositor
+                        .surfaces
+                        .iter()
+                        .find(|(_, surface)| surface.damage == event.damage)
+                    {
                         let _ = window;
                         conn.damage_subtract(surface.damage, NONE, NONE)?.check()?;
                         dirty = true;
@@ -312,7 +432,9 @@ fn run() -> Result<()> {
                 Event::PropertyNotify(event) if event.window == root => dirty = true,
                 _ => {}
             }
-            pending = conn.poll_for_event().context("drain compositor event queue")?;
+            pending = conn
+                .poll_for_event()
+                .context("drain compositor event queue")?;
         }
         if dirty {
             compositor.refresh_stacking(&conn, screen_num, &formats)?;

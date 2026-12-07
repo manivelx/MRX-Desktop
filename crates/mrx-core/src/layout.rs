@@ -43,20 +43,35 @@ pub fn arrange(
         return Vec::new();
     }
 
-    let g = gap.min(area.width.saturating_sub(1) / 2).min(area.height.saturating_sub(1) / 2);
+    let g = gap
+        .min(area.width.saturating_sub(1) / 2)
+        .min(area.height.saturating_sub(1) / 2);
     let inner_x = area.x.saturating_add(g as i32);
     let inner_y = area.y.saturating_add(g as i32);
     let inner_w = area.width.saturating_sub(g.saturating_mul(2)).max(1);
     let inner_h = area.height.saturating_sub(g.saturating_mul(2)).max(1);
 
     if layout == LayoutKind::Monocle || count == 1 {
-        return vec![Rect { x: inner_x, y: inner_y, width: inner_w, height: inner_h }; count];
+        return vec![
+            Rect {
+                x: inner_x,
+                y: inner_y,
+                width: inner_w,
+                height: inner_h
+            };
+            count
+        ];
     }
 
     match layout {
         LayoutKind::Dwindle => {
             let mut out: Vec<Rect> = Vec::with_capacity(count);
-            let mut rest = Rect { x: inner_x, y: inner_y, width: inner_w, height: inner_h };
+            let mut rest = Rect {
+                x: inner_x,
+                y: inner_y,
+                width: inner_w,
+                height: inner_h,
+            };
             for i in 0..count {
                 if i == count - 1 {
                     out.push(rest);
@@ -66,12 +81,20 @@ pub fn arrange(
                     // Split across: this window takes the left half.
                     let w = ((rest.width - g) / 2).max(1);
                     out.push(Rect { width: w, ..rest });
-                    rest = Rect { x: rest.x + (w + g) as i32, width: rest.width.saturating_sub(w + g).max(1), ..rest };
+                    rest = Rect {
+                        x: rest.x + (w + g) as i32,
+                        width: rest.width.saturating_sub(w + g).max(1),
+                        ..rest
+                    };
                 } else if rest.height > g + 1 {
                     // Split down: this window takes the top half.
                     let h = ((rest.height - g) / 2).max(1);
                     out.push(Rect { height: h, ..rest });
-                    rest = Rect { y: rest.y + (h + g) as i32, height: rest.height.saturating_sub(h + g).max(1), ..rest };
+                    rest = Rect {
+                        y: rest.y + (h + g) as i32,
+                        height: rest.height.saturating_sub(h + g).max(1),
+                        ..rest
+                    };
                 } else {
                     out.push(rest);
                 }
@@ -79,33 +102,71 @@ pub fn arrange(
             out
         }
         LayoutKind::MasterStack => {
-            let ratio = if master_ratio.is_finite() { master_ratio.clamp(0.2, 0.8) } else { 0.58 };
+            let ratio = if master_ratio.is_finite() {
+                master_ratio.clamp(0.2, 0.8)
+            } else {
+                0.58
+            };
             let column_gap = g.min(inner_w.saturating_sub(1));
             let usable = inner_w.saturating_sub(column_gap).max(1);
             let master_w = ((usable as f32) * ratio).round() as u32;
             let master_w = master_w.clamp(1, usable.saturating_sub(1).max(1));
             let stack_w = usable.saturating_sub(master_w).max(1);
             let mut out = Vec::with_capacity(count);
-            out.push(Rect { x: inner_x, y: inner_y, width: master_w, height: inner_h });
+            out.push(Rect {
+                x: inner_x,
+                y: inner_y,
+                width: master_w,
+                height: inner_h,
+            });
             let n = (count - 1) as u32;
             let total_gaps = g.saturating_mul(n.saturating_sub(1));
-            let cell_h = inner_h.saturating_sub(total_gaps).checked_div(n).unwrap_or(1).max(1);
+            let cell_h = inner_h
+                .saturating_sub(total_gaps)
+                .checked_div(n)
+                .unwrap_or(1)
+                .max(1);
             for i in 0..n {
                 let y = inner_y.saturating_add((i.saturating_mul(cell_h.saturating_add(g))) as i32);
-                let height = if i == n - 1 { (inner_y as i64 + inner_h as i64 - y as i64).max(1) as u32 } else { cell_h };
-                out.push(Rect { x: inner_x.saturating_add((master_w + column_gap) as i32), y, width: stack_w, height });
+                let height = if i == n - 1 {
+                    (inner_y as i64 + inner_h as i64 - y as i64).max(1) as u32
+                } else {
+                    cell_h
+                };
+                out.push(Rect {
+                    x: inner_x.saturating_add((master_w + column_gap) as i32),
+                    y,
+                    width: stack_w,
+                    height,
+                });
             }
             out
         }
         LayoutKind::Columns => {
             let n = count as u32;
             let total_gaps = g.saturating_mul(n.saturating_sub(1));
-            let cell_w = inner_w.saturating_sub(total_gaps).checked_div(n).unwrap_or(1).max(1);
-            (0..n).map(|i| {
-                let x = inner_x.saturating_add((i.saturating_mul(cell_w.saturating_add(g))) as i32);
-                let width = if i == n - 1 { (inner_x as i64 + inner_w as i64 - x as i64).max(1) as u32 } else { cell_w };
-                Rect { x, y: inner_y, width, height: inner_h }
-            }).collect()
+            let cell_w = inner_w
+                .saturating_sub(total_gaps)
+                .checked_div(n)
+                .unwrap_or(1)
+                .max(1);
+            (0..n)
+                .map(|i| {
+                    let x =
+                        inner_x.saturating_add((i.saturating_mul(cell_w.saturating_add(g))) as i32);
+                    let width = if i == n - 1 {
+                        (inner_x as i64 + inner_w as i64 - x as i64).max(1) as u32
+                    } else {
+                        cell_w
+                    };
+                    Rect {
+                        x,
+                        y: inner_y,
+                        width,
+                        height: inner_h,
+                    }
+                })
+                .collect()
         }
         LayoutKind::Monocle => unreachable!(),
     }
@@ -114,7 +175,14 @@ pub fn arrange(
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn area() -> Rect { Rect { x: 0, y: 0, width: 1920, height: 1080 } }
+    fn area() -> Rect {
+        Rect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        }
+    }
 
     #[test]
     fn dwindle_halves_the_remaining_space_each_time() {
@@ -127,10 +195,17 @@ mod tests {
         // Nothing overlaps and everything stays inside the area.
         let many = arrange(area(), 7, LayoutKind::Dwindle, 0.5, 8);
         for (i, a) in many.iter().enumerate() {
-            assert!(a.x >= 0 && a.y >= 0 && a.x as u32 + a.width <= 1920 && a.y as u32 + a.height <= 1080);
+            assert!(
+                a.x >= 0
+                    && a.y >= 0
+                    && a.x as u32 + a.width <= 1920
+                    && a.y as u32 + a.height <= 1080
+            );
             for b in many.iter().skip(i + 1) {
-                let apart = a.x as i64 + a.width as i64 <= b.x as i64 || b.x as i64 + b.width as i64 <= a.x as i64
-                    || a.y as i64 + a.height as i64 <= b.y as i64 || b.y as i64 + b.height as i64 <= a.y as i64;
+                let apart = a.x as i64 + a.width as i64 <= b.x as i64
+                    || b.x as i64 + b.width as i64 <= a.x as i64
+                    || a.y as i64 + a.height as i64 <= b.y as i64
+                    || b.y as i64 + b.height as i64 <= a.y as i64;
                 assert!(apart, "{a:?} overlaps {b:?}");
             }
         }
@@ -145,7 +220,13 @@ mod tests {
     fn monocle_gives_every_client_same_inset_area() {
         let rects = arrange(area(), 3, LayoutKind::Monocle, 0.58, 10);
         assert_eq!(rects.len(), 3);
-        assert!(rects.iter().all(|r| *r == Rect { x: 10, y: 10, width: 1900, height: 1060 }));
+        assert!(rects.iter().all(|r| *r
+            == Rect {
+                x: 10,
+                y: 10,
+                width: 1900,
+                height: 1060
+            }));
     }
 
     #[test]
@@ -168,10 +249,13 @@ mod tests {
 
     #[test]
     fn pathological_inputs_never_create_zero_dimensions() {
-        let tiny = Rect { x: -10, y: -10, width: 1, height: 1 };
+        let tiny = Rect {
+            x: -10,
+            y: -10,
+            width: 1,
+            height: 1,
+        };
         let rects = arrange(tiny, 8, LayoutKind::MasterStack, f32::NAN, u32::MAX);
         assert!(rects.iter().all(|r| r.width >= 1 && r.height >= 1));
     }
-
-
 }

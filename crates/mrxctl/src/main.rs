@@ -32,7 +32,8 @@ fn envelope(request: Request) -> RequestEnvelope {
 
 fn call(request: Request) -> Result<Response> {
     let envelope = envelope(request);
-    let mut stream = UnixStream::connect(socket()).context("MRX WM is not running in this session")?;
+    let mut stream =
+        UnixStream::connect(socket()).context("MRX WM is not running in this session")?;
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
     writeln!(stream, "{}", serde_json::to_string(&envelope)?)?;
@@ -65,7 +66,10 @@ fn call_all_pages(mut request: Request) -> Result<Response> {
     while let Some(next) = response.next_offset.take() {
         match &mut request {
             Request::ListApplications { offset } | Request::SearchApplications { offset, .. } => {
-                anyhow::ensure!(next > *offset, "MRX WM returned a non-advancing page offset");
+                anyhow::ensure!(
+                    next > *offset,
+                    "MRX WM returned a non-advancing page offset"
+                );
                 *offset = next;
             }
             _ => anyhow::bail!("unexpected paged MRX WM response"),
@@ -88,7 +92,8 @@ fn call_all_pages(mut request: Request) -> Result<Response> {
 /// so Quickshell can consume it with SplitParser.
 fn subscribe() -> Result<()> {
     let envelope = envelope(Request::Subscribe);
-    let mut stream = UnixStream::connect(socket()).context("MRX WM is not running in this session")?;
+    let mut stream =
+        UnixStream::connect(socket()).context("MRX WM is not running in this session")?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
     writeln!(stream, "{}", serde_json::to_string(&envelope)?)?;
 
@@ -117,9 +122,13 @@ fn subscribe() -> Result<()> {
             envelope.request_id,
             response.request_id
         );
-        anyhow::ensure!(response.ok, "MRX WM subscription failed: {}", response.message);
+        anyhow::ensure!(
+            response.ok,
+            "MRX WM subscription failed: {}",
+            response.message
+        );
         if let Some(mut snapshot) = response.snapshot {
-            snapshot.sequence=response.sequence;
+            snapshot.sequence = response.sequence;
             println!("{}", serde_json::to_string(&snapshot)?);
             std::io::stdout().flush()?;
         }
@@ -188,14 +197,16 @@ fn main() -> Result<()> {
         "undo" => Request::UndoSettings,
         "reset" => Request::ResetSettings,
         "profile" => {
-            let action=args.next().context("profile action required: import or export")?;
-            let name=args.next().context("profile name required")?;
+            let action = args
+                .next()
+                .context("profile action required: import or export")?;
+            let name = args.next().context("profile name required")?;
             match action.as_str() {
-                "export" => Request::ExportSettingsProfile{name},
-                "import" => Request::ImportSettingsProfile{name},
+                "export" => Request::ExportSettingsProfile { name },
+                "import" => Request::ImportSettingsProfile { name },
                 _ => anyhow::bail!("profile action must be 'import' or 'export'"),
             }
-        },
+        }
         _ => {
             println!(
                 "mrxctl snapshot|subscribe|apps|search-apps <query>|launch-app <desktop-file-id>|processes|ping|health|shutdown|operation <id>|workspace <1-9|next|previous> [monitor]|focus <xid>|close <xid>|move <xid> <workspace>|move-monitor <xid> <monitor> <workspace>|set <key> <json-value>|reload|undo|reset|profile import|export <name>"

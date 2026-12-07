@@ -39,6 +39,14 @@ Item {
         triggeredOnStart: true
         onTriggered: root.tools.refreshMetrics()
     }
+    // Links made outside the panels (a phone, AirPods) show up within a few seconds.
+    Timer {
+        interval: 3000
+        running: root.tools !== null
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.tools.refreshLinks()
+    }
 
     // One reading in the status island. Clicking opens the matching control
     // centre page; resting the pointer on it shows a hover card with a graph.
@@ -254,15 +262,35 @@ Item {
         width: 30
         Accessible.role: Accessible.Button
         Accessible.name: "Screenshot"
-        DsIcon {
+        // The Essential Key from the reference: a thin outlined pill with a dot near
+        // the top. Grey at rest, red on hover or while a capture is pending.
+        Rectangle {
+            id: keyPill
             anchors.centerIn: parent
-            size: 15
-            name: "screenshot"
-            color: DsTheme.accent
+            width: 7
+            height: 16
+            radius: width / 2
+            color: "transparent"
+            border.width: 1.5
+            border.color: shotArea.containsMouse || shotArea.pressed ? DsTheme.accent : DsTheme.inkDim
+            Behavior on border.color { ColorAnimation { duration: DsTheme.motionFast } }
+            scale: shotArea.pressed ? 1.2 : 1
+            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.topMargin: 3
+                width: 2
+                height: 2
+                radius: 1
+                color: keyPill.border.color
+            }
         }
         MouseArea {
+            id: shotArea
             objectName: "mrxScreenshotInput"
             anchors.fill: parent
+            hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
             // Left: pick an area. Right: the whole screen.

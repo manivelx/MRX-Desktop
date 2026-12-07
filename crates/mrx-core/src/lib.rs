@@ -3,10 +3,10 @@
 //! This crate deliberately contains no X11 or Qt code so the protocol and
 //! settings model can be tested without starting a graphical session.
 
-pub mod notifications;
 pub mod applications;
 pub mod desktop_exec;
 pub mod layout;
+pub mod notifications;
 pub mod system;
 
 use anyhow::Context;
@@ -147,46 +147,61 @@ impl Settings {
         Self::config_dir().join("settings.toml")
     }
 
-    pub fn validate_profile_name(name:&str) -> anyhow::Result<()> {
-        anyhow::ensure!(!name.is_empty() && name.len()<=48,"profile name must contain 1-48 characters");
-        anyhow::ensure!(name.bytes().all(|byte|byte.is_ascii_alphanumeric() || byte==b'-' || byte==b'_'),
-            "profile name may contain only ASCII letters, digits, '-' and '_'");
+    pub fn validate_profile_name(name: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !name.is_empty() && name.len() <= 48,
+            "profile name must contain 1-48 characters"
+        );
+        anyhow::ensure!(
+            name.bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'),
+            "profile name may contain only ASCII letters, digits, '-' and '_'"
+        );
         Ok(())
     }
 
     fn profiles_dir() -> anyhow::Result<PathBuf> {
-        let dir=Self::config_dir().join("profiles");
+        let dir = Self::config_dir().join("profiles");
         match fs::symlink_metadata(&dir) {
-            Ok(metadata) if metadata.file_type().is_symlink()=>anyhow::bail!("refusing to use a symlink as the profiles directory"),
-            Ok(metadata) if !metadata.is_dir()=>anyhow::bail!("profiles path exists but is not a directory"),
-            Ok(_)=>{},
-            Err(error) if error.kind()==std::io::ErrorKind::NotFound=>fs::create_dir_all(&dir)?,
-            Err(error)=>return Err(error.into()),
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                anyhow::bail!("refusing to use a symlink as the profiles directory")
+            }
+            Ok(metadata) if !metadata.is_dir() => {
+                anyhow::bail!("profiles path exists but is not a directory")
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => fs::create_dir_all(&dir)?,
+            Err(error) => return Err(error.into()),
         }
         Ok(dir)
     }
 
-    pub fn profile_path(name:&str) -> anyhow::Result<PathBuf> {
+    pub fn profile_path(name: &str) -> anyhow::Result<PathBuf> {
         Self::validate_profile_name(name)?;
-        Ok(Self::config_dir().join("profiles").join(format!("{name}.toml")))
+        Ok(Self::config_dir()
+            .join("profiles")
+            .join(format!("{name}.toml")))
     }
 
-    pub fn load_profile(name:&str) -> anyhow::Result<Self> {
-        let dir=Self::profiles_dir()?;
-        let path=Self::profile_path(name)?;
-        let metadata=fs::symlink_metadata(&path)?;
-        anyhow::ensure!(!metadata.file_type().is_symlink() && metadata.is_file(),"profile is not a regular file");
-        let contents=fs::read_to_string(path)?;
-        let settings:Self=toml::from_str(&contents)?;
+    pub fn load_profile(name: &str) -> anyhow::Result<Self> {
+        let dir = Self::profiles_dir()?;
+        let path = Self::profile_path(name)?;
+        let metadata = fs::symlink_metadata(&path)?;
+        anyhow::ensure!(
+            !metadata.file_type().is_symlink() && metadata.is_file(),
+            "profile is not a regular file"
+        );
+        let contents = fs::read_to_string(path)?;
+        let settings: Self = toml::from_str(&contents)?;
         settings.validate()?;
-        let _=dir;
+        let _ = dir;
         Ok(settings)
     }
 
-    pub fn save_profile_atomic(&self,name:&str) -> anyhow::Result<()> {
+    pub fn save_profile_atomic(&self, name: &str) -> anyhow::Result<()> {
         self.validate()?;
-        let _=Self::profiles_dir()?;
-        let path=Self::profile_path(name)?;
+        let _ = Self::profiles_dir()?;
+        let path = Self::profile_path(name)?;
         self.save_to_path_atomic(&path)
     }
 
@@ -208,7 +223,8 @@ impl Settings {
         };
         let settings: Self = toml::from_str(&contents)
             .with_context(|| format!("failed to parse settings file {}", path.display()))?;
-        settings.validate()
+        settings
+            .validate()
             .with_context(|| format!("settings file {} contains invalid values", path.display()))?;
         Ok(settings)
     }
@@ -236,14 +252,19 @@ impl Settings {
             "workspace animation duration cannot exceed 2000 ms"
         );
         anyhow::ensure!(
-            matches!(self.window.layout.as_str(), "dwindle" | "master-stack" | "monocle" | "columns"),
+            matches!(
+                self.window.layout.as_str(),
+                "dwindle" | "master-stack" | "monocle" | "columns"
+            ),
             "unsupported layout: {}",
             self.window.layout
         );
         anyhow::ensure!(
             self.appearance.accent.len() == 7
                 && self.appearance.accent.starts_with('#')
-                && self.appearance.accent[1..].bytes().all(|b| b.is_ascii_hexdigit()),
+                && self.appearance.accent[1..]
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit()),
             "accent must be a six-digit hexadecimal color"
         );
         let wallpaper = self.appearance.wallpaper.as_str();
@@ -261,28 +282,43 @@ impl Settings {
         self.save_to_path_atomic(&Self::path())
     }
 
-    fn save_to_path_atomic(&self,path:&Path) -> anyhow::Result<()> {
+    fn save_to_path_atomic(&self, path: &Path) -> anyhow::Result<()> {
         self.validate()?;
-        let parent=path.parent().ok_or_else(||anyhow::anyhow!("settings path has no parent directory"))?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("settings path has no parent directory"))?;
         fs::create_dir_all(parent)?;
-        let filename=path.file_name().and_then(|value|value.to_str()).ok_or_else(||anyhow::anyhow!("settings filename is invalid"))?;
-        let temp=parent.join(format!(".{filename}.{}.tmp",std::process::id()));
-        let serialized=toml::to_string_pretty(self)?;
-        let mut file=OpenOptions::new().write(true).create_new(true).open(&temp).or_else(|error| {
-            if error.kind()==std::io::ErrorKind::AlreadyExists {
-                fs::remove_file(&temp)?;
-                OpenOptions::new().write(true).create_new(true).open(&temp)
-            } else { Err(error) }
-        })?;
-        let result=(||->anyhow::Result<()> {
+        let filename = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .ok_or_else(|| anyhow::anyhow!("settings filename is invalid"))?;
+        let temp = parent.join(format!(".{filename}.{}.tmp", std::process::id()));
+        let serialized = toml::to_string_pretty(self)?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .or_else(|error| {
+                if error.kind() == std::io::ErrorKind::AlreadyExists {
+                    fs::remove_file(&temp)?;
+                    OpenOptions::new().write(true).create_new(true).open(&temp)
+                } else {
+                    Err(error)
+                }
+            })?;
+        let result = (|| -> anyhow::Result<()> {
             file.write_all(serialized.as_bytes())?;
             file.sync_all()?;
             drop(file);
-            fs::rename(&temp,path)?;
-            if let Ok(directory)=OpenOptions::new().read(true).open(parent){let _=directory.sync_all();}
+            fs::rename(&temp, path)?;
+            if let Ok(directory) = OpenOptions::new().read(true).open(parent) {
+                let _ = directory.sync_all();
+            }
             Ok(())
         })();
-        if result.is_err(){let _=fs::remove_file(&temp);}
+        if result.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
         result
     }
 }
@@ -379,8 +415,9 @@ pub struct MonitorInfo {
     pub active_workspace: u32,
 }
 
-fn default_monitor_workspace() -> u32 { 1 }
-
+fn default_monitor_workspace() -> u32 {
+    1
+}
 
 /// Versioned IPC request envelope. IDs correlate each response with its
 /// originating request, even when clients pipeline or retry operations.
@@ -400,7 +437,10 @@ impl RequestEnvelope {
             IPC_PROTOCOL_VERSION
         );
         if let Request::SearchApplications { query, .. } = &self.request {
-            anyhow::ensure!(query.len() <= 256, "application search query exceeds 256 bytes");
+            anyhow::ensure!(
+                query.len() <= 256,
+                "application search query exceeds 256 bytes"
+            );
         }
         if let Request::LaunchApplication { desktop_file_id } = &self.request {
             anyhow::ensure!(
@@ -441,31 +481,75 @@ pub enum Request {
     Snapshot,
     Subscribe,
     /// Replies are paged to stay within the frame limit; follow `next_offset`.
-    ListApplications { #[serde(default)] offset: u32 },
-    SearchApplications { query: String, #[serde(default)] offset: u32 },
-    LaunchApplication { desktop_file_id: String },
+    ListApplications {
+        #[serde(default)]
+        offset: u32,
+    },
+    SearchApplications {
+        query: String,
+        #[serde(default)]
+        offset: u32,
+    },
+    LaunchApplication {
+        desktop_file_id: String,
+    },
     ListProcesses,
-    SwitchWorkspace { id: u32 },
-    SwitchWorkspaceOnMonitor { monitor: String, id: u32 },
-    SwitchRelative { direction: String },
-    FocusWindow { id: u32 },
-    CloseWindow { id: u32 },
-    DismissNotification { id: u32 },
+    SwitchWorkspace {
+        id: u32,
+    },
+    SwitchWorkspaceOnMonitor {
+        monitor: String,
+        id: u32,
+    },
+    SwitchRelative {
+        direction: String,
+    },
+    FocusWindow {
+        id: u32,
+    },
+    CloseWindow {
+        id: u32,
+    },
+    DismissNotification {
+        id: u32,
+    },
     /// Ask systemd-logind to suspend, restart or power off. Logging out is `shutdown`.
-    Power { action: PowerAction },
+    Power {
+        action: PowerAction,
+    },
     /// Readings for the dashboard; polled only while it is open.
     SystemStatus,
-    Control { control: system::Control, #[serde(default)] value: Option<u8> },
-    MoveWindow { id: u32, workspace: u32 },
-    MoveWindowToMonitor { id: u32, monitor: String, workspace: u32 },
-    SetSetting { key: String, value: serde_json::Value },
+    Control {
+        control: system::Control,
+        #[serde(default)]
+        value: Option<u8>,
+    },
+    MoveWindow {
+        id: u32,
+        workspace: u32,
+    },
+    MoveWindowToMonitor {
+        id: u32,
+        monitor: String,
+        workspace: u32,
+    },
+    SetSetting {
+        key: String,
+        value: serde_json::Value,
+    },
     ReloadSettings,
     Ping,
-    GetOperation { id: u64 },
+    GetOperation {
+        id: u64,
+    },
     UndoSettings,
     ResetSettings,
-    ExportSettingsProfile { name: String },
-    ImportSettingsProfile { name: String },
+    ExportSettingsProfile {
+        name: String,
+    },
+    ImportSettingsProfile {
+        name: String,
+    },
     Health,
     Shutdown,
 }
@@ -558,17 +642,51 @@ pub struct OperationResult {
 
 impl Response {
     pub fn ok(message: impl Into<String>) -> Self {
-        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: true, message: message.into(), snapshot: None, settings: None, data: None, applications: None, processes: None, operation: None, error: None, health: None, sequence: None, next_offset: None }
+        Self {
+            protocol_version: IPC_PROTOCOL_VERSION,
+            request_id: None,
+            ok: true,
+            message: message.into(),
+            snapshot: None,
+            settings: None,
+            data: None,
+            applications: None,
+            processes: None,
+            operation: None,
+            error: None,
+            health: None,
+            sequence: None,
+            next_offset: None,
+        }
     }
 
     pub fn err(message: impl Into<String>) -> Self {
-        Self { protocol_version: IPC_PROTOCOL_VERSION, request_id: None, ok: false, message: message.into(), snapshot: None, settings: None, data: None, applications: None, processes: None, operation: None, error: None, health: None, sequence: None, next_offset: None }
+        Self {
+            protocol_version: IPC_PROTOCOL_VERSION,
+            request_id: None,
+            ok: false,
+            message: message.into(),
+            snapshot: None,
+            settings: None,
+            data: None,
+            applications: None,
+            processes: None,
+            operation: None,
+            error: None,
+            health: None,
+            sequence: None,
+            next_offset: None,
+        }
     }
 
     pub fn err_code(code: impl Into<String>, message: impl Into<String>, retryable: bool) -> Self {
-        let error=OperationError{code:code.into(),message:message.into(),retryable};
-        let mut response=Self::err(error.message.clone());
-        response.error=Some(error);
+        let error = OperationError {
+            code: code.into(),
+            message: message.into(),
+            retryable,
+        };
+        let mut response = Self::err(error.message.clone());
+        response.error = Some(error);
         response
     }
 
@@ -596,7 +714,10 @@ impl Response {
         let mut next_offset = None;
         for (index, mut entry) in all.into_iter().enumerate().skip(offset as usize) {
             clamp_text(&mut entry.name);
-            for text in [&mut entry.generic_name, &mut entry.comment, &mut entry.icon].into_iter().flatten() {
+            for text in [&mut entry.generic_name, &mut entry.comment, &mut entry.icon]
+                .into_iter()
+                .flatten()
+            {
                 clamp_text(text);
             }
             entry.categories.truncate(16);
@@ -615,14 +736,14 @@ impl Response {
     }
 
     pub fn with_operation(operation: OperationResult) -> Self {
-        let mut response=Self::ok(operation.message.clone());
-        response.operation=Some(operation);
+        let mut response = Self::ok(operation.message.clone());
+        response.operation = Some(operation);
         response
     }
 
-    pub fn with_health(health:HealthReport) -> Self {
-        let mut response=Self::ok("healthy");
-        response.health=Some(health);
+    pub fn with_health(health: HealthReport) -> Self {
+        let mut response = Self::ok("healthy");
+        response.health = Some(health);
         response
     }
 }
@@ -657,69 +778,106 @@ mod tests {
 
     #[test]
     fn operation_result_round_trips_structured_status_and_error() {
-        let operation=OperationResult{
-            id:17,
-            kind:"move_window".into(),
-            status:OperationStatus::Failed,
-            message:"window 999 is not managed".into(),
-            error:Some(OperationError{code:"window_not_found".into(),message:"window 999 is not managed".into(),retryable:false}),
+        let operation = OperationResult {
+            id: 17,
+            kind: "move_window".into(),
+            status: OperationStatus::Failed,
+            message: "window 999 is not managed".into(),
+            error: Some(OperationError {
+                code: "window_not_found".into(),
+                message: "window 999 is not managed".into(),
+                retryable: false,
+            }),
         };
-        let encoded=serde_json::to_string(&operation).unwrap();
+        let encoded = serde_json::to_string(&operation).unwrap();
         assert!(encoded.contains("\"status\":\"failed\""));
-        let decoded:OperationResult=serde_json::from_str(&encoded).unwrap();
-        assert_eq!(decoded,operation);
+        let decoded: OperationResult = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, operation);
     }
 
     #[test]
     fn get_operation_request_round_trips() {
-        let request=Request::GetOperation{id:123};
-        let encoded=serde_json::to_string(&request).unwrap();
-        let decoded:Request=serde_json::from_str(&encoded).unwrap();
-        assert_eq!(decoded,request);
+        let request = Request::GetOperation { id: 123 };
+        let encoded = serde_json::to_string(&request).unwrap();
+        let decoded: Request = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, request);
     }
 
     #[test]
     fn response_includes_optional_operation_and_error_details() {
-        let operation=OperationResult{id:1,kind:"reload_settings".into(),status:OperationStatus::Queued,message:"operation queued".into(),error:None};
-        let response=Response::with_operation(operation.clone());
+        let operation = OperationResult {
+            id: 1,
+            kind: "reload_settings".into(),
+            status: OperationStatus::Queued,
+            message: "operation queued".into(),
+            error: None,
+        };
+        let response = Response::with_operation(operation.clone());
         assert!(response.ok);
-        assert_eq!(response.operation,Some(operation));
-        let error=Response::err_code("invalid_workspace","workspace out of range",false);
-        assert_eq!(error.error.unwrap().code,"invalid_workspace");
+        assert_eq!(response.operation, Some(operation));
+        let error = Response::err_code("invalid_workspace", "workspace out of range", false);
+        assert_eq!(error.error.unwrap().code, "invalid_workspace");
     }
 
     #[test]
     fn health_and_shutdown_requests_round_trip() {
-        for request in [Request::Health,Request::Shutdown] {
-            let encoded=serde_json::to_string(&request).unwrap();
-            let decoded:Request=serde_json::from_str(&encoded).unwrap();
-            assert_eq!(decoded,request);
+        for request in [Request::Health, Request::Shutdown] {
+            let encoded = serde_json::to_string(&request).unwrap();
+            let decoded: Request = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(decoded, request);
         }
     }
 
     #[test]
     fn snapshot_carries_optional_subscription_sequence() {
-        let snapshot=Snapshot{shell_request:None,notifications:Vec::new(),sequence:Some(4),protocol_version:IPC_PROTOCOL_VERSION,compositor:"mrx-x11".into(),active_workspace:1,workspaces:vec![],windows:vec![],settings:Settings::default(),monitors:vec![]};
-        let encoded=serde_json::to_string(&snapshot).unwrap();
-        let decoded:Snapshot=serde_json::from_str(&encoded).unwrap();
-        assert_eq!(decoded.sequence,Some(4));
+        let snapshot = Snapshot {
+            shell_request: None,
+            notifications: Vec::new(),
+            sequence: Some(4),
+            protocol_version: IPC_PROTOCOL_VERSION,
+            compositor: "mrx-x11".into(),
+            active_workspace: 1,
+            workspaces: vec![],
+            windows: vec![],
+            settings: Settings::default(),
+            monitors: vec![],
+        };
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        let decoded: Snapshot = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded.sequence, Some(4));
     }
 
     #[test]
     fn snapshot_sequence_is_optional_and_serialized_when_present() {
-        let mut response=Response::ok("snapshot event");
-        response.sequence=Some(9);
-        let encoded=serde_json::to_string(&response).unwrap();
-        let decoded:Response=serde_json::from_str(&encoded).unwrap();
-        assert_eq!(decoded.sequence,Some(9));
+        let mut response = Response::ok("snapshot event");
+        response.sequence = Some(9);
+        let encoded = serde_json::to_string(&response).unwrap();
+        let decoded: Response = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded.sequence, Some(9));
     }
 
     #[test]
     fn health_report_serializes_process_and_service_metrics() {
-        let health=HealthReport{pid:42,uptime_ms:1234,managed_windows:3,monitor_count:2,active_ipc_clients:1,active_subscriptions:1,subscription_events_sent:7,subscription_bytes_sent:2048,subscription_disconnects:1,subscription_slow_clients_dropped:0,subscription_write_timeouts:0,subscription_max_write_latency_ms:4,operations_queued:1,operations_succeeded:4,operations_failed:2};
-        let response=Response::with_health(health.clone());
+        let health = HealthReport {
+            pid: 42,
+            uptime_ms: 1234,
+            managed_windows: 3,
+            monitor_count: 2,
+            active_ipc_clients: 1,
+            active_subscriptions: 1,
+            subscription_events_sent: 7,
+            subscription_bytes_sent: 2048,
+            subscription_disconnects: 1,
+            subscription_slow_clients_dropped: 0,
+            subscription_write_timeouts: 0,
+            subscription_max_write_latency_ms: 4,
+            operations_queued: 1,
+            operations_succeeded: 4,
+            operations_failed: 2,
+        };
+        let response = Response::with_health(health.clone());
         assert!(response.ok);
-        assert_eq!(response.health,Some(health));
+        assert_eq!(response.health, Some(health));
     }
 
     #[test]
@@ -737,18 +895,23 @@ mod tests {
         for request in [
             Request::UndoSettings,
             Request::ResetSettings,
-            Request::ExportSettingsProfile{name:"amber-gold".into()},
-            Request::ImportSettingsProfile{name:"work_2026".into()},
+            Request::ExportSettingsProfile {
+                name: "amber-gold".into(),
+            },
+            Request::ImportSettingsProfile {
+                name: "work_2026".into(),
+            },
         ] {
-            let encoded=serde_json::to_string(&request).unwrap();
-            let decoded:Request=serde_json::from_str(&encoded).unwrap();
-            assert_eq!(decoded,request);
+            let encoded = serde_json::to_string(&request).unwrap();
+            let decoded: Request = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(decoded, request);
         }
     }
 
     #[test]
     fn old_workspace_snapshots_default_missing_monitor_fields() {
-        let workspace: WorkspaceInfo = serde_json::from_str(r#"{"id":1,"name":"1","active":true,"windows":0}"#).unwrap();
+        let workspace: WorkspaceInfo =
+            serde_json::from_str(r#"{"id":1,"name":"1","active":true,"windows":0}"#).unwrap();
         assert_eq!(workspace.monitor, "");
     }
 
@@ -763,8 +926,9 @@ mod tests {
     #[test]
     fn monitor_workspace_defaults_for_older_snapshots() {
         let monitor: MonitorInfo = serde_json::from_str(
-            r#"{"name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"focused":true}"#
-        ).unwrap();
+            r#"{"name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"focused":true}"#,
+        )
+        .unwrap();
         assert_eq!(monitor.active_workspace, 1);
     }
 
@@ -772,8 +936,13 @@ mod tests {
     fn application_catalog_requests_round_trip_and_validate_bounds() {
         for request in [
             Request::ListApplications { offset: 0 },
-            Request::SearchApplications { query: "browser".into(), offset: 7 },
-            Request::LaunchApplication { desktop_file_id: "org.example.Editor.desktop".into() },
+            Request::SearchApplications {
+                query: "browser".into(),
+                offset: 7,
+            },
+            Request::LaunchApplication {
+                desktop_file_id: "org.example.Editor.desktop".into(),
+            },
             Request::ListProcesses,
         ] {
             let envelope = RequestEnvelope {
@@ -789,13 +958,18 @@ mod tests {
         let oversized = RequestEnvelope {
             protocol_version: IPC_PROTOCOL_VERSION,
             request_id: 813,
-            request: Request::SearchApplications { query: "x".repeat(257), offset: 0 },
+            request: Request::SearchApplications {
+                query: "x".repeat(257),
+                offset: 0,
+            },
         };
         assert!(oversized.validate().is_err());
         let invalid_id = RequestEnvelope {
             protocol_version: IPC_PROTOCOL_VERSION,
             request_id: 814,
-            request: Request::LaunchApplication { desktop_file_id: "../escape.desktop".into() },
+            request: Request::LaunchApplication {
+                desktop_file_id: "../escape.desktop".into(),
+            },
         };
         assert!(invalid_id.validate().is_err());
     }
@@ -817,7 +991,12 @@ mod tests {
         loop {
             let page = Response::application_page(all.clone(), offset);
             assert!(serde_json::to_vec(&page).unwrap().len() < 65_536);
-            ids.extend(page.applications.unwrap().into_iter().map(|a| a.desktop_file_id));
+            ids.extend(
+                page.applications
+                    .unwrap()
+                    .into_iter()
+                    .map(|a| a.desktop_file_id),
+            );
             match page.next_offset {
                 Some(next) => {
                     assert!(next > offset);
@@ -826,7 +1005,12 @@ mod tests {
                 None => break,
             }
         }
-        assert_eq!(ids, all.iter().map(|a| a.desktop_file_id.clone()).collect::<Vec<_>>());
+        assert_eq!(
+            ids,
+            all.iter()
+                .map(|a| a.desktop_file_id.clone())
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -856,7 +1040,9 @@ mod tests {
         };
         let encoded = serde_json::to_string(&request).unwrap();
         let decoded: Request = serde_json::from_str(&encoded).unwrap();
-        assert!(matches!(decoded, Request::SwitchWorkspaceOnMonitor { monitor, id: 3 } if monitor == "HDMI-1"));
+        assert!(
+            matches!(decoded, Request::SwitchWorkspaceOnMonitor { monitor, id: 3 } if monitor == "HDMI-1")
+        );
     }
 
     #[test]
@@ -899,15 +1085,20 @@ mod tests {
         assert!(decoded.validate().is_ok());
     }
 
-
     #[test]
     fn missing_settings_file_returns_first_run_defaults() {
         let path = std::env::temp_dir().join(format!(
             "mrx-settings-missing-{}-{}",
             std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
-        assert_eq!(Settings::load_from_path(&path).unwrap(), Settings::default());
+        assert_eq!(
+            Settings::load_from_path(&path).unwrap(),
+            Settings::default()
+        );
     }
 
     #[test]
@@ -915,7 +1106,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "mrx-settings-invalid-{}-{}",
             std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.toml");
@@ -933,7 +1127,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "mrx-settings-invalid-values-{}-{}",
             std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.toml");

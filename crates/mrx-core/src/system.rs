@@ -3,7 +3,12 @@
 //! mark that control unavailable. Programs are run directly with fixed
 //! arguments; the only client-supplied value is a bounded number.
 use serde::{Deserialize, Serialize};
-use std::{io::Read, process::{Command, Stdio}, thread, time::{Duration, Instant}};
+use std::{
+    io::Read,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
 
 const TIMEOUT: Duration = Duration::from_millis(900);
 
@@ -70,7 +75,12 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
         return None;
     }
     let mut output = String::new();
-    child.stdout.take()?.take(4096).read_to_string(&mut output).ok()?;
+    child
+        .stdout
+        .take()?
+        .take(4096)
+        .read_to_string(&mut output)
+        .ok()?;
     Some(output)
 }
 
@@ -80,14 +90,23 @@ fn percent(value: f64) -> u8 {
 
 /// `Volume: 0.40` or `Volume: 0.40 [MUTED]`.
 fn parse_volume(text: &str) -> Option<(u8, bool)> {
-    let value: f64 = text.strip_prefix("Volume:")?.split_whitespace().next()?.parse().ok()?;
+    let value: f64 = text
+        .strip_prefix("Volume:")?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
     Some((percent(value * 100.0), text.contains("[MUTED]")))
 }
 
 /// `brightnessctl -m`: `device,class,current,50%,maximum`.
 fn parse_brightness(text: &str) -> Option<u8> {
     let field = text.lines().next()?.split(',').nth(3)?;
-    field.strip_suffix('%')?.parse::<u8>().ok().filter(|v| *v <= 100)
+    field
+        .strip_suffix('%')?
+        .parse::<u8>()
+        .ok()
+        .filter(|v| *v <= 100)
 }
 
 fn parse_bluetooth(text: &str) -> Option<bool> {
@@ -130,7 +149,9 @@ fn cpu_percent() -> Option<u8> {
     thread::sleep(Duration::from_millis(120));
     let second = sample()?;
     let total = second.1.checked_sub(first.1).filter(|v| *v > 0)?;
-    Some(percent(second.0.saturating_sub(first.0) as f64 * 100.0 / total as f64))
+    Some(percent(
+        second.0.saturating_sub(first.0) as f64 * 100.0 / total as f64,
+    ))
 }
 
 fn media() -> Option<Media> {
@@ -149,7 +170,12 @@ fn media() -> Option<Media> {
         .map(|v| v.trim().to_string())
         .filter(|v| v.len() < 1024)
         .unwrap_or_default();
-    Some(Media { playing, title: field("title"), artist: field("artist"), art_url })
+    Some(Media {
+        playing,
+        title: field("title"),
+        artist: field("artist"),
+        art_url,
+    })
 }
 
 /// Blocks for at most a few command timeouts; call it off the WM event loop.
@@ -187,24 +213,41 @@ pub fn status() -> Status {
 }
 
 /// The program and arguments for a control, or why the value is unacceptable.
-fn command(control: Control, value: Option<u8>) -> Result<(&'static str, Vec<String>), &'static str> {
+fn command(
+    control: Control,
+    value: Option<u8>,
+) -> Result<(&'static str, Vec<String>), &'static str> {
     let level = |minimum: u8| {
-        value.filter(|v| (minimum..=100).contains(v)).ok_or("value out of range")
+        value
+            .filter(|v| (minimum..=100).contains(v))
+            .ok_or("value out of range")
     };
     let on = || value.map(|v| v != 0).ok_or("value required");
     let owned = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
     Ok(match control {
         Control::Volume => {
             let level = format!("{}%", level(0)?);
-            ("wpctl", owned(&["set-volume", "@DEFAULT_AUDIO_SINK@", &level]))
+            (
+                "wpctl",
+                owned(&["set-volume", "@DEFAULT_AUDIO_SINK@", &level]),
+            )
         }
-        Control::ToggleMute => ("wpctl", owned(&["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])),
+        Control::ToggleMute => (
+            "wpctl",
+            owned(&["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]),
+        ),
         Control::Brightness => {
             let level = format!("{}%", level(1)?);
             ("brightnessctl", owned(&["-c", "backlight", "set", &level]))
         }
-        Control::Wifi => ("nmcli", owned(&["radio", "wifi", if on()? { "on" } else { "off" }])),
-        Control::Bluetooth => ("bluetoothctl", owned(&["power", if on()? { "on" } else { "off" }])),
+        Control::Wifi => (
+            "nmcli",
+            owned(&["radio", "wifi", if on()? { "on" } else { "off" }]),
+        ),
+        Control::Bluetooth => (
+            "bluetoothctl",
+            owned(&["power", if on()? { "on" } else { "off" }]),
+        ),
         Control::PlayPause => ("playerctl", owned(&["play-pause"])),
         Control::NextTrack => ("playerctl", owned(&["next"])),
         Control::PreviousTrack => ("playerctl", owned(&["previous"])),
@@ -230,10 +273,16 @@ mod tests {
         assert_eq!(parse_volume("no sink"), None);
         assert_eq!(parse_brightness("intel,backlight,500,50%,1000\n"), Some(50));
         assert_eq!(parse_brightness(""), None);
-        assert_eq!(parse_bluetooth("Controller X\n\tPowered: yes\n"), Some(true));
+        assert_eq!(
+            parse_bluetooth("Controller X\n\tPowered: yes\n"),
+            Some(true)
+        );
         assert_eq!(parse_bluetooth("No default controller available"), None);
         assert_eq!(parse_cpu("cpu  10 0 10 70 10 0 0 0 0 0\n"), Some((20, 100)));
-        assert_eq!(parse_memory("MemTotal: 1000 kB\nMemAvailable: 250 kB\n"), Some(75));
+        assert_eq!(
+            parse_memory("MemTotal: 1000 kB\nMemAvailable: 250 kB\n"),
+            Some(75)
+        );
     }
 
     #[test]
@@ -242,6 +291,9 @@ mod tests {
         assert!(command(Control::Volume, Some(101)).is_err());
         assert!(command(Control::Brightness, Some(0)).is_err());
         assert!(command(Control::Wifi, None).is_err());
-        assert_eq!(command(Control::Bluetooth, Some(0)).unwrap().1, ["power", "off"]);
+        assert_eq!(
+            command(Control::Bluetooth, Some(0)).unwrap().1,
+            ["power", "off"]
+        );
     }
 }

@@ -30,7 +30,7 @@ Item {
             : page === "control" ? 580 : page === "settings" ? 640
             : page === "session" ? 350 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
-            : page === "displays" || page === "game" ? 260 : page === "stat" ? 268 : 356
+            : page === "displays" || page === "game" ? 260 : page === "stat" ? (statKind === "cpu" || statKind === "memory" || statKind === "gpu" || statKind === "disk" ? 268 : 126) : 356
 
     // Fit the control centre's window to the page it shows.
     function fitControl() {

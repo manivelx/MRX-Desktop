@@ -33,9 +33,14 @@ const XF86_VOLUME_UP: u32 = 0x1008_ff13;
 const XF86_BRIGHTNESS_UP: u32 = 0x1008_ff02;
 const XF86_BRIGHTNESS_DOWN: u32 = 0x1008_ff03;
 
-const VOLUME_UP: KeyAction = KeyAction::RunArgs("wpctl", &["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"]);
-const VOLUME_DOWN: KeyAction = KeyAction::RunArgs("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]);
-const VOLUME_MUTE: KeyAction = KeyAction::RunArgs("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+const VOLUME_UP: KeyAction = KeyAction::RunArgs(
+    "wpctl",
+    &["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],
+);
+const VOLUME_DOWN: KeyAction =
+    KeyAction::RunArgs("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]);
+const VOLUME_MUTE: KeyAction =
+    KeyAction::RunArgs("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
 const BRIGHTNESS_UP: KeyAction = KeyAction::RunArgs("mrx-brightness", &["up"]);
 const BRIGHTNESS_DOWN: KeyAction = KeyAction::RunArgs("mrx-brightness", &["down"]);
 

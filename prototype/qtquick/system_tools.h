@@ -32,6 +32,7 @@ class SystemTools final : public QObject {
     Q_PROPERTY(QVariantList wifiNearby READ wifiNearby NOTIFY nearbyChanged)
     Q_PROPERTY(QVariantList bluetoothNearby READ bluetoothNearby NOTIFY nearbyChanged)
     Q_PROPERTY(bool wifiScanning READ wifiScanning NOTIFY nearbyChanged)
+    Q_PROPERTY(QString bluetoothConnected READ bluetoothConnected NOTIFY linksChanged)
     Q_PROPERTY(bool bluetoothScanning READ bluetoothScanning NOTIFY nearbyChanged)
     // What the last connect attempt is doing: kind ("wifi"/"bluetooth"), name and
     // state ("", "connecting", "connected", "failed", "password").
@@ -126,6 +127,46 @@ public:
 
     QVariantList wifiNearby() const { return wifiNearby_; }
     QVariantList bluetoothNearby() const { return btNearby_; }
+    QString bluetoothConnected() const { return btConnectedName_; }
+
+    // Cheap check of what is connected right now (Bluetooth devices and the Wi-Fi
+    // network). The panels call it often so a link made elsewhere shows up at once.
+    Q_INVOKABLE void refreshLinks() {
+        capture(QStringLiteral("bluetoothctl"), {QStringLiteral("devices"), QStringLiteral("Connected")},
+                [this](const QString &out) {
+            QStringList names, addresses;
+            for (const QString &line : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                const QStringList parts = line.split(QLatin1Char(' '));
+                if (parts.size() < 3 || parts.at(0) != QLatin1String("Device")) continue;
+                addresses << parts.at(1).toUpper();
+                names << parts.mid(2).join(QLatin1Char(' '));
+            }
+            const QString joined = names.join(QStringLiteral(", "));
+            bool nearbyTouched = false;
+            for (int i = 0; i < btNearby_.size(); ++i) {
+                QVariantMap device = btNearby_.at(i).toMap();
+                const bool now = addresses.contains(device.value(QStringLiteral("address")).toString().toUpper());
+                if (device.value(QStringLiteral("connected")).toBool() != now) {
+                    device.insert(QStringLiteral("connected"), now);
+                    btNearby_[i] = device;
+                    nearbyTouched = true;
+                }
+            }
+            btConnectedAddresses_ = addresses;
+            if (joined != btConnectedName_) { btConnectedName_ = joined; emit linksChanged(); }
+            if (nearbyTouched) emit nearbyChanged();
+        });
+        capture(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"),
+                QStringLiteral("active,ssid"), QStringLiteral("dev"), QStringLiteral("wifi")},
+                [this](const QString &out) {
+            QString name;
+            for (const QString &line : out.split(QLatin1Char('\n')))
+                if (line.startsWith(QStringLiteral("yes:")))
+                    name = line.mid(4);
+            if (quick_.value(QStringLiteral("ssid")).toString() != name)
+                setQuick(QStringLiteral("ssid"), name);
+        });
+    }
     bool wifiScanning() const { return wifiScanning_; }
     bool bluetoothScanning() const { return btScanning_; }
     QVariantMap connection() const { return connection_; }
@@ -142,7 +183,6 @@ public:
             return generation != (wifi ? wifiGeneration_ : btGeneration_);
         };
         scanning = true;
-        list.clear();
         emit nearbyChanged();
         const auto finish = [this, wifi, stale] {
             if (stale())
@@ -152,11 +192,10 @@ public:
         };
         if (wifi) {
             if (QStandardPaths::findExecutable(QStringLiteral("nmcli")).isEmpty()) { finish(); return; }
-            capture(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"),
-                    QStringLiteral("IN-USE,SIGNAL,SECURITY,SSID"), QStringLiteral("dev"), QStringLiteral("wifi"),
-                    QStringLiteral("list"), QStringLiteral("--rescan"), QStringLiteral("yes")},
-                    [this, finish, stale](const QString &out) {
+            // The cached list first, so the page is not empty while the radio rescans.
+            const auto parse = [this, stale](const QString &out) {
                 if (stale()) return;
+                QVariantList fresh;
                 QSet<QString> seen;
                 for (const QString &raw : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
                     // IN-USE:SIGNAL:SECURITY:SSID, with ':' inside values escaped as '\:'.
@@ -167,22 +206,43 @@ public:
                     const QString name = parts.mid(3).join(QLatin1Char(':')).replace(QLatin1Char('\x01'), QLatin1Char(':'));
                     if (name.isEmpty() || seen.contains(name)) continue;
                     seen.insert(name);
-                    wifiNearby_.append(QVariantMap{{QStringLiteral("name"), name},
-                                                   {QStringLiteral("strength"), parts.at(1).toInt()},
-                                                   {QStringLiteral("secured"), !parts.at(2).isEmpty() && parts.at(2) != QLatin1String("--")},
-                                                   {QStringLiteral("connected"), parts.at(0) == QLatin1String("*")}});
+                    fresh.append(QVariantMap{{QStringLiteral("name"), name},
+                                             {QStringLiteral("strength"), parts.at(1).toInt()},
+                                             {QStringLiteral("secured"), !parts.at(2).isEmpty() && parts.at(2) != QLatin1String("--")},
+                                             {QStringLiteral("connected"), parts.at(0) == QLatin1String("*")}});
                 }
-                finish();
-            });
+                wifiNearby_ = fresh;
+                emit nearbyChanged();
+            };
+            const QStringList columns{QStringLiteral("-t"), QStringLiteral("-f"),
+                    QStringLiteral("IN-USE,SIGNAL,SECURITY,SSID"), QStringLiteral("dev"), QStringLiteral("wifi"),
+                    QStringLiteral("list"), QStringLiteral("--rescan")};
+            capture(QStringLiteral("nmcli"), columns + QStringList{QStringLiteral("no")}, parse);
+            capture(QStringLiteral("nmcli"), columns + QStringList{QStringLiteral("yes")},
+                    [parse, finish](const QString &out) { parse(out); finish(); });
         } else {
             if (QStandardPaths::findExecutable(QStringLiteral("bluetoothctl")).isEmpty()) { finish(); return; }
-            // A short discovery pass, then everything the controller knows about.
+            // Known devices at once (with the connected ones marked), then a discovery pass.
+            refreshLinks();
+            capture(QStringLiteral("bluetoothctl"), {QStringLiteral("devices")}, [this, stale](const QString &out) {
+                if (stale() || !btNearby_.isEmpty()) return;
+                for (const QString &line : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                    const QStringList parts = line.split(QLatin1Char(' '));
+                    if (parts.size() < 3 || parts.at(0) != QLatin1String("Device")) continue;
+                    btNearby_.append(QVariantMap{{QStringLiteral("name"), parts.mid(2).join(QLatin1Char(' '))},
+                                                 {QStringLiteral("address"), parts.at(1)},
+                                                 {QStringLiteral("strength"), -1},
+                                                 {QStringLiteral("connected"), btConnectedAddresses_.contains(parts.at(1).toUpper())}});
+                }
+                emit nearbyChanged();
+            });
             capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("4"),
                     QStringLiteral("scan"), QStringLiteral("on")}, [this, finish, stale](const QString &) {
                 if (stale()) return;
                 capture(QStringLiteral("bluetoothctl"), {QStringLiteral("devices")},
                         [this, finish, stale](const QString &out) {
                     if (stale()) return;
+                    btNearby_.clear();
                     for (const QString &line : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
                         const QStringList parts = line.split(QLatin1Char(' '));
                         if (parts.size() < 3 || parts.at(0) != QLatin1String("Device")) continue;
@@ -583,6 +643,7 @@ public:
 signals:
     void processesChanged();
     void metricsChanged();
+    void linksChanged();
     void nearbyChanged();
     void connectionChanged();
     void machineChanged();
@@ -628,6 +689,8 @@ private:
     qint64 netRx_ = 0, netTx_ = 0, netStamp_ = 0;
     QVariantList wifiNearby_;
     QVariantList btNearby_;
+    QString btConnectedName_;
+    QStringList btConnectedAddresses_;
     bool wifiScanning_ = false;
     bool btScanning_ = false;
     int wifiGeneration_ = 0;

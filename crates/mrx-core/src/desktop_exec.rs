@@ -19,7 +19,10 @@ pub struct ExecContext<'a> {
 }
 
 /// Convert a Desktop Entry Exec value into a resolved executable and argv.
-pub fn expand_exec(exec: &str, context: &ExecContext<'_>) -> anyhow::Result<Vec<std::ffi::OsString>> {
+pub fn expand_exec(
+    exec: &str,
+    context: &ExecContext<'_>,
+) -> anyhow::Result<Vec<std::ffi::OsString>> {
     let tokens = tokenize(exec)?;
     anyhow::ensure!(!tokens.is_empty(), "Exec has no command");
 
@@ -27,7 +30,12 @@ pub fn expand_exec(exec: &str, context: &ExecContext<'_>) -> anyhow::Result<Vec<
     for token in tokens {
         match token.as_str() {
             "%F" => argv.extend(context.files.iter().map(|path| path.as_os_str().to_owned())),
-            "%U" => argv.extend(context.urls.iter().map(|url| std::ffi::OsString::from(url.as_str()))),
+            "%U" => argv.extend(
+                context
+                    .urls
+                    .iter()
+                    .map(|url| std::ffi::OsString::from(url.as_str())),
+            ),
             "%i" => {
                 if let Some(icon) = context.icon.filter(|value| !value.is_empty()) {
                     argv.push("--icon".into());
@@ -67,11 +75,16 @@ fn tokenize(exec: &str) -> anyhow::Result<Vec<String>> {
                 started = true;
             }
             '\\' => {
-                let escaped = chars.next().ok_or_else(|| anyhow::anyhow!("Exec ends with an escape"))?;
+                let escaped = chars
+                    .next()
+                    .ok_or_else(|| anyhow::anyhow!("Exec ends with an escape"))?;
                 let permitted = if quoted {
                     matches!(escaped, '"' | '\\' | '$' | '\x60')
                 } else {
-                    escaped.is_ascii_whitespace() || escaped == '\\' || escaped == '"' || RESERVED.contains(escaped)
+                    escaped.is_ascii_whitespace()
+                        || escaped == '\\'
+                        || escaped == '"'
+                        || RESERVED.contains(escaped)
                 };
                 anyhow::ensure!(permitted, "invalid Exec escape");
                 current.push(escaped);
@@ -113,7 +126,9 @@ fn expand_token(token: &str, context: &ExecContext<'_>) -> anyhow::Result<Option
         }
 
         had_field_code = true;
-        let code = chars.next().ok_or_else(|| anyhow::anyhow!("Exec ends with an incomplete field code"))?;
+        let code = chars
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("Exec ends with an incomplete field code"))?;
         match code {
             '%' => result.push('%'),
             'c' => result.push_str(context.application_name),
@@ -134,7 +149,9 @@ fn expand_token(token: &str, context: &ExecContext<'_>) -> anyhow::Result<Option
                     return Ok(None);
                 }
             }
-            'F' | 'U' | 'i' => anyhow::bail!("multi-argument field code must be a standalone argument"),
+            'F' | 'U' | 'i' => {
+                anyhow::bail!("multi-argument field code must be a standalone argument")
+            }
             'd' | 'D' | 'n' | 'N' | 'v' | 'm' => {}
             other => anyhow::bail!("unsupported Exec field code %{other}"),
         }
@@ -182,7 +199,10 @@ mod tests {
 
     impl TestExecutable {
         fn new() -> Self {
-            let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
             let path = env::temp_dir().join(format!("mrx-exec-{}-{nonce}", std::process::id()));
             fs::write(&path, "#!/bin/sh\n").unwrap();
             fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
@@ -214,12 +234,25 @@ mod tests {
             executable.0.display()
         );
         let argv = expand_exec(&exec, &context).unwrap();
-        let values = argv.iter().map(|value| value.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let values = argv
+            .iter()
+            .map(|value| value.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
         assert_eq!(values[0], executable.0.to_string_lossy());
-        assert_eq!(&values[1..], [
-            "--name", "Example App", "--file", "/tmp/file with spaces.txt",
-            "--url", "https://example.test/item", "--icon", "example-icon", "%",
-        ]);
+        assert_eq!(
+            &values[1..],
+            [
+                "--name",
+                "Example App",
+                "--file",
+                "/tmp/file with spaces.txt",
+                "--url",
+                "https://example.test/item",
+                "--icon",
+                "example-icon",
+                "%",
+            ]
+        );
     }
 
     #[test]
@@ -237,7 +270,11 @@ mod tests {
         };
         let argv = expand_exec(&format!("{} %F %U", executable.0.display()), &context).unwrap();
         assert_eq!(argv.len(), 5);
-        assert!(expand_exec(&format!("{}; touch /tmp/mrx-test", executable.0.display()), &context).is_err());
+        assert!(expand_exec(
+            &format!("{}; touch /tmp/mrx-test", executable.0.display()),
+            &context
+        )
+        .is_err());
         assert!(expand_exec(&format!("{} %Z", executable.0.display()), &context).is_err());
         assert!(expand_exec(&format!("{} %F/embedded", executable.0.display()), &context).is_err());
     }

@@ -7,8 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    env,
-    fs,
+    env, fs,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
@@ -79,8 +78,8 @@ pub fn discover_applications() -> ApplicationCatalog {
         .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
         .unwrap_or_else(|| PathBuf::from(".local/share"));
 
-    let data_dirs = env::var_os("XDG_DATA_DIRS")
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let data_dirs =
+        env::var_os("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     let mut roots = vec![home.join("applications")];
     roots.extend(env::split_paths(&data_dirs).map(|dir| dir.join("applications")));
 
@@ -177,7 +176,9 @@ fn collect_desktop_files(
         if metadata.is_dir() {
             collect_desktop_files(root, &path, output, diagnostics);
         } else if metadata.is_file()
-            && path.extension().is_some_and(|extension| extension == "desktop")
+            && path
+                .extension()
+                .is_some_and(|extension| extension == "desktop")
         {
             if let Ok(relative) = path.strip_prefix(root) {
                 let id = relative
@@ -217,7 +218,9 @@ fn parse_desktop_file(
     let only_show_in = parse_list(keys.get("OnlyShowIn"))?;
     let not_show_in = parse_list(keys.get("NotShowIn"))?;
     if !only_show_in.is_empty()
-        && !current_desktops.iter().any(|desktop| only_show_in.contains(desktop))
+        && !current_desktops
+            .iter()
+            .any(|desktop| only_show_in.contains(desktop))
     {
         return Ok(None);
     }
@@ -228,7 +231,10 @@ fn parse_desktop_file(
         return Ok(None);
     }
 
-    let try_exec = keys.get("TryExec").cloned().filter(|value| !value.is_empty());
+    let try_exec = keys
+        .get("TryExec")
+        .cloned()
+        .filter(|value| !value.is_empty());
     if let Some(command) = try_exec.as_deref() {
         if resolve_executable(command).is_none() {
             return Ok(None);
@@ -278,14 +284,15 @@ fn parse_key_file(contents: &str) -> anyhow::Result<BTreeMap<String, String>> {
         if !in_desktop_entry {
             continue;
         }
-        let (key, value) = line.split_once('=').ok_or_else(|| {
-            anyhow::anyhow!("line {} has no '=' separator", line_number + 1)
-        })?;
+        let (key, value) = line
+            .split_once('=')
+            .ok_or_else(|| anyhow::anyhow!("line {} has no '=' separator", line_number + 1))?;
         let key = key.trim();
         anyhow::ensure!(
             !key.is_empty()
                 && key.bytes().all(|byte| {
-                    byte.is_ascii_alphanumeric() || matches!(byte, b'[' | b']' | b'_' | b'@' | b'.' | b'-')
+                    byte.is_ascii_alphanumeric()
+                        || matches!(byte, b'[' | b']' | b'_' | b'@' | b'.' | b'-')
                 }),
             "line {} has an invalid key",
             line_number + 1
@@ -312,7 +319,9 @@ fn unescape_string(value: &str) -> anyhow::Result<String> {
             output.push(character);
             continue;
         }
-        let escaped = chars.next().ok_or_else(|| anyhow::anyhow!("trailing escape"))?;
+        let escaped = chars
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("trailing escape"))?;
         output.push(match escaped {
             's' => ' ',
             'n' => '\n',
@@ -329,7 +338,13 @@ fn locale_candidates() -> Vec<String> {
     let locale = env::var("LC_MESSAGES")
         .or_else(|_| env::var("LANG"))
         .unwrap_or_default();
-    let locale = locale.split('.').next().unwrap_or("").split('@').next().unwrap_or("");
+    let locale = locale
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .split('@')
+        .next()
+        .unwrap_or("");
     let mut candidates = Vec::new();
     if !locale.is_empty() {
         candidates.push(locale.to_owned());
@@ -359,7 +374,9 @@ fn localized_list(keys: &BTreeMap<String, String>, key: &str) -> Vec<String> {
 }
 
 fn parse_list(value: Option<&String>) -> anyhow::Result<Vec<String>> {
-    Ok(value.map(|value| split_semicolon_list(value)).unwrap_or_default())
+    Ok(value
+        .map(|value| split_semicolon_list(value))
+        .unwrap_or_default())
 }
 
 fn split_semicolon_list(value: &str) -> Vec<String> {
@@ -396,23 +413,29 @@ pub fn resolve_executable(command: &str) -> Option<PathBuf> {
 
 fn is_executable(path: &Path) -> bool {
     fs::metadata(path)
-        .map(|metadata| {
-            metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
-        })
+        .map(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
         .unwrap_or(false)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::PermissionsExt, time::{SystemTime, UNIX_EPOCH}};
+    use std::{
+        fs,
+        os::unix::fs::PermissionsExt,
+        time::{SystemTime, UNIX_EPOCH},
+    };
 
     struct TestTree(PathBuf);
 
     impl TestTree {
         fn new() -> Self {
-            let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-            let root = env::temp_dir().join(format!("mrx-app-catalog-{}-{nonce}", std::process::id()));
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let root =
+                env::temp_dir().join(format!("mrx-app-catalog-{}-{nonce}", std::process::id()));
             fs::create_dir_all(&root).unwrap();
             Self(root)
         }
@@ -438,7 +461,10 @@ mod tests {
         tree.write("applications/Utilities/example.desktop", ENTRY);
         let catalog = discover_from_dirs(&[tree.0.join("applications")], &[]);
         assert_eq!(catalog.entries.len(), 1);
-        assert_eq!(catalog.entries[0].desktop_file_id, "Utilities-example.desktop");
+        assert_eq!(
+            catalog.entries[0].desktop_file_id,
+            "Utilities-example.desktop"
+        );
         assert_eq!(catalog.entries[0].name, "Example App");
         assert_eq!(catalog.entries[0].categories, ["Utility", "Development"]);
     }
@@ -447,11 +473,11 @@ mod tests {
     fn earlier_roots_win_duplicate_desktop_file_ids() {
         let tree = TestTree::new();
         tree.write("first/app.desktop", &ENTRY.replace("Example App", "First"));
-        tree.write("second/app.desktop", &ENTRY.replace("Example App", "Second"));
-        let catalog = discover_from_dirs(
-            &[tree.0.join("first"), tree.0.join("second")],
-            &[],
+        tree.write(
+            "second/app.desktop",
+            &ENTRY.replace("Example App", "Second"),
         );
+        let catalog = discover_from_dirs(&[tree.0.join("first"), tree.0.join("second")], &[]);
         assert_eq!(catalog.entries.len(), 1);
         assert_eq!(catalog.entries[0].name, "First");
     }
@@ -459,40 +485,49 @@ mod tests {
     #[test]
     fn hidden_entry_masks_lower_precedence_duplicate() {
         let tree = TestTree::new();
-        tree.write("first/app.desktop", "[Desktop Entry]\nType=Application\nHidden=true\n");
-        tree.write("second/app.desktop", ENTRY);
-        let catalog = discover_from_dirs(
-            &[tree.0.join("first"), tree.0.join("second")],
-            &[],
+        tree.write(
+            "first/app.desktop",
+            "[Desktop Entry]\nType=Application\nHidden=true\n",
         );
+        tree.write("second/app.desktop", ENTRY);
+        let catalog = discover_from_dirs(&[tree.0.join("first"), tree.0.join("second")], &[]);
         assert!(catalog.entries.is_empty());
     }
 
     #[test]
     fn respects_no_display_and_desktop_visibility() {
         let tree = TestTree::new();
-        tree.write("applications/hidden.desktop", &ENTRY.replace(
-            "Categories=", "NoDisplay=true\nCategories=",
-        ));
-        tree.write("applications/only.desktop", &ENTRY.replace(
-            "Categories=", "OnlyShowIn=GNOME;\nCategories=",
-        ));
-        tree.write("applications/not.desktop", &ENTRY.replace(
-            "Categories=", "NotShowIn=GNOME;\nCategories=",
-        ));
-        let catalog = discover_from_dirs(
-            &[tree.0.join("applications")],
-            &["KDE".to_owned()],
+        tree.write(
+            "applications/hidden.desktop",
+            &ENTRY.replace("Categories=", "NoDisplay=true\nCategories="),
         );
+        tree.write(
+            "applications/only.desktop",
+            &ENTRY.replace("Categories=", "OnlyShowIn=GNOME;\nCategories="),
+        );
+        tree.write(
+            "applications/not.desktop",
+            &ENTRY.replace("Categories=", "NotShowIn=GNOME;\nCategories="),
+        );
+        let catalog = discover_from_dirs(&[tree.0.join("applications")], &["KDE".to_owned()]);
         assert_eq!(catalog.entries.len(), 1);
-        assert!(catalog.entries.iter().any(|entry| entry.desktop_file_id == "not.desktop"));
-        assert!(!catalog.entries.iter().any(|entry| entry.desktop_file_id == "hidden.desktop"));
+        assert!(catalog
+            .entries
+            .iter()
+            .any(|entry| entry.desktop_file_id == "not.desktop"));
+        assert!(!catalog
+            .entries
+            .iter()
+            .any(|entry| entry.desktop_file_id == "hidden.desktop"));
     }
 
     #[test]
     fn rejects_malformed_boolean_and_missing_desktop_entry_group() {
         let tree = TestTree::new();
-        tree.write("applications/bad.desktop", "[Desktop Entry]\nType=Application\nName=Bad\nExec=bad\nTerminal=maybe\n");
+        tree.write(
+            "applications/bad.desktop",
+            "[Desktop Entry]\nType=Application\nName=Bad\nExec=bad\nTerminal=maybe\n",
+        );
         tree.write("applications/group.desktop", "Name=No group\n");
         let catalog = discover_from_dirs(&[tree.0.join("applications")], &[]);
         assert!(catalog.entries.is_empty());
@@ -501,7 +536,10 @@ mod tests {
 
     #[test]
     fn decodes_desktop_string_escapes() {
-        assert_eq!(unescape_string(r"Hello\sWorld\nNext").unwrap(), "Hello World\nNext");
+        assert_eq!(
+            unescape_string(r"Hello\sWorld\nNext").unwrap(),
+            "Hello World\nNext"
+        );
         assert!(unescape_string(r"bad\q").is_err());
     }
 
@@ -520,7 +558,10 @@ mod tests {
         let executable = tree.0.join("app");
         fs::write(&executable, "#!/bin/sh\n").unwrap();
         fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(resolve_executable(executable.to_str().unwrap()), Some(executable));
+        assert_eq!(
+            resolve_executable(executable.to_str().unwrap()),
+            Some(executable)
+        );
         assert!(resolve_executable(tree.0.to_str().unwrap()).is_none());
     }
 }

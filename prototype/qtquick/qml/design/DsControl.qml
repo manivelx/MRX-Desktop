@@ -46,6 +46,7 @@ Item {
             root.mrxIpc.refreshSystem()
             root.tools.refreshMetrics()
             root.tools.refreshMachine()
+            root.tools.refreshLinks()
             const next = root.cpuHistory.slice(-59)
             next.push(root.known("cpu_percent") ? root.info.cpu_percent : 0)
             root.cpuHistory = next
@@ -506,7 +507,7 @@ Item {
         // Live usage.
         Card {
             width: parent.width
-            height: 96
+            height: 146
             Column {
                 x: 14
                 y: 10
@@ -516,6 +517,8 @@ Item {
                     model: [
                         { label: "CPU", value: root.info.cpu_percent, extra: root.metrics.cpuTemp },
                         { label: "RAM", value: root.metrics.ram, extra: -1 },
+                        { label: "GPU", value: root.metrics.gpu, extra: root.metrics.gpuTemp },
+                        { label: "SSD", value: root.metrics.disk, extra: -1 },
                         { label: "ZRAM", value: root.metrics.zram, extra: -1 }
                     ]
                     delegate: Item {

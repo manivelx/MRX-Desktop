@@ -23,12 +23,18 @@ Item {
         }
         return 1
     }
-    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : page === "processes" ? 420 : page === "control" ? 460 : page === "settings" ? 1040 : 360
+    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 360 : page === "processes" ? 420 : page === "control" ? 460 : page === "settings" ? 1040 : 360
     height: page === "launcher" || page === "clipboard" ? 500
             : page === "control" ? 580 : page === "settings" ? 640
-            : page === "session" ? 330 : page === "notifications" ? 420
+            : page === "session" ? 290 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
             : page === "displays" || page === "game" ? 260 : 356
+
+    // Fit the control centre's window to the page it shows.
+    function fitControl() {
+        if (page === "control" && root.popupController)
+            root.popupController.fitHeight(controlPage.desiredHeight + (root.height - controlPage.height))
+    }
 
     // The shell's views share one engine, so this themes all of them.
     Binding {
@@ -101,6 +107,8 @@ Item {
             tools: root.tools
             popupController: root.popupController
             monitorName: root.monitorName
+            onDesiredHeightChanged: root.fitControl()
+            onVisibleChanged: if (visible) root.fitControl()
         }
         DsProcesses {
             anchors.fill: parent
@@ -133,6 +141,8 @@ Item {
             anchors.fill: parent
             visible: root.page === "session"
             mrxIpc: root.mrxIpc
+            popupController: root.popupController
+            monitorName: root.monitorName
         }
         DsClipboard {
             anchors.fill: parent

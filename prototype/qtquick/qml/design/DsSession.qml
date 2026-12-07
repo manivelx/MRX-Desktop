@@ -1,61 +1,154 @@
 import QtQuick
 import MRX.Probe 1.0
 
-// Session menu: lock at once, everything else asks for a second click.
+// Session menu: a grid of icon tiles. Arrow keys move, Enter selects, Escape or a
+// click elsewhere cancels. Lock, Processes, Displays and Settings act at once;
+// anything that ends the session asks for a second press.
 Item {
     id: root
     required property var mrxIpc
+    property var popupController: null
+    property string monitorName: ""
+    property int current: 0
     property string armed: ""
 
-    function reset() { armed = "" }
+    readonly property var entries: [
+        { label: "Lock", icon: "lock", value: "lock", ask: false },
+        { label: "Sleep", icon: "moon", value: "suspend", ask: true },
+        { label: "Log out", icon: "logout", value: "logout", ask: true },
+        { label: "Processes", icon: "chart", value: "processes", ask: false },
+        { label: "Displays", icon: "panel", value: "displays", ask: false },
+        { label: "Shut down", icon: "power", value: "poweroff", ask: true },
+        { label: "Restart", icon: "refresh", value: "reboot", ask: true },
+        { label: "Settings", icon: "gear", value: "settings", ask: false }
+    ]
 
-    Text {
-        x: 20
-        y: 18
-        text: "SESSION"
-        color: DsTheme.inkDim
-        font.pixelSize: DsTheme.textMicro
-        font.letterSpacing: 2.4
+    function reset() {
+        armed = ""
+        current = 0
+        forceActiveFocus()
     }
 
-    Column {
-        x: 16
-        y: 46
-        width: root.width - 32
-        spacing: 8
+    function activate(index) {
+        const entry = entries[index]
+        if (entry.ask && armed !== entry.value) {
+            armed = entry.value
+            disarm.restart()
+            return
+        }
+        armed = ""
+        if (entry.value === "lock") {
+            mrxIpc.lockScreen()
+        } else if (entry.value === "logout") {
+            mrxIpc.logout()
+        } else if (entry.value === "processes" || entry.value === "displays" || entry.value === "settings") {
+            if (popupController)
+                popupController.showRequested(entry.value, monitorName)
+        } else {
+            mrxIpc.power(entry.value)
+        }
+    }
+
+    focus: visible
+    Keys.onPressed: event => {
+        const columns = 4
+        if (event.key === Qt.Key_Right) current = (current + 1) % entries.length
+        else if (event.key === Qt.Key_Left) current = (current + entries.length - 1) % entries.length
+        else if (event.key === Qt.Key_Down) current = (current + columns) % entries.length
+        else if (event.key === Qt.Key_Up) current = (current + entries.length - columns) % entries.length
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) activate(current)
+        else return
+        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
+            armed = ""
+        event.accepted = true
+    }
+
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 20
+        text: "SESSION"
+        color: DsTheme.ink
+        font.family: DsTheme.monoFamily
+        font.pixelSize: DsTheme.textSmall
+        font.letterSpacing: 3
+    }
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 42
+        horizontalAlignment: Text.AlignHCenter
+        text: "Arrow keys to move, Enter to select\nEsc or click anywhere to cancel"
+        color: DsTheme.inkFaint
+        font.family: DsTheme.sansFamily
+        font.pixelSize: DsTheme.textMicro
+        lineHeight: 1.3
+    }
+
+    Grid {
+        id: grid
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 88
+        columns: 4
+        spacing: 10
 
         Repeater {
-            model: [
-                { label: "LOCK", value: "lock", ask: false },
-                { label: "LOG OUT", value: "logout", ask: true },
-                { label: "SLEEP", value: "suspend", ask: true },
-                { label: "RESTART", value: "reboot", ask: true },
-                { label: "SHUT DOWN", value: "poweroff", ask: true }
-            ]
-            delegate: DsChip {
+            model: root.entries
+            delegate: Item {
+                id: tile
                 required property var modelData
-                width: parent.width
-                height: 38
-                selected: root.armed === modelData.value
-                label: selected ? "CLICK AGAIN TO CONFIRM" : modelData.label
-                enabled: modelData.value === "lock" || root.mrxIpc.connected
-                onClicked: {
-                    if (modelData.ask && !selected) {
-                        root.armed = modelData.value
-                        disarm.restart()
-                        return
+                required property int index
+                readonly property bool picked: root.current === index
+                readonly property bool asking: root.armed === modelData.value
+                width: 68
+                height: 68
+                scale: picked ? 1.06 : 1
+                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 18
+                    color: tile.asking ? DsTheme.accent : tile.picked ? DsTheme.ink : DsTheme.surface2
+                    border.width: 1
+                    border.color: tile.picked ? "transparent" : DsTheme.outline
+                    Behavior on color { ColorAnimation { duration: 140 } }
+                }
+                DsIcon {
+                    anchors.centerIn: parent
+                    size: 26
+                    name: tile.modelData.icon
+                    color: tile.asking || !tile.picked ? (tile.asking ? "#ffffff" : DsTheme.ink) : DsTheme.surface
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onEntered: root.current = tile.index
+                    onClicked: {
+                        root.current = tile.index
+                        root.activate(tile.index)
                     }
-                    root.armed = ""
-                    if (modelData.value === "lock")
-                        root.mrxIpc.lockScreen()
-                    else if (modelData.value === "logout")
-                        root.mrxIpc.logout()
-                    else
-                        root.mrxIpc.power(modelData.value)
                 }
             }
         }
     }
+
+    // Name of the selected tile; asks to confirm when it ends the session.
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: grid.y + grid.height + 14
+        width: pickedLabel.implicitWidth + 28
+        height: 26
+        radius: 13
+        color: root.armed !== "" ? DsTheme.accent : DsTheme.ink
+        Behavior on width { NumberAnimation { duration: 120 } }
+        Text {
+            id: pickedLabel
+            anchors.centerIn: parent
+            text: root.armed !== "" ? "Press again to confirm" : root.entries[root.current].label
+            color: root.armed !== "" ? "#ffffff" : DsTheme.surface
+            font.family: DsTheme.sansFamily
+            font.pixelSize: DsTheme.textSmall
+        }
+    }
+
     Timer {
         id: disarm
         interval: 4000

@@ -97,13 +97,15 @@ Item {
             case "lock":
                 round(5.5, 11, 13, 9, 2.2); arc(12, 11, 4, Math.PI, 0); break
             case "power":
-                arc(12, 13, 7.5, -2.2, -0.94, true); line([12, 3.5, 12, 12]); break
+                arc(12, 13, 7.5, -Math.PI / 2 + 0.7, -Math.PI / 2 - 0.7 + Math.PI * 2); line([12, 3.5, 12, 12]); break
             case "cloud":
                 ctx.beginPath(); ctx.moveTo(7, 18); ctx.arc(7.5, 14, 4, Math.PI / 2, Math.PI * 1.5)
                 ctx.arc(12, 9.5, 4.5, Math.PI, Math.PI * 1.9); ctx.arc(16.5, 14, 4, -Math.PI / 2, Math.PI / 2)
                 ctx.closePath(); ctx.stroke(); break
             case "record":
                 arc(12, 12, 7, 0, Math.PI * 2); dot(12, 12, 3); break
+            case "logout":
+                line([10, 4, 5, 4, 5, 20, 10, 20]); line([10, 12, 19, 12]); line([15.5, 8, 19.5, 12, 15.5, 16]); break
             case "chart":
                 line([6, 19, 6, 12]); line([12, 19, 12, 5]); line([18, 19, 18, 9]); break
             case "panel":

@@ -600,6 +600,19 @@ public:
     }
 
     // The old dashboard is gone: every route opens the control centre.
+    // The control centre asks for the height its current page needs.
+    Q_INVOKABLE void fitHeight(int height) {
+        if (!popup_->isVisible() || height < 200 || height == popup_->height())
+            return;
+        popup_->resize(popup_->width(), height);
+        if (opaqueShapeFallback_) {
+            QTimer::singleShot(0, popup_, [this] {
+                if (x11_)
+                    x11_->setSurfaceShape(popup_->winId(), collectSurfaces(popup_));
+            });
+        }
+    }
+
     Q_INVOKABLE void showDashboard(const QString &monitorName) {
         showPage(monitorName, QStringLiteral("control"), QSize(460, 580));
     }
@@ -624,7 +637,7 @@ public:
         else if (action == QStringLiteral("clipboard"))
             showPage(monitorName, action, QSize(420, 500));
         else if (action == QStringLiteral("session"))
-            showPage(monitorName, action, QSize(300, 330));
+            showPage(monitorName, action, QSize(360, 290));
         else if (action == QStringLiteral("processes"))
             showPage(monitorName, action, QSize(420, 460));
         else if (action == QStringLiteral("displays") || action == QStringLiteral("game"))

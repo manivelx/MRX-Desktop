@@ -218,6 +218,15 @@ Item {
         color: DsTheme.surface2
     }
 
+    // The panel is only as tall as the page it shows (header + page + footer);
+    // the radar pages keep a fixed, roomy height.
+    readonly property int desiredHeight: {
+        const pageHeight = tab === 0 ? mainPage.height
+                         : tab === 1 ? usagePage.height
+                         : tab === 3 ? soundPage.height : 400
+        return 120 + pageHeight + 14 + 50
+    }
+
     // Header: clock, seconds and the date.
     DsDotText {
         id: clockDots
@@ -537,6 +546,7 @@ Item {
 
     // --------------------------------------------------------------- USAGE
     Column {
+        id: usagePage
         visible: root.tab === 1
         x: 12
         y: 120
@@ -694,6 +704,7 @@ Item {
 
     // --------------------------------------------------------------- SOUND
     Column {
+        id: soundPage
         visible: root.tab === 3
         x: 16
         y: 120

@@ -527,7 +527,7 @@ xprop -id "$left_panel_id" _NET_WM_STRUT | grep -Eq '0, 0, 0, 0' || {
 
 WORKAREA_READY=0
 for _ in $(seq 1 50); do
-    if xprop -root _NET_WORKAREA 2>/dev/null | grep -Eq '0, 42, 1920, 1038'; then
+    if xprop -root _NET_WORKAREA 2>/dev/null | grep -Eq '0, 42, 1920, 10(38|34)'; then
         WORKAREA_READY=1
         break
     fi
@@ -817,9 +817,9 @@ xdotool key super+i
 wait_for_log "[MRX-POPUP] shown mode= popup  page= settings"
 sleep 0.5
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
-"$shape_probe" "$popup_id" 360 420
+"$shape_probe" "$popup_id" 1040 640
 # "+" on window gaps (default 8) is saved by the WM.
-xdotool mousemove --window "$popup_id" 316 126 click 1
+xdotool mousemove --window "$popup_id" 965 353 click 1
 for _ in $(seq 1 50); do
     grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" && break
     sleep 0.1

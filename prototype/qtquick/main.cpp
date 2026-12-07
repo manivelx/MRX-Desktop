@@ -1201,6 +1201,7 @@ int main(int argc, char **argv) {
         // Windows present: the dock tucks away and only a hover at the bottom edge
         // reveals it. An empty workspace shows it with pinned launchers instead.
         QSet<QString> busy;
+        QSet<QString> pinnedOnly;
         for (auto it = items.cbegin(); it != items.cend(); ++it)
             busy.insert(it.key());
         static const QList<QPair<QString, QString>> pinned = {
@@ -1211,6 +1212,7 @@ int main(int argc, char **argv) {
             const QString name = value.toMap().value(QStringLiteral("name")).toString();
             if (busy.contains(name))
                 continue;
+            pinnedOnly.insert(name);
             for (const auto &pin : pinned)
                 items[name].append(QVariantMap{
                     {QStringLiteral("id"), -1},
@@ -1251,7 +1253,8 @@ int main(int argc, char **argv) {
                 ? QRect(fullGeometry.x(), fullGeometry.y(), width, kDockHeight + kDockGap)
                 : fullGeometry;
             const QRect geometry = revealed ? revealedGeometry : stripGeometry;
-            const QRect strutGeometry = autoHide ? stripGeometry : fullGeometry;
+            // The launcher dock of an empty desktop floats over windows like an auto-hidden one.
+            const QRect strutGeometry = (autoHide || pinnedOnly.contains(it.key())) ? stripGeometry : fullGeometry;
             QQuickView *view = docks.value(it.key(), nullptr);
             const bool created = !view;
             if (created) {

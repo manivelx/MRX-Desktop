@@ -108,8 +108,8 @@ set_source_files_properties(qml/design/DsRadar.qml PROPERTIES
 set_source_files_properties(qml/design/DsSession.qml PROPERTIES
     QT_RESOURCE_ALIAS DsSession.qml
 )
-set_source_files_properties(qml/design/DsSettings.qml PROPERTIES
-    QT_RESOURCE_ALIAS DsSettings.qml
+set_source_files_properties(qml/design/DsSettingsApp.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsSettingsApp.qml
 )
 set_source_files_properties(qml/design/DsClipboard.qml PROPERTIES
     QT_RESOURCE_ALIAS DsClipboard.qml
@@ -162,7 +162,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsControl.qml
         qml/design/DsRadar.qml
         qml/design/DsSession.qml
-        qml/design/DsSettings.qml
+        qml/design/DsSettingsApp.qml
         qml/design/DsClipboard.qml
         qml/design/DsAppIcon.qml
         qml/splash.qml

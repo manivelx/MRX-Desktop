@@ -23,9 +23,9 @@ Item {
         }
         return 1
     }
-    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : page === "processes" ? 420 : page === "control" ? 460 : 360
+    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 300 : page === "processes" ? 420 : page === "control" ? 460 : page === "settings" ? 1040 : 360
     height: page === "launcher" || page === "clipboard" ? 500
-            : page === "control" ? 580 : page === "settings" ? 420
+            : page === "control" ? 580 : page === "settings" ? 640
             : page === "session" ? 330 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
             : page === "displays" || page === "game" ? 260 : 356
@@ -78,10 +78,18 @@ Item {
         border.width: 1
         border.color: DsTheme.outline
 
-        DsSettings {
+        Loader {
+            id: settingsLoader
             anchors.fill: parent
-            visible: root.page === "settings"
-            mrxIpc: root.mrxIpc
+            // Built only while open, which keeps idle memory down.
+            active: root.page === "settings"
+            source: "DsSettingsApp.qml"
+            onLoaded: {
+                item.mrxIpc = Qt.binding(() => root.mrxIpc)
+                item.store = Qt.binding(() => root.store)
+                item.tools = Qt.binding(() => root.tools)
+                item.popupController = Qt.binding(() => root.popupController)
+            }
         }
         DsControl {
             id: controlPage

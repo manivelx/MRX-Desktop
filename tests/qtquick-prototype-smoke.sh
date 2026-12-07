@@ -843,7 +843,7 @@ wait_for_log "[MRX-POPUP] shown mode= popup  page= settings"
 sleep 0.5
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')" || {
     xwininfo -root -tree | grep -i "MRX" >&2 || true
-    tail -n 40 "$qt_log" >&2 || true
+    grep -a "MRX-POPUP\|MRX-IPC.*settings\|WARNING\|CRITICAL" "$qt_log" | tail -n 25 >&2 || true
     echo "Settings popup did not become visible" >&2
     exit 1
 }

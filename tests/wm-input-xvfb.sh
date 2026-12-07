@@ -118,4 +118,18 @@ after="$(snap | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snap
 xdotool keydown super; xdotool key x; xdotool keyup super; settle
 [[ "$(snap | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snapshot",d);print((d.get("shell_request") or {}).get("action",""))')" == "session" ]] || fail "Super+X did not request the session menu"
 echo "PASS: Super tap opens the launcher and Super+X does not also trigger it"
+# Super + left-drag swaps two tiles; Super + right-drag moves the split.
+xdotool key super+2; settle; xdotool key super+shift+1; settle
+read -r ax ay aw ah <<<"$(geom "$A")"; read -r bx by bw bh <<<"$(geom "$B")"
+(( ax < bx )) || fail "expected A left of B before the drag (A $ax, B $bx)"
+xdotool mousemove $((ax+aw/2)) $((ay+ah/2)); settle
+xdotool keydown super mousedown 1 mousemove $((ax+aw/2+40)) $((ay+ah/2)) mousemove $((bx+bw/2)) $((by+bh/2)) mouseup 1 keyup super; settle
+read -r ax2 ay2 aw2 ah2 <<<"$(geom "$A")"; read -r bx2 by2 bw2 bh2 <<<"$(geom "$B")"
+(( ax2 > bx2 )) || fail "Super+drag did not swap the tiles (A $ax2, B $bx2)"
+echo "PASS: dragging a tile onto another swaps them"
+xdotool mousemove $((bx2+bw2/2)) $((by2+bh2/2)); settle
+xdotool keydown super mousedown 3 mousemove $((bx2+bw2/2+120)) $((by2+bh2/2)) mouseup 3 keyup super; settle
+read -r bx3 by3 bw3 bh3 <<<"$(geom "$B")"
+(( bw3 > bw2 + 60 )) || fail "Super+right-drag did not widen the tile (before $bw2, after $bw3)"
+echo "PASS: Super+right-drag resizes a tile"
 echo "PASS: WM input and tiling behaviour test complete"

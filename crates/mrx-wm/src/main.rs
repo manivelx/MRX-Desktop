@@ -48,6 +48,8 @@ struct State {
     settings: Settings,
     monitors: Vec<MonitorInfo>,
     size_hints: BTreeMap<u32, WmSizeHints>,
+    /// Tile order override: dragging a tile onto another swaps their slots.
+    slots: BTreeMap<u32, u64>,
     restore_geometry: BTreeMap<u32, (mrx_core::layout::Rect, bool)>,
     active_by_monitor: BTreeMap<String, u32>,
     focused_monitor: String,
@@ -150,6 +152,19 @@ fn lock_marker_exists() -> bool {
 // A locker started by someone else (xss-lock on idle) is not our child, so the
 // pid it recorded is the only way to know it is still alive. Starting another one
 // every half second would spawn and kill a client on the grabbed display.
+const BAR_SHADOW_PX: u32 = 6;
+
+/// A Super+mouse move or resize in progress.
+struct PointerDrag {
+    window: u32,
+    button: u8,
+    tiled: bool,
+    start_x: i16,
+    start_y: i16,
+    origin: (i16, i16, u16, u16),
+    ratio: f32,
+}
+
 fn locker_process_alive() -> bool {
     let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
         return false;
@@ -2273,6 +2288,7 @@ fn main() -> Result<()> {
         grab_key_with(&conn, root, ModMask::from(0u16), *code);
     }
     let mut super_tap = input::SuperTap::default();
+    let mut drag: Option<PointerDrag> = None;
     let mut locker: Option<Child> = None;
     // A marker left by an earlier session must not lock this one.
     clear_lock_marker();
@@ -3646,6 +3662,69 @@ fn main() -> Result<()> {
             Some(Event::ButtonPress(e)) => {
                 // Click to focus: raise and focus the client, then replay the click.
                 super_tap.other_input();
+                // Super + left button moves (a tile swaps places when dropped on another
+                // tile); Super + right button resizes (a tile changes the split).
+                if u16::from(e.state) & input::SUPER != 0 && (e.detail == 1 || e.detail == 3) {
+                    let started = {
+                        let mut s = state.lock().unwrap();
+                        let target = modal_focus_target(&s, e.event);
+                        let eligible = s.clients.get(&target).is_some_and(|w| {
+                            !w.dock
+                                && !w.minimized
+                                && !w.fullscreen
+                                && w.workspace == active_workspace_for(&s, &w.monitor)
+                        });
+                        if eligible {
+                            let tiled = s.clients.get(&target).is_some_and(|w| !w.floating);
+                            let geometry =
+                                conn.get_geometry(target).ok().and_then(|c| c.reply().ok());
+                            let _ = activate_client(
+                                &conn,
+                                root,
+                                &mut s,
+                                target,
+                                wm_protocols,
+                                wm_take_focus,
+                                net_active_window,
+                                true,
+                            );
+                            geometry.map(|g| PointerDrag {
+                                window: target,
+                                button: e.detail,
+                                tiled,
+                                start_x: e.root_x,
+                                start_y: e.root_y,
+                                origin: (g.x, g.y, g.width, g.height),
+                                ratio: s.settings.window.master_ratio,
+                            })
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(started) = started {
+                        let grabbed = conn
+                            .grab_pointer(
+                                false,
+                                root,
+                                EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION,
+                                GrabMode::ASYNC,
+                                GrabMode::ASYNC,
+                                x11rb::NONE,
+                                x11rb::NONE,
+                                CURRENT_TIME,
+                            )
+                            .ok()
+                            .and_then(|c| c.reply().ok())
+                            .is_some_and(|r| r.status == xproto::GrabStatus::SUCCESS);
+                        // The click was consumed by the drag: nothing is replayed.
+                        let _ = conn.allow_events(xproto::Allow::ASYNC_POINTER, CURRENT_TIME);
+                        let _ = conn.flush();
+                        if grabbed {
+                            drag = Some(started);
+                            continue;
+                        }
+                    }
+                }
                 {
                     let mut s = state.lock().unwrap();
                     let target = modal_focus_target(&s, e.event);
@@ -3680,6 +3759,90 @@ fn main() -> Result<()> {
                 }
                 let _ = conn.allow_events(xproto::Allow::REPLAY_POINTER, CURRENT_TIME);
                 let _ = conn.flush();
+            }
+            Some(Event::MotionNotify(e)) if drag.is_some() => {
+                let (px, py) = (e.root_x, e.root_y);
+                if let Some(d) = drag.as_ref() {
+                    let (dx, dy) = (
+                        i32::from(px) - i32::from(d.start_x),
+                        i32::from(py) - i32::from(d.start_y),
+                    );
+                    let (ox, oy, ow, oh) = d.origin;
+                    if d.button == 1 {
+                        // Follow the pointer; a tile returns to its slot when dropped.
+                        let _ = conn.configure_window(
+                            d.window,
+                            &ConfigureWindowAux::new()
+                                .x(i32::from(ox) + dx)
+                                .y(i32::from(oy) + dy)
+                                .stack_mode(xproto::StackMode::ABOVE),
+                        );
+                    } else if d.tiled {
+                        let mut s = state.lock().unwrap();
+                        let width = s
+                            .monitors
+                            .iter()
+                            .find(|m| m.focused)
+                            .map_or(1920, |m| m.width)
+                            .max(1) as f32;
+                        s.settings.window.master_ratio =
+                            (d.ratio + dx as f32 / width).clamp(0.2, 0.8);
+                        arrange(&conn, root, &s);
+                    } else {
+                        let _ = conn.configure_window(
+                            d.window,
+                            &ConfigureWindowAux::new()
+                                .width((i32::from(ow) + dx).max(80) as u32)
+                                .height((i32::from(oh) + dy).max(60) as u32),
+                        );
+                    }
+                    let _ = conn.flush();
+                }
+            }
+            Some(Event::ButtonRelease(e)) if drag.is_some() => {
+                let _ = conn.ungrab_pointer(CURRENT_TIME);
+                if let Some(d) = drag.take() {
+                    let mut s = state.lock().unwrap();
+                    if d.button == 1 && d.tiled {
+                        // The tile under the pointer, other than the dragged one.
+                        let target = s
+                            .clients
+                            .values()
+                            .filter(|w| {
+                                w.id != d.window
+                                    && !w.dock
+                                    && !w.minimized
+                                    && !w.floating
+                                    && !w.fullscreen
+                                    && w.workspace == active_workspace_for(&s, &w.monitor)
+                            })
+                            .map(|w| w.id)
+                            .find(|id| {
+                                conn.get_geometry(*id)
+                                    .ok()
+                                    .and_then(|c| c.reply().ok())
+                                    .is_some_and(|g| {
+                                        let (x, y) = (i32::from(e.root_x), i32::from(e.root_y));
+                                        x >= i32::from(g.x)
+                                            && x < i32::from(g.x) + i32::from(g.width)
+                                            && y >= i32::from(g.y)
+                                            && y < i32::from(g.y) + i32::from(g.height)
+                                    })
+                            });
+                        if let Some(other) = target {
+                            let a = s
+                                .slots
+                                .get(&d.window)
+                                .copied()
+                                .unwrap_or(u64::from(d.window));
+                            let b = s.slots.get(&other).copied().unwrap_or(u64::from(other));
+                            s.slots.insert(d.window, b);
+                            s.slots.insert(other, a);
+                        }
+                    }
+                    arrange(&conn, root, &s);
+                    let _ = conn.flush();
+                }
             }
             Some(Event::ClientMessage(e)) => {
                 let data = e.data.as_data32();
@@ -4489,7 +4652,16 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
         if visible.is_empty() {
             continue;
         }
-        let area = monitor_workarea(monitor, &s.docks, s.root_width, s.root_height);
+        let mut visible = visible;
+        visible.sort_by_key(|w| (s.slots.get(&w.id).copied().unwrap_or(u64::from(w.id)), w.id));
+        let mut area = monitor_workarea(monitor, &s.docks, s.root_width, s.root_height);
+        // The bar window is taller than the islands drawn in it (they float 6 px below the
+        // screen edge). Tile from the visible edge of the bar so the gap under it matches
+        // the gap between tiles instead of doubling it.
+        if area.y > monitor.y + BAR_SHADOW_PX as i32 {
+            area.y -= BAR_SHADOW_PX as i32;
+            area.height += BAR_SHADOW_PX;
+        }
         let rects = calculate(
             area,
             visible.len(),

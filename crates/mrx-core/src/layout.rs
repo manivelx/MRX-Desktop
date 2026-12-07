@@ -79,7 +79,13 @@ pub fn arrange(
                 }
                 if i % 2 == 0 && rest.width > g + 1 {
                     // Split across: this window takes the left half.
-                    let w = ((rest.width - g) / 2).max(1);
+                    // Only the first split follows the ratio (Super + right-drag resizes it).
+                    let share = if i == 0 && master_ratio.is_finite() {
+                        master_ratio.clamp(0.2, 0.8)
+                    } else {
+                        0.5
+                    };
+                    let w = (((rest.width - g) as f32 * share) as u32).max(1);
                     out.push(Rect { width: w, ..rest });
                     rest = Rect {
                         x: rest.x + (w + g) as i32,

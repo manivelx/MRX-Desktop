@@ -77,25 +77,29 @@ echo "PASS: hovering a window focuses it"
 xdotool key super+Tab; settle
 [[ "$(active)" == "$B" ]] || fail "Super+Tab did not cycle to B (active $(active))"
 echo "PASS: Super+Tab cycles focus"
+active_ws() { "$CTL" snapshot | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snapshot",d);print(d["active_workspace"])'; }
 xdotool key super+shift+2; settle
 [[ "$(field "$B" workspace)" == "2" ]] || fail "Super+Shift+2 left B on workspace $(field "$B" workspace)"
-read -r ax ay aw ah <<<"$(geom "$A")"
-python3 - "$aw" "$ah" <<'PY'
-import sys
-w,h=map(int,sys.argv[1:])
-assert w>1500 and h>800,f"A should fill the workspace after B left, got {w}x{h}"
-PY
-echo "PASS: a window moves to another workspace and the rest re-tile"
-xdotool key super+2; settle
-[[ "$("$CTL" snapshot | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snapshot",d);print(d["active_workspace"])')" == "2" ]] || fail "Super+2 did not switch workspace"
+# The view follows the window, and the window must still be managed there.
+[[ "$(active_ws)" == "2" ]] || fail "the view did not follow B to workspace 2 (on $(active_ws))"
 read -r bx by bw bh <<<"$(geom "$B")"
 python3 - "$bw" "$bh" <<'PY'
 import sys
 w,h=map(int,sys.argv[1:])
 assert w>1500 and h>800,f"B should fill workspace 2, got {w}x{h}"
 PY
-echo "PASS: switching workspaces shows the moved window tiled"
+echo "PASS: a window moves to another workspace, the view follows and it tiles there"
 xdotool key super+1; settle
+[[ "$(active_ws)" == "1" ]] || fail "Super+1 did not return to workspace 1"
+read -r ax ay aw ah <<<"$(geom "$A")"
+python3 - "$aw" "$ah" <<'PY'
+import sys
+w,h=map(int,sys.argv[1:])
+assert w>1500 and h>800,f"A should fill workspace 1 after B left, got {w}x{h}"
+PY
+# B must not show on workspace 1 any more.
+[[ "$(xwininfo -id "$B" | awk '/Map State/{print $3}')" == "IsUnMapped" ]] || fail "B is still mapped on workspace 1"
+echo "PASS: the moved window stays on its workspace and the rest re-tile"
 
 # Floating toggle raises and centres, then tiles again.
 xdotool mousemove $((x+w/2)) $((y+h/2)); settle

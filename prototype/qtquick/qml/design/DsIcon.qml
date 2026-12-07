@@ -104,6 +104,9 @@ Item {
                 ctx.closePath(); ctx.stroke(); break
             case "record":
                 arc(12, 12, 7, 0, Math.PI * 2); dot(12, 12, 3); break
+            case "screenshot":
+                line([4, 9, 4, 4, 9, 4]); line([15, 4, 20, 4, 20, 9]); line([20, 15, 20, 20, 15, 20]); line([9, 20, 4, 20, 4, 15])
+                dot(12, 12, 2.4); break
             case "logout":
                 line([10, 4, 5, 4, 5, 20, 10, 20]); line([10, 12, 19, 12]); line([15.5, 8, 19.5, 12, 15.5, 16]); break
             case "chart":

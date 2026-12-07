@@ -244,29 +244,20 @@ Item {
         x: clockIsland.x + clockIsland.width + 6
         width: 30
         Accessible.role: Accessible.Button
-        Accessible.name: "Control centre"
-        Rectangle {
+        Accessible.name: "Screenshot"
+        DsIcon {
             anchors.centerIn: parent
-            width: 8
-            height: 15
-            radius: 4
-            color: "transparent"
-            border.width: 2
-            border.color: DsTheme.accent
-            Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 3
-                width: 2
-                height: 3
-                radius: 1
-                color: DsTheme.accent
-            }
+            size: 15
+            name: "screenshot"
+            color: DsTheme.accent
         }
         MouseArea {
-            objectName: "mrxControlInput"
+            objectName: "mrxScreenshotInput"
             anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.popupController.showRequested("control", root.monitorName)
+            // Left: pick an area. Right: the whole screen.
+            onClicked: mouse => root.popupController.takeScreenshot(mouse.button === Qt.LeftButton)
         }
     }
 

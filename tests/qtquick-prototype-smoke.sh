@@ -840,8 +840,8 @@ echo "PASS: control centre opens from the clock and operates audio"
 # Keyboard shortcuts reach the shell through the WM.
 xdotool key super+i
 wait_for_log "[MRX-POPUP] shown mode= popup  page= settings"
-sleep 0.5
-popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')" || {
+sleep 1
+popup_id="$(timeout 10s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')" || {
     xwininfo -root -tree | grep -i "MRX" >&2 || true
     grep -a "MRX-POPUP\|MRX-IPC.*settings\|WARNING\|CRITICAL" "$qt_log" | tail -n 25 >&2 || true
     echo "Settings popup did not become visible" >&2

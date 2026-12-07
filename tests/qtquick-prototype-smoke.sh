@@ -679,6 +679,7 @@ xdotool key Escape
 wait_for_log "[MRX-POPUP] dismissed= escape"
 
 # The dock appears for real windows, focuses on click and closes on middle click.
+xdotool mousemove 960 300
 "$client" "MRX dock one" >/dev/null 2>&1 &
 client_one=$!
 sleep 0.4

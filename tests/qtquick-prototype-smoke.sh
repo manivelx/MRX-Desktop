@@ -830,7 +830,12 @@ echo "PASS: control centre opens from the clock and operates audio"
 xdotool key super+i
 wait_for_log "[MRX-POPUP] shown mode= popup  page= settings"
 sleep 0.5
-popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
+popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')" || {
+    xwininfo -root -tree | grep -i "MRX" >&2 || true
+    tail -n 40 "$qt_log" >&2 || true
+    echo "Settings popup did not become visible" >&2
+    exit 1
+}
 "$shape_probe" "$popup_id" 1040 640
 # "+" on window gaps (default 8) is saved by the WM.
 xdotool mousemove --window "$popup_id" 965 353 click 1

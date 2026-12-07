@@ -368,6 +368,14 @@ void IpcClient::refreshSystem() {
                     systemPending_ = false;
                     system_ = response.value(QStringLiteral("data")).toObject()
                                   .value(QStringLiteral("system")).toObject().toVariantMap();
+                    // Short history for the bar's hover graphs.
+                    auto remember = [](QVariantList &list, const QVariant &value) {
+                        list.append(value.isValid() && !value.isNull() ? value.toDouble() : 0.0);
+                        while (list.size() > 60)
+                            list.removeFirst();
+                    };
+                    remember(cpuHistory_, system_.value(QStringLiteral("cpu_percent")));
+                    remember(memoryHistory_, system_.value(QStringLiteral("memory_percent")));
                     emit systemChanged();
                 });
 }

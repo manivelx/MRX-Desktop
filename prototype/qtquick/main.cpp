@@ -600,11 +600,29 @@ public:
     }
 
     // The old dashboard is gone: every route opens the control centre.
+    // Hover cards for the bar's readings (CPU/memory graphs and so on).
+    Q_INVOKABLE void showHover(const QString &kind, const QString &monitorName) {
+        if (popup_->isVisible() && popup_->rootObject() &&
+            popup_->rootObject()->property("page").toString() != QStringLiteral("stat"))
+            return; // never replace a panel the user opened
+        if (popup_->rootObject())
+            popup_->rootObject()->setProperty("statKind", kind);
+        showPage(monitorName, QStringLiteral("stat"), QSize(300, 190), true);
+    }
+    Q_INVOKABLE void hideHover() {
+        if (popup_->isVisible() && popup_->rootObject() &&
+            popup_->rootObject()->property("page").toString() == QStringLiteral("stat"))
+            popup_->dismiss("hover-end");
+    }
+
     // The control centre asks for the height its current page needs.
     Q_INVOKABLE void fitHeight(int height) {
+        if (height >= 200)
+            lastControlHeight_ = height; // the next open starts at this size
         if (!popup_->isVisible() || height < 200 || height == popup_->height())
             return;
-        popup_->resize(popup_->width(), height);
+        // Keep the top-left corner where it was opened; only the height changes.
+        popup_->setGeometry(QRect(popupPos_, QSize(popup_->width(), height)));
         if (opaqueShapeFallback_) {
             QTimer::singleShot(0, popup_, [this] {
                 if (x11_)
@@ -614,18 +632,35 @@ public:
     }
 
     Q_INVOKABLE void showDashboard(const QString &monitorName) {
-        showPage(monitorName, QStringLiteral("control"), QSize(460, 580));
+        showPage(monitorName, QStringLiteral("control"), QSize(460, lastControlHeight_));
     }
 
     // A keyboard request from the WM, or a button on the edge rail.
     Q_INVOKABLE void showRequested(const QString &action, const QString &monitorName) {
         // The same request while that page is open closes it (Super opens and
         // closes the launcher; the bar buttons toggle their panels).
-        const QString page = action == QStringLiteral("dashboard") ? QStringLiteral("control") : action;
+        int tab = 0;
+        QString page = action == QStringLiteral("dashboard") ? QStringLiteral("control") : action;
+        if (action.startsWith(QStringLiteral("control:"))) {
+            page = QStringLiteral("control");
+            tab = action.mid(8).toInt();
+        }
         if (popup_->isVisible() && popup_->rootObject() &&
             popup_->rootObject()->property("page").toString() == page &&
             popup_->rootObject()->property("monitorName").toString() == monitorName) {
+            if (page == QStringLiteral("control") && action.startsWith(QStringLiteral("control:")) &&
+                popup_->rootObject()->property("controlTab").toInt() != tab) {
+                popup_->rootObject()->setProperty("controlTab", tab); // switch tab in place
+                QMetaObject::invokeMethod(popup_->rootObject(), "applyControlTab");
+                return;
+            }
             popup_->dismiss("toggle");
+            return;
+        }
+        if (popup_->rootObject())
+            popup_->rootObject()->setProperty("controlTab", tab);
+        if (page == QStringLiteral("control")) {
+            showPage(monitorName, page, QSize(460, lastControlHeight_));
             return;
         }
         if (action == QStringLiteral("launcher"))
@@ -637,7 +672,7 @@ public:
         else if (action == QStringLiteral("clipboard"))
             showPage(monitorName, action, QSize(420, 500));
         else if (action == QStringLiteral("session"))
-            showPage(monitorName, action, QSize(360, 290));
+            showPage(monitorName, action, QSize(460, 350));
         else if (action == QStringLiteral("processes"))
             showPage(monitorName, action, QSize(420, 460));
         else if (action == QStringLiteral("displays") || action == QStringLiteral("game"))
@@ -662,7 +697,7 @@ public:
     }
 
 private:
-    void showPage(const QString &monitorName, const QString &page, const QSize &size) {
+    void showPage(const QString &monitorName, const QString &page, const QSize &size, bool hover = false) {
         QQuickView *panel = panels_.value(monitorName, nullptr);
         if (!panel || !panel->isVisible()) {
             qWarning().noquote() << "[MRX-POPUP] no visible panel for monitor" << monitorName;
@@ -680,15 +715,25 @@ private:
                                ? (panel->width() - popup_->width()) / 2
                                : panel->width() - popup_->width() - 24;
         int x = panel->geometry().x() + qMax(8, offset);
+        if (hover)
+            x = panel->geometry().x() + panel->width() - popup_->width() - 12;
         // Wide pages (Settings) are wider than a half-screen panel: centre them on
         // the monitor and keep them inside it.
         if (const QScreen *screen = panel->screen()) {
             const QRect area = screen->geometry();
-            if (popup_->width() > panel->width() - 16)
+            if (!hover && popup_->width() > panel->width() - 16)
+                x = area.x() + (area.width() - popup_->width()) / 2;
+            if (page == QStringLiteral("session"))
                 x = area.x() + (area.width() - popup_->width()) / 2;
             x = qBound(area.x() + 8, x, qMax(area.x() + 8, area.right() - popup_->width() - 8));
         }
-        popup_->setPosition(x, panel->geometry().y() + panel->height() + 12);
+        int y = panel->geometry().y() + panel->height() + 12;
+        if (page == QStringLiteral("session") && panel->screen()) {
+            const QRect area = panel->screen()->geometry();
+            y = area.y() + (area.height() - popup_->height()) / 2 - 20;
+        }
+        popupPos_ = QPoint(x, y);
+        popup_->setPosition(popupPos_);
         popup_->show();
         if (opaqueShapeFallback_) {
             QTimer::singleShot(0, popup_, [this] {
@@ -710,7 +755,8 @@ private:
             }
         } else {
             popup_->setOutsideDismissEnabled(false);
-            popup_->requestActivate();
+            if (!hover)
+                popup_->requestActivate(); // a hover card must not steal focus
             startOutsideWatch();
         }
         if (popup_->rootObject())
@@ -756,6 +802,8 @@ private:
         outsideTimer_->start();
     }
 
+    int lastControlHeight_ = 576;
+    QPoint popupPos_;
     QTimer *outsideTimer_ = nullptr;
     bool outsidePressed_ = false;
     PopupView *popup_ = nullptr;
@@ -1310,6 +1358,9 @@ int main(int argc, char **argv) {
                     {QStringLiteral("minimized"), false}});
         }
 
+        if (essentialStore.dockDisabled())
+            items.clear(); // dock switched off: every dock window goes away
+
         const QStringList existing = docks.keys();
         for (const QString &name : existing) {
             if (items.value(name).isEmpty() || !monitorRects.contains(name)) {
@@ -1326,7 +1377,7 @@ int main(int argc, char **argv) {
                 continue;
             const QRect monitor = monitorRects.value(it.key());
             const int width = qMin(int(it.value().size()) * kDockCell + 12, monitor.width() - 40);
-            const bool autoHide = busy.contains(it.key()) || essentialStore.dockAutoHide();
+            const bool autoHide = busy.contains(it.key());
             const bool revealed = !autoHide || dockHover.value(it.key(), false);
             const QRect fullGeometry(monitor.x() + (monitor.width() - width) / 2,
                                      monitor.y() + monitor.height() - kDockHeight - kDockGap,

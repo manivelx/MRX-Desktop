@@ -65,7 +65,7 @@ Item {
 
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 20
+        y: 26
         text: "SESSION"
         color: DsTheme.ink
         font.family: DsTheme.monoFamily
@@ -74,7 +74,7 @@ Item {
     }
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 42
+        y: 50
         horizontalAlignment: Text.AlignHCenter
         text: "Arrow keys to move, Enter to select\nEsc or click anywhere to cancel"
         color: DsTheme.inkFaint
@@ -86,9 +86,9 @@ Item {
     Grid {
         id: grid
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 88
+        y: 104
         columns: 4
-        spacing: 10
+        spacing: 12
 
         Repeater {
             model: root.entries
@@ -98,14 +98,14 @@ Item {
                 required property int index
                 readonly property bool picked: root.current === index
                 readonly property bool asking: root.armed === modelData.value
-                width: 68
-                height: 68
+                width: 84
+                height: 84
                 scale: picked ? 1.06 : 1
                 Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 18
+                    radius: 22
                     color: tile.asking ? DsTheme.accent : tile.picked ? DsTheme.ink : DsTheme.surface2
                     border.width: 1
                     border.color: tile.picked ? "transparent" : DsTheme.outline
@@ -113,7 +113,7 @@ Item {
                 }
                 DsIcon {
                     anchors.centerIn: parent
-                    size: 26
+                    size: 32
                     name: tile.modelData.icon
                     color: tile.asking || !tile.picked ? (tile.asking ? "#ffffff" : DsTheme.ink) : DsTheme.surface
                 }
@@ -133,7 +133,7 @@ Item {
     // Name of the selected tile; asks to confirm when it ends the session.
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: grid.y + grid.height + 14
+        y: grid.y + grid.height + 18
         width: pickedLabel.implicitWidth + 28
         height: 26
         radius: 13

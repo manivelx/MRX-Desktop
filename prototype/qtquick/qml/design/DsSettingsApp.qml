@@ -66,8 +66,8 @@ Item {
         { page: "windows", kind: "toggle", title: "Focus follows pointer", src: "set",
           key: "window.focus_follows_pointer", dflt: false },
 
-        { page: "dock", kind: "toggle", title: "Always hidden", src: "dock", key: "dockAutoHide", dflt: false,
-          note: "Otherwise the dock hides only while windows are open." },
+        { page: "dock", kind: "toggle", title: "Enable dock", src: "dock", key: "dockEnabled", dflt: true,
+          note: "The dock hides on its own while windows are open." },
         { page: "dock", kind: "toggle", title: "Hide desktop widgets", src: "dock", key: "widgetsHidden", dflt: false },
 
         { page: "screen", kind: "toggle", title: "Lock and turn the screen off when idle", src: "pref",
@@ -132,7 +132,7 @@ Item {
             return value === undefined ? row.dflt : value
         }
         if (row.src === "dock")
-            return !store ? false : row.key === "dockAutoHide" ? store.dockAutoHide : store.widgetsHidden
+            return !store ? false : row.key === "dockEnabled" ? !store.dockDisabled : store.widgetsHidden
         return false
     }
 
@@ -153,8 +153,8 @@ Item {
                     tools.applyKeyRepeat(store.pref("repeat_delay", 300), store.pref("repeat_rate", 30))
             }
         } else if (row.src === "dock") {
-            if (row.key === "dockAutoHide")
-                store.dockAutoHide = value
+            if (row.key === "dockEnabled")
+                store.dockDisabled = !value
             else
                 store.widgetsHidden = value
         }

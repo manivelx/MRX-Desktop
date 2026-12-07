@@ -13,6 +13,8 @@ Item {
     required property bool compositingAvailable
     required property string monitorName
     property string page: "system"
+    property string statKind: "cpu"
+    property int controlTab: 0
     property string launcherMessage: ""
     readonly property var workspaceList: root.mrxIpc.sequence > 0
                                          ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
@@ -23,12 +25,12 @@ Item {
         }
         return 1
     }
-    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 360 : page === "processes" ? 420 : page === "control" ? 460 : page === "settings" ? 1040 : 360
+    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 460 : page === "processes" ? 420 : page === "control" ? 460 : page === "settings" ? 1040 : page === "stat" ? 300 : 360
     height: page === "launcher" || page === "clipboard" ? 500
             : page === "control" ? 580 : page === "settings" ? 640
-            : page === "session" ? 290 : page === "notifications" ? 420
+            : page === "session" ? 350 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
-            : page === "displays" || page === "game" ? 260 : 356
+            : page === "displays" || page === "game" ? 260 : page === "stat" ? 190 : 356
 
     // Fit the control centre's window to the page it shows.
     function fitControl() {
@@ -53,9 +55,13 @@ Item {
 
     // Content reveal on each show and page change. The surface itself does not
     // move, because its geometry defines the X11 shape.
+    function applyControlTab() { controlPage.tab = controlTab }
+
     function reveal() {
         armedPower = ""
         sessionPage.reset()
+        if (page === "control")
+            applyControlTab()
         revealAnimation.restart()
     }
 
@@ -135,6 +141,12 @@ Item {
             anchors.fill: parent
             visible: root.page === "notifications"
             mrxIpc: root.mrxIpc
+        }
+        DsStatCard {
+            anchors.fill: parent
+            visible: root.page === "stat"
+            mrxIpc: root.mrxIpc
+            kind: root.statKind
         }
         DsSession {
             id: sessionPage

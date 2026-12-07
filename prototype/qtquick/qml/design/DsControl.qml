@@ -405,9 +405,9 @@ Item {
                 width: mainPage.cell
                 icon: "panel"
                 title: "Dock"
-                sub: root.store.dockAutoHide ? "AUTO HIDE" : "ALWAYS SHOWN"
-                on: root.store.dockAutoHide
-                onClicked: root.store.dockAutoHide = !root.store.dockAutoHide
+                sub: root.store.dockDisabled ? "OFF" : "ON"
+                on: !root.store.dockDisabled
+                onClicked: root.store.dockDisabled = !root.store.dockDisabled
             }
             Tile {
                 width: mainPage.cell

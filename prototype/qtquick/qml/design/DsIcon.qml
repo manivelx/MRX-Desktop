@@ -68,7 +68,7 @@ Item {
                 if (root.name === "bell-off") line([4, 4, 20, 20])
                 break
             case "moon":
-                ctx.beginPath(); ctx.arc(12, 12, 8, 0.9, 5.4); ctx.arc(15, 9, 6.2, 5.0, 1.2, true); ctx.stroke(); break
+                ctx.beginPath(); ctx.moveTo(18.5, 15.2); ctx.arc(12, 12, 7.5, 0.35, Math.PI * 1.45); ctx.arc(14.8, 9.6, 6.1, Math.PI * 1.15, 0.6, true); ctx.closePath(); ctx.stroke(); break
             case "bolt":
                 line([13, 3, 6, 13.5, 11.5, 13.5, 10.5, 21, 18, 10, 12.5, 10, 13, 3]); break
             case "focus":

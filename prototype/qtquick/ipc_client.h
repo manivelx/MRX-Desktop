@@ -30,6 +30,8 @@ class IpcClient final : public QObject {
     Q_PROPERTY(QVariantList applications READ applications NOTIFY applicationsChanged)
     Q_PROPERTY(QVariantList processes READ processes NOTIFY processesChanged)
     Q_PROPERTY(QVariantMap system READ system NOTIFY systemChanged)
+    Q_PROPERTY(QVariantList cpuHistory READ cpuHistory NOTIFY systemChanged)
+    Q_PROPERTY(QVariantList memoryHistory READ memoryHistory NOTIFY systemChanged)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY snapshotChanged)
 
 public:
@@ -85,6 +87,8 @@ public:
     Q_INVOKABLE void refreshSystem();
     Q_INVOKABLE void control(const QString &name, int value = -1);
     QVariantMap system() const { return system_; }
+    QVariantList cpuHistory() const { return cpuHistory_; }
+    QVariantList memoryHistory() const { return memoryHistory_; }
     Q_INVOKABLE void switchWorkspaceOnMonitor(const QString &monitor, int id);
     Q_INVOKABLE QVariantList workspacesForMonitor(const QString &monitor) const;
     Q_INVOKABLE void setSetting(const QString &key, const QVariant &value);
@@ -143,6 +147,8 @@ private:
     QVariantList processes_;
     QVariantMap settings_;
     QVariantMap system_;
+    QVariantList cpuHistory_;
+    QVariantList memoryHistory_;
     bool systemPending_ = false;
     qint64 shellSerial_ = -1;
     QVariantList windows_;

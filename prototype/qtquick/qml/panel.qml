@@ -31,26 +31,64 @@ Item {
     }
     readonly property var sys: mrxIpc.system
 
-    component Stat: Row {
+    // One reading in the status island. Clicking opens the matching control
+    // centre page; resting the pointer on it shows a hover card with a graph.
+    component Stat: Item {
         id: stat
         property string icon: ""
         property string value: ""
         property bool alert: false
-        spacing: 4
+        property string target: ""
+        property int tab: -1
+        implicitWidth: inner.width
+        width: implicitWidth
+        height: 24
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        DsIcon {
+
+        Row {
+            id: inner
+            spacing: 4
             anchors.verticalCenter: parent.verticalCenter
-            size: 11
-            name: stat.icon
-            color: stat.alert ? DsTheme.accent : DsTheme.inkDim
+            DsIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                size: 11
+                name: stat.icon
+                color: stat.alert ? DsTheme.accent : (area.containsMouse ? DsTheme.ink : DsTheme.inkDim)
+            }
+            Text {
+                visible: stat.value !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                text: stat.value
+                color: stat.alert ? DsTheme.accent : DsTheme.ink
+                font.family: DsTheme.monoFamily
+                font.pixelSize: 10
+            }
         }
-        Text {
-            visible: stat.value !== ""
-            anchors.verticalCenter: parent.verticalCenter
-            text: stat.value
-            color: stat.alert ? DsTheme.accent : DsTheme.ink
-            font.family: DsTheme.monoFamily
-            font.pixelSize: 10
+        Timer {
+            id: showCard
+            interval: 280
+            onTriggered: root.popupController.showHover(stat.target, root.monitorName)
+        }
+        Timer {
+            id: hideCard
+            interval: 220
+            onTriggered: root.popupController.hideHover()
+        }
+        MouseArea {
+            id: area
+            anchors.fill: parent
+            anchors.margins: -4
+            acceptedButtons: Qt.LeftButton
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onEntered: { hideCard.stop(); showCard.restart() }
+            onExited: { showCard.stop(); hideCard.restart() }
+            onClicked: {
+                showCard.stop()
+                root.popupController.hideHover()
+                root.popupController.showRequested(
+                    stat.tab >= 0 ? "control:" + stat.tab : stat.target, root.monitorName)
+            }
         }
     }
 
@@ -247,29 +285,34 @@ Item {
             spacing: 11
             Stat {
                 icon: "wifi"
+                target: "wifi"; tab: 2
                 value: root.sys.wifi_enabled === true ? "" : root.sys.wifi_enabled === false ? "OFF" : ""
                 visible: root.barOn("wifi") && root.sys.wifi_enabled !== undefined
                 alert: root.sys.wifi_enabled === false
             }
             Stat {
                 icon: "bluetooth"
+                target: "bluetooth"; tab: 4
                 value: root.sys.bluetooth_enabled === false ? "OFF" : ""
                 visible: root.barOn("bluetooth") && root.sys.bluetooth_enabled !== undefined
             }
             Stat {
                 icon: "chart"
+                target: "cpu"; tab: 1
                 visible: root.barOn("cpu")
                 value: root.sys.cpu_percent !== undefined && root.sys.cpu_percent !== null ? root.sys.cpu_percent + "%" : ""
                 alert: root.sys.cpu_percent >= 90
             }
             Stat {
                 icon: "panel"
+                target: "memory"; tab: 1
                 visible: root.barOn("memory")
                 value: root.sys.memory_percent !== undefined && root.sys.memory_percent !== null ? root.sys.memory_percent + "%" : ""
                 alert: root.sys.memory_percent >= 90
             }
             Stat {
                 icon: root.sys.muted ? "mute" : "speaker"
+                target: "volume"; tab: 3
                 visible: root.barOn("volume")
                 value: root.sys.volume_percent !== undefined && root.sys.volume_percent !== null
                        ? (root.sys.muted ? "MUTE" : root.sys.volume_percent + "%") : ""
@@ -277,12 +320,14 @@ Item {
             }
             Stat {
                 icon: "bolt"
+                target: "battery"; tab: 0
                 visible: root.barOn("battery") && root.sys.battery_percent !== undefined && root.sys.battery_percent !== null
                 value: root.sys.battery_percent !== undefined && root.sys.battery_percent !== null ? root.sys.battery_percent + "%" : ""
                 alert: root.sys.battery_percent <= 15
             }
             Stat {
                 icon: root.mrxIpc.doNotDisturb ? "bell-off" : "bell"
+                target: "notifications"
                 visible: root.barOn("notifications")
                 value: ""
                 alert: root.mrxIpc.doNotDisturb
@@ -297,8 +342,16 @@ Item {
         MouseArea {
             objectName: "mrxSystemInput"
             anchors.fill: parent
+            z: -1 // below the readings, which handle their own clicks
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.popupController.showPopup(root.monitorName)
+            // Left: control centre. Middle: workspaces and layout (System Center).
+            onClicked: mouse => {
+                if (mouse.button === Qt.MiddleButton)
+                    root.popupController.showPopup(root.monitorName)
+                else
+                    root.popupController.showRequested("control", root.monitorName)
+            }
         }
     }
 }

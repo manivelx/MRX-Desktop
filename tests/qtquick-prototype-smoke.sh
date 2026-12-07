@@ -558,7 +558,7 @@ print("PASS: QML workspace chip sends a monitor-targeted MRX IPC command")
 PY
 
 # The System control is near the right edge of the 1920px Xvfb panel.
-xdotool mousemove --window "$right_panel_id" 895 21 click 1
+xdotool mousemove --window "$right_panel_id" 895 21 click 2
 wait_for_log "[MRX-POPUP] shown mode= popup"
 wait_for_log "[MRX-POPUP] grabs pointer= true"
 
@@ -808,7 +808,7 @@ xdotool key Escape
 wait_for_log_count "[MRX-POPUP] dismissed= escape" 2
 echo "PASS: Qt Quick launcher resets and reloads when reopened"
 
-xdotool mousemove --window "$right_panel_id" 895 21 click 1
+xdotool mousemove --window "$right_panel_id" 895 21 click 2
 wait_for_log_count "[MRX-POPUP] shown mode= popup" 3
 xdotool mousemove 20 200 click 1
 wait_for_log "[MRX-POPUP] dismissed= outside-click"
@@ -942,7 +942,7 @@ fi
 
 # Remove the right monitor while its panel-owned popup is open.
 shown_before_remove="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove --window "$right_panel_id" 895 21 click 1
+xdotool mousemove --window "$right_panel_id" 895 21 click 2
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_before_remove + 1))"
 xrandr --delmonitor MRX-RIGHT
 wait_for_log "[MRX-POPUP] dismissed= monitor-removed"

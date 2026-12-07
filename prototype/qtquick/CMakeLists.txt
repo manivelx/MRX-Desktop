@@ -163,6 +163,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsRadar.qml
         qml/design/DsSession.qml
         qml/design/DsSettingsApp.qml
+        qml/design/DsStatCard.qml
         qml/design/DsClipboard.qml
         qml/design/DsAppIcon.qml
         qml/splash.qml

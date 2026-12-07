@@ -23,6 +23,7 @@ class EssentialStore final : public QObject {
     Q_PROPERTY(QString glyphStyle READ glyphStyle WRITE setGlyphStyle NOTIFY changed)
     Q_PROPERTY(bool widgetsHidden READ widgetsHidden WRITE setWidgetsHidden NOTIFY changed)
     Q_PROPERTY(bool dockAutoHide READ dockAutoHide WRITE setDockAutoHide NOTIFY changed)
+    Q_PROPERTY(bool dockDisabled READ dockDisabled WRITE setDockDisabled NOTIFY changed)
     Q_PROPERTY(QVariantMap prefs READ prefs NOTIFY changed)
 
 public:
@@ -63,6 +64,13 @@ public:
         if (hide == dockAutoHide_)
             return;
         dockAutoHide_ = hide;
+        commit();
+    }
+    bool dockDisabled() const { return dockDisabled_; }
+    void setDockDisabled(bool disabled) {
+        if (disabled == dockDisabled_)
+            return;
+        dockDisabled_ = disabled;
         commit();
     }
     bool widgetsHidden() const { return widgetsHidden_; }
@@ -200,6 +208,7 @@ private:
             glyphStyle_ = style;
         widgetsHidden_ = root.value(QStringLiteral("widgets_hidden")).toBool();
         dockAutoHide_ = root.value(QStringLiteral("dock_auto_hide")).toBool();
+        dockDisabled_ = root.value(QStringLiteral("dock_disabled")).toBool();
         prefs_ = root.value(QStringLiteral("prefs")).toObject().toVariantMap();
         lastId_ = root.value(QStringLiteral("last_id")).toInt();
         for (const QVariant &item : std::as_const(notes_))
@@ -220,6 +229,7 @@ private:
             {QStringLiteral("glyph_style"), glyphStyle_},
             {QStringLiteral("widgets_hidden"), widgetsHidden_},
             {QStringLiteral("dock_auto_hide"), dockAutoHide_},
+            {QStringLiteral("dock_disabled"), dockDisabled_},
             {QStringLiteral("prefs"), QJsonObject::fromVariantMap(prefs_)},
             {QStringLiteral("last_id"), lastId_}};
         file.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
@@ -234,6 +244,7 @@ private:
     QString glyphStyle_ = QStringLiteral("matrix");
     bool widgetsHidden_ = false;
     bool dockAutoHide_ = false;
+    bool dockDisabled_ = false;
     int lastId_ = 0;
 };
 

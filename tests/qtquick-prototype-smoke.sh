@@ -700,21 +700,27 @@ wait_for_active() {
 }
 sleep 0.5
 # With windows open the dock is a thin strip; hovering it reveals the dock.
-dock_height() { xwininfo -id "$dock_id" | awk '/Height:/ {print $2}'; }
+dock_height() { xwininfo -id "$1" | awk '/Height:/ {print $2}'; }
+# The monitor holding the windows tucks its dock away; an empty monitor keeps
+# the launcher dock. Find the tucked one.
+dock_id=""
 for _ in $(seq 1 50); do
-    (( $(dock_height) < 20 )) && break
+    for candidate in $(xdotool search --name '^MRX Dock$'); do
+        if (( $(dock_height "$candidate") < 20 )); then dock_id="$candidate"; break; fi
+    done
+    [[ -n "$dock_id" ]] && break
     sleep 0.1
 done
-(( $(dock_height) < 20 )) || {
+[[ -n "$dock_id" ]] || {
     echo "Dock should hide while windows are open" >&2
     exit 1
 }
 xdotool mousemove --window "$dock_id" 29 2
 for _ in $(seq 1 50); do
-    (( $(dock_height) > 20 )) && break
+    (( $(dock_height "$dock_id") > 20 )) && break
     sleep 0.1
 done
-(( $(dock_height) > 20 )) || {
+(( $(dock_height "$dock_id") > 20 )) || {
     echo "Dock did not reveal on hover" >&2
     exit 1
 }

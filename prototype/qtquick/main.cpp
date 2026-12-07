@@ -640,9 +640,16 @@ private:
         const int offset = page != QStringLiteral("system")
                                ? (panel->width() - popup_->width()) / 2
                                : panel->width() - popup_->width() - 24;
-        popup_->setPosition(
-            panel->geometry().x() + qMax(8, offset),
-            panel->geometry().y() + panel->height() + 12);
+        int x = panel->geometry().x() + qMax(8, offset);
+        // Wide pages (Settings) are wider than a half-screen panel: centre them on
+        // the monitor and keep them inside it.
+        if (const QScreen *screen = panel->screen()) {
+            const QRect area = screen->geometry();
+            if (popup_->width() > panel->width() - 16)
+                x = area.x() + (area.width() - popup_->width()) / 2;
+            x = qBound(area.x() + 8, x, qMax(area.x() + 8, area.right() - popup_->width() - 8));
+        }
+        popup_->setPosition(x, panel->geometry().y() + panel->height() + 12);
         popup_->show();
         if (opaqueShapeFallback_) {
             QTimer::singleShot(0, popup_, [this] {

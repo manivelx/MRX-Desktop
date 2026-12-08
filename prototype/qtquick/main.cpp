@@ -1,3 +1,4 @@
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQuickView>
 #include <QByteArray>
@@ -873,7 +874,10 @@ void logRenderer(QQuickWindow *window) {
 
 } // namespace
 
+static QElapsedTimer g_startupClock;
+
 int main(int argc, char **argv) {
+    g_startupClock.start();
     // Started as `mrx-lock` (a link to this binary) or with --lock: be the locker.
     {
         const QByteArray program = QByteArray(argv[0]);
@@ -946,7 +950,7 @@ int main(int argc, char **argv) {
             ? QStringLiteral("*.debug=true\n*.info=true")
             : QStringLiteral("*.debug=false\n*.info=true"));
     qInstallMessageHandler(mrxQtMessageHandler);
-    qInfo() << "[MRX-STARTUP] QGuiApplication constructed";
+    qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: QGuiApplication constructed";
     const auto logScreen = [](const char *event, QScreen *screen) {
         if (!screen)
             return;
@@ -973,21 +977,21 @@ int main(int argc, char **argv) {
     AppIconProvider::chooseTheme();
     engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
     X11SurfaceAdapter x11;
-    qInfo() << "[MRX-STARTUP] initializing isolated X11 surface adapter";
+    qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: initializing isolated X11 surface adapter";
     std::fprintf(stderr, "[MRX-DIAG] X11 adapter valid=%d\n", x11.valid() ? 1 : 0);
     std::fflush(stderr);
     if (!x11.valid()) {
         qCritical() << "[MRX-X11] XCB adapter unavailable; run inside an X11 session";
         return 3;
     }
-    qInfo() << "[MRX-STARTUP] X11 surface adapter ready";
+    qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: X11 surface adapter ready";
     const bool compositingAvailable = x11.compositorAvailable();
     qInfo().noquote() << "[MRX-X11] compositor-selection-owner=" << compositingAvailable;
     QObject::connect(&ipc, &IpcClient::actionFailed, &app, [](const QString &message) {
         qWarning().noquote() << "[MRX-IPC]" << message;
     });
     ipc.start();
-    qInfo() << "[MRX-STARTUP] IPC client started asynchronously";
+    qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: IPC client started asynchronously";
 
     QObject::connect(&app, &QGuiApplication::lastWindowClosed, &app, [] {
         std::fprintf(stderr, "[MRX-DIAG] QGuiApplication lastWindowClosed emitted\\n");
@@ -1078,7 +1082,7 @@ int main(int argc, char **argv) {
                                QVariant::fromValue(static_cast<QObject *>(&clipboardHistory)));
     popup.setInitialProperties(popupOnlyProperties);
     popup.setSource(QUrl("qrc:/qt/qml/MRX/Probe/popup.qml"));
-    qInfo() << "[MRX-STARTUP] popup QML source status=" << popup.status();
+    qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: popup QML source status=" << popup.status();
     if (popup.status() == QQuickView::Error) {
         qCritical() << popup.errors();
         return 5;
@@ -1098,7 +1102,7 @@ int main(int argc, char **argv) {
             return 6;
         }
     }
-    qInfo() << "[MRX-STARTUP] reusable popup native window created";
+    qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: reusable popup native window created";
     QObject::connect(&popup, &QQuickWindow::sceneGraphInitialized,
                      &popup, [&popup] { logRenderer(&popup); }, Qt::DirectConnection);
 
@@ -1255,7 +1259,7 @@ int main(int argc, char **argv) {
             });
             shapeTimer->start();
         }
-        qInfo() << "[MRX-STARTUP] panel native window created monitor="
+        qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: panel native window created monitor="
                 << monitorName << "geometry=" << geometry;
         if (!x11.setPanelRole(panel->winId(), geometry)) {
             qCritical() << "[MRX-X11] Failed to publish monitor-local dock/strut properties"
@@ -1263,7 +1267,7 @@ int main(int argc, char **argv) {
             delete panel;
             return nullptr;
         }
-        qInfo() << "[MRX-STARTUP] panel EWMH properties published before map monitor="
+        qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: panel EWMH properties published before map monitor="
                 << monitorName;
         QObject::connect(panel, &QQuickWindow::sceneGraphInitialized,
                          panel, [panel] { logRenderer(panel); }, Qt::DirectConnection);
@@ -1275,7 +1279,7 @@ int main(int argc, char **argv) {
         QTimer::singleShot(0, panel, [panel, updatePanelInputRegion] {
             updatePanelInputRegion(panel);
         });
-        qInfo() << "[MRX-STARTUP] panel shown monitor=" << monitorName;
+        qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: panel shown monitor=" << monitorName;
         return panel;
     };
 
@@ -1756,7 +1760,7 @@ int main(int argc, char **argv) {
             QMetaObject::invokeMethod(left->rootObject(), "openNow");
     });
     syncDocks();
-    qInfo() << "[MRX-STARTUP] monitor-aware Qt panel manager started";
+    qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: monitor-aware Qt panel manager started";
     QObject::connect(&popup, &QQuickWindow::frameSwapped, &app,
                      [&popupFrames] { ++popupFrames; });
     QTimer report;
@@ -1779,15 +1783,15 @@ int main(int argc, char **argv) {
             << " screen=" << x11.screenWidth() << "x" << x11.screenHeight()
             << " pid=" << QCoreApplication::applicationPid();
     if (exitAfterMs > 0) {
-        qInfo() << "[MRX-STARTUP] graceful exit scheduled after" << exitAfterMs << "ms";
+        qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: graceful exit scheduled after" << exitAfterMs << "ms";
         QTimer::singleShot(exitAfterMs, &app, [&app] {
-            std::fprintf(stderr, "[MRX-STARTUP] graceful exit timer fired\\n");
+            std::fprintf(stderr, "[MRX-STARTUP] graceful exit timer fired\n");
             std::fflush(stderr);
-            qInfo() << "[MRX-STARTUP] graceful exit timer fired";
+            qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: graceful exit timer fired";
             app.quit();
         });
     }
-    qInfo() << "[MRX-STARTUP] entering Qt event loop";
+    qInfo() << "[MRX-STARTUP]" << g_startupClock.elapsed() << "ms: entering Qt event loop";
     std::fprintf(stderr, "[MRX-DIAG] entering app.exec()\n");
     std::fflush(stderr);
     const int eventLoopResult = app.exec();

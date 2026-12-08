@@ -31,6 +31,13 @@ fi
 
 # Start our own window manager and wait until its IPC socket answers.
 mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/mrx"
+# Where the time goes between login and a usable desktop: one line per stage in
+# ~/.cache/mrx/startup-timing.log (seconds since the session script began).
+TIMING_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/startup-timing.log"
+T0="${EPOCHREALTIME/,/.}"
+: > "$TIMING_LOG"
+stamp() { awk -v now="${EPOCHREALTIME/,/.}" -v start="$T0" -v what="$1" 'BEGIN { printf "%6.2fs  %s\n", now - start, what }' >> "$TIMING_LOG"; }
+stamp "session script started"
 MRX_WM_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/wm.log" mrx-wm-supervisor &
 WM_PID=$!
 SHELL_PID=""
@@ -45,6 +52,7 @@ for _ in $(seq 1 60); do
   sleep 0.1
 done
 mrxctl ping >/dev/null 2>&1 || { report_startup_failure "MRX window manager did not become healthy"; exit 1; }
+stamp "window manager answers IPC"
 
 # Picom is optional. Never kill an existing compositor; the session is responsible
 # for ensuring only one compositor is active before selecting this session.
@@ -75,6 +83,8 @@ if command -v xss-lock >/dev/null 2>&1 && command -v mrx-lock >/dev/null 2>&1 &&
   xss-lock --transfer-sleep-lock -- mrx-lock &
 fi
 
+stamp "idle settings, compositor and locker done; starting the shell"
+
 # MRX's own shell is the default. MRX_SHELL=quickshell selects the older frontend.
 if command -v mrx-shell >/dev/null 2>&1 && [[ "${MRX_SHELL:-mrx}" != quickshell ]]; then
   SHELL_LOG="$XDG_CACHE_HOME/mrx/shell.log"
@@ -85,6 +95,7 @@ if command -v mrx-shell >/dev/null 2>&1 && [[ "${MRX_SHELL:-mrx}" != quickshell 
     # The startup animation plays on the first start, not after a crash restart.
     MRX_SPLASH=$((attempt == 1)) mrx-shell >>"$SHELL_LOG" 2>&1 &
     SHELL_PID=$!
+    stamp "shell started (attempt $attempt); its own milestones are in shell.log"
     status=0
     wait -n "$WM_PID" "$SHELL_PID" || status=$?
     kill -0 "$WM_PID" 2>/dev/null || exit 0

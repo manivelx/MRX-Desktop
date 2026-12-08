@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QSaveFile>
+#include "window_icons.h"
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QStorageInfo>
@@ -662,6 +663,11 @@ public:
 
     // One short fetch; the rail asks at most every half hour. Nothing is sent
     // beyond the request itself, and a failure just shows "offline".
+    // The shell's own window-class to icon map, shared with the dock.
+    void setWindowIcons(const WindowIconResolver *icons) { windowIcons_ = icons; }
+    Q_INVOKABLE QString iconForClass(const QString &wmClass) const {
+        return windowIcons_ ? windowIcons_->iconFor(wmClass) : wmClass.toLower();
+    }
     Q_INVOKABLE void refreshWeather() {
         if (weatherBusy_ || QStandardPaths::findExecutable(QStringLiteral("curl")).isEmpty())
             return;
@@ -751,6 +757,7 @@ private:
     QVariantMap machine_;
     QVariantMap weather_;
     bool weatherBusy_ = false;
+    const WindowIconResolver *windowIcons_ = nullptr;
     static QString textPath(const QString &name) {
         static const QStringList allowed{QStringLiteral("rail-notes"), QStringLiteral("ai-settings")};
         if (!allowed.contains(name))

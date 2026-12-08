@@ -51,6 +51,31 @@ public:
     Q_INVOKABLE QVariant pref(const QString &key, const QVariant &fallback = {}) const {
         return prefs_.contains(key) ? prefs_.value(key) : fallback;
     }
+    // Pinned apps for the top bar: [{id, name, icon}], at most 8.
+    Q_INVOKABLE QVariantList pinnedApps() const { return prefs_.value(QStringLiteral("pinned_apps")).toList(); }
+    Q_INVOKABLE bool isPinned(const QString &desktopId) const {
+        for (const QVariant &v : pinnedApps())
+            if (v.toMap().value(QStringLiteral("id")).toString() == desktopId)
+                return true;
+        return false;
+    }
+    Q_INVOKABLE void togglePin(const QString &desktopId, const QString &name, const QString &icon) {
+        if (desktopId.isEmpty() || desktopId.size() > 120)
+            return;
+        QVariantList list = pinnedApps();
+        for (int i = 0; i < list.size(); ++i) {
+            if (list.at(i).toMap().value(QStringLiteral("id")).toString() == desktopId) {
+                list.removeAt(i);
+                setPref(QStringLiteral("pinned_apps"), list);
+                return;
+            }
+        }
+        if (list.size() >= 8)
+            return;
+        list.append(QVariantMap{{QStringLiteral("id"), desktopId}, {QStringLiteral("name"), name.left(60)},
+                                {QStringLiteral("icon"), icon.left(120)}});
+        setPref(QStringLiteral("pinned_apps"), list);
+    }
     Q_INVOKABLE void setPref(const QString &key, const QVariant &value) {
         if (key.isEmpty() || key.size() > 40 || prefs_.value(key) == value)
             return;

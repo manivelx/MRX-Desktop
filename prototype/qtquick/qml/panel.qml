@@ -30,6 +30,47 @@ Item {
         const n = parseInt(name)
         return n >= 1 && n <= 10 ? kanji[n - 1] : name
     }
+    // Workspace chips: the current one and every one with windows. Rebuilt only
+    // when something visible changed, so the delegates are not recreated on every
+    // snapshot (that flickered and cost frames).
+    property var wsModel: []
+    property string wsSignature: ""
+    function rebuildWorkspaces() {
+        if (mrxIpc.sequence <= 0)
+            return
+        const all = mrxIpc.workspacesForMonitor(monitorName)
+        const windows = mrxIpc.windows
+        const iconMode = barOn("wsicons")
+        const list = []
+        for (const ws of all) {
+            const classes = []
+            for (const w of windows) {
+                const cls = String(w.class || "")
+                if (w.workspace !== ws.id || w.monitor !== monitorName || cls.indexOf("mrx-qtquick-probe") >= 0)
+                    continue
+                const icon = tools ? tools.iconForClass(cls) : cls.toLowerCase()
+                if (classes.indexOf(icon) < 0 && classes.length < 3)
+                    classes.push(icon)
+            }
+            if (!iconMode || ws.active || classes.length > 0)
+                list.push({ id: ws.id, name: ws.name, active: ws.active, windows: ws.windows, icons: classes })
+        }
+        const signature = JSON.stringify(list) + iconMode
+        if (signature !== wsSignature) {
+            wsSignature = signature
+            wsModel = list
+        }
+    }
+    Connections {
+        target: root.mrxIpc
+        function onSnapshotChanged() { root.rebuildWorkspaces() }
+    }
+    Connections {
+        target: root.store
+        ignoreUnknownSignals: true
+        function onChanged() { root.rebuildWorkspaces() }
+    }
+    Component.onCompleted: rebuildWorkspaces()
     readonly property var sys: mrxIpc.system
     // GPU and disk readings are not part of the IPC status; sample them here.
     Timer {
@@ -119,44 +160,57 @@ Item {
 
     Island {
         x: 10
-        width: workspaces.width + 16 + (nowPlaying.visible ? nowPlaying.width + 12 : 0)
+        width: workspaces.width + 16 + (pins.width > 0 ? pins.width + 9 : 0)
 
-        // What is playing, as in the reference bar: a play/pause glyph (red while
-        // playing) and the title. Click toggles playback, right click skips.
-        Item {
-            id: nowPlaying
-            readonly property var media: root.sys.media || null
-            visible: media !== null
-            x: workspaces.x + workspaces.width + 12
-            width: 136
+        // Pinned apps, as at the left of the reference bar. Click launches,
+        // right click unpins; pin from the launcher with a right click.
+        Row {
+            id: pins
+            x: 8
             height: parent.height
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-                DsIcon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    size: 12
-                    name: nowPlaying.media && nowPlaying.media.playing ? "play" : "pause"
-                    color: nowPlaying.media && nowPlaying.media.playing ? DsTheme.accent : DsTheme.inkDim
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 112
-                    text: nowPlaying.media ? (nowPlaying.media.title || "Unknown") : ""
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    color: DsTheme.inkDim
-                    font.pixelSize: DsTheme.textSmall
+            spacing: 2
+            Repeater {
+                model: root.store ? (root.store.prefs.pinned_apps || []) : []
+                delegate: Item {
+                    id: pin
+                    required property var modelData
+                    width: 26
+                    height: pins.height
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData.name
+                    DsAppIcon {
+                        anchors.centerIn: parent
+                        width: 18
+                        height: 18
+                        icon: pin.modelData.icon || ""
+                        fallback: pin.modelData.name || "?"
+                        scale: pinArea.containsMouse ? 1.18 : 1
+                        Behavior on scale { NumberAnimation { duration: DsTheme.motionFast; easing.type: Easing.OutBack } }
+                    }
+                    MouseArea {
+                        id: pinArea
+                        objectName: "mrxPinnedApp"
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton)
+                                root.store.togglePin(pin.modelData.id, "", "")
+                            else
+                                root.mrxIpc.launchApplication(pin.modelData.id)
+                        }
+                    }
                 }
             }
-            MouseArea {
-                objectName: "mrxMediaInput"
-                anchors.fill: parent
-                anchors.margins: -4
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                cursorShape: Qt.PointingHandCursor
-                onClicked: mouse => root.mrxIpc.control(mouse.button === Qt.RightButton ? "next_track" : "play_pause")
-            }
+        }
+        Rectangle { // thin divider between the pins and the workspaces
+            visible: pins.width > 0
+            x: pins.x + pins.width + 3
+            y: 9
+            width: 1
+            height: parent.height - 18
+            color: DsTheme.outline
         }
 
         // One underline that slides; it lives outside the delegates, which are
@@ -167,9 +221,7 @@ Item {
             readonly property Item target: chips.count > 0 && activeIndex >= 0
                                            ? chips.itemAt(activeIndex) : null
             function refresh() {
-                const list = root.mrxIpc.sequence > 0
-                           ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
-                activeIndex = list.findIndex(entry => entry.active)
+                activeIndex = root.wsModel.findIndex(entry => entry.active)
             }
             z: 1
             y: parent.height - 5
@@ -183,31 +235,52 @@ Item {
             }
             Component.onCompleted: refresh()
             Connections {
-                target: root.mrxIpc
-                function onSnapshotChanged() { underline.refresh() }
+                target: root
+                function onWsModelChanged() { underline.refresh() }
             }
         }
 
         Row {
             id: workspaces
-            x: 8
+            x: 8 + (pins.width > 0 ? pins.width + 9 : 0)
             height: parent.height
             spacing: 2
 
             Repeater {
                 id: chips
-                model: root.mrxIpc.sequence > 0 ? root.mrxIpc.workspacesForMonitor(root.monitorName) : []
+                model: root.wsModel
                 delegate: Item {
                     id: chip
                     required property var modelData
-                    width: Math.max(24, chipLabel.implicitWidth + 10)
+                    readonly property bool iconMode: root.barOn("wsicons")
+                    width: iconMode ? Math.max(24, chip.modelData.icons.length * 18 + 8)
+                                    : Math.max(24, chipLabel.implicitWidth + 10)
                     height: workspaces.height
                     Accessible.role: Accessible.Button
                     Accessible.name: "Workspace " + modelData.name
 
+                    // The apps open on the workspace, as in the reference; an empty
+                    // workspace shows nothing but the underline when it is current.
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 4
+                        visible: chip.iconMode
+                        Repeater {
+                            model: chip.modelData.icons
+                            delegate: DsAppIcon {
+                                required property string modelData
+                                width: 14
+                                height: 14
+                                icon: modelData
+                                fallback: modelData
+                                opacity: chip.modelData.active ? 1 : 0.62
+                            }
+                        }
+                    }
                     Text {
                         id: chipLabel
                         anchors.centerIn: parent
+                        visible: !chip.iconMode
                         text: root.numeral(chip.modelData.name)
                         color: chip.modelData.active || chip.modelData.windows > 0
                                ? DsTheme.ink : DsTheme.inkFaint

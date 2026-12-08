@@ -1361,6 +1361,7 @@ int main(int argc, char **argv) {
     std::function<void()> syncDocksLater;
     WindowIconResolver windowIcons;
     windowIcons.load();
+    systemTools.setWindowIcons(&windowIcons);
     qInfo() << "[MRX-DOCK] window icon map entries=" << windowIcons.size();
     auto syncDocks = [&]() {
         QHash<QString, QVariantList> items;

@@ -740,7 +740,7 @@ private:
         }
         QSize fitted = size;
         if (const QScreen *screen = panel->screen())
-            fitted = size.boundedTo(screen->geometry().size() - QSize(40, 120));
+            fitted = size.boundedTo(screen->geometry().size() - QSize(40, 120)).expandedTo(QSize(1040, 640).boundedTo(size));
         popup_->resize(fitted);
         popup_->setTransientParent(panel);
         // Pages open under their centred button; System Center sits at the right.

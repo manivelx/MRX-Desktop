@@ -52,7 +52,7 @@ Item {
             root.cpuHistory = next
         }
     }
-    onVisibleChanged: if (visible) { tools.refreshQuick(); tools.refreshOutputs() }
+    onVisibleChanged: if (visible) { tools.refreshQuick(); tools.refreshOutputs(); tools.refreshLinks() }
 
     component Mono: Text {
         color: DsTheme.inkDim
@@ -847,9 +847,9 @@ Item {
             width: 300
             height: 290
             centerIcon: "bluetooth"
-            readonly property var joinedDevice: root.tools.bluetoothNearby.find(d => d.connected === true) || null
+            readonly property var joinedDevice: root.tools.bluetoothDevices.length > 0 ? root.tools.bluetoothDevices[0] : null
             joined: joinedDevice !== null && root.info.bluetooth_enabled === true
-            subtitle: joinedDevice ? joinedDevice.name.substring(0, 14) : ""
+            subtitle: joinedDevice ? joinedDevice.name.substring(0, 14) + (joinedDevice.battery >= 0 ? "  " + joinedDevice.battery + "%" : "") : ""
             running: btPage.visible && root.info.bluetooth_enabled === true
             dim: root.info.bluetooth_enabled !== true
             title: root.info.bluetooth_enabled === true ? root.connectLabel("bluetooth", joinedDevice ? "CONNECTED" : (root.tools.bluetoothScanning ? "LOOKING" : "")) : "OFF"

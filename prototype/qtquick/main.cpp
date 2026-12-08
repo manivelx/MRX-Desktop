@@ -619,12 +619,19 @@ public:
     // The bar's screenshot button: saves a PNG in ~/Pictures/Screenshots and copies
     // it to the clipboard (maim + xclip, as the Print key does).
     Q_INVOKABLE void takeScreenshot(bool region) {
+        // Picks whichever capture tool exists; says so on screen when none does.
         const QString script = QStringLiteral(
             "dir=\"$HOME/Pictures/Screenshots\"; mkdir -p \"$dir\"; "
             "file=\"$dir/mrx-$(date +%s%3N).png\"; sleep 0.25; "
-            "maim %1 \"$file\" && (xclip -selection clipboard -t image/png -i \"$file\" 2>/dev/null; "
-            "notify-send -a MRX 'Screenshot saved' \"$file\" 2>/dev/null; true)")
-                                   .arg(region ? QStringLiteral("--select") : QString());
+            "if command -v maim >/dev/null; then maim %1 \"$file\"; "
+            "elif command -v scrot >/dev/null; then scrot %2 \"$file\"; "
+            "elif command -v import >/dev/null; then import %3 \"$file\"; "
+            "else notify-send -a MRX 'Screenshot needs maim' 'Install it:  sudo pacman -S maim xclip' 2>/dev/null; exit 1; fi; "
+            "if [ -s \"$file\" ]; then xclip -selection clipboard -t image/png -i \"$file\" 2>/dev/null; "
+            "notify-send -a MRX 'Screenshot saved' \"$file\" 2>/dev/null; fi; true")
+                                   .arg(region ? QStringLiteral("--select") : QString(),
+                                        region ? QStringLiteral("--select") : QString(),
+                                        region ? QString() : QStringLiteral("-window root"));
         QProcess::startDetached(QStringLiteral("sh"), {QStringLiteral("-c"), script});
     }
 

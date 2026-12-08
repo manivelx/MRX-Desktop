@@ -132,6 +132,17 @@ Item {
             interval: 220
             onTriggered: root.popupController.hideHover()
         }
+        // Scrolling over the speaker changes the volume in steps of 5.
+        WheelHandler {
+            enabled: stat.target === "volume"
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                const current = root.sys.volume_percent
+                if (current === undefined || current === null) return
+                const next = Math.max(0, Math.min(100, Math.round(current / 5) * 5 + (event.angleDelta.y > 0 ? 5 : -5)))
+                root.mrxIpc.control("volume", next)
+            }
+        }
         MouseArea {
             id: area
             anchors.fill: parent
@@ -381,9 +392,9 @@ Item {
             width: 7
             height: 16
             radius: width / 2
-            color: "transparent"
+            color: shotArea.containsMouse ? Qt.rgba(1, 0.2, 0.2, 0.18) : "transparent"
             border.width: 1.5
-            border.color: shotArea.containsMouse || shotArea.pressed ? DsTheme.accent : DsTheme.inkDim
+            border.color: DsTheme.accent
             Behavior on border.color { ColorAnimation { duration: DsTheme.motionFast } }
             scale: shotArea.pressed ? 1.2 : 1
             Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
@@ -452,15 +463,21 @@ Item {
             Stat {
                 icon: "gpu"
                 target: "gpu"; tab: 1
-                visible: root.barOn("gpu") && root.tools && root.tools.metrics.gpu >= 0
-                value: root.tools && root.tools.metrics.gpu >= 0 ? root.tools.metrics.gpu + "%" : ""
-                alert: root.tools && root.tools.metrics.gpu >= 90
+                // VRAM use first (what the NVIDIA tools report as the percentage), then load.
+                readonly property int reading: !root.tools ? -1 : root.tools.metrics.vram >= 0 ? root.tools.metrics.vram
+                                               : root.tools.metrics.gpu >= 0 ? root.tools.metrics.gpu : -1
+                visible: root.barOn("gpu") && reading >= 0
+                value: reading >= 0 ? reading + "%" + (root.tools.metrics.gpuTemp > 0 ? " " + root.tools.metrics.gpuTemp + "°" : "") : ""
+                alert: reading >= 90
             }
             Stat {
                 icon: "disk"
                 target: "disk"; tab: 1
-                visible: root.barOn("disk") && root.tools && root.tools.metrics.disk >= 0
-                value: root.tools && root.tools.metrics.disk >= 0 ? root.tools.metrics.disk + "%" : ""
+                // Storage reads as free space, not a third percentage like CPU and RAM.
+                visible: root.barOn("disk") && root.tools && root.tools.metrics.diskFreeGb >= 0
+                value: root.tools && root.tools.metrics.diskFreeGb >= 0
+                       ? (root.tools.metrics.diskFreeGb >= 1000 ? (root.tools.metrics.diskFreeGb / 1000).toFixed(1) + "T"
+                                                                  : root.tools.metrics.diskFreeGb + "G") + " free" : ""
                 alert: root.tools && root.tools.metrics.disk >= 95
             }
             Stat {

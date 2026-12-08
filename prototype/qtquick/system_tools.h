@@ -35,6 +35,8 @@ class SystemTools final : public QObject {
     Q_PROPERTY(QVariantList bluetoothNearby READ bluetoothNearby NOTIFY nearbyChanged)
     Q_PROPERTY(bool wifiScanning READ wifiScanning NOTIFY nearbyChanged)
     Q_PROPERTY(QString bluetoothConnected READ bluetoothConnected NOTIFY linksChanged)
+    // Connected Bluetooth devices: [{name, address, battery}] (battery -1 when unknown).
+    Q_PROPERTY(QVariantList bluetoothDevices READ bluetoothDevices NOTIFY linksChanged)
     Q_PROPERTY(bool bluetoothScanning READ bluetoothScanning NOTIFY nearbyChanged)
     // What the last connect attempt is doing: kind ("wifi"/"bluetooth"), name and
     // state ("", "connecting", "connected", "failed", "password").
@@ -106,7 +108,11 @@ public:
         }
         const QStorageInfo rootDisk = QStorageInfo::root();
         if (rootDisk.isValid() && rootDisk.bytesTotal() > 0)
+        {
             next.insert(QStringLiteral("disk"), int(100.0 * double(rootDisk.bytesTotal() - rootDisk.bytesAvailable()) / double(rootDisk.bytesTotal())));
+            next.insert(QStringLiteral("diskFreeGb"), int(rootDisk.bytesAvailable() / 1000000000LL));
+            next.insert(QStringLiteral("diskTotalGb"), int(rootDisk.bytesTotal() / 1000000000LL));
+        }
         metrics_ = next;
         emit metricsChanged();
         if (!gpuProbe_ && !QStandardPaths::findExecutable(QStringLiteral("nvidia-smi")).isEmpty()) {
@@ -120,12 +126,20 @@ public:
                     metrics_.insert(QStringLiteral("gpu"), load);
                 if (b)
                     metrics_.insert(QStringLiteral("gpuTemp"), heat);
+                bool c = false, d = false;
+                const int vramUsed = fields.value(2).trimmed().toInt(&c);
+                const int vramTotal = fields.value(3).trimmed().toInt(&d);
+                if (c && d && vramTotal > 0) {
+                    metrics_.insert(QStringLiteral("vram"), qBound(0, 100 * vramUsed / vramTotal, 100));
+                    metrics_.insert(QStringLiteral("vramUsedMb"), vramUsed);
+                    metrics_.insert(QStringLiteral("vramTotalMb"), vramTotal);
+                }
                 gpuProbe_->deleteLater();
                 gpuProbe_ = nullptr;
                 emit metricsChanged();
             });
             gpuProbe_->start(QStringLiteral("nvidia-smi"),
-                             {QStringLiteral("--query-gpu=utilization.gpu,temperature.gpu"),
+                             {QStringLiteral("--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total"),
                               QStringLiteral("--format=csv,noheader,nounits")});
         }
     }
@@ -133,6 +147,7 @@ public:
     QVariantList wifiNearby() const { return wifiNearby_; }
     QVariantList bluetoothNearby() const { return btNearby_; }
     QString bluetoothConnected() const { return btConnectedName_; }
+    QVariantList bluetoothDevices() const { return btDevices_; }
 
     // Cheap check of what is connected right now (Bluetooth devices and the Wi-Fi
     // network). The panels call it often so a link made elsewhere shows up at once.
@@ -176,6 +191,32 @@ public:
             btConnectedAddresses_ = addresses;
             if (joined != btConnectedName_) { btConnectedName_ = joined; emit linksChanged(); }
             if (nearbyTouched) emit nearbyChanged();
+            // Battery of each connected device (AirPods, headsets...) when it reports one.
+            if (addresses.isEmpty()) {
+                if (!btDevices_.isEmpty()) { btDevices_.clear(); emit linksChanged(); }
+                return;
+            }
+            for (int i = 0; i < addresses.size(); ++i) {
+                const QString address = addresses.at(i), name = names.at(i);
+                capture(QStringLiteral("bluetoothctl"), {QStringLiteral("info"), address},
+                        [this, address, name, i, count = int(addresses.size())](const QString &info) {
+                    int battery = -1;
+                    for (const QString &raw : info.split(QLatin1Char('\n'))) {
+                        const QString line = raw.trimmed();
+                        if (!line.startsWith(QStringLiteral("Battery Percentage:"))) continue;
+                        const int open = line.indexOf(QLatin1Char('(')), close = line.indexOf(QLatin1Char(')'));
+                        if (open > 0 && close > open) battery = line.mid(open + 1, close - open - 1).toInt();
+                    }
+                    if (i == 0) btDevicesNext_.clear();
+                    btDevicesNext_.append(QVariantMap{{QStringLiteral("name"), name},
+                                                      {QStringLiteral("address"), address},
+                                                      {QStringLiteral("battery"), battery}});
+                    if (btDevicesNext_.size() == count && btDevicesNext_ != btDevices_) {
+                        btDevices_ = btDevicesNext_;
+                        emit linksChanged();
+                    }
+                });
+            }
         });
         capture(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"),
                 QStringLiteral("active,ssid"), QStringLiteral("dev"), QStringLiteral("wifi")},
@@ -775,6 +816,7 @@ private:
     QVariantList btNearby_;
     QString btConnectedName_;
     QStringList btConnectedAddresses_;
+    QVariantList btDevices_, btDevicesNext_;
     bool wifiScanning_ = false;
     bool btScanning_ = false;
     int wifiGeneration_ = 0;

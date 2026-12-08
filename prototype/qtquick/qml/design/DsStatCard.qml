@@ -24,13 +24,13 @@ Item {
         if (kind === "bluetooth") return s.bluetooth_enabled === false ? "OFF" : "ON"
         return mrxIpc.doNotDisturb ? "SILENCED" : "ON"
     }
-    readonly property int gpuValue: tools && tools.metrics.gpu !== undefined ? tools.metrics.gpu : -1
+    readonly property int gpuValue: tools && tools.metrics.vram !== undefined ? tools.metrics.vram : (tools.metrics.gpu !== undefined ? tools.metrics.gpu : -1)
     readonly property int diskValue: tools && tools.metrics.disk !== undefined ? tools.metrics.disk : -1
     readonly property bool resource: kind === "cpu" || kind === "memory" || kind === "gpu" || kind === "disk"
     readonly property string detail: {
         if (kind === "wifi") return tools && tools.quick.ssid ? "Connected to " + tools.quick.ssid : (sys.wifi_enabled === false ? "Wi-Fi is off" : "Not connected")
         if (kind === "bluetooth") return sys.bluetooth_enabled === false ? "Bluetooth is off"
-                                       : (tools && tools.bluetoothConnected ? "Connected: " + tools.bluetoothConnected : "No device connected")
+                                       : (tools && tools.bluetoothConnected ? "Connected: " + tools.bluetoothConnected + (tools.bluetoothDevices.length > 0 && tools.bluetoothDevices[0].battery >= 0 ? "  " + tools.bluetoothDevices[0].battery + "%" : "") : "No device connected")
         if (kind === "volume") return "Scroll or click to adjust"
         if (kind === "notifications") return mrxIpc.doNotDisturb ? "Do not disturb is on" : "Click to open the list"
         return ""
@@ -115,8 +115,8 @@ Item {
             model: [
                 { name: "CPU", value: root.sys.cpu_percent !== undefined ? root.sys.cpu_percent : -1, extra: root.tools && root.tools.metrics.cpuTemp > 0 ? root.tools.metrics.cpuTemp + "°C" : "" },
                 { name: "RAM", value: root.sys.memory_percent !== undefined ? root.sys.memory_percent : -1, extra: "" },
-                { name: "GPU", value: root.gpuValue, extra: root.tools && root.tools.metrics.gpuTemp > 0 ? root.tools.metrics.gpuTemp + "°C" : "" },
-                { name: "SSD", value: root.diskValue, extra: "" }
+                { name: root.tools && root.tools.metrics.vram !== undefined ? "VRAM" : "GPU", value: root.gpuValue, extra: (root.tools && root.tools.metrics.vramUsedMb > 0 ? Math.round(root.tools.metrics.vramUsedMb) + "/" + Math.round(root.tools.metrics.vramTotalMb) + "M  " : "") + (root.tools && root.tools.metrics.gpuTemp > 0 ? root.tools.metrics.gpuTemp + "°C" : "") },
+                { name: "SSD", value: root.diskValue, extra: root.tools && root.tools.metrics.diskFreeGb >= 0 ? root.tools.metrics.diskFreeGb + "G free of " + root.tools.metrics.diskTotalGb + "G" : "" }
             ]
             delegate: Item {
                 id: row

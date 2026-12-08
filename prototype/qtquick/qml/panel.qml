@@ -477,7 +477,7 @@ Item {
                 visible: root.barOn("disk") && root.tools && root.tools.metrics.diskFreeGb >= 0
                 value: root.tools && root.tools.metrics.diskFreeGb >= 0
                        ? (root.tools.metrics.diskFreeGb >= 1000 ? (root.tools.metrics.diskFreeGb / 1000).toFixed(1) + "T"
-                                                                  : root.tools.metrics.diskFreeGb + "G") + " free" : ""
+                                                                  : root.tools.metrics.diskFreeGb + "G") : ""
                 alert: root.tools && root.tools.metrics.disk >= 95
             }
             Stat {

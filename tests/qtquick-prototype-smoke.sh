@@ -854,9 +854,9 @@ popup_id="$(timeout 10s xdotool search --sync --onlyvisible --name '^MRX Qt Quic
     echo "Settings popup did not become visible" >&2
     exit 1
 }
-"$shape_probe" "$popup_id" 1040 640
+"$shape_probe" "$popup_id" 1240 800
 # "+" on window gaps (default 8) is saved by the WM.
-xdotool mousemove --window "$popup_id" 965 353 click 1
+xdotool mousemove --window "$popup_id" 1154 649 click 1
 for _ in $(seq 1 50); do
     grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" && break
     sleep 0.1

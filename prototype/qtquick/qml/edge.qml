@@ -57,6 +57,7 @@ Item {
         function onWantedWidthChanged() { root.widthRequested(true) }
     }
 
+    readonly property bool railPinned: !atLeft && panelLoader.item && panelLoader.item.pinned === true
     function pointerInside() {
         return hover.hovered || (edgeHost && edgeHost.pointerInside())
     }
@@ -99,7 +100,7 @@ Item {
         }
     }
     Timer { id: openTimer; interval: 90; onTriggered: if (hover.hovered) root.openNow() }
-    Timer { id: closeTimer; interval: 500; onTriggered: { if (root.pointerInside()) { if (root.open) closeTimer.restart() } else root.closeNow() } }
+    Timer { id: closeTimer; interval: 500; onTriggered: { if (root.pointerInside() || root.railPinned) { if (root.open) closeTimer.restart() } else root.closeNow() } }
     Timer { id: settleTimer; interval: DsTheme.motionMedium + 60; onTriggered: if (!root.open) root.widthRequested(false) }
 
     // A faint handle shows where the edge is live.

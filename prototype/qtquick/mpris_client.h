@@ -1,0 +1,206 @@
+#pragma once
+
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusContext>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
+#include <QDBusVariant>
+#include <QObject>
+#include <QVariantMap>
+
+// The media player the shell shows, read straight from D-Bus (MPRIS), with no
+// playerctl and no polling: players announce changes and this follows them.
+// The active player is the one playing, else the one that changed last.
+// `media` is {} when no player exists, otherwise
+//   {player, playing, title, artist, album, artUrl, length, position,
+//    canNext, canPrevious, canSeek}
+// with length and position in seconds. Position is a snapshot; the UI
+// advances it with its own timer while playing and calls refreshPosition().
+class MprisClient final : public QObject, protected QDBusContext {
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap media READ media NOTIFY mediaChanged)
+public:
+    explicit MprisClient(QObject *parent = nullptr)
+        : QObject(parent), bus_(QDBusConnection::sessionBus()),
+          watcher_(QStringLiteral("org.mpris.MediaPlayer2.*"), bus_,
+                   QDBusServiceWatcher::WatchForOwnerChange, this) {
+        if (!bus_.isConnected())
+            return;
+        connect(&watcher_, &QDBusServiceWatcher::serviceOwnerChanged, this,
+                [this](const QString &name, const QString &, const QString &owner) {
+            if (!name.startsWith(kPrefix))
+                return;
+            if (owner.isEmpty())
+                dropPlayer(name);
+            else
+                addPlayer(name);
+        });
+        bus_.connect(QString(), kPath, QStringLiteral("org.freedesktop.DBus.Properties"),
+                     QStringLiteral("PropertiesChanged"), this,
+                     SLOT(onPropertiesChanged(QString, QVariantMap, QStringList)));
+        bus_.connect(QString(), kPath, kPlayer, QStringLiteral("Seeked"), this, SLOT(onSeeked(qlonglong)));
+        const QStringList names = bus_.interface()->registeredServiceNames().value();
+        for (const QString &name : names)
+            if (name.startsWith(kPrefix))
+                addPlayer(name);
+    }
+
+    QVariantMap media() const { return media_; }
+
+    Q_INVOKABLE void playPause() { call(QStringLiteral("PlayPause")); }
+    Q_INVOKABLE void next() { call(QStringLiteral("Next")); }
+    Q_INVOKABLE void previous() { call(QStringLiteral("Previous")); }
+    // Jump by a number of seconds (negative goes back).
+    Q_INVOKABLE void seekBy(double seconds) {
+        if (active_.isEmpty()) return;
+        QDBusMessage m = QDBusMessage::createMethodCall(active_, kPath, kPlayer, QStringLiteral("Seek"));
+        m << qlonglong(seconds * 1000000.0);
+        bus_.asyncCall(m);
+    }
+    // Jump to an absolute second.
+    Q_INVOKABLE void seekTo(double seconds) {
+        if (active_.isEmpty() || trackId_.path().isEmpty()) return;
+        QDBusMessage m = QDBusMessage::createMethodCall(active_, kPath, kPlayer, QStringLiteral("SetPosition"));
+        m << QVariant::fromValue(trackId_) << qlonglong(seconds * 1000000.0);
+        bus_.asyncCall(m);
+        media_.insert(QStringLiteral("position"), seconds);
+        emit mediaChanged();
+    }
+    Q_INVOKABLE void refreshPosition() {
+        if (active_.isEmpty()) return;
+        QDBusMessage m = QDBusMessage::createMethodCall(active_, kPath, QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                        QStringLiteral("Get"));
+        m << QString(kPlayer) << QStringLiteral("Position");
+        const QString asked = active_;
+        auto *w = new QDBusPendingCallWatcher(bus_.asyncCall(m, 800), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, asked] {
+            QDBusPendingReply<QDBusVariant> r = *w;
+            w->deleteLater();
+            if (r.isError() || asked != active_) return;
+            const double pos = double(r.value().variant().toLongLong()) / 1e6;
+            if (qAbs(media_.value(QStringLiteral("position")).toDouble() - pos) > 0.4) {
+                media_.insert(QStringLiteral("position"), pos);
+                emit mediaChanged();
+            }
+        });
+    }
+
+signals:
+    void mediaChanged();
+
+private slots:
+    void onPropertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &) {
+        if (iface != QLatin1String(kPlayer)) return;
+        const QString sender = message().service();
+        const QString name = owners_.key(sender);
+        if (name.isEmpty()) return;
+        QVariantMap &state = players_[name];
+        for (auto it = changed.begin(); it != changed.end(); ++it)
+            state.insert(it.key(), it.value());
+        if (changed.contains(QStringLiteral("PlaybackStatus")) || active_.isEmpty() ||
+            changed.contains(QStringLiteral("Metadata")))
+            choose(name);
+        else if (name == active_)
+            publish();
+    }
+    void onSeeked(qlonglong micro) {
+        const QString name = owners_.key(message().service());
+        if (name.isEmpty() || name != active_) return;
+        media_.insert(QStringLiteral("position"), double(micro) / 1e6);
+        emit mediaChanged();
+    }
+
+private:
+    static constexpr const char *kPrefix = "org.mpris.MediaPlayer2.";
+    static constexpr const char *kPlayer = "org.mpris.MediaPlayer2.Player";
+    inline static const QString kPath = QStringLiteral("/org/mpris/MediaPlayer2");
+
+    void addPlayer(const QString &name) {
+        if (players_.contains(name)) return;
+        players_.insert(name, {});
+        // The unique bus name identifies the sender of later signals.
+        const QDBusReply<QString> owner = bus_.interface()->serviceOwner(name);
+        if (owner.isValid())
+            owners_.insert(name, owner.value());
+        QDBusMessage m = QDBusMessage::createMethodCall(name, kPath, QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                        QStringLiteral("GetAll"));
+        m << QString(kPlayer);
+        auto *w = new QDBusPendingCallWatcher(bus_.asyncCall(m, 1500), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, name] {
+            QDBusPendingReply<QVariantMap> r = *w;
+            w->deleteLater();
+            if (r.isError() || !players_.contains(name)) return;
+            players_[name] = r.value();
+            choose(name);
+        });
+    }
+    void dropPlayer(const QString &name) {
+        players_.remove(name);
+        owners_.remove(name);
+        if (name == active_) { active_.clear(); choose(QString()); }
+    }
+    // Make `candidate` active when it plays or nothing better exists; fall back
+    // to any player that is still around when the active one left.
+    void choose(const QString &candidate) {
+        const auto playing = [this](const QString &n) {
+            return players_.value(n).value(QStringLiteral("PlaybackStatus")).toString() == QLatin1String("Playing");
+        };
+        if (!candidate.isEmpty() && (active_.isEmpty() || playing(candidate) || !playing(active_)))
+            active_ = candidate;
+        if (active_.isEmpty() || !players_.contains(active_)) {
+            active_.clear();
+            for (auto it = players_.begin(); it != players_.end(); ++it)
+                if (playing(it.key())) { active_ = it.key(); break; }
+            if (active_.isEmpty() && !players_.isEmpty()) active_ = players_.firstKey();
+        }
+        publish();
+        refreshPosition();
+    }
+    void publish() {
+        QVariantMap out;
+        if (!active_.isEmpty()) {
+            const QVariantMap p = players_.value(active_);
+            const QVariantMap meta = qdbus_cast<QVariantMap>(p.value(QStringLiteral("Metadata")));
+            const QString status = p.value(QStringLiteral("PlaybackStatus")).toString();
+            QString artist;
+            const QVariant a = meta.value(QStringLiteral("xesam:artist"));
+            if (a.canConvert<QStringList>()) artist = a.toStringList().join(QStringLiteral(", "));
+            if (meta.contains(QStringLiteral("mpris:trackid")))
+                trackId_ = QDBusObjectPath(meta.value(QStringLiteral("mpris:trackid")).value<QDBusObjectPath>());
+            out = QVariantMap{
+                {QStringLiteral("player"), active_.mid(int(qstrlen(kPrefix))).section(QLatin1Char('.'), 0, 0)},
+                {QStringLiteral("playing"), status == QLatin1String("Playing")},
+                {QStringLiteral("status"), status},
+                {QStringLiteral("title"), meta.value(QStringLiteral("xesam:title")).toString()},
+                {QStringLiteral("artist"), artist},
+                {QStringLiteral("album"), meta.value(QStringLiteral("xesam:album")).toString()},
+                {QStringLiteral("artUrl"), meta.value(QStringLiteral("mpris:artUrl")).toString()},
+                {QStringLiteral("length"), double(meta.value(QStringLiteral("mpris:length")).toLongLong()) / 1e6},
+                {QStringLiteral("position"), media_.value(QStringLiteral("position"), 0.0)},
+                {QStringLiteral("canNext"), p.value(QStringLiteral("CanGoNext"), true).toBool()},
+                {QStringLiteral("canPrevious"), p.value(QStringLiteral("CanGoPrevious"), true).toBool()},
+                {QStringLiteral("canSeek"), p.value(QStringLiteral("CanSeek"), false).toBool()}};
+        }
+        if (out != media_) {
+            media_ = out;
+            emit mediaChanged();
+        }
+    }
+    void call(const QString &method) {
+        if (active_.isEmpty()) return;
+        bus_.asyncCall(QDBusMessage::createMethodCall(active_, kPath, kPlayer, method));
+    }
+
+    QDBusConnection bus_;
+    QDBusServiceWatcher watcher_;
+    QMap<QString, QVariantMap> players_;
+    QMap<QString, QString> owners_;
+    QString active_;
+    QDBusObjectPath trackId_;
+    QVariantMap media_;
+};

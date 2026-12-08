@@ -13,19 +13,21 @@ Item {
     required property string monitorName
     property var tools: null
     property var clipboardHistory: null
-    readonly property var media: mrxIpc.system.media || null
 
     readonly property int railW: 56
     property int current: 0
     property bool expanded: true
+    // Pinned: the panel stays out when the pointer leaves. Remembered between sessions.
+    property bool pinned: store ? store.pref("rail_pinned", false) === true : false
+    function setPinned(on) { pinned = on; if (store) store.setPref("rail_pinned", on) }
 
     readonly property var modules: [
-        { id: "media", title: "N O W   P L A Y I N G", height: 270 },
-        { id: "weather", title: "W E A T H E R", height: 300 },
+        { id: "media", title: "N O W   P L A Y I N G", height: 450 },
+        { id: "weather", title: "W E A T H E R", height: 450 },
         { id: "notify", title: "A L E R T S", height: 450 },
         { id: "clip", title: "C L I P B O A R D", height: 450 },
-        { id: "notes", title: "N O T E S", height: 340 },
-        { id: "system", title: "S Y S T E M", height: 340 }
+        { id: "notes", title: "N O T E S", height: 450 },
+        { id: "system", title: "S Y S T E M", height: 450 }
     ]
     readonly property int railHeight: 10 * 2 + modules.length * 38 + (modules.length - 1) * 6
     // What the edge window should measure while this is showing.
@@ -42,13 +44,6 @@ Item {
         }
     }
 
-    Timer {
-        interval: 4000
-        running: root.visible && root.width > 100 && root.expanded && root.modules[root.current].id === "media"
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: root.mrxIpc.refreshSystem()
-    }
     Timer {
         interval: 1500
         running: root.visible && root.width > 100 && root.expanded && root.modules[root.current].id === "system" && root.tools
@@ -77,108 +72,53 @@ Item {
             font.letterSpacing: 1
         }
 
-        // NOW PLAYING
+        // Pin: keeps the panel open while the pointer is elsewhere.
         Rectangle {
+            id: pinButton
+            x: area.width - width - 14
+            y: 10
+            width: 64
+            height: 22
+            radius: 11
+            color: root.pinned ? DsTheme.accent : (pinArea.containsMouse ? DsTheme.surface3 : "transparent")
+            border.width: root.pinned ? 0 : 1
+            border.color: DsTheme.outline
+            Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
+            Accessible.role: Accessible.Button
+            Accessible.name: root.pinned ? "Unpin panel" : "Pin panel"
+            Row {
+                anchors.centerIn: parent
+                spacing: 5
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 5; height: 5; radius: 3
+                    color: root.pinned ? DsTheme.accentInk : DsTheme.inkDim
+                }
+                Text {
+                    text: root.pinned ? "PINNED" : "PIN"
+                    color: root.pinned ? DsTheme.accentInk : DsTheme.inkDim
+                    font.family: DsTheme.monoFamily
+                    font.pixelSize: 8
+                    font.letterSpacing: 1
+                }
+            }
+            MouseArea {
+                id: pinArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.setPinned(!root.pinned)
+            }
+        }
+
+        // NOW PLAYING: its own design, see DsMediaModule.
+        DsMediaModule {
             visible: root.modules[root.current].id === "media"
             x: 12
             y: 38
             width: area.width - 24
             height: area.height - 38 - 12
-            radius: DsTheme.radiusChip
-            color: DsTheme.surface2
-
-            Rectangle {
-                id: cover
-                x: 12
-                y: 12
-                width: 64
-                height: 64
-                radius: 8
-                color: DsTheme.surface3
-                clip: true
-                DsIcon {
-                    anchors.centerIn: parent
-                    size: 22
-                    name: "speaker"
-                    color: DsTheme.inkFaint
-                    visible: art.status !== Image.Ready
-                }
-                Image {
-                    id: art
-                    anchors.fill: parent
-                    source: root.media && root.media.art_url ? root.media.art_url : ""
-                    asynchronous: true
-                    cache: true
-                    fillMode: Image.PreserveAspectCrop
-                    sourceSize: Qt.size(128, 128)
-                    visible: status === Image.Ready
-                }
-            }
-            Column {
-                x: 88
-                y: 14
-                width: parent.width - 88 - 12
-                spacing: 3
-                Text {
-                    width: parent.width
-                    text: root.media ? (root.media.title || "Unknown") : "Nothing playing"
-                    textFormat: Text.PlainText
-                    color: root.media ? DsTheme.ink : DsTheme.inkFaint
-                    font.pixelSize: DsTheme.textBig
-                    elide: Text.ElideRight
-                }
-                Text {
-                    width: parent.width
-                    visible: root.media !== null
-                    text: root.media ? root.media.artist : ""
-                    textFormat: Text.PlainText
-                    color: DsTheme.inkDim
-                    font.pixelSize: DsTheme.textSmall
-                    elide: Text.ElideRight
-                }
-            }
-            Row {
-                x: 88
-                y: 50
-                spacing: 8
-                Repeater {
-                    model: [
-                        { icon: "prev", cmd: "previous_track", wide: false },
-                        { icon: root.media && root.media.playing ? "pause" : "play", cmd: "play_pause", wide: true },
-                        { icon: "next", cmd: "next_track", wide: false }
-                    ]
-                    delegate: Rectangle {
-                        id: transport
-                        required property var modelData
-                        width: modelData.wide ? 36 : 30
-                        height: modelData.wide ? 36 : 30
-                        radius: height / 2
-                        color: modelData.wide ? DsTheme.accent : (transportArea.containsMouse ? DsTheme.surface3 : DsTheme.surface)
-                        Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
-                        DsIcon {
-                            anchors.centerIn: parent
-                            size: 14
-                            name: transport.modelData.icon
-                            color: transport.modelData.wide ? DsTheme.accentInk : DsTheme.ink
-                        }
-                        MouseArea {
-                            id: transportArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.mrxIpc.control(transport.modelData.cmd)
-                        }
-                    }
-                }
-            }
-            DsGlyph {
-                x: 12
-                y: parent.height - height - 12
-                mode: "rhythm"
-                style: "bar"
-                dot: Math.max(1, (parent.width - 24) / 25)
-                playing: root.media !== null && root.media.playing
-            }
+            mpris: root.tools ? root.tools.mpris : null
         }
 
         // WEATHER

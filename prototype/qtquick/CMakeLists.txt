@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick Network)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick Network DBus)
 qt_standard_project_setup(REQUIRES 6.8)
 
 find_package(PkgConfig REQUIRED)
@@ -22,6 +22,7 @@ qt_add_executable(mrx-qtquick-probe
     ipc_client.h
     clipboard_history.h
     ai_client.h
+    mpris_client.h
     app_icons.h
     window_icons.h
     essential_store.h
@@ -81,6 +82,15 @@ set_source_files_properties(qml/design/DsEssentialApp.qml PROPERTIES
 )
 set_source_files_properties(qml/design/DsEssentialPanel.qml PROPERTIES
     QT_RESOURCE_ALIAS DsEssentialPanel.qml
+)
+set_source_files_properties(qml/design/DsMediaRow.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsMediaRow.qml
+)
+set_source_files_properties(qml/design/DsMediaModule.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsMediaModule.qml
+)
+set_source_files_properties(qml/design/DsSeekBand.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsSeekBand.qml
 )
 set_source_files_properties(qml/design/DsRail.qml PROPERTIES
     QT_RESOURCE_ALIAS DsRail.qml
@@ -155,6 +165,9 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsEssentialApp.qml
         qml/design/DsEssentialPanel.qml
         qml/design/DsRail.qml
+        qml/design/DsMediaRow.qml
+        qml/design/DsMediaModule.qml
+        qml/design/DsSeekBand.qml
         qml/design/DsGlyphPanel.qml
         qml/design/DsProcesses.qml
         qml/design/DsDisplays.qml
@@ -179,6 +192,7 @@ target_link_libraries(mrx-qtquick-probe PRIVATE
     Qt6::Qml
     Qt6::Quick
     Qt6::Network
+    Qt6::DBus
     PkgConfig::XCB
     PkgConfig::XCB_XFIXES
     PkgConfig::XRENDER

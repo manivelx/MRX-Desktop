@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mpris_client.h"
+
 #include "process_list.h"
 
 #include <QFile>
@@ -36,6 +38,7 @@ class SystemTools final : public QObject {
     Q_PROPERTY(bool wifiScanning READ wifiScanning NOTIFY nearbyChanged)
     Q_PROPERTY(QString bluetoothConnected READ bluetoothConnected NOTIFY linksChanged)
     // Connected Bluetooth devices: [{name, address, battery}] (battery -1 when unknown).
+    Q_PROPERTY(QObject *mpris READ mpris CONSTANT)
     Q_PROPERTY(QVariantList bluetoothDevices READ bluetoothDevices NOTIFY linksChanged)
     Q_PROPERTY(bool bluetoothScanning READ bluetoothScanning NOTIFY nearbyChanged)
     // What the last connect attempt is doing: kind ("wifi"/"bluetooth"), name and
@@ -147,6 +150,7 @@ public:
     QVariantList wifiNearby() const { return wifiNearby_; }
     QVariantList bluetoothNearby() const { return btNearby_; }
     QString bluetoothConnected() const { return btConnectedName_; }
+    QObject *mpris() { return &mpris_; }
     QVariantList bluetoothDevices() const { return btDevices_; }
 
     // Cheap check of what is connected right now (Bluetooth devices and the Wi-Fi
@@ -817,6 +821,7 @@ private:
     QString btConnectedName_;
     QStringList btConnectedAddresses_;
     QVariantList btDevices_, btDevicesNext_;
+    MprisClient mpris_;
     bool wifiScanning_ = false;
     bool btScanning_ = false;
     int wifiGeneration_ = 0;

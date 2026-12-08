@@ -17,7 +17,6 @@ Item {
     readonly property var metrics: tools.metrics
     readonly property var quick: tools.quick
     readonly property var machine: tools.machine
-    readonly property var media: info.media || null
     readonly property string mono: DsTheme.monoFamily
     readonly property real contentWidth: width - 24
 
@@ -430,78 +429,10 @@ Item {
             }
         }
 
-        // Media.
-        Card {
+        // Media: the compact player card of the original (the right rail has its own, larger one).
+        DsMediaRow {
             width: parent.width
-            height: 70
-            Rectangle {
-                x: 10
-                y: 9
-                width: 52
-                height: 52
-                radius: 10
-                color: DsTheme.surface3
-                DsIcon {
-                    anchors.centerIn: parent; size: 20; name: "speaker"; color: DsTheme.inkFaint
-                    visible: art.status !== Image.Ready
-                }
-                Image {
-                    id: art
-                    anchors.fill: parent
-                    source: root.media && root.media.art_url ? root.media.art_url : ""
-                    asynchronous: true
-                    fillMode: Image.PreserveAspectCrop
-                    sourceSize: Qt.size(104, 104)
-                    visible: status === Image.Ready
-                }
-            }
-            Column {
-                x: 72
-                y: 12
-                width: parent.width - 72 - 100
-                spacing: 2
-                Text {
-                    width: parent.width
-                    text: root.media ? (root.media.title || "Unknown") : "Nothing is playing"
-                    textFormat: Text.PlainText
-                    color: root.media ? DsTheme.ink : DsTheme.inkFaint
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                }
-                Text {
-                    width: parent.width
-                    visible: root.media !== null
-                    text: root.media ? root.media.artist : ""
-                    textFormat: Text.PlainText
-                    color: DsTheme.inkDim
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                }
-            }
-            Row {
-                x: 72
-                y: 44
-                spacing: 12
-                Text { text: "‹‹"; color: DsTheme.inkDim; font.pixelSize: 13
-                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor
-                        onClicked: root.mrxIpc.control("previous_track") } }
-                Text { text: root.media && root.media.playing ? "❚❚" : "▶"; color: DsTheme.ink; font.pixelSize: 12
-                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor
-                        onClicked: root.mrxIpc.control("play_pause") } }
-                Text { text: "››"; color: DsTheme.inkDim; font.pixelSize: 13
-                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor
-                        onClicked: root.mrxIpc.control("next_track") } }
-            }
-            DsGlyph {
-                anchors.right: parent.right
-                anchors.rightMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                mode: "rhythm"
-                style: "bar"
-                dot: 3.2
-                playing: root.media !== null && root.media.playing
-            }
+            mpris: root.tools ? root.tools.mpris : null
         }
 
         // Live usage.

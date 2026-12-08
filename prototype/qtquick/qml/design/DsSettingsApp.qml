@@ -491,10 +491,11 @@ Item {
                     Repeater {
                         model: [{ k: "KERNEL", v: root.machine.kernel }, { k: "HOST", v: root.machine.host }, { k: "UP", v: root.machine.uptime }]
                         delegate: Column {
+                            id: fact
                             required property var modelData
                             spacing: 3
-                            Text { text: modelData.k; color: DsTheme.inkFaint; font.family: DsTheme.monoFamily; font.pixelSize: 9; font.letterSpacing: 2 }
-                            Text { text: modelData.v || "-"; color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall }
+                            Text { text: fact.modelData.k; color: DsTheme.inkFaint; font.family: DsTheme.monoFamily; font.pixelSize: 9; font.letterSpacing: 2 }
+                            Text { text: fact.modelData.v || "-"; color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall }
                         }
                     }
                 }

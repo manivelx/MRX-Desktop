@@ -870,6 +870,9 @@ for attempt in 1 2 3; do
 done
 grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" || {
     cat "$MRX_CONFIG_HOME/settings.toml" >&2
+    xwininfo -id "$popup_id" >&2 || true
+    xdotool getmouselocation >&2 || true
+    grep -a "WARNING\|CRITICAL\|qml:" "$qt_log" | tail -n 25 >&2 || true
     echo "Settings page did not save the gap size" >&2
     exit 1
 }

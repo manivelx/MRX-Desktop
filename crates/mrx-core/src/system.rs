@@ -248,9 +248,9 @@ fn command(
             "bluetoothctl",
             owned(&["power", if on()? { "on" } else { "off" }]),
         ),
-        Control::PlayPause => ("playerctl", owned(&["play-pause"])),
-        Control::NextTrack => ("playerctl", owned(&["next"])),
-        Control::PreviousTrack => ("playerctl", owned(&["previous"])),
+        Control::PlayPause => ("mrx-media", owned(&["play-pause"])),
+        Control::NextTrack => ("mrx-media", owned(&["next"])),
+        Control::PreviousTrack => ("mrx-media", owned(&["previous"])),
     })
 }
 

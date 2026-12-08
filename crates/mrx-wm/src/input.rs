@@ -30,6 +30,11 @@ const KEYSYM_DOWN: u32 = 0xff54;
 const XF86_VOLUME_DOWN: u32 = 0x1008_ff11;
 const XF86_MUTE: u32 = 0x1008_ff12;
 const XF86_VOLUME_UP: u32 = 0x1008_ff13;
+const XF86_AUDIO_PLAY: u32 = 0x1008_ff14;
+const XF86_AUDIO_STOP: u32 = 0x1008_ff15;
+const XF86_AUDIO_PREV: u32 = 0x1008_ff16;
+const XF86_AUDIO_NEXT: u32 = 0x1008_ff17;
+const XF86_AUDIO_PAUSE: u32 = 0x1008_ff31;
 const XF86_BRIGHTNESS_UP: u32 = 0x1008_ff02;
 const XF86_BRIGHTNESS_DOWN: u32 = 0x1008_ff03;
 
@@ -41,6 +46,11 @@ const VOLUME_DOWN: KeyAction =
     KeyAction::RunArgs("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]);
 const VOLUME_MUTE: KeyAction =
     KeyAction::RunArgs("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+const MEDIA_PLAY_PAUSE: KeyAction = KeyAction::RunArgs("mrx-media", &["play-pause"]);
+const MEDIA_PAUSE: KeyAction = KeyAction::RunArgs("mrx-media", &["pause"]);
+const MEDIA_STOP: KeyAction = KeyAction::RunArgs("mrx-media", &["stop"]);
+const MEDIA_NEXT: KeyAction = KeyAction::RunArgs("mrx-media", &["next"]);
+const MEDIA_PREV: KeyAction = KeyAction::RunArgs("mrx-media", &["previous"]);
 const BRIGHTNESS_UP: KeyAction = KeyAction::RunArgs("mrx-brightness", &["up"]);
 const BRIGHTNESS_DOWN: KeyAction = KeyAction::RunArgs("mrx-brightness", &["down"]);
 
@@ -107,6 +117,12 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(XF86_VOLUME_UP, 0, VOLUME_UP),
         bind(XF86_VOLUME_DOWN, 0, VOLUME_DOWN),
         bind(XF86_MUTE, 0, VOLUME_MUTE),
+        // Headset and keyboard transport keys (AirPods clicks arrive as these).
+        bind(XF86_AUDIO_PLAY, 0, MEDIA_PLAY_PAUSE),
+        bind(XF86_AUDIO_PAUSE, 0, MEDIA_PAUSE),
+        bind(XF86_AUDIO_STOP, 0, MEDIA_STOP),
+        bind(XF86_AUDIO_NEXT, 0, MEDIA_NEXT),
+        bind(XF86_AUDIO_PREV, 0, MEDIA_PREV),
         bind(XF86_BRIGHTNESS_UP, 0, BRIGHTNESS_UP),
         bind(XF86_BRIGHTNESS_DOWN, 0, BRIGHTNESS_DOWN),
         bind(KEYSYM_RIGHT, SUPER | ALT, VOLUME_UP),

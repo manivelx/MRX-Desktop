@@ -1,0 +1,30 @@
+#!/bin/sh
+# mrx-media: play-pause | play | pause | next | previous | stop
+# Drives whichever MPRIS player is active (the one Playing, else the first found)
+# straight over D-Bus, so headset buttons and media keys work without playerctl.
+cmd="${1:-play-pause}"
+case "$cmd" in
+    play-pause) method=PlayPause ;;
+    play) method=Play ;;
+    pause) method=Pause ;;
+    next) method=Next ;;
+    previous|prev) method=Previous ;;
+    stop) method=Stop ;;
+    *) echo "usage: mrx-media play-pause|play|pause|next|previous|stop" >&2; exit 2 ;;
+esac
+
+if command -v playerctl >/dev/null 2>&1 && playerctl status >/dev/null 2>&1; then
+    exec playerctl "$cmd"
+fi
+command -v busctl >/dev/null 2>&1 || { echo "mrx-media: busctl not found" >&2; exit 1; }
+
+target=""
+first=""
+for name in $(busctl --user --no-legend list 2>/dev/null | awk '$1 ~ /^org\.mpris\.MediaPlayer2\./ {print $1}'); do
+    [ -n "$first" ] || first="$name"
+    state=$(busctl --user get-property "$name" /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player PlaybackStatus 2>/dev/null)
+    case "$state" in *Playing*) target="$name"; break ;; esac
+done
+[ -n "$target" ] || target="$first"
+[ -n "$target" ] || exit 0
+exec busctl --user call "$target" /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player "$method"

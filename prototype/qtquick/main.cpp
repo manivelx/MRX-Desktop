@@ -1,4 +1,5 @@
 #include <QElapsedTimer>
+#include <QCursor>
 #include <QGuiApplication>
 #include <QQuickView>
 #include <QByteArray>
@@ -546,9 +547,22 @@ class EdgeHost final : public QObject {
 public:
     using QObject::QObject;
     std::function<void(bool)> onWide;
+    std::function<void(bool, int, int, int)> onCard;
+    // The pointer's real position, because a window that moves under a still
+    // pointer leaves Qt's hover state stale until the next motion.
+    Q_INVOKABLE bool pointerInside() const {
+        const auto *window = qobject_cast<const QWindow *>(parent());
+        return window && window->geometry().contains(QCursor::pos());
+    }
     Q_INVOKABLE void setWide(bool wide) {
         if (onWide)
             onWide(wide);
+    }
+    // Right rail: the window becomes a card of w x h at yOffset below the top
+    // of the edge strip, or the full-height strip again.
+    Q_INVOKABLE void setCard(bool wide, int yOffset, int h, int w) {
+        if (onCard)
+            onCard(wide, yOffset, h, w);
     }
 };
 
@@ -1537,8 +1551,8 @@ int main(int argc, char **argv) {
             const bool left = side == QStringLiteral("left");
             const int panelWidth = left ? 400 : 380;
             const int top = mon.y() + kPanelHeight;
-            const int height = left ? mon.height() - kPanelHeight : 320;
-            const int y = left ? top : top + (mon.height() - kPanelHeight - height) / 3;
+            const int height = mon.height() - kPanelHeight;
+            const int y = top;
             const int x = left ? mon.x() : mon.x() + mon.width() - panelWidth;
             const QRect wide(x, y, panelWidth, height);
             const QRect narrow(left ? mon.x() : mon.x() + mon.width() - 3, y, 3, height);
@@ -1562,6 +1576,8 @@ int main(int argc, char **argv) {
                      QVariant::fromValue(static_cast<QObject *>(popupController))},
                     {QStringLiteral("monitorName"), monitorName},
                     {QStringLiteral("tools"), QVariant::fromValue(static_cast<QObject *>(&systemTools))},
+                    {QStringLiteral("clipboardHistory"),
+                     QVariant::fromValue(static_cast<QObject *>(&clipboardHistory))},
                     {QStringLiteral("compositingAvailable"), compositingAvailable}});
                 view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/edge.qml")));
                 if (view->status() == QQuickView::Error || !view->rootObject()) {
@@ -1583,13 +1599,27 @@ int main(int argc, char **argv) {
                     if (!wideRequested && view->isActive())
                         x11.releaseInputFocus();
                 };
+                host->onCard = [view, &x11](bool wideRequested, int yOffset, int h, int w) {
+                    const QRect narrowRect = view->property("mrxNarrow").toRect();
+                    QRect target = narrowRect;
+                    if (wideRequested)
+                        target = QRect(narrowRect.right() + 1 - w, narrowRect.y() + yOffset, w, h);
+                    view->setProperty("mrxIsWide", wideRequested);
+                    if (view->geometry() != target)
+                        view->setGeometry(target);
+                    if (wideRequested)
+                        view->raise();
+                    if (!wideRequested && view->isActive())
+                        x11.releaseInputFocus();
+                };
                 view->rootObject()->setProperty("edgeHost", QVariant::fromValue(static_cast<QObject *>(host)));
                 edges.insert(side, view);
             }
             view->setProperty("mrxWide", wide);
             view->setProperty("mrxNarrow", narrow);
             const bool isWide = view->property("mrxIsWide").toBool();
-            const QRect wanted = isWide ? wide : narrow;
+            // The right card keeps the size its QML asked for while it is out.
+            const QRect wanted = isWide ? (left ? wide : view->geometry()) : narrow;
             if (view->geometry() != wanted)
                 view->setGeometry(wanted);
             if (created) {

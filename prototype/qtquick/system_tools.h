@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QProcess>
+#include <QSaveFile>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QStorageInfo>
@@ -44,6 +45,8 @@ class SystemTools final : public QObject {
     Q_PROPERTY(QVariantList outputs READ outputs NOTIFY outputsChanged)
     // state: current, available or unknown; behind: commits; checked: text.
     Q_PROPERTY(QVariantMap update READ update NOTIFY updateChanged)
+    // Weather from wttr.in (place picked by IP): ok, text, temp, humidity, wind, place.
+    Q_PROPERTY(QVariantMap weather READ weather NOTIFY weatherChanged)
 
 public:
     using QObject::QObject;
@@ -54,6 +57,7 @@ public:
     QVariantMap machine() const { return machine_; }
     QVariantList outputs() const { return outputs_; }
     QVariantMap update() const { return update_; }
+    QVariantMap weather() const { return weather_; }
 
     Q_INVOKABLE void refreshMetrics() {
         QVariantMap next{{QStringLiteral("ram"), -1}, {QStringLiteral("zram"), -1},
@@ -656,7 +660,53 @@ public:
         QProcess::startDetached(QStringLiteral("sh"), {QStringLiteral("-c"), QString::fromLatin1(script)});
     }
 
+    // One short fetch; the rail asks at most every half hour. Nothing is sent
+    // beyond the request itself, and a failure just shows "offline".
+    Q_INVOKABLE void refreshWeather() {
+        if (weatherBusy_ || QStandardPaths::findExecutable(QStringLiteral("curl")).isEmpty())
+            return;
+        weatherBusy_ = true;
+        auto *proc = new QProcess(this);
+        connect(proc, &QProcess::finished, this, [this, proc] {
+            const QString out = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
+            const QStringList f = out.split(QLatin1Char('|'));
+            QVariantMap w{{QStringLiteral("ok"), false}};
+            if (proc->exitCode() == 0 && f.size() >= 5 && !out.contains(QLatin1String("Unknown"))) {
+                w = {{QStringLiteral("ok"), true}, {QStringLiteral("text"), f.at(0).trimmed()},
+                     {QStringLiteral("temp"), f.at(1).trimmed()}, {QStringLiteral("humidity"), f.at(2).trimmed()},
+                     {QStringLiteral("wind"), f.at(3).trimmed()}, {QStringLiteral("place"), f.at(4).trimmed()}};
+            }
+            weather_ = w;
+            weatherBusy_ = false;
+            emit weatherChanged();
+            proc->deleteLater();
+        });
+        proc->start(QStringLiteral("curl"), {QStringLiteral("-s"), QStringLiteral("-m"), QStringLiteral("8"),
+                                              QStringLiteral("https://wttr.in/?format=%C|%t|%h|%w|%l")});
+    }
+
+    // Small text files under ~/.local/share/mrx, for notes and AI settings.
+    // The name is a fixed token, never a path.
+    Q_INVOKABLE QString readText(const QString &name) const {
+        QFile f(textPath(name));
+        if (!f.open(QIODevice::ReadOnly))
+            return QString();
+        return QString::fromUtf8(f.read(1 << 20));
+    }
+    Q_INVOKABLE void writeText(const QString &name, const QString &text) const {
+        const QString path = textPath(name);
+        if (path.isEmpty())
+            return;
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QSaveFile f(path);
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write(text.toUtf8().left(1 << 20));
+            f.commit();
+        }
+    }
+
 signals:
+    void weatherChanged();
     void processesChanged();
     void metricsChanged();
     void linksChanged();
@@ -699,6 +749,17 @@ private:
                          {QStringLiteral("cpuTemp"), -1}, {QStringLiteral("gpuTemp"), -1}};
     QVariantMap quick_;
     QVariantMap machine_;
+    QVariantMap weather_;
+    bool weatherBusy_ = false;
+    static QString textPath(const QString &name) {
+        static const QStringList allowed{QStringLiteral("rail-notes"), QStringLiteral("ai-settings")};
+        if (!allowed.contains(name))
+            return QString();
+        QString home = qEnvironmentVariable("XDG_DATA_HOME");
+        if (home.isEmpty())
+            home = QDir::homePath() + QStringLiteral("/.local/share");
+        return home + QStringLiteral("/mrx/") + name + QStringLiteral(".txt");
+    }
     QProcess *recorder_ = nullptr;
     QVariantList outputs_;
     QVariantList backups_;

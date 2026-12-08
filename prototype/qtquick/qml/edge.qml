@@ -15,16 +15,59 @@ Item {
     property bool compositingAvailable: true
     property bool open: false
     property var edgeHost: null
+    property var clipboardHistory: null
+    // Right side: the window is a full-height strip while closed, so the pointer
+    // anywhere along the edge opens the card at that height.
+    property real stripHeight: 0
+    property real entryY: 0
+    property real cardTop: 0
     readonly property bool atLeft: side === "left"
     clip: true
 
     // The host widens or narrows the window in response.
-    function widthRequested(wide) { if (edgeHost) edgeHost.setWide(wide) }
+    function widthRequested(wide) {
+        if (!edgeHost)
+            return
+        if (atLeft) {
+            edgeHost.setWide(wide)
+            return
+        }
+        if (wide) {
+            const rail = panelLoader.item
+            const h = rail ? rail.wantedHeight : 300
+            const w = rail ? rail.wantedWidth : panelWidth
+            const strip = stripHeight > 0 ? stripHeight : height
+            // The first request centres on the pointer; later ones keep the top
+            // where it was so the tabs stay put while the module grows.
+            if (!open)
+                cardTop = entryY - rail.railHeight / 2
+            const y = Math.max(8, Math.min(strip - h - 8, cardTop))
+            edgeHost.setCard(true, Math.round(y), h, w)
+        } else {
+            edgeHost.setCard(false, 0, 0, 0)
+        }
+    }
+    // The card follows its module's size while it is out.
+    Connections {
+        target: panelLoader.item
+        enabled: !root.atLeft && root.open
+        ignoreUnknownSignals: true
+        function onWantedHeightChanged() { root.widthRequested(true) }
+        function onWantedWidthChanged() { root.widthRequested(true) }
+    }
 
+    function pointerInside() {
+        return hover.hovered || (edgeHost && edgeHost.pointerInside())
+    }
     function openNow() {
         closeTimer.stop()
         settleTimer.stop()
         if (!open) {
+            closeTimer.restart()
+            if (!atLeft) {
+                stripHeight = height
+                entryY = hover.point.position.y
+            }
             widthRequested(true)
             open = true
         }
@@ -55,7 +98,7 @@ Item {
         }
     }
     Timer { id: openTimer; interval: 90; onTriggered: if (hover.hovered) root.openNow() }
-    Timer { id: closeTimer; interval: 500; onTriggered: if (!hover.hovered) root.closeNow() }
+    Timer { id: closeTimer; interval: 500; onTriggered: { if (root.pointerInside()) { if (root.open) closeTimer.restart() } else root.closeNow() } }
     Timer { id: settleTimer; interval: DsTheme.motionMedium + 60; onTriggered: if (!root.open) root.widthRequested(false) }
 
     // A faint handle shows where the edge is live.
@@ -72,9 +115,11 @@ Item {
 
     Rectangle {
         id: sheet
-        width: root.panelWidth
+        // On the right the window is the card itself and extends past the screen
+        // edge so only its inner corners curve.
+        width: root.atLeft ? root.panelWidth : root.width + 24
         height: parent.height
-        x: root.open ? (root.atLeft ? 0 : root.width - width) : (root.atLeft ? -width : root.width)
+        x: root.open ? 0 : (root.atLeft ? -width : root.width)
         color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.96 : 1.0)
         border.width: 1
         border.color: DsTheme.outline
@@ -83,7 +128,9 @@ Item {
 
         Loader {
             id: panelLoader
-            anchors.fill: parent
+            x: 0
+            width: root.atLeft ? parent.width : root.width
+            height: parent.height
             sourceComponent: root.atLeft ? essential : rail
         }
         TapHandler {
@@ -102,6 +149,8 @@ Item {
             store: root.store
             popupController: root.popupController
             monitorName: root.monitorName
+            tools: root.tools
+            clipboardHistory: root.clipboardHistory
         }
     }
 }

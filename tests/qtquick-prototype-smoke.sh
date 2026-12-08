@@ -855,11 +855,18 @@ popup_id="$(timeout 10s xdotool search --sync --onlyvisible --name '^MRX Qt Quic
     exit 1
 }
 "$shape_probe" "$popup_id" 1240 800
-# "+" on window gaps (default 8) is saved by the WM.
-xdotool mousemove --window "$popup_id" 1154 649 click 1
-for _ in $(seq 1 50); do
-    grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" && break
-    sleep 0.1
+# "+" on window gaps (default 8) is saved by the WM. The settings page builds
+# its rows when it opens, which a software renderer can take a moment over, so
+# a click that arrives too early is repeated once (a landed click saves 10 and a
+# second one is only sent while the file still says 8).
+sleep 2
+for attempt in 1 2 3; do
+    grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" 2>/dev/null && break
+    xdotool mousemove --window "$popup_id" 1154 649 click 1
+    for _ in $(seq 1 30); do
+        grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" 2>/dev/null && break
+        sleep 0.1
+    done
 done
 grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" || {
     cat "$MRX_CONFIG_HOME/settings.toml" >&2

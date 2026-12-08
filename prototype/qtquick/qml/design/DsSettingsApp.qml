@@ -12,6 +12,7 @@ Item {
     property var store: null
     property var tools: null
     property var popupController: null
+    property string monitorName: ""
 
     property string current: "appearance"
     property string query: ""
@@ -22,16 +23,69 @@ Item {
     readonly property var update: tools ? tools.update || ({}) : ({})
 
     readonly property var pages: [
-        { id: "appearance", title: "Appearance" },
-        { id: "bar", title: "Top bar" },
-        { id: "windows", title: "Windows" },
-        { id: "dock", title: "Dock" },
-        { id: "screen", title: "Screen and lock" },
-        { id: "input", title: "Keyboard" },
-        { id: "keys", title: "Shortcuts" },
-        { id: "processes", title: "Processes" },
-        { id: "game", title: "Game mode" },
-        { id: "system", title: "System" }
+        { id: "appearance", title: "Appearance", group: "LOOK & FEEL", icon: "sun", desc: "Theme, size, accent and wallpaper" },
+        { id: "bar", title: "Bar", group: "", icon: "panel", desc: "What the top bar shows" },
+        { id: "windows", title: "Windows", group: "", icon: "focus", desc: "Tiling, gaps and focus" },
+        { id: "screen", title: "Screen", group: "", icon: "lock", desc: "Lock and screen off" },
+        { id: "dock", title: "Dock", group: "", icon: "essential", desc: "The dock and desktop widgets" },
+        { id: "input", title: "Input", group: "DEVICES", icon: "keyboard", desc: "Key repeat" },
+        { id: "keys", title: "Shortcuts", group: "", icon: "keyboard", desc: "Every key the desktop answers to" },
+        { id: "sound", title: "Sound", group: "", icon: "speaker", desc: "Output volume" },
+        { id: "network", title: "Network", group: "", icon: "wifi", desc: "Wi-Fi and Bluetooth" },
+        { id: "essential", title: "Essential", group: "MRX", icon: "glyph", desc: "Essential Space and its apps" },
+        { id: "game", title: "Game", group: "", icon: "bolt", desc: "Fewer effects while you play" },
+        { id: "processes", title: "Processes", group: "SYSTEM", icon: "chart", desc: "What is running" },
+        { id: "system", title: "System", group: "", icon: "gear", desc: "Versions, updates and backups" }
+    ]
+    // Section headings and one-line descriptions for the rows below.
+    readonly property var sections: ({
+        "Theme": "THEME", "Wallpaper": "WALLPAPER", "Animations": "MOTION", "Workspace animation": "MOTION",
+        "Panel opacity": "SURFACES", "Window gaps": "SURFACES", "Border width": "SURFACES",
+        "Tiling layout": "LAYOUT", "Master size": "LAYOUT", "Focus follows pointer": "FOCUS",
+        "Enable dock": "DOCK", "Hide desktop widgets": "WIDGETS",
+        "Lock and turn the screen off when idle": "IDLE", "Lock after": "IDLE", "Screen off after": "IDLE",
+        "Custom key repeat": "REPEAT", "Repeat delay": "REPEAT", "Repeat rate": "REPEAT",
+        "Output volume": "OUTPUT", "Muted": "OUTPUT", "Volume controls": "OUTPUT",
+        "Wi-Fi": "RADIOS", "Bluetooth": "RADIOS", "Network panel": "RADIOS",
+        "Processor": "THIS MACHINE", "Updates": "UPDATES", "Check for updates": "UPDATES", "Install updates": "UPDATES",
+        "Back up settings": "BACKUPS", "Latest backup": "BACKUPS", "Restore latest backup": "BACKUPS",
+        "Notes saved": "SPACE", "Apps built": "SPACE", "Assistant": "SPACE"
+    })
+    readonly property var descs: ({
+        "Theme": "Dark is the signature. Light keeps the layout on white. Manga is ink on paper.",
+        "Wallpaper": "The picture the shell draws behind your windows",
+        "Animations": "Turn all motion off for a snappier feel",
+        "Workspace animation": "How long a workspace switch takes",
+        "Panel opacity": "How see-through the bars and panels are",
+        "Window gaps": "Space between tiled windows",
+        "Border width": "Thickness of the focus border",
+        "Tiling layout": "How new windows are placed",
+        "Master size": "Share of the screen the main window takes",
+        "Focus follows pointer": "Focus the window under the mouse without a click",
+        "Enable dock": "The dock hides on its own while windows are open",
+        "Hide desktop widgets": "Hides them and keeps their order",
+        "Lock and turn the screen off when idle": "Uses the screen locker you already run",
+        "Custom key repeat": "Applies your own delay and rate on login",
+        "Workspace 1-9": "Jump to a workspace, or send a window there with Shift",
+        "Output volume": "Change it with the volume keys or the control centre",
+        "Network panel": "Join networks and pair devices in the control centre",
+        "Check for updates": "Looks at the repository, changes nothing",
+        "Install updates": "Pulls the latest version and rebuilds",
+        "Back up settings": "Copies your settings to a dated file",
+        "Restore latest backup": "Puts the newest backup back"
+    })
+
+    // Extra rows for the pages that only read what the shell already knows.
+    readonly property var extraRows: [
+        { page: "sound", kind: "info", title: "Output volume", srcInfo: "volume" },
+        { page: "sound", kind: "info", title: "Muted", srcInfo: "muted" },
+        { page: "sound", kind: "action", title: "Volume controls", label: "OPEN", act: "popup:control" },
+        { page: "network", kind: "info", title: "Wi-Fi", srcInfo: "wifi" },
+        { page: "network", kind: "info", title: "Bluetooth", srcInfo: "bluetooth" },
+        { page: "network", kind: "action", title: "Network panel", label: "OPEN", act: "popup:control" },
+        { page: "essential", kind: "toggle", title: "Hide desktop widgets", src: "dock", key: "widgetsHidden", dflt: false },
+        { page: "essential", kind: "info", title: "Notes saved", srcInfo: "notes" },
+        { page: "essential", kind: "info", title: "Apps built", srcInfo: "apps" }
     ]
 
     // kinds: toggle, stepper, choice, info, action
@@ -68,7 +122,6 @@ Item {
 
         { page: "dock", kind: "toggle", title: "Enable dock", src: "dock", key: "dockEnabled", dflt: true,
           note: "The dock hides on its own while windows are open." },
-        { page: "dock", kind: "toggle", title: "Hide desktop widgets", src: "dock", key: "widgetsHidden", dflt: false },
 
         { page: "screen", kind: "toggle", title: "Lock and turn the screen off when idle", src: "pref",
           key: "idle_set", dflt: false, apply: "idle" },
@@ -99,11 +152,7 @@ Item {
         { page: "keys", kind: "info", title: "Volume", value: "Fn + Left/Right  or  Super + Alt + Left/Right" },
         { page: "keys", kind: "info", title: "Brightness", value: "Fn + Up/Down  or  Super + Alt + Up/Down" },
 
-        { page: "system", kind: "info", title: "System", srcInfo: "os" },
-        { page: "system", kind: "info", title: "Kernel", srcInfo: "kernel" },
-        { page: "system", kind: "info", title: "Host", srcInfo: "host" },
         { page: "system", kind: "info", title: "Processor", srcInfo: "cpuModel" },
-        { page: "system", kind: "info", title: "Uptime", srcInfo: "uptime" },
         { page: "system", kind: "info", title: "Updates", srcInfo: "update" },
         { page: "system", kind: "action", title: "Check for updates", label: "CHECK", act: "check" },
         { page: "system", kind: "action", title: "Install updates", label: "UPDATE", act: "apply" },
@@ -114,8 +163,22 @@ Item {
 
     readonly property var visibleRows: {
         const q = query.trim().toLowerCase()
-        return rows.filter(r => q === "" ? r.page === current : r.title.toLowerCase().indexOf(q) >= 0)
+        const all = rows.concat(extraRows)
+        const list = all.filter(r => q === "" ? r.page === current : r.title.toLowerCase().indexOf(q) >= 0)
+        // Section headings between the cards, as in the original.
+        const out = []
+        let last = ""
+        for (const r of list) {
+            const sec = sections[r.title] || (pages.find(p => p.id === r.page) || {}).title.toUpperCase()
+            if (sec !== last) {
+                out.push({ kind: "header", title: sec })
+                last = sec
+            }
+            out.push(r)
+        }
+        return out
     }
+    readonly property var currentPage: pages.find(p => p.id === current) || pages[0]
     readonly property bool embedded: query.trim() === "" && (current === "processes" || current === "game")
 
     function read(row) {
@@ -170,6 +233,19 @@ Item {
         }
         if (row.srcInfo === "backup")
             return !tools ? "-" : tools.backups.length > 0 ? tools.backups[0].name + "  " + tools.backups[0].when : "None yet"
+        const sys = mrxIpc ? mrxIpc.system || ({}) : ({})
+        if (row.srcInfo === "volume")
+            return sys.volume_percent !== undefined && sys.volume_percent !== null ? Math.round(sys.volume_percent) + "%" : "-"
+        if (row.srcInfo === "muted")
+            return sys.muted ? "Yes" : "No"
+        if (row.srcInfo === "wifi")
+            return sys.wifi_enabled ? "On" : "Off"
+        if (row.srcInfo === "bluetooth")
+            return sys.bluetooth_enabled ? "On" : "Off"
+        if (row.srcInfo === "notes")
+            return store ? String(store.notes.length) : "-"
+        if (row.srcInfo === "apps")
+            return store ? String(store.apps.length) : "-"
         const value = machine[row.srcInfo]
         return value === undefined || value === "" ? "-" : String(value)
     }
@@ -178,6 +254,7 @@ Item {
         if (name === "check") tools.checkUpdates()
         else if (name === "apply") tools.applyUpdate()
         else if (name === "backup") { tools.backupSettings(); tools.refreshBackups() }
+        else if (name.indexOf("popup:") === 0 && popupController) popupController.showRequested(name.substring(6), monitorName)
         else if (name === "restore" && tools.backups.length > 0) tools.restoreBackup(tools.backups[0].name)
     }
 
@@ -194,7 +271,7 @@ Item {
         id: sidebar
         x: 0
         y: 0
-        width: 220
+        width: 275
         height: parent.height
         color: DsTheme.surface2
         radius: DsTheme.radiusCard
@@ -207,20 +284,26 @@ Item {
         }
 
         Text {
-            x: 20
-            y: 18
-            text: "SETTINGS"
-            color: DsTheme.ink
+            x: 22
+            y: 22
+            text: "M R X"
+            color: DsTheme.inkFaint
             font.family: DsTheme.monoFamily
-            font.pixelSize: DsTheme.textSmall
+            font.pixelSize: 9
             font.letterSpacing: 3
+        }
+        DsDotText {
+            x: 22
+            y: 40
+            pitch: 3
+            text: "SETTINGS"
         }
 
         Rectangle {
             x: 14
-            y: 48
+            y: 92
             width: parent.width - 28
-            height: 34
+            height: 36
             radius: 17
             color: DsTheme.surface
             border.width: 1
@@ -252,7 +335,7 @@ Item {
 
         Column {
             x: 10
-            y: 96
+            y: 136
             width: parent.width - 20
             spacing: 2
 
@@ -262,30 +345,51 @@ Item {
                     id: entry
                     required property var modelData
                     readonly property bool active: root.query === "" && root.current === modelData.id
+                    readonly property int groupH: modelData.group !== "" ? 28 : 0
                     width: parent.width
-                    height: 36
+                    height: 36 + groupH
 
+                    Text {
+                        visible: entry.groupH > 0
+                        x: 12
+                        y: 10
+                        text: entry.modelData.group.split("").join(" ")
+                        color: DsTheme.inkFaint
+                        font.family: DsTheme.monoFamily
+                        font.pixelSize: 9
+                        font.letterSpacing: 1
+                    }
                     Rectangle {
-                        anchors.fill: parent
-                        radius: 12
+                        y: entry.groupH
+                        width: parent.width
+                        height: 36
+                        radius: 14
                         color: entry.active ? DsTheme.ink : (hover.containsMouse ? DsTheme.surface3 : "transparent")
                         Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
-                    }
-                    Text {
-                        x: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: entry.modelData.title
-                        color: entry.active ? DsTheme.surface : DsTheme.ink
-                        font.family: DsTheme.sansFamily
-                        font.pixelSize: DsTheme.textBody
-                    }
-                    MouseArea {
-                        id: hover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: {
-                            search.text = ""
-                            root.current = entry.modelData.id
+                        DsIcon {
+                            x: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: 15
+                            name: entry.modelData.icon
+                            color: entry.active ? DsTheme.surface : DsTheme.inkDim
+                        }
+                        Text {
+                            x: 40
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: entry.modelData.title
+                            color: entry.active ? DsTheme.surface : DsTheme.ink
+                            font.family: DsTheme.sansFamily
+                            font.pixelSize: DsTheme.textBody
+                        }
+                        MouseArea {
+                            id: hover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                search.text = ""
+                                root.current = entry.modelData.id
+                            }
                         }
                     }
                 }
@@ -297,10 +401,10 @@ Item {
     Rectangle {
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 16
-        width: 28
-        height: 28
-        radius: 14
+        anchors.margins: 22
+        width: 34
+        height: 34
+        radius: 17
         color: closeArea.containsMouse ? DsTheme.surface3 : DsTheme.surface2
         Text {
             anchors.centerIn: parent
@@ -317,23 +421,28 @@ Item {
     }
 
     // Content
-    Text {
+    DsDotText {
         id: heading
-        x: sidebar.width + 28
-        y: 18
-        text: root.query !== "" ? "Results" : (root.pages.find(p => p.id === root.current) || {}).title || ""
-        color: DsTheme.ink
+        x: sidebar.width + 32
+        y: 26
+        pitch: 3.4
+        text: root.query !== "" ? "RESULTS" : root.currentPage.title.toUpperCase()
+    }
+    Text {
+        x: sidebar.width + 32
+        y: 62
+        text: root.query !== "" ? "Settings that match your search" : root.currentPage.desc
+        color: DsTheme.inkDim
         font.family: DsTheme.sansFamily
-        font.pixelSize: 20
-        font.weight: Font.DemiBold
+        font.pixelSize: DsTheme.textSmall
     }
 
     Flickable {
         id: scroller
         visible: !root.embedded
-        x: sidebar.width + 28
-        y: 64
-        width: parent.width - x - 28
+        x: sidebar.width + 32
+        y: 96
+        width: parent.width - x - 32
         height: parent.height - y - 16
         contentHeight: list.height
         clip: true
@@ -354,6 +463,42 @@ Item {
             width: scroller.width - 12
             spacing: 6
 
+            Rectangle {
+                visible: root.current === "system" && root.query === ""
+                width: list.width
+                height: 130
+                radius: DsTheme.px(16)
+                color: DsTheme.surface2
+                clip: true
+                Text {
+                    x: 20
+                    y: 16
+                    text: "T H I S   M A C H I N E"
+                    color: DsTheme.inkFaint
+                    font.family: DsTheme.monoFamily
+                    font.pixelSize: 9
+                }
+                DsDotText {
+                    x: 20
+                    y: 36
+                    pitch: 3.6
+                    text: String(root.machine.os || "LINUX").toUpperCase().substring(0, 22)
+                }
+                Row {
+                    x: 20
+                    y: 86
+                    spacing: 36
+                    Repeater {
+                        model: [{ k: "KERNEL", v: root.machine.kernel }, { k: "HOST", v: root.machine.host }, { k: "UP", v: root.machine.uptime }]
+                        delegate: Column {
+                            required property var modelData
+                            spacing: 3
+                            Text { text: modelData.k; color: DsTheme.inkFaint; font.family: DsTheme.monoFamily; font.pixelSize: 9; font.letterSpacing: 2 }
+                            Text { text: modelData.v || "-"; color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall }
+                        }
+                    }
+                }
+            }
             Text {
                 visible: root.visibleRows.length === 0
                 text: "Nothing matches."
@@ -368,17 +513,55 @@ Item {
                     required property var modelData
                     readonly property var value: root.read(modelData)
                     readonly property string kind: modelData.kind
+                    readonly property bool isHeader: kind === "header"
+                    readonly property string desc: modelData.note || root.descs[modelData.title] || ""
                     width: list.width
-                    height: modelData.note ? 58 : 46
-                    radius: DsTheme.px(14)
-                    color: DsTheme.surface2
+                    height: isHeader ? 34 : 66
+                    radius: DsTheme.px(16)
+                    color: isHeader ? "transparent" : DsTheme.surface2
+
+                    Rectangle {
+                        visible: row.isHeader
+                        x: 2
+                        y: parent.height - 14
+                        width: 5
+                        height: 5
+                        radius: 3
+                        color: DsTheme.accent
+                    }
+                    Text {
+                        visible: row.isHeader
+                        x: 16
+                        y: parent.height - 19
+                        text: row.modelData.title.split("").join(" ")
+                        color: DsTheme.inkDim
+                        font.family: DsTheme.monoFamily
+                        font.pixelSize: 10
+                        font.letterSpacing: 1
+                    }
+                    Rectangle {
+                        visible: !row.isHeader
+                        x: 16
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 36
+                        height: 36
+                        radius: 18
+                        color: DsTheme.surface3
+                        DsIcon {
+                            anchors.centerIn: parent
+                            size: 16
+                            name: (root.pages.find(p => p.id === row.modelData.page) || root.currentPage).icon
+                            color: DsTheme.inkDim
+                        }
+                    }
 
                     Column {
+                        visible: !row.isHeader
                         anchors.verticalCenter: parent.verticalCenter
-                        x: 16
-                        width: parent.width - 32 - (row.kind === "choice" ? choiceRow.width + 10
+                        x: 66
+                        width: parent.width - 82 - (row.kind === "choice" ? choiceRow.width + 10
                                                     : row.kind === "stepper" ? 150 : 140)
-                        spacing: 2
+                        spacing: 3
                         Text {
                             width: parent.width
                             text: row.modelData.title
@@ -388,11 +571,13 @@ Item {
                             elide: Text.ElideRight
                         }
                         Text {
-                            visible: !!row.modelData.note
+                            visible: row.desc !== ""
                             width: parent.width
-                            text: row.modelData.note || ""
+                            text: row.desc
                             color: DsTheme.inkDim
                             font.pixelSize: DsTheme.textSmall
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
                             elide: Text.ElideRight
                         }
                     }
@@ -494,9 +679,9 @@ Item {
 
     Item {
         visible: root.embedded
-        x: sidebar.width + 28
-        y: 64
-        width: parent.width - x - 28
+        x: sidebar.width + 32
+        y: 96
+        width: parent.width - x - 32
         height: parent.height - y - 16
         clip: true
 

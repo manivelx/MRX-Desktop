@@ -698,7 +698,7 @@ public:
         else if (action == QStringLiteral("dashboard"))
             showDashboard(monitorName);
         else if (action == QStringLiteral("settings"))
-            showPage(monitorName, action, QSize(1040, 640));
+            showPage(monitorName, action, QSize(1240, 800));
         else if (action == QStringLiteral("clipboard"))
             showPage(monitorName, action, QSize(420, 500));
         else if (action == QStringLiteral("session"))
@@ -738,7 +738,10 @@ private:
             popup_->rootObject()->setProperty("monitorName", monitorName);
             popup_->rootObject()->setProperty("page", page);
         }
-        popup_->resize(size);
+        QSize fitted = size;
+        if (const QScreen *screen = panel->screen())
+            fitted = size.boundedTo(screen->geometry().size() - QSize(40, 120));
+        popup_->resize(fitted);
         popup_->setTransientParent(panel);
         // Pages open under their centred button; System Center sits at the right.
         const int offset = page != QStringLiteral("system")

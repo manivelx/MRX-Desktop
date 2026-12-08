@@ -8,10 +8,16 @@ Item {
     id: root
     required property var store
     property var tools: null
+    property var ai: null
+    property var popupController: null
+    property string monitorName: ""
     property var shots: []
+    property string buildNote: ""
+    property bool showSetup: false
+    readonly property int contentTop: tab === 1 ? 138 : 100
     onTabChanged: if (tab === 2 && tools) shots = tools.screenshots(30)
-    property int tab: 0        // 0 space, 1 apps
-    property int appsTab: 0    // 0 yours, 1 presets
+    property int tab: 0        // 0 space, 1 apps, 2 shots, 3 ai
+    property int appsTab: 0    // 0 yours, 1 build, 2 presets
     property int expandedId: 0
 
     readonly property var kindTitles: ({
@@ -27,13 +33,13 @@ Item {
         x: 14
         y: 20
         pitch: 2.6
-        text: root.tab === 0 ? "ESSENTIAL SPACE" : (root.tab === 2 ? "SCREENSHOTS" : "ESSENTIAL APPS")
+        text: root.tab === 0 ? "ESSENTIAL SPACE" : (root.tab === 2 ? "SCREENSHOTS" : (root.tab === 3 ? "ASSISTANT" : "ESSENTIAL APPS"))
     }
     Text {
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 24
-        text: root.tab === 0 ? root.store.notes.length + " SAVED" : (root.tab === 2 ? root.shots.length + " SHOTS" : root.store.apps.length + " BUILT")
+        text: root.tab === 0 ? root.store.notes.length + " SAVED" : (root.tab === 2 ? root.shots.length + " SHOTS" : (root.tab === 3 ? (root.ai && root.ai.configured ? root.ai.model.toUpperCase() : "NOT SET UP") : root.store.apps.length + " BUILT"))
         color: DsTheme.inkDim
         font.pixelSize: DsTheme.textMicro
         font.letterSpacing: 1.6
@@ -44,28 +50,30 @@ Item {
         y: 58
         spacing: 8
         DsChip {
-            width: 76; height: 30; label: "SPACE"; selected: root.tab === 0
+            width: 84; height: 30; label: "SPACE"; selected: root.tab === 0
             onClicked: { root.tab = 0; input.text = "" }
         }
         DsChip {
-            width: 76; height: 30; label: "APPS"; selected: root.tab === 1
+            width: 84; height: 30; label: "AI"; selected: root.tab === 3
+            onClicked: { root.tab = 3; input.text = ""; if (root.ai && !root.ai.configured) root.showSetup = true }
+        }
+        DsChip {
+            width: 84; height: 30; label: "APPS"; selected: root.tab === 1
             onClicked: { root.tab = 1; input.text = "" }
         }
         DsChip {
-            width: 76; height: 30; label: "SHOTS"; selected: root.tab === 2
+            width: 84; height: 30; label: "SHOTS"; selected: root.tab === 2
             onClicked: { root.tab = 2; input.text = "" }
         }
-        Item { width: 12; height: 1; visible: root.tab === 1 }
-        DsChip {
-            visible: root.tab === 1
-            width: 66; height: 30; label: "YOURS"; selected: root.appsTab === 0
-            onClicked: root.appsTab = 0
-        }
-        DsChip {
-            visible: root.tab === 1
-            width: 76; height: 30; label: "PRESETS"; selected: root.appsTab === 1
-            onClicked: root.appsTab = 1
-        }
+    }
+    Row {
+        visible: root.tab === 1
+        x: 14
+        y: 96
+        spacing: 8
+        DsChip { width: 84; height: 28; label: "YOURS"; selected: root.appsTab === 0; onClicked: root.appsTab = 0 }
+        DsChip { width: 84; height: 28; label: "BUILD"; selected: root.appsTab === 1; onClicked: root.appsTab = 1 }
+        DsChip { width: 84; height: 28; label: "PRESETS"; selected: root.appsTab === 2; onClicked: root.appsTab = 2 }
     }
 
     // SPACE: captured thoughts, newest first; typing in the box filters them.
@@ -75,7 +83,7 @@ Item {
         x: 14
         y: 100
         width: parent.width - 28
-        height: parent.height - 100 - 70
+        height: parent.height - 100 - 70 - 132
         clip: true
         spacing: 6
         model: { root.store.notes; return root.store.searchNotes(input.text) }
@@ -192,9 +200,9 @@ Item {
         id: appsList
         visible: root.tab === 1 && root.appsTab === 0
         x: 14
-        y: 100
+        y: root.contentTop
         width: parent.width - 28
-        height: parent.height - 100 - 70
+        height: parent.height - root.contentTop - 70
         clip: true
         spacing: 6
         model: {
@@ -287,9 +295,9 @@ Item {
 
     // APPS: presets to add
     Column {
-        visible: root.tab === 1 && root.appsTab === 1
+        visible: root.tab === 1 && root.appsTab === 2
         x: 14
-        y: 100
+        y: root.contentTop
         width: parent.width - 28
         spacing: 6
         Repeater {
@@ -326,6 +334,320 @@ Item {
         }
     }
 
+    function kindFromWords(text) {
+        const t = text.toLowerCase()
+        const rules = [
+            ["pomodoro", /pomodoro|focus|study|work session|timer|break/],
+            ["countdown", /count|days? (until|left|to)|until|deadline|exam|birthday|launch/],
+            ["dice", /dice|die|random|roll|coin|luck/],
+            ["water", /water|drink|hydrat|glass/],
+            ["note", /note|memo|remind|todo|list|jot/]
+        ]
+        for (const r of rules)
+            if (r[1].test(t))
+                return r[0]
+        return ""
+    }
+    function finishBuild(kind) {
+        if (!kind) {
+            buildNote = "I could not tell which app that is. Try: countdown, pomodoro, dice, water or note."
+            return
+        }
+        const id = store.addApp(kind)
+        if (id > 0) {
+            buildNote = "Added " + kindTitles[kind] + "."
+            input.text = ""
+            appsTab = 0
+            expandedId = id
+        } else {
+            buildNote = "The apps list is full."
+        }
+    }
+    function buildFrom(text) {
+        buildNote = ""
+        const local = kindFromWords(text)
+        if (local || !ai || !ai.configured) {
+            finishBuild(local)
+            return
+        }
+        // Not obvious from the words: ask the model to choose one of the five.
+        buildNote = "Asking the model…"
+        ai.suggest("Pick the single best match for this request from exactly these words: countdown, pomodoro, dice, water, note. "
+                   + "Reply with that one word only. Request: " + text)
+    }
+    Connections {
+        target: root.ai
+        ignoreUnknownSignals: true
+        function onSuggestion(text) {
+            if (root.tab !== 1 || root.appsTab !== 1)
+                return
+            root.finishBuild(root.kindFromWords(text))
+        }
+    }
+
+    // SPACE: quick actions, as in the original's capture grid.
+    Grid {
+        visible: root.tab === 0
+        x: 14
+        y: parent.height - 56 - 8 - 116
+        width: parent.width - 28
+        columns: 3
+        spacing: 6
+        Repeater {
+            model: [
+                { name: "Note", icon: "essential", act: "note" },
+                { name: "Clip", icon: "clipboard", act: "clip" },
+                { name: "Snip", icon: "screenshot", act: "snip" },
+                { name: "OCR", icon: "update", act: "ocr" },
+                { name: "Rec", icon: "record", act: "rec" },
+                { name: "Screen", icon: "panel", act: "screen" }
+            ]
+            delegate: Rectangle {
+                id: quick
+                required property var modelData
+                width: (parent.width - 12) / 3
+                height: 55
+                radius: DsTheme.radiusChip
+                color: quickArea.containsMouse ? DsTheme.surface3 : DsTheme.surface2
+                Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 5
+                    DsIcon {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        size: 16
+                        name: quick.modelData.icon
+                        color: quick.modelData.act === "rec" && root.tools && root.tools.quick.recording ? DsTheme.accent : DsTheme.ink
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: quick.modelData.name
+                        color: DsTheme.ink
+                        font.pixelSize: DsTheme.textSmall
+                    }
+                }
+                MouseArea {
+                    id: quickArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        switch (quick.modelData.act) {
+                        case "note": input.forceActiveFocus(); break
+                        case "clip": if (root.popupController) root.popupController.showRequested("clipboard", root.monitorName); break
+                        case "snip": if (root.popupController) root.popupController.takeScreenshot(true); break
+                        case "screen": if (root.popupController) root.popupController.takeScreenshot(false); break
+                        case "ocr": if (root.tools) root.tools.runOcr(); break
+                        case "rec": if (root.tools) root.tools.toggleRecording(); break
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // BUILD: describe an app in words.
+    Item {
+        visible: root.tab === 1 && root.appsTab === 1
+        x: 14
+        y: root.contentTop
+        width: parent.width - 28
+        height: parent.height - root.contentTop - 70
+        Text {
+            width: parent.width
+            text: "Describe a small live card for your desktop, such as \"25 minute focus timer\" or \"days until my exam\". "
+                  + (root.ai && root.ai.configured ? "Your model picks the closest app when the words alone are not clear."
+                                                    : "Set up an AI model in the AI tab for looser descriptions.")
+            wrapMode: Text.Wrap
+            color: DsTheme.inkDim
+            font.pixelSize: DsTheme.textSmall
+        }
+        Text {
+            y: 70
+            width: parent.width
+            text: root.buildNote
+            wrapMode: Text.Wrap
+            color: DsTheme.ink
+            font.pixelSize: DsTheme.textBody
+        }
+    }
+
+    // AI: provider setup and the conversation.
+    Item {
+        id: aiView
+        visible: root.tab === 3
+        x: 14
+        y: 100
+        width: parent.width - 28
+        height: parent.height - 100 - 70
+        property string provider: root.ai ? root.ai.provider : "ollama"
+
+        component Field: Rectangle {
+            id: field
+            property alias text: edit.text
+            property string hint: ""
+            property bool secret: false
+            width: parent.width
+            height: 34
+            radius: 17
+            color: DsTheme.surface2
+            border.width: 1
+            border.color: edit.activeFocus ? DsTheme.accent : DsTheme.outline
+            TextInput {
+                id: edit
+                x: 14
+                width: parent.width - 28
+                anchors.verticalCenter: parent.verticalCenter
+                color: DsTheme.ink
+                selectionColor: DsTheme.accent
+                font.pixelSize: DsTheme.textSmall
+                echoMode: field.secret ? TextInput.Password : TextInput.Normal
+                clip: true
+                Text {
+                    visible: edit.text.length === 0
+                    text: field.hint
+                    color: DsTheme.inkFaint
+                    font.pixelSize: DsTheme.textSmall
+                }
+            }
+        }
+
+        Column {
+            id: setup
+            visible: root.showSetup
+            width: parent.width
+            spacing: 8
+            Row {
+                spacing: 8
+                Repeater {
+                    model: [{ id: "ollama", name: "OLLAMA (LOCAL)" }, { id: "openai", name: "OPENAI-STYLE" }, { id: "anthropic", name: "ANTHROPIC" }]
+                    delegate: DsChip {
+                        required property var modelData
+                        width: 112; height: 28; label: modelData.name
+                        selected: aiView.provider === modelData.id
+                        onClicked: {
+                            aiView.provider = modelData.id
+                            baseField.text = root.ai ? root.ai.defaultBase(modelData.id) : ""
+                            if (modelData.id === "ollama" && root.ai)
+                                root.ai.refreshLocalModels()
+                        }
+                    }
+                }
+            }
+            Field { id: modelField; hint: "Model, e.g. llama3.2 or gpt-4o-mini"; text: root.ai ? root.ai.model : "" }
+            Flow {
+                visible: aiView.provider === "ollama" && root.ai && root.ai.localModels.length > 0
+                width: parent.width
+                spacing: 6
+                Repeater {
+                    model: root.ai ? root.ai.localModels : []
+                    delegate: DsChip {
+                        required property string modelData
+                        height: 24; width: Math.min(160, modelData.length * 7 + 22); label: modelData
+                        onClicked: modelField.text = modelData
+                    }
+                }
+            }
+            Field { id: baseField; hint: "Address"; text: root.ai ? (root.ai.baseUrl || root.ai.defaultBase(aiView.provider)) : "" }
+            Field {
+                id: keyField
+                visible: aiView.provider !== "ollama"
+                secret: true
+                hint: root.ai && root.ai.hasKey ? "Key saved. Leave empty to keep it." : "API key"
+            }
+            Text {
+                width: parent.width
+                visible: aiView.provider !== "ollama"
+                text: "The key is stored only in your own account, in a file only you can read, and is sent only to the address above."
+                wrapMode: Text.Wrap
+                color: DsTheme.inkFaint
+                font.pixelSize: DsTheme.textMicro
+            }
+            Row {
+                spacing: 8
+                DsChip {
+                    width: 90; height: 28; label: "SAVE"; selected: true
+                    onClicked: {
+                        root.ai.save(aiView.provider, modelField.text, baseField.text, keyField.text)
+                        keyField.text = ""
+                        root.showSetup = !root.ai.configured
+                    }
+                }
+                DsChip {
+                    width: 90; height: 28; label: "FORGET KEY"; visible: root.ai && root.ai.hasKey
+                    onClicked: root.ai.forgetKey()
+                }
+                DsChip { width: 70; height: 28; label: "CLOSE"; visible: root.ai && root.ai.configured; onClicked: root.showSetup = false }
+            }
+        }
+
+        // The conversation.
+        ListView {
+            id: chat
+            visible: !root.showSetup
+            width: parent.width
+            height: parent.height - 34
+            clip: true
+            spacing: 8
+            model: root.ai ? root.ai.history : []
+            onCountChanged: positionViewAtEnd()
+            delegate: Item {
+                id: bubble
+                required property var modelData
+                readonly property bool mine: modelData.role === "user"
+                width: chat.width
+                height: bubbleBody.height
+                Rectangle {
+                    id: bubbleBody
+                    x: bubble.mine ? parent.width - width : 0
+                    width: Math.min(parent.width * 0.9, bubbleText.implicitWidth + 28)
+                    height: bubbleText.implicitHeight + 22
+                    radius: DsTheme.radiusChip
+                    color: bubble.mine ? DsTheme.accent : DsTheme.surface2
+                    Text {
+                        id: bubbleText
+                        x: 14
+                        y: 11
+                        width: Math.min(chat.width * 0.9 - 28, implicitWidth)
+                        text: bubble.modelData.text
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: bubble.mine ? DsTheme.accentInk : DsTheme.ink
+                        font.pixelSize: DsTheme.textBody
+                    }
+                }
+            }
+            Text {
+                anchors.centerIn: parent
+                visible: chat.count === 0 && !(root.ai && root.ai.busy)
+                width: parent.width - 40
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: root.ai && root.ai.configured ? "ASK ANYTHING" : "SET UP A MODEL TO BEGIN"
+                color: DsTheme.inkFaint
+                font.pixelSize: DsTheme.textSmall
+                font.letterSpacing: 2
+            }
+        }
+        Row {
+            y: parent.height - 28
+            spacing: 8
+            visible: !root.showSetup
+            DsChip { width: 70; height: 26; label: "SETUP"; onClicked: root.showSetup = true }
+            DsChip { width: 70; height: 26; label: "CLEAR"; onClicked: root.ai.clear() }
+            DsChip { width: 70; height: 26; label: "STOP"; visible: root.ai && root.ai.busy; onClicked: root.ai.cancel() }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 160
+                text: root.ai && root.ai.busy ? "THINKING…" : (root.ai ? root.ai.error : "")
+                elide: Text.ElideRight
+                color: root.ai && root.ai.busy ? DsTheme.inkDim : DsTheme.accent
+                font.pixelSize: DsTheme.textMicro
+                font.letterSpacing: 1
+            }
+        }
+    }
+
     // The one input: capture on Enter in Space, filter in Apps.
     Rectangle {
         x: 14
@@ -356,14 +678,23 @@ Item {
             clip: true
             maximumLength: 500
             onAccepted: {
-                if (root.tab === 0 && text.trim().length > 0) {
+                if (text.trim().length === 0)
+                    return
+                if (root.tab === 0) {
                     root.store.addNote(text)
                     text = ""
+                } else if (root.tab === 3 && root.ai) {
+                    if (!root.ai.busy) {
+                        root.ai.ask(text)
+                        text = ""
+                    }
+                } else if (root.tab === 1 && root.appsTab === 1) {
+                    root.buildFrom(text)
                 }
             }
             Text {
                 visible: input.text.length === 0
-                text: root.tab === 0 ? "Capture a thought, or type to search" : "Filter your apps"
+                text: root.tab === 0 ? "Capture a thought, or type to search" : (root.tab === 3 ? "Ask anything" : (root.tab === 1 && root.appsTab === 1 ? "Describe the app you want" : "Filter your apps"))
                 color: DsTheme.inkFaint
                 font.pixelSize: DsTheme.textBody
             }
@@ -374,7 +705,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: 40
             height: 28
-            visible: root.tab === 0
+            visible: root.tab === 0 || root.tab === 3 || (root.tab === 1 && root.appsTab === 1)
             label: "↵"
             onClicked: input.accepted()
         }

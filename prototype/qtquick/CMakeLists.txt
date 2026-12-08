@@ -21,6 +21,7 @@ qt_add_executable(mrx-qtquick-probe
     ipc_client.cpp
     ipc_client.h
     clipboard_history.h
+    ai_client.h
     app_icons.h
     window_icons.h
     essential_store.h

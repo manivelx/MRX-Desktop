@@ -14,6 +14,7 @@
 #include "system_tools.h"
 #include "lock_main.h"
 #include "window_icons.h"
+#include "ai_client.h"
 #include "clipboard_history.h"
 #include "ipc_client.h"
 #include <QQmlEngine>
@@ -1058,6 +1059,7 @@ int main(int argc, char **argv) {
     QObject::connect(&ipc, &IpcClient::applicationLaunched,
                      popupController, &PopupController::dismissLauncherAfterLaunch);
     ClipboardHistory clipboardHistory;
+    AiClient aiClient;
     EssentialStore essentialStore;
     SystemTools systemTools;
     // Idle times chosen in Settings are applied to X each session.
@@ -1578,6 +1580,7 @@ int main(int argc, char **argv) {
                     {QStringLiteral("tools"), QVariant::fromValue(static_cast<QObject *>(&systemTools))},
                     {QStringLiteral("clipboardHistory"),
                      QVariant::fromValue(static_cast<QObject *>(&clipboardHistory))},
+                    {QStringLiteral("ai"), QVariant::fromValue(static_cast<QObject *>(&aiClient))},
                     {QStringLiteral("compositingAvailable"), compositingAvailable}});
                 view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/edge.qml")));
                 if (view->status() == QQuickView::Error || !view->rootObject()) {

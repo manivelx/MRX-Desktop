@@ -16,6 +16,7 @@ Item {
     property bool open: false
     property var edgeHost: null
     property var clipboardHistory: null
+    property var ai: null
     // Right side: the window is a full-height strip while closed, so the pointer
     // anywhere along the edge opens the card at that height.
     property real stripHeight: 0
@@ -140,7 +141,7 @@ Item {
     }
     Component {
         id: essential
-        DsEssentialPanel { store: root.store; tools: root.tools }
+        DsEssentialPanel { store: root.store; tools: root.tools; ai: root.ai; popupController: root.popupController; monitorName: root.monitorName }
     }
     Component {
         id: rail

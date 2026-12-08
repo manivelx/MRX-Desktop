@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDir>
+#include <QFile>
 #include <QIcon>
 #include <QQuickImageProvider>
 
@@ -17,10 +18,28 @@ public:
             QIcon::setThemeName(chosen);
         } else if (QIcon::themeName().isEmpty() ||
                    QIcon::themeName() == QStringLiteral("hicolor")) {
-            for (const char *name : {"Papirus-Dark", "breeze-dark", "Adwaita"}) {
+            bool found = false;
+            for (const char *name : {"Papirus-Dark", "Papirus", "breeze-dark", "breeze", "Adwaita", "Numix-Circle",
+                                     "Tela-circle-dark", "Colloid-dark", "elementary", "gnome"}) {
                 if (QDir(QStringLiteral("/usr/share/icons/") + QLatin1String(name)).exists()) {
                     QIcon::setThemeName(QLatin1String(name));
+                    found = true;
                     break;
+                }
+            }
+            // Any installed theme that actually carries application icons beats bare hicolor.
+            if (!found) {
+                const QDir root(QStringLiteral("/usr/share/icons"));
+                for (const QString &theme : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                    if (theme == QLatin1String("hicolor") || theme == QLatin1String("default"))
+                        continue;
+                    if (QFile::exists(root.filePath(theme + QStringLiteral("/index.theme"))) &&
+                        (QDir(root.filePath(theme + QStringLiteral("/apps"))).exists() ||
+                         QDir(root.filePath(theme + QStringLiteral("/48x48/apps"))).exists() ||
+                         QDir(root.filePath(theme + QStringLiteral("/scalable/apps"))).exists())) {
+                        QIcon::setThemeName(theme);
+                        break;
+                    }
                 }
             }
         }

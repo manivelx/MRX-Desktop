@@ -32,7 +32,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         x: root.checked ? root.width - width - DsTheme.px(4) : DsTheme.px(4)
         color: root.checked ? DsTheme.accentInk : DsTheme.inkDim
-        Behavior on x { NumberAnimation { duration: 120 } }
+        Behavior on x { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutCubic } }
     }
 
     MouseArea {

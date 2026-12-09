@@ -15,10 +15,25 @@ Item {
     property string buildNote: ""
     property bool showSetup: false
     readonly property int contentTop: tab === 1 ? 138 : 100
-    onTabChanged: if (tab === 2 && tools) shots = tools.screenshots(30)
+    onTabChanged: { viewing = ""; if (tab === 2 && tools) shots = tools.screenshots(30) }
     property int tab: 0        // 0 space, 1 apps, 2 shots, 3 ai
     property int appsTab: 0    // 0 yours, 1 build, 2 presets
     property int expandedId: 0
+    property string viewing: ""       // url of the screenshot open in the viewer
+    property bool confirmDelete: false
+
+    // The list follows the screenshots folder, so a shot taken from the bar, the
+    // keyboard or this tab shows up here at once. OCR text is kept as a note.
+    Connections {
+        target: root.tools
+        ignoreUnknownSignals: true
+        function onScreenshotsChanged() {
+            root.shots = root.tools.screenshots(30)
+            if (root.viewing !== "" && !root.shots.some(x => x.url === root.viewing))
+                root.viewing = ""
+        }
+        function onOcrFinished(text) { root.store.addNote("[OCR] " + text) }
+    }
 
     readonly property var kindTitles: ({
         countdown: "Countdown", pomodoro: "Pomodoro", dice: "Dice",
@@ -134,13 +149,21 @@ Item {
     }
 
     // SHOTS: recent screenshots. Drag one out to drop it into any app, click to open.
-    Flickable {
-        id: shotsView
-        visible: root.tab === 2
+    Row {
+        visible: root.tab === 2 && root.viewing === ""
         x: 14
         y: 100
+        spacing: 8
+        DsChip { width: 84; height: 28; label: "REGION"; onClicked: if (root.popupController) root.popupController.takeScreenshot(true) }
+        DsChip { width: 84; height: 28; label: "SCREEN"; onClicked: if (root.popupController) root.popupController.takeScreenshot(false) }
+    }
+    Flickable {
+        id: shotsView
+        visible: root.tab === 2 && root.viewing === ""
+        x: 14
+        y: 138
         width: parent.width - 28
-        height: parent.height - 100 - 70
+        height: parent.height - 138 - 70
         contentHeight: shotsGrid.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -178,7 +201,7 @@ Item {
                             anchors.fill: parent
                             drag.target: card
                             cursorShape: Qt.OpenHandCursor
-                            onClicked: Qt.openUrlExternally(shot.modelData.url)
+                            onClicked: { root.confirmDelete = false; root.viewing = shot.modelData.url }
                             onReleased: { card.x = 0; card.y = 0 }
                         }
                     }
@@ -188,10 +211,55 @@ Item {
         Text {
             anchors.centerIn: parent
             visible: root.shots.length === 0
-            text: "NO SCREENSHOTS YET"
+            text: "NO SCREENSHOTS YET · USE REGION OR SCREEN"
             color: DsTheme.inkFaint
             font.pixelSize: DsTheme.textSmall
             font.letterSpacing: 2
+        }
+    }
+
+    // The viewer: one screenshot large, with the actions that matter.
+    Item {
+        id: viewer
+        visible: root.tab === 2 && root.viewing !== ""
+        x: 14
+        y: 100
+        width: parent.width - 28
+        height: parent.height - 100 - 70
+        Rectangle {
+            width: parent.width
+            height: parent.height - 40
+            radius: 10
+            color: DsTheme.surface2
+            clip: true
+            Image {
+                anchors.fill: parent
+                anchors.margins: 6
+                source: root.viewing
+                asynchronous: true
+                fillMode: Image.PreserveAspectFit
+                sourceSize: Qt.size(1280, 800)
+            }
+        }
+        Row {
+            y: parent.height - 30
+            spacing: 8
+            DsChip { width: 64; height: 28; label: "BACK"; onClicked: { root.viewing = ""; root.confirmDelete = false } }
+            DsChip { width: 64; height: 28; label: "COPY"; onClicked: if (root.tools) root.tools.copyScreenshot(root.viewing) }
+            DsChip { width: 64; height: 28; label: "OPEN"; onClicked: Qt.openUrlExternally(root.viewing) }
+            DsChip {
+                width: 84; height: 28
+                label: root.confirmDelete ? "SURE?" : "DELETE"
+                selected: root.confirmDelete
+                onClicked: {
+                    if (!root.confirmDelete) { root.confirmDelete = true; return }
+                    if (root.tools && root.tools.deleteScreenshot(root.viewing)) {
+                        root.viewing = ""
+                        root.shots = root.tools.screenshots(30)
+                    }
+                    root.confirmDelete = false
+                }
+            }
         }
     }
 

@@ -101,7 +101,7 @@ Item {
                 width: 84
                 height: 84
                 scale: picked ? 1.06 : 1
-                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                Behavior on scale { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutCubic } }
 
                 Rectangle {
                     anchors.fill: parent
@@ -109,7 +109,7 @@ Item {
                     color: tile.asking ? DsTheme.accent : tile.picked ? DsTheme.ink : DsTheme.surface2
                     border.width: 1
                     border.color: tile.picked ? "transparent" : DsTheme.outline
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    Behavior on color { ColorAnimation { duration: DsTheme.motionMedium } }
                 }
                 DsIcon {
                     anchors.centerIn: parent
@@ -138,7 +138,7 @@ Item {
         height: 26
         radius: 13
         color: root.armed !== "" ? DsTheme.accent : DsTheme.ink
-        Behavior on width { NumberAnimation { duration: 120 } }
+        Behavior on width { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutCubic } }
         Text {
             id: pickedLabel
             anchors.centerIn: parent

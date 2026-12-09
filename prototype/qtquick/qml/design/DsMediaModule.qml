@@ -95,7 +95,7 @@ Item {
                     width: 36; height: 36; radius: 18
                     color: DsTheme.accent
                     scale: playArea.pressed ? 0.92 : 1
-                    Behavior on scale { NumberAnimation { duration: 90 } }
+                    Behavior on scale { NumberAnimation { duration: DsTheme.motionFast; easing.type: Easing.OutCubic } }
                     DsIcon { anchors.centerIn: parent; size: 16; name: root.m.playing ? "pause" : "play"; color: DsTheme.accentInk }
                     MouseArea { id: playArea; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.mpris.playPause() }
                 }

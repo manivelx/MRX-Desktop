@@ -115,6 +115,18 @@ See [Feature status](docs/FEATURE_STATUS.md), [Phase 1 status](docs/PHASE-1-STAT
 
 **Design principle:** Rust is the source of truth for window state and window-management policy. QML presents state and sends supported actions through the MRX API. It must not silently issue compositor-specific commands that MRX does not implement.
 
+### Built-in compositor (optional, off by default)
+
+The window manager contains an optional XRender compositor (`crates/mrx-wm/src/compositor.rs`) that draws the horizontal workspace-slide animation. **Picom stays the default and the fallback.**
+
+- Off unless you choose it: `mrxctl set compositor.backend '"mrx"'`, then log out and in. (`MRX_COMPOSITOR=mrx` does the same for one test session.) Back to Picom: `mrxctl set compositor.backend '"picom"'`.
+- When it is active the session does not start Picom. If it cannot start, or stops with an error, Picom is started instead.
+- It runs on its own thread and X connection, repaints only damaged areas into a back buffer, draws nothing while the screen is idle, hands a full-screen opaque window back to the X server, and paces frames with the Present extension when available.
+- The slide uses `animation.workspace_duration_ms` (default 280 ms) and turns off with `animation.enabled = false`. Bars and docks stay still. Switching again mid-slide continues from where the windows are.
+- Not in this version: shadows, fades, blur, rounded corners. These are in the Picom config today.
+- Verified only on Xvfb (software): `tests/wm-compositor-slide.sh`. Frame times, tearing, vsync and CPU/GPU cost on the GT 740 / NVIDIA 470 are **unmeasured**; test it on the real machine before relying on it.
+- The WM now sleeps until X or an IPC request wakes it, instead of polling every 8 ms (Xvfb, 3 windows: about 135 to 20 wakeups per second).
+
 ### Independent compositor safety
 
 `mrx-compositor` is a separate X11 process; it is not launched automatically by the MRX session or installer. It claims `_NET_WM_CM_Sn`, refuses to start when another compositor owns the selection, and uses XComposite manual redirection plus XDamage/XRender. The current renderer is an initial XRender baseline, not the planned GLX-accelerated production renderer. Do not run it alongside Picom or another compositor. Test it in Xvfb first; it does not modify the user's Picom configuration.
@@ -230,6 +242,7 @@ bash ./tests/installer-sandbox.sh
 bash ./tests/xvfb-server-check.sh
 bash ./tests/xvfb-smoke.sh
 bash ./tests/compositor-xvfb-smoke.sh
+bash ./tests/wm-compositor-slide.sh
 ```
 
 The compiled-WM integration suite exercises virtual RandR monitors, monitor-local workspaces, simultaneous top/vertical docks, dock-removal workarea restoration, ICCCM urgency, transient/modal dialogs, client lifecycle, IPC subscriptions and supervisor recovery. CI runs it on both Xvfb and nested Xephyr; mixed-resolution dock geometry also has unit coverage.

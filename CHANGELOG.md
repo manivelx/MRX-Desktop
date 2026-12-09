@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (claude/ui-foundation)
+
+- WM: sleeps on X and IPC wakeups instead of an 8 ms poll.
+- Optional built-in XRender compositor with horizontal workspace slide (`compositor.backend`, default `picom`); Picom remains the default and the fallback. Xvfb-tested only.
+- Essential page: screenshots list follows the folder live, in-panel viewer (copy, open, delete), region/screen buttons, OCR text saved as a note, notices when maim, tesseract, xclip or ffmpeg are missing, popups hidden before a capture. Fixed a screenshot filename bug (`%3N` was replaced by Qt's `arg`).
+- Hover cards: readings redesigned (name, bar, detail per reading, hovered one lit, animated bars).
+- Animations: hardcoded durations in toggles, session and radar now follow the Animations setting; bounce easing replaced.
+
 ## 0.1.0-alpha.11
 
 - Publish `_NET_CLIENT_LIST_STACKING` using the X server's bottom-to-top root-child order, while retaining a separate MRX client map-order list for `_NET_CLIENT_LIST`.

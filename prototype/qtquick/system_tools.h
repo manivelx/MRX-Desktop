@@ -15,6 +15,8 @@
 #include <QSaveFile>
 #include "window_icons.h"
 #include <QDateTime>
+#include <QFileSystemWatcher>
+#include <QUrl>
 #include <QRegularExpression>
 #include <QStorageInfo>
 #include <QSysInfo>
@@ -156,8 +158,46 @@ public:
     // Cheap check of what is connected right now (Bluetooth devices and the Wi-Fi
     // network). The panels call it often so a link made elsewhere shows up at once.
     // The newest screenshots in ~/Pictures/Screenshots, as file URLs.
-    Q_INVOKABLE QVariantList screenshots(int limit = 30) const {
-        const QDir dir(QDir::homePath() + QStringLiteral("/Pictures/Screenshots"));
+    static QString screenshotDir() { return QDir::homePath() + QStringLiteral("/Pictures/Screenshots"); }
+    // The Essential page lists the folder live: it is watched from the first listing on.
+    void watchScreenshots() {
+        if (shotWatcher_)
+            return;
+        QDir().mkpath(screenshotDir());
+        shotWatcher_ = new QFileSystemWatcher(this);
+        shotWatcher_->addPath(screenshotDir());
+        // Files appear a moment before they are complete; wait for the burst to end.
+        auto *settle = new QTimer(this);
+        settle->setSingleShot(true);
+        settle->setInterval(300);
+        connect(settle, &QTimer::timeout, this, &SystemTools::screenshotsChanged);
+        connect(shotWatcher_, &QFileSystemWatcher::directoryChanged, settle, qOverload<>(&QTimer::start));
+    }
+    // Only files inside the screenshots folder can be touched from the UI.
+    static QString shotPath(const QString &url) {
+        const QString path = QUrl(url).toLocalFile();
+        const QFileInfo info(path);
+        const QString dir = QFileInfo(screenshotDir()).canonicalFilePath();
+        return (!dir.isEmpty() && info.exists() && info.canonicalPath() == dir) ? info.canonicalFilePath() : QString();
+    }
+    Q_INVOKABLE bool deleteScreenshot(const QString &url) {
+        const QString path = shotPath(url);
+        const bool ok = !path.isEmpty() && QFile::remove(path);
+        return ok;
+    }
+    Q_INVOKABLE void copyScreenshot(const QString &url) {
+        const QString path = shotPath(url);
+        if (path.isEmpty())
+            return;
+        QProcess::startDetached(QStringLiteral("sh"),
+                                {QStringLiteral("-c"),
+                                 QStringLiteral("command -v xclip >/dev/null && xclip -selection clipboard -t image/png -i \"$1\" "
+                                                "|| notify-send -a MRX 'Copy needs xclip' 'sudo pacman -S xclip' 2>/dev/null"),
+                                 QStringLiteral("sh"), path});
+    }
+    Q_INVOKABLE QVariantList screenshots(int limit = 30) {
+        watchScreenshots();
+        const QDir dir(screenshotDir());
         QVariantList out;
         const QFileInfoList files = dir.entryInfoList({QStringLiteral("*.png"), QStringLiteral("*.jpg")},
                                                       QDir::Files, QDir::Time);
@@ -534,15 +574,22 @@ public:
             recorder_->closeWriteChannel();
             return;
         }
-        if (QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty())
+        if (QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty()) {
+            QProcess::startDetached(QStringLiteral("notify-send"), {QStringLiteral("-a"), QStringLiteral("MRX"),
+                QStringLiteral("Recording needs ffmpeg"), QStringLiteral("sudo pacman -S ffmpeg")});
             return;
+        }
         const QString dir = QDir::homePath() + QStringLiteral("/Videos");
         QDir().mkpath(dir);
         const QString file = dir + QStringLiteral("/mrx-") +
                              QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")) + QStringLiteral(".mkv");
         delete recorder_;
         recorder_ = new QProcess(this);
-        connect(recorder_, &QProcess::finished, this, [this] { setQuick(QStringLiteral("recording"), false); });
+        connect(recorder_, &QProcess::finished, this, [this, file] {
+            setQuick(QStringLiteral("recording"), false);
+            QProcess::startDetached(QStringLiteral("notify-send"), {QStringLiteral("-a"), QStringLiteral("MRX"),
+                QStringLiteral("Recording saved"), file});
+        });
         recorder_->start(QStringLiteral("ffmpeg"), {QStringLiteral("-loglevel"), QStringLiteral("error"),
             QStringLiteral("-f"), QStringLiteral("x11grab"), QStringLiteral("-framerate"), QStringLiteral("30"),
             QStringLiteral("-i"), qEnvironmentVariable("DISPLAY", QStringLiteral(":0")),
@@ -691,19 +738,32 @@ public:
     }
 
     // Drag a region, read its text with tesseract and put it on the clipboard.
+    // Select a region, read its text and copy it. The text is also handed to the
+    // Essential Space (ocrFinished) so it is kept there as a note.
     Q_INVOKABLE void runOcr() {
         static const char script[] =
-            "f=$(mktemp --suffix=.png) || exit 1\n"
-            "maim -s \"$f\" || { rm -f \"$f\"; exit 0; }\n"
+            "for tool in maim tesseract xclip; do\n"
+            "  command -v \"$tool\" >/dev/null || { notify-send -a MRX 'OCR needs maim, tesseract and xclip' \"Missing: $tool\" 2>/dev/null; exit 0; }\n"
+            "done\n"
+            "f=$(mktemp --suffix=.png) || exit 0\n"
+            "maim -s \"$f\" 2>/dev/null || { rm -f \"$f\"; exit 0; }\n"
             "text=$(tesseract \"$f\" - 2>/dev/null)\n"
             "rm -f \"$f\"\n"
             "if [ -n \"$text\" ]; then\n"
             "  printf %s \"$text\" | xclip -selection clipboard\n"
-            "  notify-send 'Text copied' \"$(printf %s \"$text\" | head -c 120)\"\n"
+            "  notify-send -a MRX 'Text copied and saved to Essential Space' \"$(printf %s \"$text\" | head -c 120)\" 2>/dev/null\n"
+            "  printf %s \"$text\"\n"
             "else\n"
-            "  notify-send 'No text found'\n"
+            "  notify-send -a MRX 'No text found' 2>/dev/null\n"
             "fi\n";
-        QProcess::startDetached(QStringLiteral("sh"), {QStringLiteral("-c"), QString::fromLatin1(script)});
+        auto *process = new QProcess(this);
+        connect(process, &QProcess::finished, this, [this, process] {
+            const QString text = QString::fromUtf8(process->readAllStandardOutput()).trimmed();
+            process->deleteLater();
+            if (!text.isEmpty())
+                emit ocrFinished(text);
+        });
+        process->start(QStringLiteral("sh"), {QStringLiteral("-c"), QString::fromLatin1(script)});
     }
 
     // One short fetch; the rail asks at most every half hour. Nothing is sent
@@ -757,6 +817,8 @@ public:
     }
 
 signals:
+    void screenshotsChanged();
+    void ocrFinished(const QString &text);
     void weatherChanged();
     void processesChanged();
     void metricsChanged();
@@ -770,6 +832,7 @@ signals:
     void updateChanged();
 
 private:
+    QFileSystemWatcher *shotWatcher_ = nullptr;
     static QString nightTool() {
         for (const char *name : {"redshift", "gammastep"}) {
             const QString found = QStandardPaths::findExecutable(QString::fromLatin1(name));

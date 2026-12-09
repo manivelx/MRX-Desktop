@@ -4,6 +4,10 @@
 
 The repository contains an independent mrx-compositor process with an initial XRender composition backend. Its rendering/lifecycle Xvfb smoke passed both Arch and Rust jobs in [CI #1247](https://github.com/manivelx/MRX-Desktop/actions/runs/47283196218) on commit `db96c892eb3763c70309e3d1630bb74f398b8f5f`. This is a functioning software-server baseline, not a production-complete or hardware-accepted compositor.
 
+## Built-in compositor in mrx-wm
+
+Since alpha.12 the WM can run an XRender compositor in-process (`crates/mrx-wm/src/compositor.rs`), selected with `compositor.backend = "mrx"`. It is separate from the standalone `mrx-compositor` below and is off by default. Verified on Xvfb only (`tests/wm-compositor-slide.sh`); hardware acceptance on the GT 740 / NVIDIA 470 is pending. Details are in the README.
+
 ## Ownership and conflict safety
 
 - The compositor claims the screen-specific _NET_WM_CM_Sn selection and verifies ownership before redirecting any root subwindows.

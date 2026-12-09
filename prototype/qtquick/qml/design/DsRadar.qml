@@ -56,7 +56,7 @@ Item {
         anchors.fill: parent
         visible: root.running
         opacity: root.running ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutCubic } }
         Canvas {
             anchors.fill: parent
             onPaint: {
@@ -106,7 +106,7 @@ Item {
             height: 14
             scale: 0
             Component.onCompleted: scale = 1
-            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+            Behavior on scale { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutCubic } }
 
             Rectangle {
                 id: ping
@@ -174,7 +174,7 @@ Item {
         color: root.joined ? DsTheme.accent : DsTheme.surface2
         border.width: 1
         border.color: root.joined ? DsTheme.accent : DsTheme.outline
-        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on width { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor

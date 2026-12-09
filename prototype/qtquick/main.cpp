@@ -622,7 +622,7 @@ public:
         // Picks whichever capture tool exists; says so on screen when none does.
         const QString script = QStringLiteral(
             "dir=\"$HOME/Pictures/Screenshots\"; mkdir -p \"$dir\"; "
-            "file=\"$dir/mrx-$(date +%s%3N).png\"; sleep 0.25; "
+            "file=\"$dir/mrx-$(date +%s%N | cut -c1-13).png\"; sleep %4; "
             "if command -v maim >/dev/null; then maim %1 \"$file\"; "
             "elif command -v scrot >/dev/null; then scrot %2 \"$file\"; "
             "elif command -v import >/dev/null; then import %3 \"$file\"; "
@@ -631,7 +631,12 @@ public:
             "notify-send -a MRX 'Screenshot saved' \"$file\" 2>/dev/null; fi; true")
                                    .arg(region ? QStringLiteral("--select") : QString(),
                                         region ? QStringLiteral("--select") : QString(),
-                                        region ? QString() : QStringLiteral("-window root"));
+                                        region ? QString() : QStringLiteral("-window root"))
+                                   // Time to move the pointer off an edge panel before a full-screen shot.
+                                   .arg(region ? QStringLiteral("0.3") : QStringLiteral("0.8"));
+        // Never photograph our own popup.
+        if (popup_->isVisible())
+            popup_->dismiss("screenshot");
         QProcess::startDetached(QStringLiteral("sh"), {QStringLiteral("-c"), script});
     }
 
@@ -644,7 +649,7 @@ public:
             popup_->rootObject()->setProperty("statKind", kind);
         const bool resource = kind == QLatin1String("cpu") || kind == QLatin1String("memory") ||
                               kind == QLatin1String("gpu") || kind == QLatin1String("disk");
-        showPage(monitorName, QStringLiteral("stat"), QSize(300, resource ? 268 : 126), true);
+        showPage(monitorName, QStringLiteral("stat"), QSize(300, !resource ? 126 : (kind == QLatin1String("cpu") || kind == QLatin1String("memory")) ? 332 : 268), true);
     }
     Q_INVOKABLE void hideHover() {
         if (popup_->isVisible() && popup_->rootObject() &&

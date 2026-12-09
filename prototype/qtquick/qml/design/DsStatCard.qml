@@ -105,52 +105,68 @@ Item {
         font.family: DsTheme.sansFamily
         font.pixelSize: DsTheme.textSmall
     }
+    // All four readings, one block each: name and value on the first line, a bar, and the
+    // detail under it. The reading that was hovered is lit; the others stay quiet.
     Column {
         visible: root.resource
         x: 20
         y: root.graph ? 152 : 92
         width: parent.width - 40
-        spacing: 7
+        spacing: 6
         Repeater {
             model: [
-                { name: "CPU", value: root.sys.cpu_percent !== undefined ? root.sys.cpu_percent : -1, extra: root.tools && root.tools.metrics.cpuTemp > 0 ? root.tools.metrics.cpuTemp + "°C" : "" },
-                { name: "RAM", value: root.sys.memory_percent !== undefined ? root.sys.memory_percent : -1, extra: "" },
-                { name: root.tools && root.tools.metrics.vram !== undefined ? "VRAM" : "GPU", value: root.gpuValue, extra: (root.tools && root.tools.metrics.vramUsedMb > 0 ? Math.round(root.tools.metrics.vramUsedMb) + "/" + Math.round(root.tools.metrics.vramTotalMb) + "M  " : "") + (root.tools && root.tools.metrics.gpuTemp > 0 ? root.tools.metrics.gpuTemp + "°C" : "") },
-                { name: "SSD", value: root.diskValue, extra: root.tools && root.tools.metrics.diskFreeGb >= 0 ? root.tools.metrics.diskFreeGb + "G free of " + root.tools.metrics.diskTotalGb + "G" : "" }
+                { key: "cpu", name: "CPU", value: root.sys.cpu_percent !== undefined ? root.sys.cpu_percent : -1,
+                  extra: root.tools && root.tools.metrics.cpuTemp > 0 ? root.tools.metrics.cpuTemp + "°C" : "" },
+                { key: "memory", name: "RAM", value: root.sys.memory_percent !== undefined ? root.sys.memory_percent : -1, extra: "" },
+                { key: "gpu", name: root.tools && root.tools.metrics.vram !== undefined ? "VRAM" : "GPU", value: root.gpuValue,
+                  extra: (root.tools && root.tools.metrics.vramUsedMb > 0 ? Math.round(root.tools.metrics.vramUsedMb) + " / " + Math.round(root.tools.metrics.vramTotalMb) + " MB" : "")
+                         + (root.tools && root.tools.metrics.gpuTemp > 0 ? "   " + root.tools.metrics.gpuTemp + "°C" : "") },
+                { key: "disk", name: "SSD", value: root.diskValue,
+                  extra: root.tools && root.tools.metrics.diskFreeGb >= 0 ? root.tools.metrics.diskFreeGb + " GB free of " + root.tools.metrics.diskTotalGb + " GB" : "" }
             ]
             delegate: Item {
                 id: row
                 required property var modelData
+                readonly property bool lit: row.modelData.key === root.kind
                 width: parent.width
-                height: 14
+                height: 34
+                opacity: lit ? 1.0 : 0.72
+                Behavior on opacity { NumberAnimation { duration: DsTheme.motionMedium } }
                 Text {
                     text: row.modelData.name
-                    color: DsTheme.inkDim
+                    color: row.lit ? DsTheme.ink : DsTheme.inkDim
                     font.family: DsTheme.monoFamily
                     font.pixelSize: 10
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Rectangle {
-                    x: 40
-                    width: parent.width - 40 - 74
-                    height: 4
-                    radius: 2
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Qt.alpha(DsTheme.ink, 0.12)
-                    Rectangle {
-                        width: parent.width * Math.max(0, row.modelData.value) / 100
-                        height: parent.height
-                        radius: 2
-                        color: row.modelData.value >= 90 ? DsTheme.accent : DsTheme.ink
-                    }
+                    font.letterSpacing: 1.6
                 }
                 Text {
                     anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.value >= 0 ? row.modelData.value + "%" + (row.modelData.extra ? "  " + row.modelData.extra : "") : "-"
+                    text: row.modelData.value >= 0 ? row.modelData.value + "%" : "-"
                     color: DsTheme.ink
                     font.family: DsTheme.monoFamily
-                    font.pixelSize: 10
+                    font.pixelSize: 11
+                }
+                Rectangle {
+                    y: 16
+                    width: parent.width
+                    height: 3
+                    radius: 1.5
+                    color: Qt.alpha(DsTheme.ink, 0.12)
+                    Rectangle {
+                        width: parent.width * Math.max(0, Math.min(100, row.modelData.value)) / 100
+                        height: parent.height
+                        radius: 1.5
+                        color: row.modelData.value >= 90 ? DsTheme.accent : DsTheme.ink
+                        Behavior on width { NumberAnimation { duration: DsTheme.motionSlow; easing.type: Easing.OutCubic } }
+                    }
+                }
+                Text {
+                    y: 21
+                    visible: row.modelData.extra !== ""
+                    text: row.modelData.extra
+                    color: DsTheme.inkFaint
+                    font.family: DsTheme.monoFamily
+                    font.pixelSize: 9
                 }
             }
         }

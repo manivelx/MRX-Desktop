@@ -12,6 +12,14 @@ Rectangle {
     property bool failed: false
     color: "#050505"
     focus: true
+    // The lock eases in, and out again when the password is accepted.
+    opacity: 0
+    NumberAnimation on opacity { id: fadeIn; running: false; to: 1; duration: 380; easing.type: Easing.OutCubic }
+    NumberAnimation { id: fadeOut; target: root; property: "opacity"; to: 0; duration: 360; easing.type: Easing.InCubic }
+    Connections {
+        target: locker
+        function onUnlocked() { fadeIn.stop(); fadeOut.start() }
+    }
 
     Image {
         anchors.fill: parent
@@ -145,5 +153,5 @@ Rectangle {
             event.accepted = true
         }
     }
-    Component.onCompleted: forceActiveFocus()
+    Component.onCompleted: { forceActiveFocus(); fadeIn.start() }
 }

@@ -75,6 +75,7 @@ public:
 signals:
     void busyChanged();
     void rejected();
+    void unlocked(); // the screen fades out before the process exits
 
 private:
     void finished(bool ok) {
@@ -86,7 +87,8 @@ private:
         }
         // Remove the marker first: from here a clean exit must not be restarted.
         QFile::remove(marker_);
-        QCoreApplication::quit();
+        emit unlocked();
+        QTimer::singleShot(420, qApp, &QCoreApplication::quit);
     }
 
     QString marker_;

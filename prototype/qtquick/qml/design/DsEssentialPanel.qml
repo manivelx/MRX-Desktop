@@ -15,8 +15,9 @@ Item {
     property string buildNote: ""
     property bool showSetup: false
     readonly property int contentTop: tab === 1 ? 138 : 100
-    onTabChanged: { viewing = ""; if (tab === 2 && tools) shots = tools.screenshots(30) }
-    property int tab: 0        // 0 space, 1 apps, 2 shots, 3 ai
+    onTabChanged: { viewing = ""; if (tab === 0 && tools) shots = tools.screenshots(30) }
+    Component.onCompleted: if (tools) shots = tools.screenshots(30)
+    property int tab: 0        // 0 space (notes and screenshots together), 1 apps, 3 ai
     property int appsTab: 0    // 0 yours, 1 build, 2 presets
     property int expandedId: 0
     property string viewing: ""       // url of the screenshot open in the viewer
@@ -48,13 +49,13 @@ Item {
         x: 14
         y: 20
         pitch: 2.6
-        text: root.tab === 0 ? "ESSENTIAL SPACE" : (root.tab === 2 ? "SCREENSHOTS" : (root.tab === 3 ? "ASSISTANT" : "ESSENTIAL APPS"))
+        text: root.tab === 0 ? "ESSENTIAL SPACE" : (root.tab === 3 ? "ASSISTANT" : "ESSENTIAL APPS")
     }
     Text {
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 24
-        text: root.tab === 0 ? root.store.notes.length + " SAVED" : (root.tab === 2 ? root.shots.length + " SHOTS" : (root.tab === 3 ? (root.ai && root.ai.configured ? root.ai.model.toUpperCase() : "NOT SET UP") : root.store.apps.length + " BUILT"))
+        text: root.tab === 0 ? (root.store.notes.length + root.shots.length) + " SAVED" : (root.tab === 3 ? (root.ai && root.ai.configured ? root.ai.model.toUpperCase() : "NOT SET UP") : root.store.apps.length + " BUILT")
         color: DsTheme.inkDim
         font.pixelSize: DsTheme.textMicro
         font.letterSpacing: 1.6
@@ -76,10 +77,6 @@ Item {
             width: 84; height: 30; label: "APPS"; selected: root.tab === 1
             onClicked: { root.tab = 1; input.text = "" }
         }
-        DsChip {
-            width: 84; height: 30; label: "SHOTS"; selected: root.tab === 2
-            onClicked: { root.tab = 2; input.text = "" }
-        }
     }
     Row {
         visible: root.tab === 1
@@ -94,23 +91,51 @@ Item {
     // SPACE: captured thoughts, newest first; typing in the box filters them.
     ListView {
         id: notesList
-        visible: root.tab === 0
+        visible: root.tab === 0 && root.viewing === ""
         x: 14
         y: 100
         width: parent.width - 28
         height: parent.height - 100 - 70 - 132
         clip: true
         spacing: 6
-        model: { root.store.notes; return root.store.searchNotes(input.text) }
+        // Notes and screenshots in one feed, newest first. Typing filters the notes; a screenshot
+        // stays unless the text is something else than part of the word "screenshot".
+        model: {
+            root.store.notes
+            const q = input.text.trim().toLowerCase()
+            const items = root.store.searchNotes(input.text).map(n => ({ kind: "note", id: n.id, text: n.text, created: n.created }))
+            if (q === "" || "screenshot".indexOf(q) >= 0)
+                root.shots.forEach(x => items.push({ kind: "shot", id: 0, url: x.url, name: x.name, created: x.modified }))
+            items.sort((a, b) => b.created - a.created)
+            return items
+        }
         delegate: Rectangle {
             id: noteRow
             required property var modelData
             width: notesList.width
-            height: noteText.implicitHeight + 34
+            readonly property bool isShot: modelData.kind === "shot"
+            height: isShot ? 132 : noteText.implicitHeight + 34
             radius: DsTheme.radiusChip
             color: DsTheme.surface2
+            Image {
+                visible: noteRow.isShot
+                anchors.fill: parent
+                anchors.margins: 6
+                anchors.bottomMargin: 24
+                source: noteRow.isShot ? noteRow.modelData.url : ""
+                asynchronous: true
+                fillMode: Image.PreserveAspectCrop
+                sourceSize: Qt.size(640, 360)
+            }
+            MouseArea {
+                visible: noteRow.isShot
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: { root.confirmDelete = false; root.viewing = noteRow.modelData.url }
+            }
             Text {
                 id: noteText
+                visible: !noteRow.isShot
                 x: 14
                 y: 10
                 width: parent.width - 56
@@ -123,12 +148,13 @@ Item {
             Text {
                 x: 14
                 y: parent.height - 18
-                text: Qt.formatDateTime(new Date(noteRow.modelData.created * 1000), "d MMM  HH:mm").toUpperCase()
+                text: (noteRow.isShot ? "SCREENSHOT  ·  " : "") + Qt.formatDateTime(new Date(noteRow.modelData.created * 1000), "d MMM  HH:mm").toUpperCase()
                 color: DsTheme.inkFaint
                 font.pixelSize: DsTheme.textMicro
                 font.letterSpacing: 1.2
             }
             DsChip {
+                visible: !noteRow.isShot
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 y: 10
@@ -148,80 +174,10 @@ Item {
         }
     }
 
-    // SHOTS: recent screenshots. Drag one out to drop it into any app, click to open.
-    Row {
-        visible: root.tab === 2 && root.viewing === ""
-        x: 14
-        y: 100
-        spacing: 8
-        DsChip { width: 84; height: 28; label: "REGION"; onClicked: if (root.popupController) root.popupController.takeScreenshot(true) }
-        DsChip { width: 84; height: 28; label: "SCREEN"; onClicked: if (root.popupController) root.popupController.takeScreenshot(false) }
-    }
-    Flickable {
-        id: shotsView
-        visible: root.tab === 2 && root.viewing === ""
-        x: 14
-        y: 138
-        width: parent.width - 28
-        height: parent.height - 138 - 70
-        contentHeight: shotsGrid.height
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        Grid {
-            id: shotsGrid
-            columns: 3
-            spacing: 8
-            Repeater {
-                model: root.shots
-                delegate: Item {
-                    id: shot
-                    required property var modelData
-                    width: (shotsView.width - 16) / 3
-                    height: width * 0.66
-                    Rectangle {
-                        id: card
-                        width: shot.width
-                        height: shot.height
-                        radius: 10
-                        color: DsTheme.surface2
-                        clip: true
-                        Drag.active: shotMouse.drag.active
-                        Drag.dragType: Drag.Automatic
-                        Drag.supportedActions: Qt.CopyAction
-                        Drag.mimeData: ({ "text/uri-list": shot.modelData.url })
-                        Image {
-                            anchors.fill: parent
-                            source: shot.modelData.url
-                            asynchronous: true
-                            fillMode: Image.PreserveAspectCrop
-                            sourceSize: Qt.size(240, 160)
-                        }
-                        MouseArea {
-                            id: shotMouse
-                            anchors.fill: parent
-                            drag.target: card
-                            cursorShape: Qt.OpenHandCursor
-                            onClicked: { root.confirmDelete = false; root.viewing = shot.modelData.url }
-                            onReleased: { card.x = 0; card.y = 0 }
-                        }
-                    }
-                }
-            }
-        }
-        Text {
-            anchors.centerIn: parent
-            visible: root.shots.length === 0
-            text: "NO SCREENSHOTS YET · USE REGION OR SCREEN"
-            color: DsTheme.inkFaint
-            font.pixelSize: DsTheme.textSmall
-            font.letterSpacing: 2
-        }
-    }
-
     // The viewer: one screenshot large, with the actions that matter.
     Item {
         id: viewer
-        visible: root.tab === 2 && root.viewing !== ""
+        visible: root.tab === 0 && root.viewing !== ""
         x: 14
         y: 100
         width: parent.width - 28
@@ -588,7 +544,10 @@ Item {
             Row {
                 spacing: 8
                 Repeater {
-                    model: [{ id: "ollama", name: "OLLAMA (LOCAL)" }, { id: "openai", name: "OPENAI-STYLE" }, { id: "anthropic", name: "ANTHROPIC" }]
+                    // Local only, as chosen. A cloud provider shows up only if one was set up before.
+                    model: root.ai && root.ai.provider !== "ollama"
+                           ? [{ id: "ollama", name: "LOCAL" }, { id: "openai", name: "OPENAI-STYLE" }, { id: "anthropic", name: "ANTHROPIC" }]
+                           : [{ id: "ollama", name: "LOCAL" }]
                     delegate: DsChip {
                         required property var modelData
                         width: 112; height: 28; label: modelData.name
@@ -602,7 +561,7 @@ Item {
                     }
                 }
             }
-            Field { id: modelField; hint: "Model, e.g. llama3.2 or gpt-4o-mini"; text: root.ai ? root.ai.model : "" }
+            Field { id: modelField; hint: root.ai && root.ai.provider !== "ollama" ? "Model, e.g. gpt-4o-mini" : "Model on this computer, e.g. llama3.2"; text: root.ai ? root.ai.model : "" }
             Flow {
                 visible: aiView.provider === "ollama" && root.ai && root.ai.localModels.length > 0
                 width: parent.width

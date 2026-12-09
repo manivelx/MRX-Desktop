@@ -29,7 +29,8 @@ Item {
         { id: "notes", title: "N O T E S" },
         { id: "system", title: "S Y S T E M" }
     ]
-    readonly property int railHeight: 10 * 2 + modules.length * 38 + (modules.length - 1) * 6
+    // pin (38) + divider (9) in front of the tabs, 6 between each
+    readonly property int railHeight: 10 * 2 + 38 + 6 + 9 + 6 + modules.length * 38 + (modules.length - 1) * 6
     // What the edge window should measure while this is showing: every tab is exactly as tall as the tab list.
     readonly property int wantedHeight: railHeight
     readonly property int wantedWidth: expanded ? 380 : railW
@@ -70,37 +71,6 @@ Item {
             color: DsTheme.inkDim
             font.pixelSize: DsTheme.textMicro
             font.letterSpacing: 1
-        }
-
-        // Pin, the ring at the top corner like the reference: lit red and filled when the panel is kept open.
-        Rectangle {
-            id: pinButton
-            x: area.width - width - 12
-            y: 8
-            width: 24
-            height: 24
-            radius: 12
-            color: root.pinned ? DsTheme.accent : (pinArea.containsMouse ? DsTheme.surface3 : "transparent")
-            border.width: 1.5
-            border.color: root.pinned || pinArea.containsMouse ? DsTheme.accent : DsTheme.inkFaint
-            Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
-            Accessible.role: Accessible.Button
-            Accessible.name: root.pinned ? "Unpin panel" : "Pin panel"
-            Rectangle {
-                anchors.centerIn: parent
-                width: root.pinned ? 6 : 8
-                height: width
-                radius: width / 2
-                color: root.pinned ? DsTheme.accentInk : DsTheme.accent
-                Behavior on width { NumberAnimation { duration: DsTheme.motionFast; easing.type: Easing.OutBack } }
-            }
-            MouseArea {
-                id: pinArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.setPinned(!root.pinned)
-            }
         }
 
         // NOW PLAYING: its own design, see DsMediaModule.
@@ -314,13 +284,47 @@ Item {
         x: root.width - root.railW + (root.railW - 38) / 2
         y: 10
         spacing: 6
+        // Pin: keeps the panel open when the pointer leaves. It belongs to the options column,
+        // with a divider between it and the tabs.
+        Rectangle {
+            id: pinButton
+            width: 38
+            height: 38
+            radius: 19
+            color: root.pinned ? DsTheme.accent : (pinArea.containsMouse ? DsTheme.surface3 : "transparent")
+            border.width: 1
+            border.color: root.pinned ? DsTheme.accent : (pinArea.containsMouse ? DsTheme.accent : DsTheme.outline)
+            Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
+            Accessible.role: Accessible.Button
+            Accessible.name: root.pinned ? "Unpin panel" : "Pin panel"
+            DsIcon {
+                anchors.centerIn: parent
+                size: 17
+                name: "pin"
+                rotation: root.pinned ? 0 : 35
+                color: root.pinned ? DsTheme.accentInk : (pinArea.containsMouse ? DsTheme.accent : DsTheme.inkDim)
+                Behavior on rotation { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutCubic } }
+            }
+            MouseArea {
+                id: pinArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.setPinned(!root.pinned)
+            }
+        }
+        Item {
+            width: 38
+            height: 9
+            Rectangle { anchors.centerIn: parent; width: 22; height: 1; color: DsTheme.outline }
+        }
         Repeater {
             model: [
                 { icon: root.media && root.media.playing ? "pause" : "play", name: "Now playing" },
-                { icon: "sun", name: "Weather" },
+                { icon: "weather", name: "Weather" },
                 { icon: "bell", name: "Alerts" },
                 { icon: "clipboard", name: "Clipboard" },
-                { icon: "essential", name: "Notes" },
+                { icon: "note", name: "Notes" },
                 { icon: "gear", name: "System" }
             ]
             delegate: Rectangle {

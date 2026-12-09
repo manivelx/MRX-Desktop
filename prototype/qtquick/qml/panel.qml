@@ -52,8 +52,7 @@ Item {
                 if (classes.indexOf(icon) < 0 && classes.length < 3)
                     classes.push(icon)
             }
-            if (!iconMode || ws.active || classes.length > 0)
-                list.push({ id: ws.id, name: ws.name, active: ws.active, windows: ws.windows, icons: classes })
+            list.push({ id: ws.id, name: ws.name, active: ws.active, windows: ws.windows, icons: classes })
         }
         const signature = JSON.stringify(list) + iconMode
         if (signature !== wsSignature) {
@@ -171,58 +170,7 @@ Item {
 
     Island {
         x: 10
-        width: workspaces.width + 16 + (pins.width > 0 ? pins.width + 9 : 0)
-
-        // Pinned apps, as at the left of the reference bar. Click launches,
-        // right click unpins; pin from the launcher with a right click.
-        Row {
-            id: pins
-            x: 8
-            height: parent.height
-            spacing: 2
-            Repeater {
-                model: root.store ? (root.store.prefs.pinned_apps || []) : []
-                delegate: Item {
-                    id: pin
-                    required property var modelData
-                    width: 26
-                    height: pins.height
-                    Accessible.role: Accessible.Button
-                    Accessible.name: modelData.name
-                    DsAppIcon {
-                        anchors.centerIn: parent
-                        width: 18
-                        height: 18
-                        icon: pin.modelData.icon || ""
-                        fallback: pin.modelData.name || "?"
-                        scale: pinArea.containsMouse ? 1.18 : 1
-                        Behavior on scale { NumberAnimation { duration: DsTheme.motionFast; easing.type: Easing.OutBack } }
-                    }
-                    MouseArea {
-                        id: pinArea
-                        objectName: "mrxPinnedApp"
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: mouse => {
-                            if (mouse.button === Qt.RightButton)
-                                root.store.togglePin(pin.modelData.id, "", "")
-                            else
-                                root.mrxIpc.launchApplication(pin.modelData.id)
-                        }
-                    }
-                }
-            }
-        }
-        Rectangle { // thin divider between the pins and the workspaces
-            visible: pins.width > 0
-            x: pins.x + pins.width + 3
-            y: 9
-            width: 1
-            height: parent.height - 18
-            color: DsTheme.outline
-        }
+        width: workspaces.width + 16
 
         // One underline that slides; it lives outside the delegates, which are
         // recreated on every snapshot.
@@ -253,7 +201,7 @@ Item {
 
         Row {
             id: workspaces
-            x: 8 + (pins.width > 0 ? pins.width + 9 : 0)
+            x: 8
             height: parent.height
             spacing: 2
 
@@ -263,15 +211,14 @@ Item {
                 delegate: Item {
                     id: chip
                     required property var modelData
-                    readonly property bool iconMode: root.barOn("wsicons")
+                    // Apps open here show their icons; a workspace with none keeps its numeral.
+                    readonly property bool iconMode: root.barOn("wsicons") && chip.modelData.icons.length > 0
                     width: iconMode ? Math.max(24, chip.modelData.icons.length * 18 + 8)
                                     : Math.max(24, chipLabel.implicitWidth + 10)
                     height: workspaces.height
                     Accessible.role: Accessible.Button
                     Accessible.name: "Workspace " + modelData.name
 
-                    // The apps open on the workspace, as in the reference; an empty
-                    // workspace shows nothing but the underline when it is current.
                     Row {
                         anchors.centerIn: parent
                         spacing: 4
@@ -331,8 +278,18 @@ Item {
             Accessible.role: Accessible.Button
             Accessible.name: "Dashboard"
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.popupController.showRequested("control", root.monitorName)
+            // Resting the pointer here expands the control centre; leaving closes it.
+            onContainsMouseChanged: {
+                if (containsMouse) { hoverOpen.restart() } else { hoverOpen.stop(); root.popupController.hoverControl(false, root.monitorName) }
+            }
+            Timer {
+                id: hoverOpen
+                interval: 140
+                onTriggered: root.popupController.hoverControl(true, root.monitorName)
+            }
+            onClicked: { hoverOpen.stop(); root.popupController.showRequested("control", root.monitorName) }
         }
     }
 

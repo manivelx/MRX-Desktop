@@ -7,6 +7,14 @@ Rectangle {
     id: root
 
     required property url distroLogo
+    property string userName: ""
+    // "GOOD MORNING, NAME" by the hour, spaced out like the original's boot screen.
+    readonly property string greeting: {
+        const h = new Date().getHours()
+        const part = h < 5 ? "GOOD NIGHT" : h < 12 ? "GOOD MORNING" : h < 18 ? "GOOD AFTERNOON" : "GOOD EVENING"
+        const who = userName.toUpperCase()
+        return (who ? part + ", " + who : part).split("").join(" ")
+    }
     signal finished()
 
     color: "#050505"
@@ -48,6 +56,26 @@ Rectangle {
                 }
             }
         }
+        Row {
+            id: hello
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: title.bottom
+            anchors.topMargin: 76
+            spacing: 10
+            opacity: 0
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 7; height: 7; radius: 4
+                color: "#d71921"
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.greeting
+                color: "#8a8a8a"
+                font.family: DsTheme.monoFamily
+                font.pixelSize: 13
+            }
+        }
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
@@ -72,8 +100,12 @@ Rectangle {
                 easing.type: Easing.OutExpo
             }
         }
-        PauseAnimation { duration: 900 }
-        NumberAnimation { target: content; property: "opacity"; to: 0; duration: 300 }
+        NumberAnimation { target: hello; property: "opacity"; to: 1; duration: 320 }
+        PauseAnimation { duration: 800 }
+        ParallelAnimation {
+            NumberAnimation { target: content; property: "opacity"; to: 0; duration: 420; easing.type: Easing.InQuad }
+            NumberAnimation { target: title; property: "scale"; to: 1.05; duration: 420; easing.type: Easing.InQuad }
+        }
         ScriptAction { script: root.finished() }
     }
 

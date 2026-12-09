@@ -652,6 +652,44 @@ public:
             popup_->dismiss("hover-end");
     }
 
+    // The control centre opens when the pointer rests on its bar island and closes a
+    // moment after the pointer has left both the island and the panel. A click on the
+    // island while it is out keeps it open (it stops following the pointer).
+    Q_INVOKABLE void hoverControl(bool on, const QString &monitorName) {
+        triggerHeld_ = on;
+        if (!on || mode_ == "popup") // popup mode grabs the pointer; only a click opens there
+            return;
+        if (popup_->isVisible())
+            return;
+        showPage(monitorName, QStringLiteral("control"), QSize(460, lastControlHeight_), true, false);
+        if (!popup_->isVisible())
+            return;
+        hoverOpened_ = true;
+        leftMs_ = 0;
+        if (!hoverTimer_) {
+            hoverTimer_ = new QTimer(this);
+            hoverTimer_->setInterval(80);
+            connect(hoverTimer_, &QTimer::timeout, this, [this] {
+                const bool control = popup_->isVisible() && popup_->rootObject() &&
+                                     popup_->rootObject()->property("page").toString() == QLatin1String("control");
+                if (!hoverOpened_ || !control) {
+                    hoverTimer_->stop();
+                    hoverOpened_ = false;
+                    return;
+                }
+                const QPoint cursor = QCursor::pos();
+                const bool inside = popup_->geometry().adjusted(-10, -16, 10, 10).contains(cursor);
+                leftMs_ = (inside || triggerHeld_) ? 0 : leftMs_ + hoverTimer_->interval();
+                if (leftMs_ >= 380) {
+                    hoverTimer_->stop();
+                    hoverOpened_ = false;
+                    popup_->dismiss("hover-end");
+                }
+            });
+        }
+        hoverTimer_->start();
+    }
+
     // The control centre asks for the height its current page needs.
     Q_INVOKABLE void fitHeight(int height) {
         if (height >= 200)
@@ -689,6 +727,11 @@ public:
                 popup_->rootObject()->property("controlTab").toInt() != tab) {
                 popup_->rootObject()->setProperty("controlTab", tab); // switch tab in place
                 QMetaObject::invokeMethod(popup_->rootObject(), "applyControlTab");
+                return;
+            }
+            if (hoverOpened_ && page == QStringLiteral("control")) {
+                hoverOpened_ = false; // a click keeps a hover-opened panel open
+                popup_->requestActivate();
                 return;
             }
             popup_->dismiss("toggle");
@@ -734,7 +777,7 @@ public:
     }
 
 private:
-    void showPage(const QString &monitorName, const QString &page, const QSize &size, bool hover = false) {
+    void showPage(const QString &monitorName, const QString &page, const QSize &size, bool hover = false, bool corner = true) {
         QQuickView *panel = panels_.value(monitorName, nullptr);
         if (!panel || !panel->isVisible()) {
             qWarning().noquote() << "[MRX-POPUP] no visible panel for monitor" << monitorName;
@@ -755,7 +798,7 @@ private:
                                ? (panel->width() - popup_->width()) / 2
                                : panel->width() - popup_->width() - 24;
         int x = panel->geometry().x() + qMax(8, offset);
-        if (hover || page == QStringLiteral("notifications"))
+        if ((hover && corner) || page == QStringLiteral("notifications"))
             x = panel->geometry().x() + panel->width() - popup_->width() - 12; // top right corner
         // Wide pages (Settings) are wider than a half-screen panel: centre them on
         // the monitor and keep them inside it.
@@ -847,6 +890,9 @@ private:
         outsideTimer_->start();
     }
 
+    bool triggerHeld_ = false, hoverOpened_ = false;
+    int leftMs_ = 0;
+    QTimer *hoverTimer_ = nullptr;
     int lastControlHeight_ = 620;
     QPoint popupPos_;
     QTimer *outsideTimer_ = nullptr;
@@ -1048,7 +1094,8 @@ int main(int argc, char **argv) {
             splash->setScreen(screen);
             splash->setGeometry(screen->geometry());
             splash->setResizeMode(QQuickView::SizeRootObjectToView);
-            splash->setInitialProperties({{QStringLiteral("distroLogo"), distroLogoUrl()}});
+            splash->setInitialProperties({{QStringLiteral("distroLogo"), distroLogoUrl()},
+                                          {QStringLiteral("userName"), qEnvironmentVariable("USER")}});
             splash->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/splash.qml")));
             if (splash->status() != QQuickView::Ready) {
                 qWarning() << "[MRX-SPLASH] QML failed" << splash->errors();

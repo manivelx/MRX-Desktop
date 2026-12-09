@@ -15,7 +15,7 @@ Item {
     }
     DsChip {
         anchors.right: parent.right
-        anchors.rightMargin: 12
+        anchors.rightMargin: 46
         y: 12
         width: 70
         height: 26

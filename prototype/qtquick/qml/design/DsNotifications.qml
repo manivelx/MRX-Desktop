@@ -16,7 +16,7 @@ Item {
     }
     Text {
         anchors.right: parent.right
-        anchors.rightMargin: 70
+        anchors.rightMargin: 104
         y: 20
         text: "QUIET"
         color: DsTheme.inkDim
@@ -25,7 +25,7 @@ Item {
     }
     DsToggle {
         anchors.right: parent.right
-        anchors.rightMargin: 14
+        anchors.rightMargin: 48
         y: 16
         label: "Do not disturb"
         checked: root.mrxIpc.doNotDisturb

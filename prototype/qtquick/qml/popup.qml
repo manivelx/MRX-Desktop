@@ -470,7 +470,6 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property bool current: ListView.isCurrentItem
-                    readonly property bool pinned: root.store ? (root.store.prefs.pinned_apps || []).some(a => a.id === modelData.desktop_file_id) : false
                     width: applicationList.width
                     height: 52
 
@@ -522,30 +521,12 @@ Item {
                             elide: Text.ElideRight
                         }
                     }
-                    Rectangle { // pinned marker
-                        visible: applicationDelegate.pinned
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 6
-                        height: 6
-                        radius: 3
-                        color: DsTheme.accent
-                    }
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onEntered: applicationList.currentIndex = applicationDelegate.index
-                        onClicked: mouse => {
-                            if (mouse.button === Qt.RightButton) {
-                                root.store.togglePin(applicationDelegate.modelData.desktop_file_id,
-                                                     applicationDelegate.modelData.name,
-                                                     applicationDelegate.modelData.icon || "")
-                                root.launcherMessage = applicationDelegate.pinned ? "Unpinned" : "Pinned to the bar"
-                                return
-                            }
+                        onClicked: {
                             root.launcherMessage = "Starting " + applicationDelegate.modelData.name
                             root.mrxIpc.launchApplication(applicationDelegate.modelData.desktop_file_id)
                         }
@@ -565,7 +546,7 @@ Item {
                 x: 12
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 10
-                text: "UP DOWN  ·  ENTER  ·  RIGHT CLICK PINS  ·  ESC"
+                text: "UP DOWN  ·  ENTER  ·  ESC"
                 color: DsTheme.inkDim
                 font.pixelSize: DsTheme.textMicro
                 font.letterSpacing: 1.4

@@ -10,6 +10,8 @@ export MRX_SESSION=1
 export MRX_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/mrx"
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 mkdir -p "$MRX_CONFIG_HOME" "$XDG_CACHE_HOME/mrx"
+# A calm dark root at once, so the first frame after login is not the login manager's leftovers.
+command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#0b0b0b" 2>/dev/null || true
 
 # Diagnostics never use sudo and never modify the user's session.
 report_startup_failure() {
@@ -38,6 +40,23 @@ T0="${EPOCHREALTIME/,/.}"
 : > "$TIMING_LOG"
 stamp() { awk -v now="${EPOCHREALTIME/,/.}" -v start="$T0" -v what="$1" 'BEGIN { printf "%6.2fs  %s\n", now - start, what }' >> "$TIMING_LOG"; }
 stamp "session script started"
+# Anything slow BEFORE this script is SDDM, logind or the login shell, not MRX. These
+# lines say how long the X server and the login session had already been up, so the
+# gap between pressing Enter on the login screen and this script is measurable.
+{
+  xpid="$(pgrep -u "$(id -u)" -x Xorg 2>/dev/null | head -1 || true)"
+  [[ -n "$xpid" ]] || xpid="$(pgrep -x Xorg 2>/dev/null | head -1 || true)"
+  if [[ -n "$xpid" ]]; then
+    printf '        X server had been running %ss when the session script began\n' "$(ps -o etimes= -p "$xpid" 2>/dev/null | tr -d ' ')" >> "$TIMING_LOG"
+  fi
+  if [[ -n "${XDG_SESSION_ID:-}" ]] && command -v loginctl >/dev/null 2>&1; then
+    opened="$(loginctl show-session "$XDG_SESSION_ID" -p Timestamp --value 2>/dev/null || true)"
+    if [[ -n "$opened" ]]; then
+      since="$(( $(date +%s) - $(date -d "$opened" +%s 2>/dev/null || date +%s) ))"
+      printf '        login session had been open %ss (logind: %s)\n' "$since" "$opened" >> "$TIMING_LOG"
+    fi
+  fi
+} &
 MRX_WM_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/wm.log" mrx-wm-supervisor &
 WM_PID=$!
 SHELL_PID=""

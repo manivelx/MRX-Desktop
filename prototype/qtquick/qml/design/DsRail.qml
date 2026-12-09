@@ -22,16 +22,16 @@ Item {
     function setPinned(on) { pinned = on; if (store) store.setPref("rail_pinned", on) }
 
     readonly property var modules: [
-        { id: "media", title: "N O W   P L A Y I N G", height: 450 },
-        { id: "weather", title: "W E A T H E R", height: 450 },
-        { id: "notify", title: "A L E R T S", height: 450 },
-        { id: "clip", title: "C L I P B O A R D", height: 450 },
-        { id: "notes", title: "N O T E S", height: 450 },
-        { id: "system", title: "S Y S T E M", height: 450 }
+        { id: "media", title: "N O W   P L A Y I N G" },
+        { id: "weather", title: "W E A T H E R" },
+        { id: "notify", title: "A L E R T S" },
+        { id: "clip", title: "C L I P B O A R D" },
+        { id: "notes", title: "N O T E S" },
+        { id: "system", title: "S Y S T E M" }
     ]
     readonly property int railHeight: 10 * 2 + modules.length * 38 + (modules.length - 1) * 6
-    // What the edge window should measure while this is showing.
-    readonly property int wantedHeight: expanded ? Math.max(railHeight, modules[current].height) : railHeight
+    // What the edge window should measure while this is showing: every tab is exactly as tall as the tab list.
+    readonly property int wantedHeight: railHeight
     readonly property int wantedWidth: expanded ? 380 : railW
     readonly property bool wantsKeyboard: expanded && modules[current].id === "notes"
 
@@ -72,35 +72,27 @@ Item {
             font.letterSpacing: 1
         }
 
-        // Pin: keeps the panel open while the pointer is elsewhere.
+        // Pin, the ring at the top corner like the reference: lit red and filled when the panel is kept open.
         Rectangle {
             id: pinButton
-            x: area.width - width - 14
-            y: 10
-            width: 64
-            height: 22
-            radius: 11
+            x: area.width - width - 12
+            y: 8
+            width: 24
+            height: 24
+            radius: 12
             color: root.pinned ? DsTheme.accent : (pinArea.containsMouse ? DsTheme.surface3 : "transparent")
-            border.width: root.pinned ? 0 : 1
-            border.color: DsTheme.outline
+            border.width: 1.5
+            border.color: root.pinned || pinArea.containsMouse ? DsTheme.accent : DsTheme.inkFaint
             Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
             Accessible.role: Accessible.Button
             Accessible.name: root.pinned ? "Unpin panel" : "Pin panel"
-            Row {
+            Rectangle {
                 anchors.centerIn: parent
-                spacing: 5
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 5; height: 5; radius: 3
-                    color: root.pinned ? DsTheme.accentInk : DsTheme.inkDim
-                }
-                Text {
-                    text: root.pinned ? "PINNED" : "PIN"
-                    color: root.pinned ? DsTheme.accentInk : DsTheme.inkDim
-                    font.family: DsTheme.monoFamily
-                    font.pixelSize: 8
-                    font.letterSpacing: 1
-                }
+                width: root.pinned ? 6 : 8
+                height: width
+                radius: width / 2
+                color: root.pinned ? DsTheme.accentInk : DsTheme.accent
+                Behavior on width { NumberAnimation { duration: DsTheme.motionFast; easing.type: Easing.OutBack } }
             }
             MouseArea {
                 id: pinArea

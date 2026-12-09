@@ -28,6 +28,7 @@
 #include <QOpenGLFunctions>
 #include <QSurfaceFormat>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QDebug>
 #include <QLoggingCategory>
 #include <QSGRendererInterface>
@@ -491,11 +492,57 @@ public:
     }
 
     void setOutsideDismissEnabled(bool enabled) { outsideDismissEnabled_ = enabled; }
+    // Notch motion: the panel drops out of the top bar and rises back into it. Only the
+    // window position and opacity change, so the shape and the QML stay untouched.
+    void slideIn(const QPoint &target) {
+        stopSlide();
+        closing_ = false;
+        setOpacity(0.0);
+        setPosition(target - QPoint(0, kTravel));
+        slide_ = new QVariantAnimation(this);
+        slide_->setDuration(260);
+        slide_->setEasingCurve(QEasingCurve::OutCubic);
+        slide_->setStartValue(0.0);
+        slide_->setEndValue(1.0);
+        connect(slide_, &QVariantAnimation::valueChanged, this, [this, target](const QVariant &v) {
+            const double t = v.toDouble();
+            setPosition(target - QPoint(0, int(kTravel * (1.0 - t) + 0.5)));
+            setOpacity(qMin(1.0, t * 1.8));
+        });
+        slide_->start(QAbstractAnimation::DeleteWhenStopped);
+    }
     void dismiss(const char *reason) {
-        if (dismissHandler_)
-            dismissHandler_(reason);
-        else
+        if (!dismissHandler_) {
             hide();
+            return;
+        }
+        if (!isVisible() || closing_) {
+            if (!closing_)
+                dismissHandler_(reason);
+            return;
+        }
+        closing_ = true;
+        stopSlide();
+        const QPoint from = position();
+        slide_ = new QVariantAnimation(this);
+        slide_->setDuration(150);
+        slide_->setEasingCurve(QEasingCurve::InCubic);
+        slide_->setStartValue(0.0);
+        slide_->setEndValue(1.0);
+        connect(slide_, &QVariantAnimation::valueChanged, this, [this, from](const QVariant &v) {
+            const double t = v.toDouble();
+            setPosition(from - QPoint(0, int(kTravel * t + 0.5)));
+            setOpacity(1.0 - t);
+        });
+        const std::string why = reason;
+        connect(slide_, &QVariantAnimation::finished, this, [this, from, why] {
+            slide_ = nullptr;
+            closing_ = false;
+            dismissHandler_(why.c_str());
+            setPosition(from);
+            setOpacity(1.0);
+        });
+        slide_->start(QAbstractAnimation::DeleteWhenStopped);
     }
 
 protected:
@@ -519,6 +566,16 @@ protected:
     }
 
 private:
+    static constexpr int kTravel = 26;
+    void stopSlide() {
+        if (slide_) {
+            QObject::disconnect(slide_, nullptr, this, nullptr);
+            slide_->stop();
+            slide_ = nullptr;
+        }
+    }
+    QVariantAnimation *slide_ = nullptr;
+    bool closing_ = false;
     std::function<void(const char *)> dismissHandler_;
     bool outsideDismissEnabled_ = false;
 };
@@ -595,6 +652,26 @@ public:
     void registerPanel(const QString &monitorName, QQuickView *panel) {
         if (!monitorName.isEmpty() && panel)
             panels_.insert(monitorName, panel);
+        if (!warmed_ && panel) {
+            warmed_ = true;
+            // The first popup of a session builds its window and scene graph while it is
+            // being shown, which flashes the wallpaper square before the panel. Build it
+            // once, invisibly (opacity 0), a moment after start-up.
+            QTimer::singleShot(3000, this, [this, panel] {
+                if (popup_->isVisible() || !panel->isVisible())
+                    return;
+                popup_->setOpacity(0.0);
+                popup_->resize(460, 300);
+                popup_->setPosition(panel->geometry().topLeft() + QPoint(20, panel->height() + 12));
+                popup_->show();
+                QTimer::singleShot(160, popup_, [this] {
+                    if (activeMonitor_.isEmpty()) {
+                        popup_->hide();
+                        popup_->setOpacity(1.0);
+                    }
+                });
+            });
+        }
     }
 
     void unregisterPanel(const QString &monitorName) {
@@ -823,6 +900,7 @@ private:
         popupPos_ = QPoint(x, y);
         popup_->setPosition(popupPos_);
         popup_->show();
+        popup_->slideIn(popupPos_);
         if (opaqueShapeFallback_) {
             // Twice: the QML root can still be resizing to the new page on the first pass.
             for (const int delay : {0, 70}) {
@@ -900,6 +978,7 @@ private:
     QTimer *hoverTimer_ = nullptr;
     int lastControlHeight_ = 620;
     QPoint popupPos_;
+    bool warmed_ = false;
     QTimer *outsideTimer_ = nullptr;
     bool outsidePressed_ = false;
     PopupView *popup_ = nullptr;

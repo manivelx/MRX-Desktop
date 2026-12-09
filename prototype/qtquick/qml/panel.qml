@@ -121,16 +121,6 @@ Item {
                 font.pixelSize: 10
             }
         }
-        Timer {
-            id: showCard
-            interval: 280
-            onTriggered: root.popupController.showHover(stat.target, root.monitorName)
-        }
-        Timer {
-            id: hideCard
-            interval: 220
-            onTriggered: root.popupController.hideHover()
-        }
         // Scrolling over the speaker changes the volume in steps of 5.
         WheelHandler {
             enabled: stat.target === "volume"
@@ -149,10 +139,9 @@ Item {
             acceptedButtons: Qt.LeftButton
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onEntered: { hideCard.stop(); showCard.restart() }
-            onExited: { showCard.stop(); hideCard.restart() }
+            onEntered: root.popupController.hideHover()
+            
             onClicked: {
-                showCard.stop()
                 root.popupController.hideHover()
                 root.popupController.showRequested(
                     stat.tab >= 0 ? "control:" + stat.tab : stat.target, root.monitorName)

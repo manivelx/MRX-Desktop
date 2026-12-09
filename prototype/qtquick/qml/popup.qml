@@ -25,10 +25,10 @@ Item {
         }
         return 1
     }
-    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 460 : page === "processes" ? 420 : page === "control" ? 460 : page === "settings" ? 1240 : page === "stat" ? 300 : 360
+    width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 460 : page === "processes" ? 420 : page === "control" ? 460 : page === "settings" ? 1240 : page === "wallpaper" ? 920 : page === "stat" ? 300 : 360
     height: page === "launcher" || page === "clipboard" ? 500
             : page === "control" ? 580 : page === "settings" ? 800
-            : page === "session" ? 350 : page === "notifications" ? 420
+            : page === "session" ? 350 : page === "wallpaper" ? 380 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
             : page === "displays" || page === "game" ? 260 : page === "stat" ? (statKind === "cpu" || statKind === "memory" ? 332 : (statKind === "gpu" || statKind === "disk" ? 268 : 126)) : 356
 
@@ -62,6 +62,8 @@ Item {
         sessionPage.reset()
         if (page === "control")
             applyControlTab()
+        if (page === "wallpaper")
+            wallpaperPage.open()
         revealAnimation.restart()
     }
 
@@ -158,6 +160,16 @@ Item {
             popupController: root.popupController
             monitorName: root.monitorName
         }
+        DsWallpaper {
+            id: wallpaperPage
+            anchors.fill: parent
+            visible: root.page === "wallpaper"
+            active: visible
+            mrxIpc: root.mrxIpc
+            tools: root.tools
+            onCloseRequested: root.popupController.showRequested("wallpaper", root.monitorName)
+        }
+
         DsClipboard {
             anchors.fill: parent
             visible: root.page === "clipboard"

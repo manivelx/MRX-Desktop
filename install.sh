@@ -91,6 +91,12 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$USER_BIN/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-media" "$USER_BIN/mrx-media"
+# Wallpapers for the Super+/ carousel (the two built-in ones are inside the shell).
+WALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/wallpapers"
+mkdir -p "$WALL_DIR"
+for pic in "$ROOT"/assets/wallpapers/*.jpg; do
+  [[ -e "$pic" ]] && install -m644 "$pic" "$WALL_DIR/$(basename "$pic")"
+done
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 install -m644 "$ROOT/session/systemd/mrx-update.service" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.service"
 install -m644 "$ROOT/session/systemd/mrx-update.timer" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.timer"

@@ -122,6 +122,9 @@ set_source_files_properties(qml/design/DsSession.qml PROPERTIES
 set_source_files_properties(qml/design/DsSettingsApp.qml PROPERTIES
     QT_RESOURCE_ALIAS DsSettingsApp.qml
 )
+set_source_files_properties(qml/design/DsWallpaper.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsWallpaper.qml
+)
 set_source_files_properties(qml/design/DsClipboard.qml PROPERTIES
     QT_RESOURCE_ALIAS DsClipboard.qml
 )
@@ -179,6 +182,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsSettingsApp.qml
         qml/design/DsStatCard.qml
         qml/design/DsClipboard.qml
+        qml/design/DsWallpaper.qml
         qml/design/DsAppIcon.qml
         qml/splash.qml
         qml/lock.qml

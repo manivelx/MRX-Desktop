@@ -195,6 +195,40 @@ public:
                                                 "|| notify-send -a MRX 'Copy needs xclip' 'sudo pacman -S xclip' 2>/dev/null"),
                                  QStringLiteral("sh"), path});
     }
+    // Pictures for the wallpaper carousel: the two built-in ones, then every image in the
+    // MRX wallpaper folders (installed by install.sh) and ~/Pictures/Wallpapers.
+    Q_INVOKABLE QVariantList wallpapers() {
+        QVariantList out;
+        auto add = [&out](const QString &name, const QString &value, const QString &preview) {
+            out.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("value"), value},
+                                   {QStringLiteral("preview"), preview}});
+        };
+        add(QStringLiteral("Manga Dark"), QStringLiteral("manga-dark"), QStringLiteral("qrc:/mrx/wallpapers/manga-dark.png"));
+        add(QStringLiteral("Manga Light"), QStringLiteral("manga-light"), QStringLiteral("qrc:/mrx/wallpapers/manga-light.png"));
+        const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+        const QStringList dirs{data + QStringLiteral("/mrx/wallpapers"), QStringLiteral("/usr/share/mrx/wallpapers"),
+                               QStringLiteral("/usr/local/share/mrx/wallpapers"),
+                               QDir::homePath() + QStringLiteral("/Pictures/Wallpapers")};
+        QSet<QString> seen;
+        for (const QString &dir : dirs) {
+            const QFileInfoList files = QDir(dir).entryInfoList({QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"),
+                                                                 QStringLiteral("*.png"), QStringLiteral("*.webp")},
+                                                                QDir::Files | QDir::Readable, QDir::Name);
+            for (const QFileInfo &file : files) {
+                const QString path = file.canonicalFilePath();
+                if (path.size() > 4000 || seen.contains(path))
+                    continue;
+                seen.insert(path);
+                QString title = file.completeBaseName();
+                title.replace(QLatin1Char('-'), QLatin1Char(' ')).replace(QLatin1Char('_'), QLatin1Char(' '));
+                if (!title.isEmpty())
+                    title[0] = title[0].toUpper();
+                add(title, path, QUrl::fromLocalFile(path).toString());
+            }
+        }
+        return out;
+    }
+
     Q_INVOKABLE QVariantList screenshots(int limit = 30) {
         watchScreenshots();
         const QDir dir(screenshotDir());

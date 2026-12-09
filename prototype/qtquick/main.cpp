@@ -835,6 +835,8 @@ public:
             showPage(monitorName, action, QSize(420, 500));
         else if (action == QStringLiteral("session"))
             showPage(monitorName, action, QSize(460, 350));
+        else if (action == QStringLiteral("wallpaper"))
+            showPage(monitorName, action, QSize(920, 380));
         else if (action == QStringLiteral("processes"))
             showPage(monitorName, action, QSize(420, 460));
         else if (action == QStringLiteral("displays") || action == QStringLiteral("game"))
@@ -888,12 +890,12 @@ private:
             const QRect area = screen->geometry();
             if (!hover && popup_->width() > panel->width() - 16)
                 x = area.x() + (area.width() - popup_->width()) / 2;
-            if (page == QStringLiteral("session"))
+            if (page == QStringLiteral("session") || page == QStringLiteral("wallpaper"))
                 x = area.x() + (area.width() - popup_->width()) / 2;
             x = qBound(area.x() + 8, x, qMax(area.x() + 8, area.right() - popup_->width() - 8));
         }
         int y = panel->geometry().y() + panel->height() + 12;
-        if (page == QStringLiteral("session") && panel->screen()) {
+        if ((page == QStringLiteral("session") || page == QStringLiteral("wallpaper")) && panel->screen()) {
             const QRect area = panel->screen()->geometry();
             y = area.y() + (area.height() - popup_->height()) / 2 - 20;
         }

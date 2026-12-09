@@ -139,6 +139,7 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(letter('i'), SUPER, Shell("settings")),
         bind(letter('p'), SUPER, Shell("displays")),
         bind(letter('g'), SUPER, Shell("game")),
+        bind(letter('/'), SUPER, Shell("wallpaper")),
         bind(letter('s'), SUPER | SHIFT, Screenshot { region: true }),
         bind(KEYSYM_PRINT, 0, Screenshot { region: false }),
         bind(letter('x'), SUPER | SHIFT, Shell("ocr")),

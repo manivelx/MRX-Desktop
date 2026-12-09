@@ -465,6 +465,7 @@ name = "mrx-wm"
 version = "0.1.0-alpha.12"
 dependencies = [
  "anyhow",
+ "libc",
  "mrx-core",
  "serde",
  "serde_json",

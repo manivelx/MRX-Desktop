@@ -1,0 +1,1052 @@
+//! Optional in-process XRender compositor with a horizontal workspace slide.
+//!
+//! It runs on its own thread with its own X connection, so a failure here closes
+//! that connection (the server then undoes the redirection) and the window manager
+//! carries on. Nothing is drawn unless something changed.
+//!
+//! Named window pixmaps outlive an unmap. That is what the slide uses: the windows
+//! leaving and arriving are drawn from pixmaps this thread already holds.
+use crate::wait;
+use anyhow::{bail, Context, Result};
+use std::{
+    collections::{HashMap, HashSet},
+    os::fd::AsRawFd,
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+use tracing::{info, warn};
+use x11rb::{
+    connection::Connection,
+    protocol::{
+        composite::{ConnectionExt as _, Redirect},
+        damage::{ConnectionExt as _, ReportLevel},
+        present::{self, ConnectionExt as _},
+        render::{self, ConnectionExt as _, CreatePictureAux, PictOp, PictType},
+        shape::{self, ConnectionExt as _},
+        xfixes::ConnectionExt as _,
+        xproto::{self, ConnectionExt as _, EventMask, MapState, Window, WindowClass},
+        Event,
+    },
+    rust_connection::RustConnection,
+    CURRENT_TIME, NONE,
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Area {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Area {
+    pub fn new(x: i32, y: i32, width: i32, height: i32) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+    fn is_empty(self) -> bool {
+        self.width <= 0 || self.height <= 0
+    }
+    fn union(self, other: Self) -> Self {
+        if self.is_empty() {
+            return other;
+        }
+        if other.is_empty() {
+            return self;
+        }
+        let (x, y) = (self.x.min(other.x), self.y.min(other.y));
+        let right = (self.x + self.width).max(other.x + other.width);
+        let bottom = (self.y + self.height).max(other.y + other.height);
+        Self::new(x, y, right - x, bottom - y)
+    }
+    fn intersect(self, other: Self) -> Self {
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        let right = (self.x + self.width).min(other.x + other.width);
+        let bottom = (self.y + self.height).min(other.y + other.height);
+        Self::new(x, y, (right - x).max(0), (bottom - y).max(0))
+    }
+    fn rectangle(self) -> xproto::Rectangle {
+        xproto::Rectangle {
+            x: self.x as i16,
+            y: self.y as i16,
+            width: self.width.max(0) as u16,
+            height: self.height.max(0) as u16,
+        }
+    }
+}
+
+/// One workspace change on one monitor.
+#[derive(Debug)]
+pub struct Slide {
+    pub area: Area,
+    /// +1 when moving to a higher workspace (content travels left), -1 otherwise.
+    pub direction: i32,
+    pub outgoing: Vec<Window>,
+    pub incoming: Vec<Window>,
+    /// Docks and bars: they stay still, above the sliding windows.
+    pub above: Vec<Window>,
+    pub duration: Duration,
+}
+
+fn ease_out_cubic(t: f64) -> f64 {
+    let rest = 1.0 - t.clamp(0.0, 1.0);
+    1.0 - rest * rest * rest
+}
+
+/// Horizontal offsets of the leaving and arriving windows. `start` is where the
+/// leaving set begins, which is not zero when a slide is interrupted.
+fn offsets(start: i32, direction: i32, width: i32, t: f64) -> (i32, i32) {
+    let end = -direction * width;
+    let out = start + (f64::from(end - start) * ease_out_cubic(t)).round() as i32;
+    (out, out + direction * width)
+}
+
+struct Running {
+    slide: Slide,
+    start: i32,
+    began: Instant,
+}
+
+impl Running {
+    fn progress(&self) -> f64 {
+        if self.slide.duration.is_zero() {
+            return 1.0;
+        }
+        self.began.elapsed().as_secs_f64() / self.slide.duration.as_secs_f64()
+    }
+}
+
+pub struct Handle {
+    tx: mpsc::Sender<Slide>,
+    waker: wait::Waker,
+}
+
+impl Handle {
+    pub fn slide(&self, slide: Slide) {
+        if self.tx.send(slide).is_ok() {
+            self.waker.wake();
+        }
+    }
+}
+
+/// Start the compositor and wait until it owns the screen, or report why it cannot.
+/// `on_failure` runs if it stops with an error later.
+pub fn start(on_failure: impl FnOnce() + Send + 'static) -> Result<Handle> {
+    let (tx, rx) = mpsc::channel();
+    let (waker, wakeup) = wait::pair()?;
+    let (ready_tx, ready_rx) = mpsc::channel();
+    thread::Builder::new()
+        .name("mrx-compositor".into())
+        .spawn(move || {
+            let mut renderer = match Renderer::new() {
+                Ok(renderer) => {
+                    let _ = ready_tx.send(Ok(()));
+                    renderer
+                }
+                Err(error) => {
+                    let _ = ready_tx.send(Err(error));
+                    return;
+                }
+            };
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                renderer.run(&rx, &wakeup)
+            }));
+            // Closing the connection releases the redirection, overlay and selection.
+            drop(renderer);
+            match result {
+                Ok(Ok(())) => info!("compositor stopped"),
+                Ok(Err(error)) => {
+                    warn!(error = %format!("{error:#}"), "compositor failed");
+                    on_failure();
+                }
+                Err(_) => {
+                    warn!("compositor panicked");
+                    on_failure();
+                }
+            }
+        })?;
+    ready_rx
+        .recv_timeout(Duration::from_secs(3))
+        .context("compositor did not start in time")??;
+    Ok(Handle { tx, waker })
+}
+
+/// A window's contents as the server last had them.
+struct Surface {
+    pixmap: u32,
+    picture: u32,
+    width: i32,
+    height: i32,
+}
+
+struct Tracked {
+    x: i32,
+    y: i32,
+    /// Size including the border, which is part of the named pixmap.
+    width: i32,
+    height: i32,
+    mapped: bool,
+    override_redirect: bool,
+    input_only: bool,
+    format: u32,
+    alpha: bool,
+    damage: u32,
+    surface: Option<Surface>,
+    opacity: u32,
+}
+
+impl Tracked {
+    fn area(&self) -> Area {
+        Area::new(self.x, self.y, self.width, self.height)
+    }
+}
+
+struct Renderer {
+    conn: RustConnection,
+    root: Window,
+    overlay: Window,
+    owner: Window,
+    selection: u32,
+    opacity_atom: u32,
+    formats: HashMap<u32, (u32, bool)>,
+    overlay_format: u32,
+    root_depth: u8,
+    screen: Area,
+    back: u32,
+    back_picture: u32,
+    overlay_picture: u32,
+    /// Bottom-to-top order of every root child.
+    order: Vec<Window>,
+    windows: HashMap<Window, Tracked>,
+    /// Last contents of windows that were hidden, kept for the slide back.
+    retained: HashMap<Window, Surface>,
+    damaged: Area,
+    running: Option<Running>,
+    present: bool,
+    present_serial: u32,
+    /// Set while a presented frame has not been shown yet.
+    waiting_since: Option<Instant>,
+    /// A full-screen opaque window is drawn by the server directly.
+    unredirected: bool,
+    stopped: bool,
+}
+
+/// Longest wait for the server to report a presented frame.
+const PRESENT_TIMEOUT: Duration = Duration::from_millis(50);
+/// Frame interval when the Present extension is not available.
+const TIMER_FRAME: Duration = Duration::from_millis(16);
+
+impl Renderer {
+    fn new() -> Result<Self> {
+        let (conn, screen_num) = x11rb::connect(None).context("connect to X11 display")?;
+        let screen = conn.setup().roots[screen_num].clone();
+        let root = screen.root;
+        let composite = conn.composite_query_version(0, 4)?.reply()?;
+        if (composite.major_version, composite.minor_version) < (0, 3) {
+            bail!("XComposite 0.3 or newer is required");
+        }
+        conn.damage_query_version(1, 1)?.reply()?;
+        conn.render_query_version(0, 11)?.reply()?;
+        conn.xfixes_query_version(5, 0)?.reply()?;
+        conn.shape_query_version()?.reply()?;
+        let present = std::env::var_os("MRX_COMPOSITOR_NO_PRESENT").is_none()
+            && conn
+                .present_query_version(1, 0)
+                .ok()
+                .and_then(|cookie| cookie.reply().ok())
+                .is_some();
+
+        let reply = conn.render_query_pict_formats()?.reply()?;
+        let alpha_formats: HashSet<u32> = reply
+            .formats
+            .iter()
+            .filter(|f| f.type_ == PictType::DIRECT && f.direct.alpha_mask != 0)
+            .map(|f| f.id)
+            .collect();
+        let formats: HashMap<u32, (u32, bool)> = reply
+            .screens
+            .get(screen_num)
+            .context("no XRender formats for this screen")?
+            .depths
+            .iter()
+            .flat_map(|depth| depth.visuals.iter())
+            .map(|v| (v.visual, (v.format, alpha_formats.contains(&v.format))))
+            .collect();
+
+        let name = format!("_NET_WM_CM_S{screen_num}");
+        let selection = conn.intern_atom(false, name.as_bytes())?.reply()?.atom;
+        let manager = conn.intern_atom(false, b"MANAGER")?.reply()?.atom;
+        let opacity_atom = conn
+            .intern_atom(false, b"_NET_WM_WINDOW_OPACITY")?
+            .reply()?
+            .atom;
+        if conn.get_selection_owner(selection)?.reply()?.owner != NONE {
+            bail!("another compositor already owns {name}");
+        }
+        let owner = conn.generate_id()?;
+        conn.create_window(
+            0,
+            owner,
+            root,
+            -10,
+            -10,
+            1,
+            1,
+            0,
+            WindowClass::INPUT_ONLY,
+            x11rb::COPY_FROM_PARENT,
+            &xproto::CreateWindowAux::new(),
+        )?
+        .check()?;
+        conn.set_selection_owner(owner, selection, CURRENT_TIME)?
+            .check()?;
+        if conn.get_selection_owner(selection)?.reply()?.owner != owner {
+            bail!("could not acquire {name}");
+        }
+        let announcement = xproto::ClientMessageEvent::new(
+            32,
+            root,
+            manager,
+            [CURRENT_TIME, selection, owner, 0, 0],
+        );
+        conn.send_event(false, root, EventMask::STRUCTURE_NOTIFY, announcement)?;
+
+        // Event masks are per connection, so this does not disturb the WM's own.
+        conn.change_window_attributes(
+            root,
+            &xproto::ChangeWindowAttributesAux::new()
+                .event_mask(EventMask::SUBSTRUCTURE_NOTIFY | EventMask::STRUCTURE_NOTIFY),
+        )?
+        .check()?;
+        conn.composite_redirect_subwindows(root, Redirect::MANUAL)?
+            .check()
+            .context("redirect windows")?;
+        let overlay = conn
+            .composite_get_overlay_window(root)?
+            .reply()?
+            .overlay_win;
+        let empty = conn.generate_id()?;
+        conn.xfixes_create_region(empty, &[])?;
+        conn.xfixes_set_window_shape_region(overlay, shape::SK::INPUT, 0, 0, empty)?
+            .check()
+            .context("make the overlay click-through")?;
+        conn.xfixes_destroy_region(empty)?;
+        conn.change_window_attributes(
+            overlay,
+            &xproto::ChangeWindowAttributesAux::new().event_mask(EventMask::EXPOSURE),
+        )?;
+        let overlay_visual = conn.get_window_attributes(overlay)?.reply()?.visual;
+        let overlay_format = formats
+            .get(&overlay_visual)
+            .context("no XRender format for the overlay")?
+            .0;
+        let overlay_picture = conn.generate_id()?;
+        conn.render_create_picture(
+            overlay_picture,
+            overlay,
+            overlay_format,
+            &CreatePictureAux::new(),
+        )?
+        .check()?;
+        if present {
+            let eid = conn.generate_id()?;
+            conn.present_select_input(eid, overlay, present::EventMask::COMPLETE_NOTIFY)?
+                .check()?;
+        }
+        let screen_area = Area::new(
+            0,
+            0,
+            i32::from(screen.width_in_pixels),
+            i32::from(screen.height_in_pixels),
+        );
+        let mut renderer = Self {
+            conn,
+            root,
+            overlay,
+            owner,
+            selection,
+            opacity_atom,
+            formats,
+            overlay_format,
+            root_depth: screen.root_depth,
+            screen: screen_area,
+            back: NONE,
+            back_picture: NONE,
+            overlay_picture,
+            order: Vec::new(),
+            windows: HashMap::new(),
+            retained: HashMap::new(),
+            damaged: screen_area,
+            running: None,
+            present,
+            present_serial: 0,
+            waiting_since: None,
+            unredirected: false,
+            stopped: false,
+        };
+        renderer.create_back_buffer()?;
+        let children = renderer.conn.query_tree(root)?.reply()?.children;
+        for window in children {
+            renderer.add(window)?;
+        }
+        info!(present, "MRX compositor ready (XRender)");
+        Ok(renderer)
+    }
+
+    fn create_back_buffer(&mut self) -> Result<()> {
+        if self.back != NONE {
+            self.conn.render_free_picture(self.back_picture)?;
+            self.conn.free_pixmap(self.back)?;
+        }
+        self.back = self.conn.generate_id()?;
+        self.conn.create_pixmap(
+            self.root_depth,
+            self.back,
+            self.root,
+            self.screen.width as u16,
+            self.screen.height as u16,
+        )?;
+        self.back_picture = self.conn.generate_id()?;
+        self.conn.render_create_picture(
+            self.back_picture,
+            self.back,
+            self.overlay_format,
+            &CreatePictureAux::new(),
+        )?;
+        Ok(())
+    }
+
+    /// Start following a root child. A window that vanishes meanwhile is ignored.
+    fn add(&mut self, window: Window) -> Result<()> {
+        if window == self.overlay || window == self.owner || self.windows.contains_key(&window) {
+            return Ok(());
+        }
+        let Ok(attributes) = self.conn.get_window_attributes(window)?.reply() else {
+            return Ok(());
+        };
+        let Ok(geometry) = self.conn.get_geometry(window)?.reply() else {
+            return Ok(());
+        };
+        let input_only = attributes.class == WindowClass::INPUT_ONLY;
+        let (format, alpha) = self
+            .formats
+            .get(&attributes.visual)
+            .copied()
+            .unwrap_or((NONE, false));
+        let border = i32::from(geometry.border_width) * 2;
+        let mut damage = NONE;
+        if !input_only && format != NONE {
+            damage = self.conn.generate_id()?;
+            self.conn
+                .damage_create(damage, window, ReportLevel::BOUNDING_BOX)?;
+            self.conn.shape_select_input(window, true)?;
+            self.conn.change_window_attributes(
+                window,
+                &xproto::ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE),
+            )?;
+        }
+        self.order.push(window);
+        self.windows.insert(
+            window,
+            Tracked {
+                x: i32::from(geometry.x),
+                y: i32::from(geometry.y),
+                width: i32::from(geometry.width) + border,
+                height: i32::from(geometry.height) + border,
+                mapped: false,
+                override_redirect: attributes.override_redirect,
+                input_only,
+                format,
+                alpha,
+                damage,
+                surface: None,
+                opacity: u32::MAX,
+            },
+        );
+        self.read_opacity(window)?;
+        if attributes.map_state == MapState::VIEWABLE {
+            self.map(window)?;
+        }
+        Ok(())
+    }
+
+    fn read_opacity(&mut self, window: Window) -> Result<()> {
+        let value = self
+            .conn
+            .get_property(
+                false,
+                window,
+                self.opacity_atom,
+                xproto::AtomEnum::CARDINAL,
+                0,
+                1,
+            )?
+            .reply()
+            .ok()
+            .and_then(|reply| reply.value32().and_then(|mut values| values.next()))
+            .unwrap_or(u32::MAX);
+        if let Some(tracked) = self.windows.get_mut(&window) {
+            tracked.opacity = value;
+        }
+        Ok(())
+    }
+
+    /// Name the window's current pixmap and make a picture for it.
+    fn capture(&self, window: Window) -> Result<Option<Surface>> {
+        let Some(tracked) = self.windows.get(&window) else {
+            return Ok(None);
+        };
+        if tracked.input_only || tracked.format == NONE || self.unredirected {
+            return Ok(None);
+        }
+        let pixmap = self.conn.generate_id()?;
+        if self
+            .conn
+            .composite_name_window_pixmap(window, pixmap)?
+            .check()
+            .is_err()
+        {
+            return Ok(None);
+        }
+        let picture = self.conn.generate_id()?;
+        self.conn.render_create_picture(
+            picture,
+            pixmap,
+            tracked.format,
+            &CreatePictureAux::new(),
+        )?;
+        // Shaped windows are clipped to their bounding shape.
+        let shaped = self
+            .conn
+            .shape_query_extents(window)?
+            .reply()
+            .is_ok_and(|extents| extents.bounding_shaped);
+        if shaped {
+            let region = self.conn.generate_id()?;
+            self.conn
+                .xfixes_create_region_from_window(region, window, shape::SK::BOUNDING)?;
+            // The shape is relative to the inside of the border.
+            let border = self
+                .conn
+                .get_geometry(window)?
+                .reply()
+                .map_or(0, |g| g.border_width as i16);
+            self.conn
+                .xfixes_set_picture_clip_region(picture, region, border, border)?;
+            self.conn.xfixes_destroy_region(region)?;
+        }
+        Ok(Some(Surface {
+            pixmap,
+            picture,
+            width: tracked.width,
+            height: tracked.height,
+        }))
+    }
+
+    fn free(&self, surface: Surface) {
+        let _ = self.conn.render_free_picture(surface.picture);
+        let _ = self.conn.free_pixmap(surface.pixmap);
+    }
+
+    fn map(&mut self, window: Window) -> Result<()> {
+        let surface = self.capture(window)?;
+        let Some(tracked) = self.windows.get_mut(&window) else {
+            return Ok(());
+        };
+        tracked.mapped = true;
+        let old = std::mem::replace(&mut tracked.surface, surface);
+        self.damaged = self.damaged.union(tracked.area());
+        if let Some(old) = old {
+            self.free(old);
+        }
+        Ok(())
+    }
+
+    fn unmap(&mut self, window: Window) {
+        let Some(tracked) = self.windows.get_mut(&window) else {
+            return;
+        };
+        tracked.mapped = false;
+        self.damaged = self.damaged.union(tracked.area());
+        if let Some(surface) = tracked.surface.take() {
+            if let Some(old) = self.retained.insert(window, surface) {
+                self.free(old);
+            }
+        }
+    }
+
+    fn forget(&mut self, window: Window, destroyed: bool) {
+        self.order.retain(|w| *w != window);
+        if let Some(tracked) = self.windows.remove(&window) {
+            self.damaged = self.damaged.union(tracked.area());
+            if tracked.damage != NONE && !destroyed {
+                let _ = self.conn.damage_destroy(tracked.damage);
+            }
+            if let Some(surface) = tracked.surface {
+                self.free(surface);
+            }
+        }
+        if let Some(surface) = self.retained.remove(&window) {
+            self.free(surface);
+        }
+    }
+
+    fn restack(&mut self, window: Window, above: Window) {
+        let Some(from) = self.order.iter().position(|w| *w == window) else {
+            return;
+        };
+        self.order.remove(from);
+        let to = if above == NONE {
+            0
+        } else {
+            self.order
+                .iter()
+                .position(|w| *w == above)
+                .map_or(self.order.len(), |i| i + 1)
+        };
+        self.order.insert(to, window);
+        if from != to {
+            if let Some(tracked) = self.windows.get(&window) {
+                self.damaged = self.damaged.union(tracked.area());
+            }
+        }
+    }
+
+    fn handle(&mut self, event: Event) -> Result<()> {
+        match event {
+            Event::CreateNotify(e) if e.parent == self.root => self.add(e.window)?,
+            Event::ReparentNotify(e) if e.event == self.root => {
+                if e.parent == self.root {
+                    self.add(e.window)?;
+                } else {
+                    self.forget(e.window, false);
+                }
+            }
+            Event::DestroyNotify(e) => self.forget(e.window, true),
+            Event::MapNotify(e) if e.event == self.root => {
+                self.add(e.window)?;
+                self.map(e.window)?;
+            }
+            Event::UnmapNotify(e) if e.event == self.root => self.unmap(e.window),
+            Event::ConfigureNotify(e) if e.window == self.root => {
+                self.screen = Area::new(0, 0, i32::from(e.width), i32::from(e.height));
+                self.create_back_buffer()?;
+                self.damaged = self.screen;
+            }
+            Event::ConfigureNotify(e) if e.event == self.root => {
+                let border = i32::from(e.border_width) * 2;
+                let mut resized = false;
+                if let Some(tracked) = self.windows.get_mut(&e.window) {
+                    let before = tracked.area();
+                    let after = Area::new(
+                        i32::from(e.x),
+                        i32::from(e.y),
+                        i32::from(e.width) + border,
+                        i32::from(e.height) + border,
+                    );
+                    resized = before.width != after.width || before.height != after.height;
+                    if before != after {
+                        (tracked.x, tracked.y) = (after.x, after.y);
+                        (tracked.width, tracked.height) = (after.width, after.height);
+                        if tracked.mapped {
+                            self.damaged = self.damaged.union(before).union(after);
+                        }
+                    }
+                }
+                // A move keeps the same pixmap; only a resize needs a new one.
+                if resized && self.windows.get(&e.window).is_some_and(|t| t.mapped) {
+                    self.map(e.window)?;
+                }
+                self.restack(e.window, e.above_sibling);
+            }
+            Event::CirculateNotify(e) => {
+                let above = if e.place == xproto::Place::ON_TOP {
+                    self.order.last().copied().unwrap_or(NONE)
+                } else {
+                    NONE
+                };
+                self.restack(e.window, above);
+            }
+            Event::DamageNotify(e) => {
+                self.conn.damage_subtract(e.damage, NONE, NONE)?;
+                if let Some(tracked) = self.windows.get(&e.drawable) {
+                    if tracked.mapped {
+                        let area = Area::new(
+                            tracked.x + i32::from(e.area.x),
+                            tracked.y + i32::from(e.area.y),
+                            // Allow for the border offset between window and pixmap.
+                            i32::from(e.area.width) + 8,
+                            i32::from(e.area.height) + 8,
+                        );
+                        self.damaged = self.damaged.union(area.intersect(tracked.area()));
+                    }
+                }
+            }
+            Event::ShapeNotify(e) => {
+                if self
+                    .windows
+                    .get(&e.affected_window)
+                    .is_some_and(|t| t.mapped)
+                {
+                    self.map(e.affected_window)?;
+                }
+            }
+            Event::PropertyNotify(e) if e.atom == self.opacity_atom => {
+                self.read_opacity(e.window)?;
+                if let Some(tracked) = self.windows.get(&e.window) {
+                    self.damaged = self.damaged.union(tracked.area());
+                }
+            }
+            Event::Expose(e) if e.window == self.overlay => self.damaged = self.screen,
+            Event::PresentCompleteNotify(e) if e.serial == self.present_serial => {
+                self.waiting_since = None;
+            }
+            Event::SelectionClear(e) if e.selection == self.selection => self.stopped = true,
+            // Requests against windows that have just gone are expected.
+            Event::Error(error) => tracing::debug!(?error, "compositor X error"),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn begin(&mut self, slide: Slide) {
+        // An interrupted slide continues from where the arriving windows are now.
+        let start = self
+            .running
+            .as_ref()
+            .filter(|running| running.slide.area == slide.area)
+            .map_or(0, |running| {
+                offsets(
+                    running.start,
+                    running.slide.direction,
+                    running.slide.area.width,
+                    running.progress(),
+                )
+                .1
+            });
+        self.damaged = self.damaged.union(slide.area);
+        self.running = Some(Running {
+            slide,
+            start,
+            began: Instant::now(),
+        });
+    }
+
+    /// Let the server draw a full-screen opaque window itself, and take over again after.
+    fn update_redirection(&mut self) -> Result<()> {
+        let top = self
+            .order
+            .iter()
+            .rev()
+            .filter_map(|w| self.windows.get(w))
+            .find(|t| t.mapped && !t.input_only);
+        let covered = self.running.is_none()
+            && top.is_some_and(|t| {
+                !t.alpha && t.opacity == u32::MAX && t.area().intersect(self.screen) == self.screen
+            });
+        if covered == self.unredirected {
+            return Ok(());
+        }
+        self.unredirected = covered;
+        if covered {
+            let live: Vec<Surface> = self
+                .windows
+                .values_mut()
+                .filter_map(|t| t.surface.take())
+                .collect();
+            for surface in live {
+                self.free(surface);
+            }
+            self.conn
+                .composite_unredirect_subwindows(self.root, Redirect::MANUAL)?;
+            let empty = self.conn.generate_id()?;
+            self.conn.xfixes_create_region(empty, &[])?;
+            self.conn.xfixes_set_window_shape_region(
+                self.overlay,
+                shape::SK::BOUNDING,
+                0,
+                0,
+                empty,
+            )?;
+            self.conn.xfixes_destroy_region(empty)?;
+            self.waiting_since = None;
+        } else {
+            self.conn
+                .composite_redirect_subwindows(self.root, Redirect::MANUAL)?;
+            self.conn.xfixes_set_window_shape_region(
+                self.overlay,
+                shape::SK::BOUNDING,
+                0,
+                0,
+                NONE,
+            )?;
+            let mapped: Vec<Window> = self
+                .order
+                .iter()
+                .copied()
+                .filter(|w| self.windows.get(w).is_some_and(|t| t.mapped))
+                .collect();
+            for window in mapped {
+                self.map(window)?;
+            }
+            self.damaged = self.screen;
+        }
+        self.conn.flush()?;
+        Ok(())
+    }
+
+    fn draw(&self, tracked: &Tracked, surface: &Surface, dx: i32) -> Result<()> {
+        let mut mask = NONE;
+        if tracked.opacity != u32::MAX {
+            mask = self.conn.generate_id()?;
+            self.conn.render_create_solid_fill(
+                mask,
+                render::Color {
+                    red: 0,
+                    green: 0,
+                    blue: 0,
+                    alpha: (tracked.opacity >> 16) as u16,
+                },
+            )?;
+        }
+        let op = if tracked.alpha || mask != NONE {
+            PictOp::OVER
+        } else {
+            PictOp::SRC
+        };
+        self.conn.render_composite(
+            op,
+            surface.picture,
+            mask,
+            self.back_picture,
+            0,
+            0,
+            0,
+            0,
+            (tracked.x + dx) as i16,
+            tracked.y as i16,
+            surface.width as u16,
+            surface.height as u16,
+        )?;
+        if mask != NONE {
+            self.conn.render_free_picture(mask)?;
+        }
+        Ok(())
+    }
+
+    fn clip(&self, area: Area) -> Result<()> {
+        self.conn.render_set_picture_clip_rectangles(
+            self.back_picture,
+            0,
+            0,
+            &[area.rectangle()],
+        )?;
+        Ok(())
+    }
+
+    fn paint(&mut self) -> Result<()> {
+        let finished = self.running.as_ref().is_some_and(|r| r.progress() >= 1.0);
+        if finished {
+            if let Some(running) = self.running.take() {
+                self.damaged = self.damaged.union(running.slide.area);
+            }
+        }
+        if let Some(running) = &self.running {
+            self.damaged = self.damaged.union(running.slide.area);
+        }
+        let region = self.damaged.intersect(self.screen);
+        self.damaged = Area::default();
+        if region.is_empty() {
+            return Ok(());
+        }
+        self.clip(region)?;
+        self.conn.render_fill_rectangles(
+            PictOp::SRC,
+            self.back_picture,
+            render::Color {
+                red: 0x0b0b,
+                green: 0x0b0b,
+                blue: 0x0b0b,
+                alpha: 0xffff,
+            },
+            &[region.rectangle()],
+        )?;
+
+        let slide = self.running.as_ref().map(|r| &r.slide);
+        let moving =
+            |w: &Window| slide.is_some_and(|s| s.incoming.contains(w) || s.outgoing.contains(w));
+        let on_top = |w: &Window, t: &Tracked| {
+            slide.is_some_and(|s| s.above.contains(w) || t.override_redirect)
+        };
+        let still = |top: bool| -> Result<()> {
+            for window in &self.order {
+                let Some(tracked) = self.windows.get(window) else {
+                    continue;
+                };
+                if !tracked.mapped
+                    || moving(window)
+                    || on_top(window, tracked) != top
+                    || tracked.area().intersect(region).is_empty()
+                {
+                    continue;
+                }
+                if let Some(surface) = &tracked.surface {
+                    self.draw(tracked, surface, 0)?;
+                }
+            }
+            Ok(())
+        };
+        still(false)?;
+        if let Some(running) = &self.running {
+            let slide = &running.slide;
+            let (out, incoming) = offsets(
+                running.start,
+                slide.direction,
+                slide.area.width,
+                running.progress(),
+            );
+            self.clip(region.intersect(slide.area))?;
+            for (set, dx) in [(&slide.outgoing, out), (&slide.incoming, incoming)] {
+                for window in self.order.iter().filter(|w| set.contains(w)) {
+                    let Some(tracked) = self.windows.get(window) else {
+                        continue;
+                    };
+                    // Prefer the held picture: a window that was just mapped again has
+                    // not repainted yet, and would slide in blank.
+                    let held = self
+                        .retained
+                        .get(window)
+                        .filter(|s| s.width == tracked.width && s.height == tracked.height);
+                    if let Some(surface) = held.or(tracked.surface.as_ref()) {
+                        self.draw(tracked, surface, dx)?;
+                    }
+                }
+            }
+            self.clip(region)?;
+            still(true)?;
+        }
+
+        if self.present {
+            self.present_serial = self.present_serial.wrapping_add(1);
+            let update = self.conn.generate_id()?;
+            self.conn
+                .xfixes_create_region(update, &[region.rectangle()])?;
+            self.conn.present_pixmap(
+                self.overlay,
+                self.back,
+                self.present_serial,
+                NONE,
+                update,
+                0,
+                0,
+                NONE,
+                NONE,
+                NONE,
+                // Always copy, so the back buffer is ours again for the next frame.
+                u32::from(present::Option::COPY),
+                0,
+                0,
+                0,
+                &[],
+            )?;
+            self.conn.xfixes_destroy_region(update)?;
+            self.waiting_since = Some(Instant::now());
+        } else {
+            self.conn.render_composite(
+                PictOp::SRC,
+                self.back_picture,
+                NONE,
+                self.overlay_picture,
+                region.x as i16,
+                region.y as i16,
+                0,
+                0,
+                region.x as i16,
+                region.y as i16,
+                region.width as u16,
+                region.height as u16,
+            )?;
+            self.waiting_since = Some(Instant::now());
+        }
+        self.conn.flush()?;
+        Ok(())
+    }
+
+    fn run(&mut self, commands: &mpsc::Receiver<Slide>, wakeup: &wait::Wakeup) -> Result<()> {
+        let fds = [self.conn.stream().as_raw_fd(), wakeup.fd()];
+        while !self.stopped {
+            // Read events first, then commands: the WM queues a slide before it
+            // sends the unmaps, so no unmap can be seen without its slide.
+            let mut events = Vec::new();
+            while let Some(event) = self.conn.poll_for_event()? {
+                events.push(event);
+            }
+            wakeup.drain();
+            loop {
+                match commands.try_recv() {
+                    Ok(slide) => self.begin(slide),
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
+                }
+            }
+            let idle = events.is_empty();
+            for event in events {
+                self.handle(event)?;
+            }
+            self.update_redirection()?;
+
+            let limit = if self.present {
+                PRESENT_TIMEOUT
+            } else {
+                TIMER_FRAME
+            };
+            let busy = self
+                .waiting_since
+                .map(|since| limit.saturating_sub(since.elapsed()))
+                .filter(|left| !left.is_zero());
+            let pending = !self.damaged.is_empty() || self.running.is_some();
+            if pending && busy.is_none() && !self.unredirected {
+                self.paint()?;
+                continue;
+            }
+            self.conn.flush()?;
+            // Replies read while painting may have queued events already.
+            if idle {
+                wait::readable(&fds, busy.filter(|_| pending));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slide_starts_in_place_and_ends_swapped() {
+        assert_eq!(offsets(0, 1, 1920, 0.0), (0, 1920));
+        assert_eq!(offsets(0, 1, 1920, 1.0), (-1920, 0));
+        assert_eq!(offsets(0, -1, 1920, 1.0), (1920, 0));
+    }
+
+    #[test]
+    fn interrupted_slide_continues_from_its_position() {
+        assert_eq!(offsets(700, -1, 1920, 0.0).0, 700);
+        assert_eq!(offsets(700, -1, 1920, 1.0), (1920, 0));
+    }
+
+    #[test]
+    fn areas_join_and_clip() {
+        let a = Area::new(0, 0, 10, 10);
+        let b = Area::new(20, 5, 10, 10);
+        assert_eq!(a.union(b), Area::new(0, 0, 30, 15));
+        assert!(a.intersect(b).is_empty());
+        assert_eq!(Area::default().union(b), b);
+    }
+}

@@ -75,7 +75,12 @@ stamp "window manager answers IPC"
 
 # Picom is optional. Never kill an existing compositor; the session is responsible
 # for ensuring only one compositor is active before selecting this session.
-if command -v picom >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x picom >/dev/null 2>&1; then
+# The built-in compositor is off unless settings or MRX_COMPOSITOR choose it. When the WM
+# started it, it leaves a marker and Picom stays out of the way; if it could not start,
+# there is no marker and Picom runs as before.
+if [[ -e "${XDG_RUNTIME_DIR:-/tmp/mrx-${USER:-user}}/mrx-compositor.active" ]]; then
+  :
+elif command -v picom >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x picom >/dev/null 2>&1; then
   picom --config "$MRX_CONFIG_HOME/picom.conf" --daemon || true
 fi
 

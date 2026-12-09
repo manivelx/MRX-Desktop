@@ -39,6 +39,22 @@ pub struct Settings {
     pub appearance: AppearanceSettings,
     pub workspace: WorkspaceSettings,
     pub window: WindowSettings,
+    pub compositor: CompositorSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CompositorSettings {
+    /// "picom" (default) or "mrx", the compositor built into the window manager.
+    pub backend: String,
+}
+
+impl Default for CompositorSettings {
+    fn default() -> Self {
+        Self {
+            backend: "picom".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -246,6 +262,10 @@ impl Settings {
         anyhow::ensure!(
             (0.2..=0.8).contains(&self.window.master_ratio),
             "master ratio must be between 0.2 and 0.8"
+        );
+        anyhow::ensure!(
+            matches!(self.compositor.backend.as_str(), "picom" | "mrx"),
+            "compositor backend must be picom or mrx"
         );
         anyhow::ensure!(
             self.animation.workspace_duration_ms <= 2_000,

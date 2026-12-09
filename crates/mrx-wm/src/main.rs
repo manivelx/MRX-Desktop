@@ -1,7 +1,9 @@
 use anyhow::{Context, Result};
+mod compositor;
 mod input;
 mod notifications;
 mod shortcuts;
+mod wait;
 use mrx_core::{
     HealthReport, MonitorInfo, OperationError, OperationResult, OperationStatus, Request,
     RequestEnvelope, Response, Settings, Snapshot, WindowInfo, WorkspaceInfo, IPC_PROTOCOL_VERSION,
@@ -72,6 +74,7 @@ struct State {
     snapshot_sequence: u64,
     notifications: Arc<Mutex<mrx_core::notifications::NotificationStore>>,
     shell_request: Option<mrx_core::ShellRequest>,
+    compositor: Option<compositor::Handle>,
 }
 #[derive(Clone, Copy)]
 struct WorkspaceAtoms {
@@ -280,10 +283,9 @@ fn enqueue_operation(
         }
         result
     };
-    if tx
-        .send(Action::Operation(queued.id, Box::new(action)))
-        .is_err()
-    {
+    let sent = tx.send(Action::Operation(queued.id, Box::new(action)));
+    wait::wake();
+    if sent.is_err() {
         let error = OperationError {
             code: "event_loop_unavailable".into(),
             message: "WM event loop is unavailable".into(),
@@ -1981,6 +1983,12 @@ fn main() -> Result<()> {
         ..Default::default()
     }));
     notifications::start(Arc::clone(&state.lock().unwrap().notifications));
+    let (waker, wakeup) = wait::pair()?;
+    wait::install(waker);
+    {
+        let settings = state.lock().unwrap().settings.clone();
+        state.lock().unwrap().compositor = start_compositor(&settings);
+    }
     let workspace_count = state.lock().unwrap().settings.workspace.count as u32;
     conn.change_property32(
         xproto::PropMode::REPLACE,
@@ -3623,7 +3631,9 @@ fn main() -> Result<()> {
                                 // The view follows the window to its new workspace.
                                 if let Some(id) = id {
                                     let _ = key_tx.send(Action::Move(id, n));
+                                    wait::wake();
                                     let _ = key_tx.send(Action::Switch(n));
+                                    wait::wake();
                                 }
                             }
                             KeyAction::MoveStep(delta) => {
@@ -3633,20 +3643,25 @@ fn main() -> Result<()> {
                                 };
                                 if let Some(id) = id {
                                     let _ = key_tx.send(Action::Move(id, target));
+                                    wait::wake();
                                     let _ = key_tx.send(Action::Switch(target));
+                                    wait::wake();
                                 }
                             }
                             KeyAction::FocusStep(delta) => {
                                 let _ = key_tx.send(Action::FocusStep(delta));
+                                wait::wake();
                             }
                             KeyAction::ToggleFloating => {
                                 let id = focused_client_id(&state.lock().unwrap());
                                 if let Some(id) = id {
                                     let _ = key_tx.send(Action::ToggleFloating(id));
+                                    wait::wake();
                                 }
                             }
                             KeyAction::CycleLayout => {
                                 let _ = key_tx.send(Action::CycleLayout);
+                                wait::wake();
                             }
                         }
                     }
@@ -4372,7 +4387,16 @@ fn main() -> Result<()> {
                 }
             }
             Some(_) => {}
-            None => thread::sleep(Duration::from_millis(8)),
+            None => {
+                // Sleep until X or an action wakes us; the timeout covers child
+                // reaping, the locker check and the monitor safety-net refresh.
+                conn.flush()?;
+                wait::readable(
+                    &[std::os::fd::AsRawFd::as_raw_fd(conn.stream()), wakeup.fd()],
+                    Some(Duration::from_millis(100)),
+                );
+                wakeup.drain();
+            }
         }
         if let Some(child) = locker.as_mut() {
             if !matches!(child.try_wait(), Ok(None)) {
@@ -4552,6 +4576,8 @@ fn switch_monitor_workspace(
         return;
     }
     let id = requested.clamp(1, count);
+    // Queued before any unmap is sent, so the compositor never draws a gap.
+    start_slide(state, monitor, id);
     state.active_by_monitor.insert(monitor.to_owned(), id);
     set_focused_monitor(state, monitor);
     for window in state
@@ -4593,6 +4619,80 @@ fn switch_monitor_workspace(
         &[id - 1],
     );
     arrange(conn, root, state);
+}
+
+fn start_slide(state: &State, monitor: &str, id: u32) {
+    let Some(handle) = &state.compositor else {
+        return;
+    };
+    let from = active_workspace_for(state, monitor);
+    let animation = &state.settings.animation;
+    if from == id || !animation.enabled || animation.workspace_duration_ms == 0 {
+        return;
+    }
+    let Some(info) = state.monitors.iter().find(|m| m.name == monitor) else {
+        return;
+    };
+    let on = |workspace: u32| -> Vec<u32> {
+        state
+            .clients
+            .values()
+            .filter(|w| w.monitor == monitor && !w.dock && !w.minimized && w.workspace == workspace)
+            .map(|w| w.id)
+            .collect()
+    };
+    handle.slide(compositor::Slide {
+        area: compositor::Area::new(info.x, info.y, info.width as i32, info.height as i32),
+        direction: if id > from { 1 } else { -1 },
+        outgoing: on(from),
+        incoming: on(id),
+        above: state.docks.keys().copied().collect(),
+        duration: Duration::from_millis(animation.workspace_duration_ms),
+    });
+}
+
+fn compositor_marker() -> PathBuf {
+    runtime_dir().join("mrx-compositor.active")
+}
+
+/// Picom takes over if the built-in compositor stops with an error.
+fn start_picom_fallback() {
+    let _ = std::fs::remove_file(compositor_marker());
+    let Some(config) = std::env::var_os("MRX_CONFIG_HOME") else {
+        return;
+    };
+    let config = PathBuf::from(config).join("picom.conf");
+    match Command::new("picom").arg("--config").arg(config).spawn() {
+        Ok(mut child) => {
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+        Err(error) => warn!(%error, "could not start Picom as the fallback"),
+    }
+}
+
+/// Off unless chosen in settings (or MRX_COMPOSITOR=mrx for a test session).
+fn start_compositor(settings: &Settings) -> Option<compositor::Handle> {
+    let _ = std::fs::remove_file(compositor_marker());
+    let backend =
+        std::env::var("MRX_COMPOSITOR").unwrap_or_else(|_| settings.compositor.backend.clone());
+    if backend != "mrx" {
+        return None;
+    }
+    match compositor::start(start_picom_fallback) {
+        Ok(handle) => {
+            let _ = std::fs::create_dir_all(runtime_dir());
+            if let Err(error) = std::fs::write(compositor_marker(), b"mrx\n") {
+                warn!(%error, "could not record that the built-in compositor is active");
+            }
+            Some(handle)
+        }
+        Err(error) => {
+            warn!(error = %format!("{error:#}"), "built-in compositor unavailable; use Picom");
+            None
+        }
+    }
 }
 
 fn switch_focused_workspace(
@@ -4745,6 +4845,9 @@ fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<(
         "animation.workspace_duration_ms" => {
             candidate.animation.workspace_duration_ms =
                 value.as_u64().context("expected unsigned integer")?
+        }
+        "compositor.backend" => {
+            candidate.compositor.backend = value.as_str().context("expected string")?.to_owned()
         }
         "animation.enabled" => {
             candidate.animation.enabled = value.as_bool().context("expected boolean")?

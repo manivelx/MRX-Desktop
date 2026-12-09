@@ -8,7 +8,6 @@
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
-#include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QObject>
 #include <QTimer>
@@ -27,20 +26,15 @@ class MprisClient final : public QObject, protected QDBusContext {
     Q_PROPERTY(QVariantMap media READ media NOTIFY mediaChanged)
 public:
     explicit MprisClient(QObject *parent = nullptr)
-        : QObject(parent), bus_(QDBusConnection::sessionBus()),
-          watcher_(QStringLiteral("org.mpris.MediaPlayer2.*"), bus_,
-                   QDBusServiceWatcher::WatchForOwnerChange, this) {
+        : QObject(parent), bus_(QDBusConnection::sessionBus()) {
         if (!bus_.isConnected())
             return;
-        connect(&watcher_, &QDBusServiceWatcher::serviceOwnerChanged, this,
-                [this](const QString &name, const QString &, const QString &owner) {
-            if (!name.startsWith(kPrefix))
-                return;
-            if (owner.isEmpty())
-                dropPlayer(name);
-            else
-                addPlayer(name);
-        });
+        // A wildcard QDBusServiceWatcher does not report players that start after the
+        // shell (a browser only appears on the bus once something plays), so follow the
+        // bus daemon's own NameOwnerChanged instead.
+        bus_.connect(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+                     QStringLiteral("org.freedesktop.DBus"), QStringLiteral("NameOwnerChanged"), this,
+                     SLOT(onOwnerChanged(QString, QString, QString)));
         bus_.connect(QString(), kPath, QStringLiteral("org.freedesktop.DBus.Properties"),
                      QStringLiteral("PropertiesChanged"), this,
                      SLOT(onPropertiesChanged(QString, QVariantMap, QStringList)));
@@ -54,6 +48,11 @@ public:
         auto *poll = new QTimer(this);
         poll->setInterval(2000);
         connect(poll, &QTimer::timeout, this, [this] {
+            // Safety net: pick up a player the signal missed.
+            const QStringList live = bus_.interface()->registeredServiceNames().value();
+            for (const QString &n : live)
+                if (n.startsWith(kPrefix) && !players_.contains(n))
+                    addPlayer(n);
             const QStringList names = players_.keys();
             for (const QString &name : names)
                 fetch(name);
@@ -105,6 +104,14 @@ signals:
     void mediaChanged();
 
 private slots:
+    void onOwnerChanged(const QString &name, const QString &, const QString &owner) {
+        if (!name.startsWith(kPrefix))
+            return;
+        if (owner.isEmpty())
+            dropPlayer(name);
+        else
+            addPlayer(name);
+    }
     void onPropertiesChanged(const QString &iface, const QVariantMap &changed, const QStringList &) {
         if (iface != QLatin1String(kPlayer)) return;
         const QString sender = message().service();
@@ -218,7 +225,6 @@ private:
     }
 
     QDBusConnection bus_;
-    QDBusServiceWatcher watcher_;
     QMap<QString, QVariantMap> players_;
     QMap<QString, QString> owners_;
     QString active_;

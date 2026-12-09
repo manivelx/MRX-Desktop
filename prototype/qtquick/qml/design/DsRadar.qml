@@ -97,11 +97,14 @@ Item {
             required property var modelData
             readonly property real radius: Math.min(root.width, root.height) / 2 - 14
             readonly property real angle: (root.hash(modelData.name) % 360) * Math.PI / 180
-            readonly property real dist: modelData.strength >= 0
-                ? 0.22 + (1 - modelData.strength / 100) * 0.7
-                : 0.3 + (root.hash(modelData.name + "x") % 60) / 100
-            x: root.width / 2 + Math.cos(angle) * dist * radius - width / 2
-            y: root.height / 2 + Math.sin(angle) * dist * radius - height / 2
+            // Never inside the centre disc: the nearest a blip can sit is just outside it.
+            readonly property real innerEdge: 64
+            readonly property real distPx: innerEdge + (modelData.strength >= 0
+                ? (1 - modelData.strength / 100) * 0.85
+                : (root.hash(modelData.name + "x") % 80) / 100) * Math.max(0, radius - innerEdge)
+            readonly property bool onRight: Math.cos(angle) >= 0
+            x: root.width / 2 + Math.cos(angle) * distPx - width / 2
+            y: root.height / 2 + Math.sin(angle) * distPx - height / 2
             width: 14
             height: 14
             scale: 0
@@ -135,38 +138,39 @@ Item {
                     PauseAnimation { duration: 400 + (root.hash(blip.modelData.name) % 900) }
                 }
             }
-            // The name sits outside the disc. A joined device or network adds a second
-            // line (battery or signal) under its name, so nothing crowds the disc.
+            // The name sits on the outer side of the dot, away from the centre disc. A joined
+            // device or network is red and carries its battery or signal after the name.
             Rectangle {
                 id: pill
                 readonly property string detail: blip.modelData.detail !== undefined ? String(blip.modelData.detail) : ""
-                x: 12
                 anchors.verticalCenter: parent.verticalCenter
-                height: detail.length > 0 ? 30 : 18
-                width: Math.max(label.implicitWidth, detailText.implicitWidth) + 14
+                x: blip.onRight ? 12 : -width - 4
+                height: 18
+                width: pillRow.implicitWidth + 14
                 radius: 9
-                color: DsTheme.surface3
+                color: blip.modelData.connected ? DsTheme.accent : DsTheme.surface3
                 border.width: 1
                 border.color: blip.modelData.connected ? DsTheme.accent : DsTheme.outline
                 visible: blip.modelData.name.length > 0
-                Column {
+                Row {
+                    id: pillRow
                     anchors.centerIn: parent
-                    spacing: 1
+                    spacing: 5
                     Text {
                         id: label
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
                         text: blip.modelData.name
-                        color: DsTheme.ink
+                        color: blip.modelData.connected ? "#ffffff" : DsTheme.ink
                         font.pixelSize: 9
                         elide: Text.ElideRight
-                        width: Math.min(implicitWidth, 120)
+                        width: Math.min(implicitWidth, 96)
                     }
                     Text {
                         id: detailText
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
                         visible: pill.detail.length > 0
                         text: pill.detail
-                        color: DsTheme.accent
+                        color: blip.modelData.connected ? "#ffd9d9" : DsTheme.accent
                         font.family: DsTheme.monoFamily
                         font.pixelSize: 8
                     }

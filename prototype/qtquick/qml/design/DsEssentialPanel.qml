@@ -324,13 +324,15 @@ Item {
         y: root.contentTop
         width: parent.width - 28
         spacing: 6
+        // The five presets share the whole height, so nothing is left hanging below them.
+        readonly property real rowHeight: Math.floor((root.height - root.contentTop - 16 - 4 * 6) / 5)
         Repeater {
             model: ["countdown", "pomodoro", "dice", "water", "note"]
             delegate: Rectangle {
                 id: preset
                 required property string modelData
                 width: parent.width
-                height: 56
+                height: Math.max(48, parent.rowHeight)
                 radius: DsTheme.radiusChip
                 color: DsTheme.surface2
                 Column {
@@ -677,6 +679,7 @@ Item {
 
     // The one input: capture on Enter in Space, filter in Apps.
     Rectangle {
+        visible: !(root.tab === 1 && root.appsTab === 2)
         x: 14
         y: parent.height - 56
         width: parent.width - 28

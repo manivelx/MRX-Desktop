@@ -426,6 +426,8 @@ Item {
         DsMediaRow {
             id: mediaRow
             width: parent.width
+            // The player takes what the tiles and the compact usage card leave.
+            wantedHeight: Math.max(76, Math.min(136, root.pageHeight - tileGrid.height - 16 - liveCard.height))
             mpris: root.tools ? root.tools.mpris : null
         }
 
@@ -434,12 +436,12 @@ Item {
         Card {
             id: liveCard
             width: parent.width
-            height: Math.max(110, root.pageHeight - tileGrid.height - mediaRow.height - 16)
+            height: 4 * 18 + 3 * 9 + 24
             Column {
                 x: 14
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 28
-                spacing: Math.max(4, (liveCard.height - 24 - 4 * 18) / 3)
+                spacing: 9
                 Repeater {
                     model: [
                         { label: "CPU", value: root.info.cpu_percent, extra: root.metrics.cpuTemp },

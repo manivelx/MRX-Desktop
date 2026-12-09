@@ -15,7 +15,7 @@ Item {
     }
     DsChip {
         anchors.right: parent.right
-        anchors.rightMargin: 46
+        anchors.rightMargin: 14
         y: 12
         width: 70
         height: 26
@@ -27,7 +27,7 @@ Item {
         x: 12
         y: 56
         visible: list.count === 0
-        text: "Nothing copied yet. History is not saved to disk."
+        text: "Nothing copied yet. Copies are kept here, newest first."
         color: DsTheme.inkDim
         font.pixelSize: DsTheme.textSmall
     }

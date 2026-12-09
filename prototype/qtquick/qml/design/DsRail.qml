@@ -320,7 +320,7 @@ Item {
         }
         Repeater {
             model: [
-                { icon: root.media && root.media.playing ? "pause" : "play", name: "Now playing" },
+                { icon: root.tools && root.tools.mpris && root.tools.mpris.media.playing ? "pause" : "play", name: "Now playing" },
                 { icon: "weather", name: "Weather" },
                 { icon: "bell", name: "Alerts" },
                 { icon: "clipboard", name: "Clipboard" },

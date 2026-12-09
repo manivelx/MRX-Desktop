@@ -27,6 +27,7 @@
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QSurfaceFormat>
+#include <QPointer>
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QDebug>
@@ -536,7 +537,6 @@ public:
         });
         const std::string why = reason;
         connect(slide_, &QVariantAnimation::finished, this, [this, from, why] {
-            slide_ = nullptr;
             closing_ = false;
             dismissHandler_(why.c_str());
             setPosition(from);
@@ -569,12 +569,12 @@ private:
     static constexpr int kTravel = 26;
     void stopSlide() {
         if (slide_) {
-            QObject::disconnect(slide_, nullptr, this, nullptr);
+            QObject::disconnect(slide_.data(), nullptr, this, nullptr);
             slide_->stop();
-            slide_ = nullptr;
         }
+        slide_.clear();
     }
-    QVariantAnimation *slide_ = nullptr;
+    QPointer<QVariantAnimation> slide_;
     bool closing_ = false;
     std::function<void(const char *)> dismissHandler_;
     bool outsideDismissEnabled_ = false;

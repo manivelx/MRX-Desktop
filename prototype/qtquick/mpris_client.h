@@ -11,6 +11,7 @@
 #include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QObject>
+#include <QTimer>
 #include <QVariantMap>
 
 // The media player the shell shows, read straight from D-Bus (MPRIS), with no
@@ -48,6 +49,16 @@ public:
         for (const QString &name : names)
             if (name.startsWith(kPrefix))
                 addPlayer(name);
+        // Some players (browsers in particular) do not announce every change, so what
+        // the panels show is re-read now and then. It costs nothing when no player runs.
+        auto *poll = new QTimer(this);
+        poll->setInterval(2000);
+        connect(poll, &QTimer::timeout, this, [this] {
+            const QStringList names = players_.keys();
+            for (const QString &name : names)
+                fetch(name);
+        });
+        poll->start();
     }
 
     QVariantMap media() const { return media_; }
@@ -127,6 +138,10 @@ private:
         const QDBusReply<QString> owner = bus_.interface()->serviceOwner(name);
         if (owner.isValid())
             owners_.insert(name, owner.value());
+        fetch(name);
+    }
+    // Read every property of one player. Used when it appears and again by the poll below.
+    void fetch(const QString &name) {
         QDBusMessage m = QDBusMessage::createMethodCall(name, kPath, QStringLiteral("org.freedesktop.DBus.Properties"),
                                                         QStringLiteral("GetAll"));
         m << QString(kPlayer);
@@ -134,8 +149,14 @@ private:
         connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, name] {
             QDBusPendingReply<QVariantMap> r = *w;
             w->deleteLater();
-            if (r.isError() || !players_.contains(name)) return;
-            players_[name] = r.value();
+            if (r.isError()) {
+                qWarning("MPRIS: reading %s failed: %s", qPrintable(name), qPrintable(r.error().message()));
+                return;
+            }
+            if (!players_.contains(name)) return;
+            const QVariantMap fresh = r.value();
+            if (fresh == players_.value(name)) return;
+            players_[name] = fresh;
             choose(name);
         });
     }

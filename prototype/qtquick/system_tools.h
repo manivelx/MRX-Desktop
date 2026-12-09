@@ -720,14 +720,14 @@ public:
             return;
         running_ = new QProcess(this);
         connect(running_, &QProcess::finished, this, [this] {
-            processes_ = parseProcessList(running_->readAllStandardOutput());
+            processes_ = processCpu_.measure(parseProcessList(running_->readAllStandardOutput(), 100000));
             running_->deleteLater();
             running_ = nullptr;
             emit processesChanged();
         });
         running_->start(QStringLiteral("ps"),
                         {QStringLiteral("-u"), QString::number(getuid()), QStringLiteral("-o"),
-                         QStringLiteral("pid=,pcpu=,pmem=,comm="), QStringLiteral("--sort=-pcpu")});
+                         QStringLiteral("pid=,pcpu=,pmem=,comm=")});
     }
 
     // Politely ask one of the user's own processes to stop.
@@ -908,5 +908,6 @@ private:
     bool nightOn_ = false;
     bool caffeineOn_ = false;
     QVariantList processes_;
+    ProcessCpu processCpu_;
     QProcess *running_ = nullptr;
 };

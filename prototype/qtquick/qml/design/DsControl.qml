@@ -233,25 +233,17 @@ Item {
     // the radar pages keep a fixed, roomy height.
     // One height for every tab, so switching tabs never resizes the window. The
     // usage page scrolls when it is longer than the main page.
-    readonly property int pageHeight: Math.max(mainPage.height, 400)
-    readonly property int desiredHeight: 120 + pageHeight + 14 + 50
+    readonly property int pageTop: 104
+    readonly property int pageHeight: 384
+    readonly property int desiredHeight: pageTop + pageHeight + 12 + 50
 
-    // Header: clock, seconds and the date.
+    // Header: the time (no seconds) and the date.
     DsDotText {
         id: clockDots
         x: 16
         y: 14
         pitch: 3
         text: Qt.formatTime(root.now, "HH:mm")
-    }
-    Text {
-        // Beside the time, on its baseline.
-        x: clockDots.x + clockDots.width + 6
-        y: clockDots.y + clockDots.height - height
-        text: Qt.formatTime(root.now, "ss")
-        color: DsTheme.inkDim
-        font.family: root.mono
-        font.pixelSize: 10
     }
     Column {
         anchors.right: parent.right
@@ -266,7 +258,7 @@ Item {
     Row {
         id: tabs
         x: 12
-        y: 64
+        y: 52
         width: parent.width - 24
         Repeater {
             model: [
@@ -327,12 +319,13 @@ Item {
         id: mainPage
         visible: root.tab === 0
         x: 12
-        y: 120
+        y: root.pageTop
         width: root.contentWidth
         spacing: 8
         readonly property real cell: (width - 16) / 3
 
         Grid {
+            id: tileGrid
             columns: 3
             spacing: 8
             Tile {
@@ -431,26 +424,29 @@ Item {
 
         // Media: the compact player card of the original (the right rail has its own, larger one).
         DsMediaRow {
+            id: mediaRow
             width: parent.width
             mpris: root.tools ? root.tools.mpris : null
         }
 
         // Live usage.
+        // Takes whatever height the tiles and the player leave, so the page has no gap.
         Card {
+            id: liveCard
             width: parent.width
-            height: 146
+            height: Math.max(110, root.pageHeight - tileGrid.height - mediaRow.height - 16)
             Column {
                 x: 14
-                y: 10
+                anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 28
-                spacing: 6
+                spacing: Math.max(4, (liveCard.height - 24 - 4 * 18) / 3)
                 Repeater {
                     model: [
                         { label: "CPU", value: root.info.cpu_percent, extra: root.metrics.cpuTemp },
                         { label: "RAM", value: root.metrics.ram, extra: -1 },
-                        { label: "GPU", value: root.metrics.gpu, extra: root.metrics.gpuTemp },
-                        { label: "SSD", value: root.metrics.disk, extra: -1 },
-                        { label: "ZRAM", value: root.metrics.zram, extra: -1 }
+                        // Utilisation is not available from the old driver; video memory is.
+                        { label: root.metrics.vram >= 0 ? "VRAM" : "GPU", value: root.metrics.vram >= 0 ? root.metrics.vram : root.metrics.gpu, extra: root.metrics.gpuTemp },
+                        { label: "SSD", value: root.metrics.disk, extra: -1 }
                     ]
                     delegate: Item {
                         id: usage
@@ -492,7 +488,7 @@ Item {
         id: usageScroll
         visible: root.tab === 1
         x: 0
-        y: 120
+        y: root.pageTop
         width: root.width
         height: root.pageHeight
         contentWidth: width
@@ -533,7 +529,7 @@ Item {
         Section { text: "MEMORY" }
         Card {
             width: parent.width
-            height: 86
+            height: 62
             Column {
                 x: 14
                 y: 10
@@ -549,12 +545,6 @@ Item {
                     text: root.gb(root.machine.ramUsed) + " used · " + root.gb(root.machine.ramTotal - root.machine.ramUsed) + " free · " + root.gb(root.machine.ramTotal)
                     color: DsTheme.inkDim; font.pixelSize: 10
                 }
-                Item {
-                    width: parent.width; height: 18
-                    Mono { y: 3; text: "ZRAM" }
-                    Level { x: 44; width: parent.width - 44 - 40; anchors.verticalCenter: parent.verticalCenter; value: (root.metrics.zram >= 0 ? root.metrics.zram : 0) / 100 }
-                    Text { anchors.right: parent.right; text: root.metrics.zram >= 0 ? root.metrics.zram + "%" : "-"; color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10 }
-                }
             }
         }
         Section { text: "GRAPHICS" }
@@ -563,13 +553,13 @@ Item {
             height: 52
             Item {
                 x: 14; y: 8; width: parent.width - 28; height: 18
-                Mono { y: 3; text: "GPU" }
-                Level { x: 44; width: parent.width - 44 - 40; anchors.verticalCenter: parent.verticalCenter; value: (root.metrics.gpu >= 0 ? root.metrics.gpu : 0) / 100 }
-                Text { anchors.right: parent.right; text: root.metrics.gpu >= 0 ? root.metrics.gpu + "%" : "-"; color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10 }
+                Mono { y: 3; text: "VRAM" }
+                Level { x: 44; width: parent.width - 44 - 40; anchors.verticalCenter: parent.verticalCenter; value: (root.metrics.vram >= 0 ? root.metrics.vram : 0) / 100 }
+                Text { anchors.right: parent.right; text: root.metrics.vram >= 0 ? root.metrics.vram + "%" : "-"; color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10 }
             }
             Text {
                 x: 14; y: 32
-                text: root.metrics.gpuTemp > 0 ? "Temperature " + root.metrics.gpuTemp + "°C" : "Load and temperature need nvidia-smi"
+                text: (root.metrics.vramTotalMb > 0 ? Math.round(root.metrics.vramUsedMb) + " / " + Math.round(root.metrics.vramTotalMb) + " MB" : "Video memory needs nvidia-smi") + (root.metrics.gpuTemp > 0 ? " · " + root.metrics.gpuTemp + "°C" : "")
                 color: DsTheme.inkDim; font.pixelSize: 10
             }
         }
@@ -615,7 +605,7 @@ Item {
         id: netPage
         visible: root.tab === 2
         x: 12
-        y: 120
+        y: root.pageTop
         width: root.contentWidth
         height: 400
         onVisibleChanged: if (visible && root.info.wifi_enabled !== false) root.tools.scan("wifi")
@@ -651,10 +641,12 @@ Item {
             dim: root.info.wifi_enabled === false
             joined: !!root.quick.ssid && root.info.wifi_enabled !== false
             title: root.info.wifi_enabled === false ? "OFF"
-                   : root.connectLabel("wifi", root.quick.ssid ? String(root.quick.ssid) : (root.tools.wifiScanning ? "LOOKING" : "NONE"))
-            subtitle: root.quick.ssid ? "" : ""
+                   : root.connectLabel("wifi", root.quick.ssid ? "CONNECTED" : (root.tools.wifiScanning ? "LOOKING" : "NONE"))
+            subtitle: ""
+            // The joined network is drawn like a joined Bluetooth device: a red dot with its
+            // name outside the disc and the signal under it.
             blips: netPage.visible && root.info.wifi_enabled !== false
-                   ? root.tools.wifiNearby.filter(b => !b.connected) : []
+                   ? root.tools.wifiNearby.map(b => b.connected && b.strength >= 0 ? Object.assign({}, b, { detail: b.strength + "%" }) : b) : []
             onPicked: blip => root.tools.joinNetwork(blip.name)
             onCenterClicked: root.mrxIpc.control("wifi", root.info.wifi_enabled === false ? 1 : 0)
         }
@@ -679,7 +671,7 @@ Item {
         id: soundPage
         visible: root.tab === 3
         x: 16
-        y: 120
+        y: root.pageTop
         width: parent.width - 32
         spacing: 8
         Row {
@@ -750,7 +742,7 @@ Item {
         id: btPage
         visible: root.tab === 4
         x: 12
-        y: 120
+        y: root.pageTop
         width: root.contentWidth
         height: 400
         onVisibleChanged: if (visible && root.info.bluetooth_enabled === true) root.tools.scan("bluetooth")
@@ -780,11 +772,15 @@ Item {
             centerIcon: "bluetooth"
             readonly property var joinedDevice: root.tools.bluetoothDevices.length > 0 ? root.tools.bluetoothDevices[0] : null
             joined: joinedDevice !== null && root.info.bluetooth_enabled === true
-            subtitle: joinedDevice ? joinedDevice.name.substring(0, 14) + (joinedDevice.battery >= 0 ? "  " + joinedDevice.battery + "%" : "") : ""
+            subtitle: ""
             running: btPage.visible && root.info.bluetooth_enabled === true
             dim: root.info.bluetooth_enabled !== true
             title: root.info.bluetooth_enabled === true ? root.connectLabel("bluetooth", joinedDevice ? "CONNECTED" : (root.tools.bluetoothScanning ? "LOOKING" : "")) : "OFF"
-            blips: btPage.visible && root.info.bluetooth_enabled === true ? root.tools.bluetoothNearby : []
+            blips: btPage.visible && root.info.bluetooth_enabled === true
+                   ? root.tools.bluetoothNearby.map(b => {
+                         const d = b.connected ? root.tools.bluetoothDevices.find(x => x.name === b.name) : null
+                         return d && d.battery >= 0 ? Object.assign({}, b, { detail: d.battery + "%" }) : b
+                     }) : []
             onPicked: blip => root.tools.connectBluetooth(blip.address || "", blip.name, blip.connected === true)
             onCenterClicked: root.mrxIpc.control("bluetooth", root.info.bluetooth_enabled === true ? 0 : 1)
         }

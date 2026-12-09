@@ -52,6 +52,9 @@ struct State {
     size_hints: BTreeMap<u32, WmSizeHints>,
     /// Tile order override: dragging a tile onto another swaps their slots.
     slots: BTreeMap<u32, u64>,
+    /// Opening order for tiles. Starts above any window id, so windows already open when the
+    /// WM started (ordered by id) stay before the ones opened later.
+    next_slot: u64,
     restore_geometry: BTreeMap<u32, (mrx_core::layout::Rect, bool)>,
     active_by_monitor: BTreeMap<String, u32>,
     focused_monitor: String,
@@ -3289,10 +3292,8 @@ fn main() -> Result<()> {
                     continue;
                 }
                 let mut s = state.lock().unwrap();
-                if let Err(error) = conn.map_window(e.window) {
-                    warn!(window=e.window,%error,"failed to map requested client");
-                    continue;
-                }
+                // The window is mapped after it has been given its tile (below), so it never
+                // shows for a moment at the size and place it asked for.
                 let _ = conn.configure_window(
                     e.window,
                     &ConfigureWindowAux::new().border_width(s.settings.appearance.border_width),
@@ -3302,11 +3303,13 @@ fn main() -> Result<()> {
                         Ok(geometry) => geometry,
                         Err(error) => {
                             warn!(window=e.window,%error,"failed to query requested client geometry");
+                            let _ = conn.map_window(e.window);
                             continue;
                         }
                     },
                     Err(error) => {
                         warn!(window=e.window,%error,"failed to request client geometry");
+                        let _ = conn.map_window(e.window);
                         continue;
                     }
                 };
@@ -3393,6 +3396,12 @@ fn main() -> Result<()> {
                         ..Default::default()
                     },
                 );
+                if s.next_slot == 0 {
+                    s.next_slot = 1 << 32;
+                }
+                s.next_slot += 1;
+                let slot = s.next_slot;
+                s.slots.insert(e.window, slot);
                 let _ = conn.change_window_attributes(
                     e.window,
                     &ChangeWindowAttributesAux::new()
@@ -3454,6 +3463,9 @@ fn main() -> Result<()> {
                     warn!(%error,"failed to publish EWMH client lists");
                 }
                 arrange(&conn, root, &s);
+                if let Err(error) = conn.map_window(e.window) {
+                    warn!(window=e.window,%error,"failed to map requested client");
+                }
             }
             Some(Event::UnmapNotify(e)) => {
                 let mut s = state.lock().unwrap();
@@ -3473,6 +3485,7 @@ fn main() -> Result<()> {
                     });
                 if removed {
                     s.clients.remove(&e.window);
+                    s.slots.remove(&e.window);
                     s.size_hints.remove(&e.window);
                     s.restore_geometry.remove(&e.window);
                     s.client_order.retain(|id| *id != e.window);
@@ -3501,6 +3514,7 @@ fn main() -> Result<()> {
                 info!(window = e.window, "received X11 DestroyNotify");
                 let mut s = state.lock().unwrap();
                 s.clients.remove(&e.window);
+                s.slots.remove(&e.window);
                 s.size_hints.remove(&e.window);
                 s.restore_geometry.remove(&e.window);
                 s.docks.remove(&e.window);

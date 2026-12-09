@@ -135,24 +135,41 @@ Item {
                     PauseAnimation { duration: 400 + (root.hash(blip.modelData.name) % 900) }
                 }
             }
+            // The name sits outside the disc. A joined device or network adds a second
+            // line (battery or signal) under its name, so nothing crowds the disc.
             Rectangle {
+                id: pill
+                readonly property string detail: blip.modelData.detail !== undefined ? String(blip.modelData.detail) : ""
                 x: 12
                 anchors.verticalCenter: parent.verticalCenter
-                height: 18
-                width: label.implicitWidth + 14
+                height: detail.length > 0 ? 30 : 18
+                width: Math.max(label.implicitWidth, detailText.implicitWidth) + 14
                 radius: 9
                 color: DsTheme.surface3
                 border.width: 1
-                border.color: DsTheme.outline
+                border.color: blip.modelData.connected ? DsTheme.accent : DsTheme.outline
                 visible: blip.modelData.name.length > 0
-                Text {
-                    id: label
+                Column {
                     anchors.centerIn: parent
-                    text: blip.modelData.name
-                    color: DsTheme.ink
-                    font.pixelSize: 9
-                    elide: Text.ElideRight
-                    width: Math.min(implicitWidth, 90)
+                    spacing: 1
+                    Text {
+                        id: label
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: blip.modelData.name
+                        color: DsTheme.ink
+                        font.pixelSize: 9
+                        elide: Text.ElideRight
+                        width: Math.min(implicitWidth, 120)
+                    }
+                    Text {
+                        id: detailText
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: pill.detail.length > 0
+                        text: pill.detail
+                        color: DsTheme.accent
+                        font.family: DsTheme.monoFamily
+                        font.pixelSize: 8
+                    }
                 }
             }
             MouseArea {

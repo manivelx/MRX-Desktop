@@ -2,6 +2,11 @@
 
 ## Unreleased (claude/ui-foundation)
 
+- Processes panel: CPU is now measured since the last refresh from /proc, as a share of the whole machine (it used `ps` pcpu, which is lifetime average CPU, so a long-running browser kept a high number).
+- Windows are mapped after they have their tile, so no flash at the app's own size first; tiles are ordered by opening order, not by X window id (new apps in master-stack and dwindle now go to the stack/next split).
+- Control centre: no seconds, tighter header, Main page fills its height, VRAM replaces GPU load (the 470 driver reports none), ZRAM removed; the joined Bluetooth or Wi-Fi name sits outside the disc as a dot with its battery or signal under it.
+- Media: players are re-read every 2 s as a fallback for missed D-Bus signals, and read failures are logged.
+
 - WM: sleeps on X and IPC wakeups instead of an 8 ms poll.
 - Optional built-in XRender compositor with horizontal workspace slide (`compositor.backend`, default `picom`); Picom remains the default and the fallback. Xvfb-tested only.
 - Essential page: screenshots list follows the folder live, in-panel viewer (copy, open, delete), region/screen buttons, OCR text saved as a note, notices when maim, tesseract, xclip or ffmpeg are missing, popups hidden before a capture. Fixed a screenshot filename bug (`%3N` was replaced by Qt's `arg`).

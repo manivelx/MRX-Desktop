@@ -26,6 +26,11 @@ int main() {
     CHECK(rows.at(0).toMap().value("cpu").toDouble() == 37.5);
     CHECK(rows.at(1).toMap().value("name").toString() == QStringLiteral("code helper"));
     CHECK(parseProcessList(sample, 1).size() == 1);
+    // /proc/<pid>/stat: the name may hold spaces and a bracket.
+    CHECK(parseStatTicks("12 (my (odd) app) S 1 12 12 0 -1 4194560 100 0 0 0 30 12 0 0 20 0 1 0 5 1 1 18446744073709551615") == 42);
+    CHECK(parseStatTicks("garbage") == -1);
+    CHECK(parseTotalTicks("cpu  100 0 50 800 10 0 5 0 0 0\ncpu0 1 2 3\n") == 965);
+    CHECK(parseTotalTicks("intr 5\n") == -1);
     std::puts("process-list ok");
     return 0;
 }

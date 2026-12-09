@@ -242,7 +242,7 @@ Item {
             readonly property var rows: [
                 { name: "CPU", value: root.mrxIpc.system.cpu_percent !== undefined && root.mrxIpc.system.cpu_percent !== null ? root.mrxIpc.system.cpu_percent : -1 },
                 { name: "RAM", value: m.ram !== undefined ? m.ram : -1 },
-                { name: "GPU", value: m.gpu !== undefined ? m.gpu : -1 },
+                { name: m.vram !== undefined && m.vram >= 0 ? "VRAM" : "GPU", value: m.vram !== undefined && m.vram >= 0 ? m.vram : (m.gpu !== undefined ? m.gpu : -1) },
                 { name: "SSD", value: m.disk !== undefined ? m.disk : -1 }
             ]
             Column {

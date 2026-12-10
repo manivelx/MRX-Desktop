@@ -182,6 +182,8 @@ wait_for_pixel 974 10 12 14 16 5 "panel translucent fill is alpha-composited"
 xdotool mousemove --window "$right_panel" 895 21 click 1
 wait_for_log "[MRX-POPUP] shown mode= utility"
 popup_id="$(timeout 5s xdotool search --sync --onlyvisible --name '^MRX Qt Quick Prototype Popup$')"
+# The popup slides in for a quarter of a second; read its place once it has settled.
+sleep 0.6
 popup_x="$(xwininfo -id "$popup_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"
 popup_y="$(xwininfo -id "$popup_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
 [[ -n "$popup_x" && -n "$popup_y" ]] || { echo "Could not determine popup root coordinates" >&2; exit 1; }

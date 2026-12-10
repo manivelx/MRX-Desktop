@@ -512,7 +512,11 @@ public:
         });
         slide_->start(QAbstractAnimation::DeleteWhenStopped);
     }
+    // While a file is being dragged out of the panel, focus and pointer events must not close it.
+    void setBusy(bool busy) { busy_ = busy; }
     void dismiss(const char *reason) {
+        if (busy_ && std::string(reason) != "toggle" && std::string(reason) != "monitor-removed")
+            return;
         if (!dismissHandler_) {
             hide();
             return;
@@ -576,6 +580,7 @@ private:
     }
     QPointer<QVariantAnimation> slide_;
     bool closing_ = false;
+    bool busy_ = false;
     std::function<void(const char *)> dismissHandler_;
     bool outsideDismissEnabled_ = false;
 };
@@ -687,6 +692,7 @@ public:
     void setOpaqueShapeFallback(bool enabled) { opaqueShapeFallback_ = enabled; }
 
     Q_INVOKABLE void closePopup() { popup_->dismiss("button"); }
+    Q_INVOKABLE void setDragging(bool dragging) { popup_->setBusy(dragging); }
 
     Q_INVOKABLE void showPopup(const QString &monitorName) {
         showPage(monitorName, QStringLiteral("system"), QSize(360, 356));

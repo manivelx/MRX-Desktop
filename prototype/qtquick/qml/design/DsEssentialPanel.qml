@@ -45,6 +45,38 @@ Item {
 
     function focusInput() { input.forceActiveFocus() }
 
+    // A handle that drags the screenshot out of the panel as a file (into a browser, a chat,
+    // Thunar, ...). The popup stays open while the drag runs.
+    component DragGrip: Rectangle {
+        id: grip
+        property string url: ""
+        width: 74
+        height: 24
+        radius: 12
+        color: Qt.rgba(0, 0, 0, gripHandler.active ? 0.85 : 0.6)
+        border.width: 1
+        border.color: gripHandler.active || gripHover.hovered ? DsTheme.accent : Qt.rgba(1, 1, 1, 0.25)
+        Drag.dragType: Drag.Automatic
+        Drag.active: gripHandler.active
+        Drag.supportedActions: Qt.CopyAction
+        Drag.proposedAction: Qt.CopyAction
+        Drag.mimeData: ({ "text/uri-list": grip.url + "\r\n", "text/plain": decodeURIComponent(String(grip.url).replace("file://", "")) })
+        Text {
+            anchors.centerIn: parent
+            text: "⠿  DRAG"
+            color: "#f2f2f2"
+            font.pixelSize: 9
+            font.letterSpacing: 1.2
+        }
+        HoverHandler { id: gripHover; cursorShape: Qt.OpenHandCursor }
+        DragHandler {
+            id: gripHandler
+            target: null
+            cursorShape: Qt.ClosedHandCursor
+            onActiveChanged: if (root.popupController) root.popupController.setDragging(active)
+        }
+    }
+
     DsDotText {
         x: 14
         y: 20
@@ -65,16 +97,17 @@ Item {
         x: 14
         y: 58
         spacing: 8
+        readonly property real chipWidth: (root.width - 28 - 2 * spacing) / 3
         DsChip {
-            width: 84; height: 30; label: "SPACE"; selected: root.tab === 0
+            width: parent.chipWidth; height: 30; label: "SPACE"; selected: root.tab === 0
             onClicked: { root.tab = 0; input.text = "" }
         }
         DsChip {
-            width: 84; height: 30; label: "AI"; selected: root.tab === 3
+            width: parent.chipWidth; height: 30; label: "AI"; selected: root.tab === 3
             onClicked: { root.tab = 3; input.text = ""; if (root.ai && !root.ai.configured) root.showSetup = true }
         }
         DsChip {
-            width: 84; height: 30; label: "APPS"; selected: root.tab === 1
+            width: parent.chipWidth; height: 30; label: "APPS"; selected: root.tab === 1
             onClicked: { root.tab = 1; input.text = "" }
         }
     }
@@ -83,9 +116,10 @@ Item {
         x: 14
         y: 96
         spacing: 8
-        DsChip { width: 84; height: 28; label: "YOURS"; selected: root.appsTab === 0; onClicked: root.appsTab = 0 }
-        DsChip { width: 84; height: 28; label: "BUILD"; selected: root.appsTab === 1; onClicked: root.appsTab = 1 }
-        DsChip { width: 84; height: 28; label: "PRESETS"; selected: root.appsTab === 2; onClicked: root.appsTab = 2 }
+        readonly property real chipWidth: (root.width - 28 - 2 * spacing) / 3
+        DsChip { width: parent.chipWidth; height: 28; label: "YOURS"; selected: root.appsTab === 0; onClicked: root.appsTab = 0 }
+        DsChip { width: parent.chipWidth; height: 28; label: "BUILD"; selected: root.appsTab === 1; onClicked: root.appsTab = 1 }
+        DsChip { width: parent.chipWidth; height: 28; label: "PRESETS"; selected: root.appsTab === 2; onClicked: root.appsTab = 2 }
     }
 
     // SPACE: captured thoughts, newest first; typing in the box filters them.
@@ -133,6 +167,7 @@ Item {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: { root.confirmDelete = false; root.viewing = noteRow.modelData.url }
             }
+            DragGrip { visible: noteRow.isShot; x: parent.width - width - 12; y: 12; url: noteRow.isShot ? noteRow.modelData.url : "" }
             Text {
                 id: noteText
                 visible: !noteRow.isShot
@@ -181,7 +216,7 @@ Item {
         x: 14
         y: 100
         width: parent.width - 28
-        height: parent.height - 100 - 70
+        height: parent.height - 100 - 14
         Rectangle {
             width: parent.width
             height: parent.height - 40
@@ -196,6 +231,7 @@ Item {
                 fillMode: Image.PreserveAspectFit
                 sourceSize: Qt.size(1280, 800)
             }
+            DragGrip { x: parent.width - width - 10; y: 10; url: root.viewing }
         }
         Row {
             y: parent.height - 30
@@ -413,7 +449,7 @@ Item {
 
     // SPACE: quick actions, as in the original's capture grid.
     Grid {
-        visible: root.tab === 0
+        visible: root.tab === 0 && root.viewing === ""
         x: 14
         y: parent.height - 56 - 8 - 116
         width: parent.width - 28
@@ -679,7 +715,7 @@ Item {
 
     // The one input: capture on Enter in Space, filter in Apps.
     Rectangle {
-        visible: !(root.tab === 1 && root.appsTab === 2)
+        visible: !(root.tab === 1 && root.appsTab === 2) && !(root.tab === 0 && root.viewing !== "")
         x: 14
         y: parent.height - 56
         width: parent.width - 28

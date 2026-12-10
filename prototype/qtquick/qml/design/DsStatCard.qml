@@ -16,7 +16,7 @@ Item {
         const s = sys
         if (kind === "cpu") return s.cpu_percent !== undefined ? s.cpu_percent + "%" : "-"
         if (kind === "memory") return s.memory_percent !== undefined ? s.memory_percent + "%" : "-"
-        if (kind === "gpu") return gpuValue >= 0 ? gpuValue + "%" : "-"
+        if (kind === "gpu") return gpuValue > 0 ? gpuValue + "°" : "-"
         if (kind === "disk") return diskValue >= 0 ? diskValue + "%" : "-"
         if (kind === "volume") return s.muted ? "MUTED" : (s.volume_percent !== undefined ? s.volume_percent + "%" : "-")
         if (kind === "battery") return s.battery_percent !== undefined ? s.battery_percent + "%" : "-"
@@ -24,7 +24,8 @@ Item {
         if (kind === "bluetooth") return s.bluetooth_enabled === false ? "OFF" : "ON"
         return mrxIpc.doNotDisturb ? "SILENCED" : "ON"
     }
-    readonly property int gpuValue: tools && tools.metrics.vram !== undefined ? tools.metrics.vram : (tools.metrics.gpu !== undefined ? tools.metrics.gpu : -1)
+    // Temperature only: this driver reports no GPU load, and a flickering reading is worse than none.
+    readonly property int gpuValue: tools && tools.metrics.gpuTemp !== undefined ? tools.metrics.gpuTemp : -1
     readonly property int diskValue: tools && tools.metrics.disk !== undefined ? tools.metrics.disk : -1
     readonly property bool resource: kind === "cpu" || kind === "memory" || kind === "gpu" || kind === "disk"
     readonly property string detail: {
@@ -118,9 +119,7 @@ Item {
                 { key: "cpu", name: "CPU", value: root.sys.cpu_percent !== undefined ? root.sys.cpu_percent : -1,
                   extra: root.tools && root.tools.metrics.cpuTemp > 0 ? root.tools.metrics.cpuTemp + "°C" : "" },
                 { key: "memory", name: "RAM", value: root.sys.memory_percent !== undefined ? root.sys.memory_percent : -1, extra: "" },
-                { key: "gpu", name: root.tools && root.tools.metrics.vram !== undefined ? "VRAM" : "GPU", value: root.gpuValue,
-                  extra: (root.tools && root.tools.metrics.vramUsedMb > 0 ? Math.round(root.tools.metrics.vramUsedMb) + " / " + Math.round(root.tools.metrics.vramTotalMb) + " MB" : "")
-                         + (root.tools && root.tools.metrics.gpuTemp > 0 ? "   " + root.tools.metrics.gpuTemp + "°C" : "") },
+                { key: "gpu", name: "GPU", value: root.gpuValue, extra: root.gpuValue > 0 ? "temperature" : "" },
                 { key: "disk", name: "SSD", value: root.diskValue,
                   extra: root.tools && root.tools.metrics.diskFreeGb >= 0 ? root.tools.metrics.diskFreeGb + " GB free of " + root.tools.metrics.diskTotalGb + " GB" : "" }
             ]
@@ -141,7 +140,7 @@ Item {
                 }
                 Text {
                     anchors.right: parent.right
-                    text: row.modelData.value >= 0 ? row.modelData.value + "%" : "-"
+                    text: row.modelData.value >= 0 ? row.modelData.value + (row.modelData.key === "gpu" ? "°" : "%") : "-"
                     color: DsTheme.ink
                     font.family: DsTheme.monoFamily
                     font.pixelSize: 11

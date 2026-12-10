@@ -10,7 +10,9 @@ Item {
     required property var mpris
     readonly property var m: mpris ? mpris.media : ({})
     readonly property bool present: m.title !== undefined
-    readonly property bool hasArt: bg.status === Image.Ready
+    // The cover is drawn as the small picture only: a clipped Rectangle keeps square corners,
+    // so a full-card cover would break the rounding.
+    readonly property bool hasArt: false
     readonly property bool seekable: present && m.length > 0
     // The control centre decides the height (the page has no spare room), so the
     // card is the same size whether or not something plays.
@@ -20,34 +22,13 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: DsTheme.radiusChip
+        radius: 14
         color: DsTheme.surface3
         clip: true
 
-        Image {
-            id: bg
-            anchors.fill: parent
-            anchors.leftMargin: root.hasArt ? -Math.round(parent.width * 0.12) : 0
-            source: root.present && root.m.artUrl ? root.m.artUrl : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-            sourceSize: Qt.size(240, 240)
-            visible: root.hasArt
-        }
         Rectangle {
             anchors.fill: parent
-            visible: root.hasArt
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.78) }
-                GradientStop { position: 0.42; color: Qt.rgba(0, 0, 0, 0.52) }
-                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.18) }
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            visible: !root.hasArt
+            radius: parent.radius
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: DsTheme.surface3 }

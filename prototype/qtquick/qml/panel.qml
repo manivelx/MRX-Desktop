@@ -409,11 +409,11 @@ Item {
             Stat {
                 icon: "gpu"
                 target: "gpu"; tab: 1
-                // VRAM use first (what the NVIDIA tools report as the percentage), then load.
-                readonly property int reading: !root.tools ? -1 : root.tools.metrics.vram >= 0 ? root.tools.metrics.vram
-                                               : root.tools.metrics.gpu >= 0 ? root.tools.metrics.gpu : -1
-                visible: root.barOn("gpu") && reading >= 0
-                value: reading >= 0 ? reading + "%" + (root.tools.metrics.gpuTemp > 0 ? " " + root.tools.metrics.gpuTemp + "°" : "") : ""
+                // Temperature only: the load of this GPU is not reported, and a reading that
+                // came and went made the bar jump.
+                readonly property int reading: !root.tools ? -1 : root.tools.metrics.gpuTemp
+                visible: root.barOn("gpu") && reading > 0
+                value: reading > 0 ? reading + "°" : ""
                 alert: reading >= 90
             }
             Stat {

@@ -120,8 +120,24 @@ Item {
                 line([9, 4, 15, 4]); line([10.5, 4, 10, 11]); line([13.5, 4, 14, 11])
                 line([7, 11, 17, 11]); line([12, 11, 12, 20]); break
             case "weather":
-                dot(9, 9, 2.6); line([9, 3.5, 9, 4.6]); line([3.5, 9, 4.6, 9]); line([4.9, 4.9, 5.7, 5.7]); line([13.1, 4.9, 12.3, 5.7])
-                line([7, 19, 17.5, 19]); arc(17.5, 15.5, 3.5, -1.57, 1.57); arc(12.5, 14.5, 4.5, 3.14, 5.2); break
+                // A sun peeking out above a cloud.
+                arc(17, 7, 2.6, 0, Math.PI * 2)
+                for (const a of [-1.57, -0.79, 0, -2.36, -3.14]) {
+                    line([17 + Math.cos(a) * 4.4, 7 + Math.sin(a) * 4.4, 17 + Math.cos(a) * 6, 7 + Math.sin(a) * 6])
+                }
+                ctx.save()
+                ctx.translate(0.6, 6.2)
+                ctx.scale(0.78, 0.78)
+                ctx.lineWidth = 1.8 / 0.78
+                ctx.beginPath()
+                ctx.moveTo(16.74, 10)
+                ctx.arc(9, 12, 8, -0.253, Math.PI / 2, true)
+                ctx.lineTo(18, 20)
+                ctx.arc(18, 15, 5, Math.PI / 2, -Math.PI / 2, true)
+                ctx.closePath()
+                ctx.stroke()
+                ctx.restore()
+                break
             case "essential":
                 round(8.5, 3.5, 7, 17, 3.5); dot(12, 8, 0.9); break
             case "clipboard":

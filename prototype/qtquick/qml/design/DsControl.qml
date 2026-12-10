@@ -427,57 +427,71 @@ Item {
             id: mediaRow
             width: parent.width
             // The player takes what the tiles and the compact usage card leave.
-            wantedHeight: Math.max(76, Math.min(136, root.pageHeight - tileGrid.height - 16 - liveCard.height))
+            wantedHeight: Math.max(76, Math.min(160, root.pageHeight - tileGrid.height - 16 - liveCard.height))
             mpris: root.tools ? root.tools.mpris : null
         }
 
-        // Live usage.
-        // Takes whatever height the tiles and the player leave, so the page has no gap.
-        Card {
+        // Live usage: four readings side by side, each with its own bar. Fixed-width
+        // monospace values, so a changing number never moves its neighbours.
+        Row {
             id: liveCard
             width: parent.width
-            height: 4 * 18 + 3 * 9 + 24
-            Column {
-                x: 14
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 28
-                spacing: 9
-                Repeater {
-                    model: [
-                        { label: "CPU", value: root.info.cpu_percent, extra: root.metrics.cpuTemp },
-                        { label: "RAM", value: root.metrics.ram, extra: -1 },
-                        // Utilisation is not available from the old driver; video memory is.
-                        { label: root.metrics.vram >= 0 ? "VRAM" : "GPU", value: root.metrics.vram >= 0 ? root.metrics.vram : root.metrics.gpu, extra: root.metrics.gpuTemp },
-                        { label: "SSD", value: root.metrics.disk, extra: -1 }
-                    ]
-                    delegate: Item {
-                        id: usage
-                        required property var modelData
-                        readonly property bool known: modelData.value !== undefined && modelData.value !== null && modelData.value >= 0
-                        width: parent.width
-                        height: 18
-                        Mono { y: 3; text: usage.modelData.label; width: 40 }
-                        Level {
-                            x: 44
-                            width: parent.width - 44 - 86
-                            anchors.verticalCenter: parent.verticalCenter
-                            value: usage.known ? usage.modelData.value / 100 : 0
-                        }
-                        Text {
-                            anchors.right: parent.right
-                            anchors.rightMargin: usage.modelData.extra >= 0 ? 40 : 0
-                            text: usage.known ? usage.modelData.value + "%" : "-"
-                            color: DsTheme.ink
-                            font.family: root.mono
-                            font.pixelSize: 10
-                        }
-                        Text {
-                            anchors.right: parent.right
-                            visible: usage.modelData.extra >= 0
-                            text: "· " + usage.modelData.extra + "°"
-                            color: DsTheme.inkDim
-                            font.family: root.mono
-                            font.pixelSize: 10
+            height: 64
+            spacing: 6
+            Repeater {
+                model: [
+                    { label: "CPU", value: root.info.cpu_percent, unit: "%", sub: root.metrics.cpuTemp > 0 ? root.metrics.cpuTemp + "°" : "", ratio: root.info.cpu_percent / 100 },
+                    { label: "RAM", value: root.metrics.ram, unit: "%", sub: "", ratio: root.metrics.ram / 100 },
+                    { label: "DISK", value: root.metrics.disk, unit: "%", sub: "", ratio: root.metrics.disk / 100 },
+                    // The old NVIDIA driver reports no load, so the GPU shows its temperature only.
+                    { label: "GPU", value: root.metrics.gpuTemp, unit: "°", sub: "", ratio: root.metrics.gpuTemp / 100 }
+                ]
+                delegate: Rectangle {
+                    id: cell
+                    required property var modelData
+                    readonly property bool known: modelData.value !== undefined && modelData.value !== null && modelData.value > 0
+                    width: (liveCard.width - 3 * liveCard.spacing) / 4
+                    height: liveCard.height
+                    radius: 12
+                    color: DsTheme.surface2
+                    border.width: 1
+                    border.color: DsTheme.outline
+                    Text {
+                        x: 12; y: 9
+                        text: cell.modelData.label
+                        color: DsTheme.inkFaint
+                        font.family: root.mono
+                        font.pixelSize: 8
+                        font.letterSpacing: 1.4
+                    }
+                    Text {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        y: 8
+                        visible: cell.modelData.sub.length > 0
+                        text: cell.modelData.sub
+                        color: DsTheme.inkDim
+                        font.family: root.mono
+                        font.pixelSize: 8
+                    }
+                    Text {
+                        x: 12; y: 22
+                        width: parent.width - 24
+                        text: cell.known ? Math.round(cell.modelData.value) + cell.modelData.unit : "-"
+                        color: DsTheme.ink
+                        font.family: root.mono
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+                    Rectangle {
+                        x: 12; y: parent.height - 13
+                        width: parent.width - 24; height: 3; radius: 1.5
+                        color: DsTheme.outline
+                        Rectangle {
+                            height: parent.height; radius: parent.radius
+                            width: parent.width * Math.max(0, Math.min(1, cell.known ? cell.modelData.ratio : 0))
+                            color: cell.modelData.ratio > 0.85 ? DsTheme.accent : DsTheme.ink
+                            Behavior on width { NumberAnimation { duration: DsTheme.motionSlow; easing.type: Easing.OutCubic } }
                         }
                     }
                 }
@@ -552,17 +566,12 @@ Item {
         Section { text: "GRAPHICS" }
         Card {
             width: parent.width
-            height: 52
-            Item {
-                x: 14; y: 8; width: parent.width - 28; height: 18
-                Mono { y: 3; text: "VRAM" }
-                Level { x: 44; width: parent.width - 44 - 40; anchors.verticalCenter: parent.verticalCenter; value: (root.metrics.vram >= 0 ? root.metrics.vram : 0) / 100 }
-                Text { anchors.right: parent.right; text: root.metrics.vram >= 0 ? root.metrics.vram + "%" : "-"; color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10 }
-            }
+            height: 40
+            Mono { x: 14; anchors.verticalCenter: parent.verticalCenter; text: "GPU TEMPERATURE" }
             Text {
-                x: 14; y: 32
-                text: (root.metrics.vramTotalMb > 0 ? Math.round(root.metrics.vramUsedMb) + " / " + Math.round(root.metrics.vramTotalMb) + " MB" : "Video memory needs nvidia-smi") + (root.metrics.gpuTemp > 0 ? " · " + root.metrics.gpuTemp + "°C" : "")
-                color: DsTheme.inkDim; font.pixelSize: 10
+                anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                text: root.metrics.gpuTemp > 0 ? root.metrics.gpuTemp + "°C" : "-"
+                color: DsTheme.ink; font.family: root.mono; font.pixelSize: 11
             }
         }
         Section { text: "STORAGE (SSD)" }
@@ -617,8 +626,8 @@ Item {
             Item {
                 width: parent.width - 50
                 height: 28
-                DsIcon { size: 14; y: 7; name: "wifi"; color: DsTheme.ink }
-                Text { x: 22; text: "Wi-Fi"; color: DsTheme.ink; font.pixelSize: 15; font.weight: Font.Medium }
+                DsIcon { size: 14; anchors.verticalCenter: parent.verticalCenter; name: "wifi"; color: DsTheme.ink }
+                Text { x: 22; anchors.verticalCenter: parent.verticalCenter; text: "Wi-Fi"; color: DsTheme.ink; font.pixelSize: 15; font.weight: Font.Medium }
             }
             DsToggle {
                 anchors.verticalCenter: parent.verticalCenter
@@ -754,8 +763,8 @@ Item {
             Item {
                 width: parent.width - 50
                 height: 28
-                DsIcon { size: 14; y: 7; name: "bluetooth"; color: DsTheme.ink }
-                Text { x: 22; text: "Bluetooth"; color: DsTheme.ink; font.pixelSize: 15; font.weight: Font.Medium }
+                DsIcon { size: 14; anchors.verticalCenter: parent.verticalCenter; name: "bluetooth"; color: DsTheme.ink }
+                Text { x: 22; anchors.verticalCenter: parent.verticalCenter; text: "Bluetooth"; color: DsTheme.ink; font.pixelSize: 15; font.weight: Font.Medium }
             }
             DsToggle {
                 anchors.verticalCenter: parent.verticalCenter

@@ -212,7 +212,7 @@ Item {
             readonly property var rows: [
                 { name: "CPU", value: root.mrxIpc.system.cpu_percent !== undefined && root.mrxIpc.system.cpu_percent !== null ? root.mrxIpc.system.cpu_percent : -1 },
                 { name: "RAM", value: m.ram !== undefined ? m.ram : -1 },
-                { name: m.vram !== undefined && m.vram >= 0 ? "VRAM" : "GPU", value: m.vram !== undefined && m.vram >= 0 ? m.vram : (m.gpu !== undefined ? m.gpu : -1) },
+                { name: "GPU", value: m.gpuTemp !== undefined && m.gpuTemp > 0 ? m.gpuTemp : -1, unit: "°" },
                 { name: "SSD", value: m.disk !== undefined ? m.disk : -1 }
             ]
             Column {
@@ -252,7 +252,7 @@ Item {
                         Text {
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            text: statRow.modelData.value >= 0 ? Math.round(statRow.modelData.value) + "%" : "n/a"
+                            text: statRow.modelData.value >= 0 ? Math.round(statRow.modelData.value) + (statRow.modelData.unit || "%") : "n/a"
                             color: DsTheme.ink
                             font.pixelSize: DsTheme.textSmall
                         }

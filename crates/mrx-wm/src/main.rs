@@ -3337,6 +3337,11 @@ fn main() -> Result<()> {
                     .and_then(|cookie| cookie.reply().ok())
                     .map(|reply| String::from_utf8_lossy(&reply.value).to_string())
                     .unwrap_or_default();
+                let previous_focus = s
+                    .clients
+                    .values()
+                    .find(|c| c.focused && !c.dock && !c.floating)
+                    .map(|c| c.id);
                 if !dock {
                     for client in s.clients.values_mut() {
                         client.focused = false;
@@ -3402,6 +3407,35 @@ fn main() -> Result<()> {
                 s.next_slot += 1;
                 let slot = s.next_slot;
                 s.slots.insert(e.window, slot);
+                // Dwindle splits the focused window's tile: the new window is placed right
+                // after it in the order, so its tile is the one that gets halved.
+                if !dock
+                    && !floating
+                    && s.settings.window.layout == "dwindle"
+                    && previous_focus.is_some_and(|id| s.slots.contains_key(&id))
+                {
+                    let focus = previous_focus.unwrap_or_default();
+                    let (workspace, monitor) = (ws, s.clients[&e.window].monitor.clone());
+                    let mut order: Vec<Window> = s
+                        .clients
+                        .values()
+                        .filter(|c| {
+                            c.id != e.window
+                                && !c.dock
+                                && !c.floating
+                                && c.workspace == workspace
+                                && c.monitor == monitor
+                        })
+                        .map(|c| c.id)
+                        .collect();
+                    order.sort_by_key(|id| (s.slots.get(id).copied().unwrap_or(u64::from(*id)), *id));
+                    let at = order.iter().position(|id| *id == focus).map_or(order.len(), |i| i + 1);
+                    order.insert(at, e.window);
+                    for (index, id) in order.iter().enumerate() {
+                        s.slots.insert(*id, (1u64 << 32) + 1024 + (index as u64) * 1024);
+                    }
+                    s.next_slot = s.next_slot.max((1u64 << 32) + 1024 + (order.len() as u64) * 1024);
+                }
                 let _ = conn.change_window_attributes(
                     e.window,
                     &ChangeWindowAttributesAux::new()
@@ -4336,6 +4370,12 @@ fn main() -> Result<()> {
                 } else if e.type_ == desktop {
                     let target = e.window;
                     let requested = data[0];
+                    // Source indication 1 is an application asking to move itself. Browsers
+                    // remember the workspace of their last window and ask for it again, which
+                    // sent a new Firefox back to workspace 1. Pagers (2) and tools still work.
+                    if data[1] == 1 {
+                        continue;
+                    }
                     let mut s = state.lock().unwrap();
                     if requested != u32::MAX && requested < s.settings.workspace.count as u32 {
                         let ws = requested + 1;

@@ -93,6 +93,11 @@ pub struct Slide {
     pub duration: Duration,
 }
 
+fn lerp_area(from: Area, to: Area, p: f64) -> Area {
+    let mix = |a: i32, b: i32| (f64::from(a) + (f64::from(b) - f64::from(a)) * p).round() as i32;
+    Area::new(mix(from.x, to.x), mix(from.y, to.y), mix(from.width, to.width), mix(from.height, to.height))
+}
+
 fn ease_out_cubic(t: f64) -> f64 {
     let rest = 1.0 - t.clamp(0.0, 1.0);
     1.0 - rest * rest * rest
@@ -198,6 +203,21 @@ struct Tracked {
     damage: u32,
     surface: Option<Surface>,
     opacity: u32,
+    /// When the window last appeared; drives the open animation.
+    appeared: Option<Instant>,
+    /// A tile that is changing place or size glides from its old rectangle.
+    glide: Option<(Area, Instant)>,
+    /// When it was last hidden; a destroy soon after is a close, not a workspace change.
+    hidden_at: Option<Instant>,
+}
+
+/// A closed window's last picture, fading out where it was.
+struct Ghost {
+    surface: Surface,
+    area: Area,
+    alpha: bool,
+    opacity: u32,
+    started: Instant,
 }
 
 impl Tracked {
@@ -225,6 +245,7 @@ struct Renderer {
     windows: HashMap<Window, Tracked>,
     /// Last contents of windows that were hidden, kept for the slide back.
     retained: HashMap<Window, Surface>,
+    ghosts: Vec<Ghost>,
     damaged: Area,
     running: Option<Running>,
     present: bool,
@@ -240,6 +261,13 @@ struct Renderer {
 const PRESENT_TIMEOUT: Duration = Duration::from_millis(50);
 /// Frame interval when the Present extension is not available.
 const TIMER_FRAME: Duration = Duration::from_millis(16);
+/// Open and close animations of ordinary windows.
+const OPEN_TIME: Duration = Duration::from_millis(200);
+const CLOSE_TIME: Duration = Duration::from_millis(140);
+const GLIDE_TIME: Duration = Duration::from_millis(220);
+/// How far (pixels) a window rises while it opens, and sinks while it closes.
+const OPEN_TRAVEL: f64 = 18.0;
+const CLOSE_TRAVEL: f64 = 8.0;
 
 impl Renderer {
     fn new() -> Result<Self> {
@@ -381,6 +409,7 @@ impl Renderer {
             order: Vec::new(),
             windows: HashMap::new(),
             retained: HashMap::new(),
+            ghosts: Vec::new(),
             damaged: screen_area,
             running: None,
             present,
@@ -422,6 +451,46 @@ impl Renderer {
     }
 
     /// Start following a root child. A window that vanishes meanwhile is ignored.
+    /// Ordinary application windows animate; bars, docks, the wallpaper and full-screen
+    /// windows do not.
+    fn animates(tracked: &Tracked, screen: Area) -> bool {
+        if tracked.override_redirect || tracked.input_only || tracked.width < 120 || tracked.height < 80 {
+            return false;
+        }
+        let wide = tracked.width * 10 >= screen.width * 9;
+        let tall = tracked.height * 10 >= screen.height * 9;
+        !(wide && (tall || tracked.height < 140))
+    }
+
+    fn animates_area(area: Area, screen: Area) -> bool {
+        area.width >= 120 && area.height >= 80 && !(area.width * 10 >= screen.width * 9 && area.height * 10 >= screen.height * 9)
+    }
+
+    /// Where a window is drawn right now, how far it is lowered, and how opaque it is.
+    fn pose(tracked: &Tracked) -> (Area, i32, f64) {
+        let mut area = tracked.area();
+        let (mut dy, mut fade) = (0, 1.0);
+        if let Some(at) = tracked.appeared {
+            let p = ease_out_cubic((at.elapsed().as_secs_f64() / OPEN_TIME.as_secs_f64()).min(1.0));
+            fade = p;
+            dy = ((1.0 - p) * OPEN_TRAVEL) as i32;
+        }
+        if let Some((from, at)) = tracked.glide {
+            let p = ease_out_cubic((at.elapsed().as_secs_f64() / GLIDE_TIME.as_secs_f64()).min(1.0));
+            area = lerp_area(from, area, p);
+        }
+        (area, dy, fade)
+    }
+
+    /// True while any open, glide or close animation still has frames to draw.
+    fn animating(&self) -> bool {
+        !self.ghosts.is_empty()
+            || self
+                .windows
+                .values()
+                .any(|t| t.mapped && (t.appeared.is_some() || t.glide.is_some()))
+    }
+
     fn add(&mut self, window: Window) -> Result<()> {
         if window == self.overlay || window == self.owner || self.windows.contains_key(&window) {
             return Ok(());
@@ -466,6 +535,9 @@ impl Renderer {
                 damage,
                 surface: None,
                 opacity: u32::MAX,
+                appeared: None,
+                glide: None,
+                hidden_at: None,
             },
         );
         self.read_opacity(window)?;
@@ -572,6 +644,8 @@ impl Renderer {
             return;
         };
         tracked.mapped = false;
+        tracked.appeared = None;
+        tracked.hidden_at = Some(Instant::now());
         self.damaged = self.damaged.union(tracked.area());
         if let Some(surface) = tracked.surface.take() {
             if let Some(old) = self.retained.insert(window, surface) {
@@ -587,8 +661,28 @@ impl Renderer {
             if tracked.damage != NONE && !destroyed {
                 let _ = self.conn.damage_destroy(tracked.damage);
             }
-            if let Some(surface) = tracked.surface {
-                self.free(surface);
+            // A window that closes (it is destroyed while shown, or just after it hid)
+            // fades out instead of vanishing. A workspace change never reaches here.
+            let closing = destroyed
+                && self.running.is_none()
+                && Self::animates(&tracked, self.screen)
+                && (tracked.mapped
+                    || tracked
+                        .hidden_at
+                        .is_some_and(|at| at.elapsed() < Duration::from_millis(150)));
+            let area = tracked.area();
+            let (alpha, opacity) = (tracked.alpha, tracked.opacity);
+            let picture = tracked.surface.or_else(|| self.retained.remove(&window));
+            match picture {
+                Some(surface) if closing => self.ghosts.push(Ghost {
+                    surface,
+                    area,
+                    alpha,
+                    opacity,
+                    started: Instant::now(),
+                }),
+                Some(surface) => self.free(surface),
+                None => {}
             }
         }
         if let Some(surface) = self.retained.remove(&window) {
@@ -631,6 +725,13 @@ impl Renderer {
             Event::MapNotify(e) if e.event == self.root => {
                 self.add(e.window)?;
                 self.map(e.window)?;
+                let screen = self.screen;
+                let sliding = self.running.is_some();
+                if let Some(tracked) = self.windows.get_mut(&e.window) {
+                    if !sliding && Self::animates(tracked, screen) {
+                        tracked.appeared = Some(Instant::now());
+                    }
+                }
             }
             Event::UnmapNotify(e) if e.event == self.root => self.unmap(e.window),
             Event::ConfigureNotify(e) if e.window == self.root => {
@@ -655,6 +756,27 @@ impl Renderer {
                         (tracked.width, tracked.height) = (after.width, after.height);
                         if tracked.mapped {
                             self.damaged = self.damaged.union(before).union(after);
+                            // Tiles glide to their new rectangle (a new window opening
+                            // makes the others shrink) instead of jumping.
+                            if self.running.is_none()
+                                && tracked.appeared.is_none()
+                                && Self::animates(tracked, self.screen)
+                                && Self::animates_area(before, self.screen)
+                            {
+                                let from = tracked
+                                    .glide
+                                    .map(|(from, started)| {
+                                        // Continue from where the glide currently is.
+                                        let p = ease_out_cubic(
+                                            (started.elapsed().as_secs_f64()
+                                                / GLIDE_TIME.as_secs_f64())
+                                            .min(1.0),
+                                        );
+                                        lerp_area(from, before, p)
+                                    })
+                                    .unwrap_or(before);
+                                tracked.glide = Some((from, Instant::now()));
+                            }
                         }
                     }
                 }
@@ -801,8 +923,27 @@ impl Renderer {
     }
 
     fn draw(&self, tracked: &Tracked, surface: &Surface, dx: i32) -> Result<()> {
+        self.draw_at(tracked.area(), tracked.alpha, tracked.opacity, surface, dx, 0, 1.0)
+    }
+
+    fn draw_posed(&self, tracked: &Tracked, surface: &Surface) -> Result<()> {
+        let (area, dy, fade) = Self::pose(tracked);
+        self.draw_at(area, tracked.alpha, tracked.opacity, surface, 0, dy, fade)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_at(
+        &self,
+        area: Area,
+        alpha: bool,
+        opacity: u32,
+        surface: &Surface,
+        dx: i32,
+        dy: i32,
+        fade: f64,
+    ) -> Result<()> {
         let mut mask = NONE;
-        if tracked.opacity != u32::MAX {
+        if opacity != u32::MAX || fade < 1.0 {
             mask = self.conn.generate_id()?;
             self.conn.render_create_solid_fill(
                 mask,
@@ -810,14 +951,40 @@ impl Renderer {
                     red: 0,
                     green: 0,
                     blue: 0,
-                    alpha: (tracked.opacity >> 16) as u16,
+                    alpha: (f64::from((opacity >> 16) as u16) * fade.clamp(0.0, 1.0)) as u16,
                 },
             )?;
         }
-        let op = if tracked.alpha || mask != NONE {
+        let op = if alpha || mask != NONE {
             PictOp::OVER
         } else {
             PictOp::SRC
+        };
+        let scaled = area.width != surface.width || area.height != surface.height;
+        if scaled && area.width > 0 && area.height > 0 {
+            let sx = (f64::from(surface.width) / f64::from(area.width) * 65536.0) as i32;
+            let sy = (f64::from(surface.height) / f64::from(area.height) * 65536.0) as i32;
+            self.conn.render_set_picture_transform(
+                surface.picture,
+                render::Transform {
+                    matrix11: sx,
+                    matrix12: 0,
+                    matrix13: 0,
+                    matrix21: 0,
+                    matrix22: sy,
+                    matrix23: 0,
+                    matrix31: 0,
+                    matrix32: 0,
+                    matrix33: 65536,
+                },
+            )?;
+            self.conn
+                .render_set_picture_filter(surface.picture, b"bilinear", &[])?;
+        }
+        let (width, height) = if scaled {
+            (area.width.max(1), area.height.max(1))
+        } else {
+            (surface.width, surface.height)
         };
         self.conn.render_composite(
             op,
@@ -828,11 +995,27 @@ impl Renderer {
             0,
             0,
             0,
-            (tracked.x + dx) as i16,
-            tracked.y as i16,
-            surface.width as u16,
-            surface.height as u16,
+            (area.x + dx) as i16,
+            (area.y + dy) as i16,
+            width as u16,
+            height as u16,
         )?;
+        if scaled {
+            self.conn.render_set_picture_transform(
+                surface.picture,
+                render::Transform {
+                    matrix11: 65536,
+                    matrix12: 0,
+                    matrix13: 0,
+                    matrix21: 0,
+                    matrix22: 65536,
+                    matrix23: 0,
+                    matrix31: 0,
+                    matrix32: 0,
+                    matrix33: 65536,
+                },
+            )?;
+        }
         if mask != NONE {
             self.conn.render_free_picture(mask)?;
         }
@@ -849,7 +1032,46 @@ impl Renderer {
         Ok(())
     }
 
+    fn step_effects(&mut self) {
+        let screen = self.screen;
+        let mut dirty = Area::default();
+        for tracked in self.windows.values_mut() {
+            if !tracked.mapped {
+                continue;
+            }
+            if tracked.appeared.is_some_and(|at| at.elapsed() >= OPEN_TIME) {
+                tracked.appeared = None;
+                dirty = dirty.union(Area::new(tracked.x, tracked.y - OPEN_TRAVEL as i32 - 2, tracked.width, tracked.height + 2 * OPEN_TRAVEL as i32 + 4));
+            }
+            if tracked.glide.is_some_and(|(_, at)| at.elapsed() >= GLIDE_TIME) {
+                if let Some((from, _)) = tracked.glide.take() {
+                    dirty = dirty.union(from);
+                }
+                dirty = dirty.union(tracked.area());
+            }
+            if tracked.appeared.is_some() || tracked.glide.is_some() {
+                let (area, _, _) = Self::pose(tracked);
+                dirty = dirty
+                    .union(Area::new(area.x, area.y - OPEN_TRAVEL as i32 - 2, area.width, area.height + 2 * OPEN_TRAVEL as i32 + 4))
+                    .union(tracked.area());
+            }
+        }
+        let mut keep = Vec::new();
+        for ghost in std::mem::take(&mut self.ghosts) {
+            let done = ghost.started.elapsed() >= CLOSE_TIME;
+            dirty = dirty.union(Area::new(ghost.area.x, ghost.area.y - 2, ghost.area.width, ghost.area.height + CLOSE_TRAVEL as i32 + 4));
+            if done {
+                self.free(ghost.surface);
+            } else {
+                keep.push(ghost);
+            }
+        }
+        self.ghosts = keep;
+        self.damaged = self.damaged.union(dirty.intersect(screen));
+    }
+
     fn paint(&mut self) -> Result<()> {
+        self.step_effects();
         let finished = self.running.as_ref().is_some_and(|r| r.progress() >= 1.0);
         if finished {
             if let Some(running) = self.running.take() {
@@ -891,17 +1113,29 @@ impl Renderer {
                 if !tracked.mapped
                     || moving(window)
                     || on_top(window, tracked) != top
-                    || tracked.area().intersect(region).is_empty()
+                    || Self::pose(tracked).0.union(tracked.area()).intersect(region).is_empty()
                 {
                     continue;
                 }
                 if let Some(surface) = &tracked.surface {
-                    self.draw(tracked, surface, 0)?;
+                    self.draw_posed(tracked, surface)?;
                 }
             }
             Ok(())
         };
         still(false)?;
+        for ghost in &self.ghosts {
+            let p = (ghost.started.elapsed().as_secs_f64() / CLOSE_TIME.as_secs_f64()).min(1.0);
+            self.draw_at(
+                ghost.area,
+                ghost.alpha,
+                ghost.opacity,
+                &ghost.surface,
+                0,
+                (p * CLOSE_TRAVEL) as i32,
+                1.0 - p,
+            )?;
+        }
         if let Some(running) = &self.running {
             let slide = &running.slide;
             let (out, incoming) = offsets(
@@ -1009,7 +1243,7 @@ impl Renderer {
                 .waiting_since
                 .map(|since| limit.saturating_sub(since.elapsed()))
                 .filter(|left| !left.is_zero());
-            let pending = !self.damaged.is_empty() || self.running.is_some();
+            let pending = !self.damaged.is_empty() || self.running.is_some() || self.animating();
             if pending && busy.is_none() && !self.unredirected {
                 self.paint()?;
                 continue;

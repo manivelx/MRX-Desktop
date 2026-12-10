@@ -501,8 +501,8 @@ public:
         setOpacity(0.0);
         setPosition(target - QPoint(0, kTravel));
         slide_ = new QVariantAnimation(this);
-        slide_->setDuration(260);
-        slide_->setEasingCurve(QEasingCurve::OutCubic);
+        slide_->setDuration(300);
+        slide_->setEasingCurve(QEasingCurve::OutQuart);
         slide_->setStartValue(0.0);
         slide_->setEndValue(1.0);
         connect(slide_, &QVariantAnimation::valueChanged, this, [this, target](const QVariant &v) {
@@ -570,7 +570,7 @@ protected:
     }
 
 private:
-    static constexpr int kTravel = 26;
+    static constexpr int kTravel = 34;
     void stopSlide() {
         if (slide_) {
             QObject::disconnect(slide_.data(), nullptr, this, nullptr);

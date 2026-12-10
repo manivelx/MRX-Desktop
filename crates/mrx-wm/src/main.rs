@@ -3428,13 +3428,21 @@ fn main() -> Result<()> {
                         })
                         .map(|c| c.id)
                         .collect();
-                    order.sort_by_key(|id| (s.slots.get(id).copied().unwrap_or(u64::from(*id)), *id));
-                    let at = order.iter().position(|id| *id == focus).map_or(order.len(), |i| i + 1);
+                    order.sort_by_key(|id| {
+                        (s.slots.get(id).copied().unwrap_or(u64::from(*id)), *id)
+                    });
+                    let at = order
+                        .iter()
+                        .position(|id| *id == focus)
+                        .map_or(order.len(), |i| i + 1);
                     order.insert(at, e.window);
                     for (index, id) in order.iter().enumerate() {
-                        s.slots.insert(*id, (1u64 << 32) + 1024 + (index as u64) * 1024);
+                        s.slots
+                            .insert(*id, (1u64 << 32) + 1024 + (index as u64) * 1024);
                     }
-                    s.next_slot = s.next_slot.max((1u64 << 32) + 1024 + (order.len() as u64) * 1024);
+                    s.next_slot = s
+                        .next_slot
+                        .max((1u64 << 32) + 1024 + (order.len() as u64) * 1024);
                 }
                 let _ = conn.change_window_attributes(
                     e.window,

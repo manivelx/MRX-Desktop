@@ -95,7 +95,12 @@ pub struct Slide {
 
 fn lerp_area(from: Area, to: Area, p: f64) -> Area {
     let mix = |a: i32, b: i32| (f64::from(a) + (f64::from(b) - f64::from(a)) * p).round() as i32;
-    Area::new(mix(from.x, to.x), mix(from.y, to.y), mix(from.width, to.width), mix(from.height, to.height))
+    Area::new(
+        mix(from.x, to.x),
+        mix(from.y, to.y),
+        mix(from.width, to.width),
+        mix(from.height, to.height),
+    )
 }
 
 fn ease_out_cubic(t: f64) -> f64 {
@@ -454,7 +459,11 @@ impl Renderer {
     /// Ordinary application windows animate; bars, docks, the wallpaper and full-screen
     /// windows do not.
     fn animates(tracked: &Tracked, screen: Area) -> bool {
-        if tracked.override_redirect || tracked.input_only || tracked.width < 120 || tracked.height < 80 {
+        if tracked.override_redirect
+            || tracked.input_only
+            || tracked.width < 120
+            || tracked.height < 80
+        {
             return false;
         }
         let wide = tracked.width * 10 >= screen.width * 9;
@@ -463,7 +472,9 @@ impl Renderer {
     }
 
     fn animates_area(area: Area, screen: Area) -> bool {
-        area.width >= 120 && area.height >= 80 && !(area.width * 10 >= screen.width * 9 && area.height * 10 >= screen.height * 9)
+        area.width >= 120
+            && area.height >= 80
+            && !(area.width * 10 >= screen.width * 9 && area.height * 10 >= screen.height * 9)
     }
 
     /// Where a window is drawn right now, how far it is lowered, and how opaque it is.
@@ -476,7 +487,8 @@ impl Renderer {
             dy = ((1.0 - p) * OPEN_TRAVEL) as i32;
         }
         if let Some((from, at)) = tracked.glide {
-            let p = ease_out_cubic((at.elapsed().as_secs_f64() / GLIDE_TIME.as_secs_f64()).min(1.0));
+            let p =
+                ease_out_cubic((at.elapsed().as_secs_f64() / GLIDE_TIME.as_secs_f64()).min(1.0));
             area = lerp_area(from, area, p);
         }
         (area, dy, fade)
@@ -923,7 +935,15 @@ impl Renderer {
     }
 
     fn draw(&self, tracked: &Tracked, surface: &Surface, dx: i32) -> Result<()> {
-        self.draw_at(tracked.area(), tracked.alpha, tracked.opacity, surface, dx, 0, 1.0)
+        self.draw_at(
+            tracked.area(),
+            tracked.alpha,
+            tracked.opacity,
+            surface,
+            dx,
+            0,
+            1.0,
+        )
     }
 
     fn draw_posed(&self, tracked: &Tracked, surface: &Surface) -> Result<()> {
@@ -1041,9 +1061,17 @@ impl Renderer {
             }
             if tracked.appeared.is_some_and(|at| at.elapsed() >= OPEN_TIME) {
                 tracked.appeared = None;
-                dirty = dirty.union(Area::new(tracked.x, tracked.y - OPEN_TRAVEL as i32 - 2, tracked.width, tracked.height + 2 * OPEN_TRAVEL as i32 + 4));
+                dirty = dirty.union(Area::new(
+                    tracked.x,
+                    tracked.y - OPEN_TRAVEL as i32 - 2,
+                    tracked.width,
+                    tracked.height + 2 * OPEN_TRAVEL as i32 + 4,
+                ));
             }
-            if tracked.glide.is_some_and(|(_, at)| at.elapsed() >= GLIDE_TIME) {
+            if tracked
+                .glide
+                .is_some_and(|(_, at)| at.elapsed() >= GLIDE_TIME)
+            {
                 if let Some((from, _)) = tracked.glide.take() {
                     dirty = dirty.union(from);
                 }
@@ -1052,14 +1080,24 @@ impl Renderer {
             if tracked.appeared.is_some() || tracked.glide.is_some() {
                 let (area, _, _) = Self::pose(tracked);
                 dirty = dirty
-                    .union(Area::new(area.x, area.y - OPEN_TRAVEL as i32 - 2, area.width, area.height + 2 * OPEN_TRAVEL as i32 + 4))
+                    .union(Area::new(
+                        area.x,
+                        area.y - OPEN_TRAVEL as i32 - 2,
+                        area.width,
+                        area.height + 2 * OPEN_TRAVEL as i32 + 4,
+                    ))
                     .union(tracked.area());
             }
         }
         let mut keep = Vec::new();
         for ghost in std::mem::take(&mut self.ghosts) {
             let done = ghost.started.elapsed() >= CLOSE_TIME;
-            dirty = dirty.union(Area::new(ghost.area.x, ghost.area.y - 2, ghost.area.width, ghost.area.height + CLOSE_TRAVEL as i32 + 4));
+            dirty = dirty.union(Area::new(
+                ghost.area.x,
+                ghost.area.y - 2,
+                ghost.area.width,
+                ghost.area.height + CLOSE_TRAVEL as i32 + 4,
+            ));
             if done {
                 self.free(ghost.surface);
             } else {
@@ -1113,7 +1151,11 @@ impl Renderer {
                 if !tracked.mapped
                     || moving(window)
                     || on_top(window, tracked) != top
-                    || Self::pose(tracked).0.union(tracked.area()).intersect(region).is_empty()
+                    || Self::pose(tracked)
+                        .0
+                        .union(tracked.area())
+                        .intersect(region)
+                        .is_empty()
                 {
                     continue;
                 }

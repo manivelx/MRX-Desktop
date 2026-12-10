@@ -2,6 +2,14 @@
 
 ## Unreleased (claude/ui-foundation)
 
+- Media: players that start after the shell (Spotify in Firefox) are now found (the wildcard D-Bus watcher missed them); rail play icon follows playback.
+- Clipboard history is kept across restarts (300 entries, owner-only file) and re-checked every 1.5 s.
+- Control centre: bigger media card, compact usage rows; Bluetooth/Wi-Fi radar shows the name and the battery/signal in one pill outside the centre disc, red when connected; the disc shows only the state.
+- Right rail: pin moved into the tab column with a divider, new Notes/Pin/Weather icons; Apps presets fill the panel.
+- Top bar: hover cards removed (they made the bar flicker); panels slide down like a notch and rise back; the first popup is pre-built invisibly so it no longer flashes the wallpaper.
+- Wallpaper changer on `Super+/` with seven generated red/black wallpapers.
+- Installer installs packages automatically, applies app themes and the terminal look; compact fastfetch.
+
 - Processes panel: CPU is now measured since the last refresh from /proc, as a share of the whole machine (it used `ps` pcpu, which is lifetime average CPU, so a long-running browser kept a high number).
 - Windows are mapped after they have their tile, so no flash at the app's own size first; tiles are ordered by opening order, not by X window id (new apps in master-stack and dwindle now go to the stack/next split).
 - Control centre: no seconds, tighter header, Main page fills its height, VRAM replaces GPU load (the 470 driver reports none), ZRAM removed; the joined Bluetooth or Wi-Fi name sits outside the disc as a dot with its battery or signal under it.

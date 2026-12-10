@@ -51,11 +51,12 @@ FocusScope {
     Keys.onEnterPressed: apply()
     Keys.onEscapePressed: root.closeRequested()
 
-    DsDotText {
+    Text {
         x: 24
         y: 20
-        text: "WALLPAPER"
+        text: "W A L L P A P E R"
         color: DsTheme.accent
+        font.family: DsTheme.monoFamily
         font.pixelSize: 11
     }
     Text {

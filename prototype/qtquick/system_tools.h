@@ -317,7 +317,7 @@ public:
         // A newer scan of the same kind makes older results stale; the two kinds
         // keep separate lists so one page never shows the other's devices.
         const int generation = wifi ? ++wifiGeneration_ : ++btGeneration_;
-        QVariantList &list = wifi ? wifiNearby_ : btNearby_;
+        // (list reference removed: unused)
         bool &scanning = wifi ? wifiScanning_ : btScanning_;
         const auto stale = [this, wifi, generation] {
             return generation != (wifi ? wifiGeneration_ : btGeneration_);

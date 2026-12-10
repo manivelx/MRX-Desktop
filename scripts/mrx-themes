@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Apply the MRX red-and-black look to the apps that are installed. Everything is per-user,
+# every file that exists is backed up first (*.mrx-backup, once), and an app that is not
+# installed is skipped. Run again at any time; `mrx-themes --list` says what it would touch.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC="${MRX_THEME_SRC:-$ROOT/config/themes}"
+[[ -d "$SRC" ]] || SRC="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+done_list=()
+
+have() { command -v "$1" >/dev/null 2>&1; }
+put() { # put <source> <destination>: install, backing up a different existing file once
+  local src="$1" dst="$2"
+  mkdir -p "$(dirname "$dst")"
+  if [[ -e "$dst" ]] && ! cmp -s "$src" "$dst" && [[ ! -e "$dst.mrx-backup" ]]; then cp -p "$dst" "$dst.mrx-backup"; fi
+  install -m644 "$src" "$dst"
+}
+note() { done_list+=("$1"); echo "  themed: $1"; }
+
+[[ "${1:-}" == "--list" ]] && { echo "Kate/KDE apps (KDE Connect), GTK (Thunar), Firefox, VS Code, Spicetify (the terminal is mrx-terminal-setup)"; exit 0; }
+
+# KDE colour scheme: Kate, KDE Connect and every other Qt/KDE app follow it.
+put "$SRC/MRXRed.colors" "$DATA/color-schemes/MRXRed.colors"
+if have kwriteconfig6 || have kwriteconfig5; then
+  kw=$(command -v kwriteconfig6 || command -v kwriteconfig5)
+  "$kw" --file kdeglobals --group General --key ColorScheme MRXRed
+  note "KDE colour scheme (Kate, KDE Connect, Qt apps)"
+fi
+if have kate || [[ -d "$DATA/org.kde.syntax-highlighting" ]] || have kwrite; then
+  put "$SRC/kate-theme.json" "$DATA/org.kde.syntax-highlighting/themes/MRX-Red.theme"
+  if have kwriteconfig6 || have kwriteconfig5; then
+    kw=$(command -v kwriteconfig6 || command -v kwriteconfig5)
+    "$kw" --file kateschemarc --group "KSyntaxHighlighting" --key Theme "MRX Red" 2>/dev/null || true
+  fi
+  note "Kate editor theme"
+fi
+
+# GTK 3/4 (Thunar and other GTK apps).
+if have thunar || have gtk4-demo || [[ -d "$CONF/gtk-3.0" ]]; then
+  for v in gtk-3.0 gtk-4.0; do
+    target="$CONF/$v/gtk.css"
+    mkdir -p "$CONF/$v"
+    if ! grep -q "MRX red-and-black accents" "$target" 2>/dev/null; then
+      [[ -e "$target" && ! -e "$target.mrx-backup" ]] && cp -p "$target" "$target.mrx-backup"
+      { cat "$SRC/gtk.css"; [[ -e "$target.mrx-backup" ]] && cat "$target.mrx-backup"; } > "$target.tmp" && mv "$target.tmp" "$target"
+    fi
+  done
+  have gsettings && gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null || true
+  note "GTK 3/4 (Thunar)"
+fi
+
+# Firefox: every profile gets userChrome.css; the stylesheet switch lives in user.js.
+for base in "$HOME/.mozilla/firefox" "$HOME/.config/mozilla/firefox"; do
+  [[ -d "$base" ]] || continue
+  for profile in "$base"/*.default*; do
+    [[ -d "$profile" ]] || continue
+    put "$SRC/firefox-userChrome.css" "$profile/chrome/userChrome.css"
+    grep -q legacyUserProfileCustomizations "$profile/user.js" 2>/dev/null ||
+      echo 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);' >> "$profile/user.js"
+    note "Firefox profile $(basename "$profile") (restart Firefox)"
+  done
+done
+
+# VS Code / Code - OSS: merge colour customisations into settings.json (jq, with a backup).
+for dir in "$CONF/Code/User" "$CONF/Code - OSS/User"; do
+  [[ -d "$dir" ]] || continue
+  settings="$dir/settings.json"
+  [[ -e "$settings" ]] || echo '{}' > "$settings"
+  if have jq && jq -e . "$settings" >/dev/null 2>&1; then
+    [[ -e "$settings.mrx-backup" ]] || cp -p "$settings" "$settings.mrx-backup"
+    jq '. + {"workbench.colorCustomizations": ((.["workbench.colorCustomizations"] // {}) + {
+        "editor.background":"#0b0b0b","sideBar.background":"#0f0f0f","activityBar.background":"#0b0b0b",
+        "titleBar.activeBackground":"#0b0b0b","statusBar.background":"#d71921","statusBar.foreground":"#ffffff",
+        "tab.activeBorderTop":"#d71921","focusBorder":"#d71921","button.background":"#d71921",
+        "list.activeSelectionBackground":"#3a0f12","terminal.background":"#0b0b0b","panel.background":"#0b0b0b"})}' \
+      "$settings" > "$settings.tmp" && mv "$settings.tmp" "$settings"
+    note "VS Code ($dir)"
+  fi
+done
+
+# Spicetify: only when it is installed; it needs `spicetify apply` afterwards.
+if have spicetify; then
+  theme_dir="$CONF/spicetify/Themes/mrx"
+  mkdir -p "$theme_dir"
+  put "$SRC/spicetify-color.ini" "$theme_dir/color.ini"
+  [[ -e "$theme_dir/user.css" ]] || : > "$theme_dir/user.css"
+  spicetify config current_theme mrx color_scheme mrx >/dev/null 2>&1 && note "Spicetify (run: spicetify apply)"
+fi
+
+echo "Done: ${#done_list[@]} themed. Originals were kept as *.mrx-backup."
+echo "Chromium needs a root-owned policy to take a browser theme, so MRX leaves it alone."

@@ -1,0 +1,25 @@
+{
+  "metadata": { "name": "MRX Red", "revision": 1 },
+  "editor-colors": {
+    "background-color": "#0b0b0b", "code-folding": "#2a2a2a", "bracket-matching": "#3a0f12",
+    "current-line": "#151515", "icon-border": "#0b0b0b", "indentation-line": "#222222",
+    "line-numbers": "#555555", "current-line-number": "#d71921", "mark-bookmark": "#d71921",
+    "mark-breakpoint-active": "#d71921", "modified-lines": "#d6a84b", "replace-highlight": "#5a1519",
+    "saved-lines": "#4caf50", "search-highlight": "#5a1519", "selection": "#3a0f12",
+    "separator": "#222222", "spell-checking": "#ff4d4d", "tab-marker": "#2a2a2a",
+    "template-background": "#151515", "template-placeholder": "#222222", "text-selection": "#3a0f12",
+    "word-wrap-marker": "#2a2a2a"
+  },
+  "text-styles": {
+    "Normal": { "text-color": "#e6e6e6", "selected-text-color": "#ffffff", "bold": false, "italic": false },
+    "Keyword": { "text-color": "#ff4d4d", "selected-text-color": "#ff4d4d", "bold": true },
+    "Function": { "text-color": "#e6e6e6", "selected-text-color": "#ffffff" },
+    "String": { "text-color": "#d6a84b", "selected-text-color": "#d6a84b" },
+    "Comment": { "text-color": "#6a6a6a", "selected-text-color": "#8a8a8a", "italic": true },
+    "DataType": { "text-color": "#c4c4c4", "selected-text-color": "#ffffff" },
+    "DecVal": { "text-color": "#d71921", "selected-text-color": "#d71921" },
+    "Float": { "text-color": "#d71921", "selected-text-color": "#d71921" },
+    "Operator": { "text-color": "#8a8a8a", "selected-text-color": "#c4c4c4" },
+    "Error": { "text-color": "#ff4d4d", "selected-text-color": "#ff4d4d", "underline": true }
+  }
+}

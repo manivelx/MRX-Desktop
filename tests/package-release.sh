@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export MRX_SKIP_DEPS=1 MRX_SKIP_THEMES=1
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

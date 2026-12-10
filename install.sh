@@ -26,6 +26,13 @@ MSG
   *) echo "Unknown option: $1 (use --help)" >&2; exit 2 ;;
 esac
 
+# Packages the desktop needs are installed automatically on Arch/CachyOS (compulsory), unless
+# MRX_SKIP_DEPS=1 (isolated tests, packagers). Drivers and kernels are never touched.
+if [[ "${MRX_SKIP_DEPS:-0}" != 1 ]] && command -v pacman >/dev/null 2>&1 && [[ -x "$ROOT/scripts/install-deps-arch.sh" ]]; then
+  echo "Installing the packages MRX needs (pacman asks for your password if something is missing)..."
+  "$ROOT/scripts/install-deps-arch.sh" || { echo "Package installation failed; fix it and run ./install.sh again." >&2; exit 1; }
+fi
+
 # MRX_BIN_DIR is primarily useful for isolated installer tests and packagers.
 BIN="${MRX_BIN_DIR:-$ROOT/target/release}"
 if [[ -z "${MRX_BIN_DIR:-}" && ! -x "$BIN/mrx-wm" && -x "$ROOT/bin/mrx-wm" ]]; then
@@ -91,6 +98,10 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$USER_BIN/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-media" "$USER_BIN/mrx-media"
+install -m755 "$ROOT/scripts/mrx-themes" "$USER_BIN/mrx-themes"
+THEME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes"
+mkdir -p "$THEME_DIR"
+for f in "$ROOT"/config/themes/*; do [[ -f "$f" ]] && install -m644 "$f" "$THEME_DIR/$(basename "$f")"; done
 # Wallpapers for the Super+/ carousel (the two built-in ones are inside the shell).
 WALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/wallpapers"
 mkdir -p "$WALL_DIR"
@@ -142,6 +153,12 @@ install -m644 "$SESSION_ENTRY" "$SESSION_DIR/mrx.desktop"
 if [[ -d /usr/share/xsessions ]]; then
   echo "To register MRX system-wide in SDDM, run explicitly:"
   echo "  sudo install -Dm644 '$SESSION_DIR/mrx.desktop' /usr/share/xsessions/mrx.desktop"
+fi
+
+# App themes and the terminal look. Existing files are backed up first (*.mrx-backup).
+if [[ "${MRX_SKIP_THEMES:-0}" != 1 ]]; then
+  MRX_THEME_SRC="$THEME_DIR" "$USER_BIN/mrx-themes" || echo "Some app themes could not be applied (non-fatal)."
+  [[ -x "$ROOT/scripts/mrx-terminal-setup" ]] && "$ROOT/scripts/mrx-terminal-setup" --apply || true
 fi
 
 cat <<MSG

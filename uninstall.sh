@@ -20,13 +20,14 @@ restore_latest_backup() {
   echo "Restored pre-existing file: $destination"
 }
 
-rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-compositor" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$USER_BIN/mrx-brightness" "$USER_BIN/mrx-media" "$SESSION_DIR/mrx.desktop"
+rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-compositor" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$USER_BIN/mrx-brightness" "$USER_BIN/mrx-media" "$USER_BIN/mrx-themes" "$SESSION_DIR/mrx.desktop"
 restore_latest_backup "$USER_BIN/mrx-shell"
 restore_latest_backup "$USER_BIN/mrx-wm"
 restore_latest_backup "$USER_BIN/mrxctl"
 restore_latest_backup "$USER_BIN/mrx-compositor"
 restore_latest_backup "$USER_BIN/mrx-session"
 restore_latest_backup "$USER_BIN/mrx-wm-supervisor"
+rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes" "${XDG_DATA_HOME:-$HOME/.local/share}/mrx/wallpapers"
 systemctl --user disable --now mrx-update.timer >/dev/null 2>&1 || true
 rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.service" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.timer"
 restore_latest_backup "$USER_BIN/mrx-diagnose"

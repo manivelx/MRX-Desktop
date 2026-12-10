@@ -1,0 +1,18 @@
+/* MRX red-and-black accents for GTK apps (Thunar and friends). Safe to delete. */
+@define-color accent_color #d71921;
+@define-color accent_bg_color #d71921;
+@define-color accent_fg_color #ffffff;
+@define-color window_bg_color #0b0b0b;
+@define-color window_fg_color #e6e6e6;
+@define-color view_bg_color #111111;
+@define-color view_fg_color #e6e6e6;
+@define-color headerbar_bg_color #151515;
+@define-color headerbar_fg_color #e6e6e6;
+@define-color sidebar_bg_color #0f0f0f;
+@define-color card_bg_color #151515;
+@define-color popover_bg_color #151515;
+@define-color theme_selected_bg_color #d71921;
+@define-color theme_selected_fg_color #ffffff;
+@define-color theme_bg_color #0b0b0b;
+@define-color theme_base_color #111111;
+@define-color theme_fg_color #e6e6e6;

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Launch the installed MRX session under a disposable Xvfb + DBus session.
 set -euo pipefail
+export MRX_SKIP_DEPS=1 MRX_SKIP_THEMES=1
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 DISPLAY_NUMBER="${MRX_TEST_DISPLAY:-97}"

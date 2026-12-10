@@ -984,7 +984,7 @@ private:
     bool triggerHeld_ = false, hoverOpened_ = false;
     int leftMs_ = 0;
     QTimer *hoverTimer_ = nullptr;
-    int lastControlHeight_ = 620;
+    int lastControlHeight_ = 550; // DsControl.desiredHeight; a larger first guess made the first open too tall
     QPoint popupPos_;
     bool warmed_ = false;
     QTimer *outsideTimer_ = nullptr;
@@ -1202,6 +1202,31 @@ int main(int argc, char **argv) {
             qInfo() << "[MRX-SPLASH] shown";
         });
     }
+
+    // Logout, restart and shut down play a goodbye before the command is sent.
+    QObject::connect(&ipc, &IpcClient::farewell, &app, [&engine](const QString &kind) {
+        QScreen *screen = QGuiApplication::primaryScreen();
+        if (!screen)
+            return;
+        auto *view = new QQuickView(&engine, nullptr);
+        view->setTitle(QStringLiteral("MRX Farewell"));
+        view->setFlags(Qt::FramelessWindowHint | Qt::X11BypassWindowManagerHint);
+        view->setColor(QColor("#050505"));
+        view->setScreen(screen);
+        view->setGeometry(screen->geometry());
+        view->setResizeMode(QQuickView::SizeRootObjectToView);
+        view->setInitialProperties({{QStringLiteral("kind"), kind},
+                                    {QStringLiteral("userName"), qEnvironmentVariable("USER")}});
+        view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/farewell.qml")));
+        if (view->status() != QQuickView::Ready) {
+            qWarning() << "[MRX-FAREWELL] QML failed" << view->errors();
+            delete view;
+            return;
+        }
+        QTimer::singleShot(8000, view, &QObject::deleteLater); // never trap the desktop
+        view->show();
+        view->raise();
+    });
 
     PopupView popup(&engine);
     auto *popupController = new PopupController(&popup, popupMode, &x11, &engine);

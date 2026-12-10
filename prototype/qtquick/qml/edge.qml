@@ -119,19 +119,21 @@ Item {
         id: sheet
         // On the right the window is the card itself and extends past the screen
         // edge so only its inner corners curve.
-        width: root.atLeft ? root.panelWidth : root.width + 24
+        // The left panel does the same mirrored: it reaches 24 px past the screen edge so only
+        // its inner corners curve.
+        width: root.atLeft ? root.panelWidth + 24 : root.width + 24
         height: parent.height
-        x: root.open ? 0 : (root.atLeft ? -width : root.width)
+        x: root.open ? (root.atLeft ? -24 : 0) : (root.atLeft ? -width : root.width)
         color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.96 : 1.0)
         border.width: 1
         border.color: DsTheme.outline
-        radius: root.atLeft ? 0 : DsTheme.radiusCard
+        radius: DsTheme.radiusCard + 2
         Behavior on x { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutExpo } }
 
         Loader {
             id: panelLoader
-            x: 0
-            width: root.atLeft ? parent.width : root.width
+            x: root.atLeft ? 24 : 0
+            width: root.atLeft ? root.panelWidth : root.width
             height: parent.height
             sourceComponent: root.atLeft ? essential : rail
         }

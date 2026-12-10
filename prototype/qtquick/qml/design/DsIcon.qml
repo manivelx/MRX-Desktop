@@ -116,6 +116,15 @@ Item {
             case "note":
                 line([6, 3.5, 14.5, 3.5, 19, 8, 19, 20.5, 6, 20.5, 6, 3.5]); line([14.5, 3.5, 14.5, 8, 19, 8])
                 line([9, 12.5, 16, 12.5]); line([9, 16, 14, 16]); break
+            case "timer":
+                arc(12, 13.5, 7, 0, Math.PI * 2); line([12, 13.5, 12, 9.5]); line([9.5, 3.5, 14.5, 3.5]); line([12, 3.5, 12, 6.5]); break
+            case "hourglass":
+                line([7, 4, 17, 4]); line([7, 20, 17, 20]); line([7.5, 4, 7.5, 7.5, 12, 12, 7.5, 16.5, 7.5, 20]); line([16.5, 4, 16.5, 7.5, 12, 12, 16.5, 16.5, 16.5, 20]); break
+            case "dice":
+                round(4.5, 4.5, 15, 15, 3.5); dot(9, 9, 1.2); dot(15, 9, 1.2); dot(12, 12, 1.2); dot(9, 15, 1.2); dot(15, 15, 1.2); break
+            case "drop":
+                ctx.beginPath(); ctx.moveTo(12, 3.5); ctx.bezierCurveTo(17.5, 10, 18.5, 12, 18.5, 14.5); ctx.arc(12, 14.5, 6.5, 0, Math.PI, false)
+                ctx.bezierCurveTo(5.5, 12, 6.5, 10, 12, 3.5); ctx.stroke(); break
             case "pin":
                 line([9, 4, 15, 4]); line([10.5, 4, 10, 11]); line([13.5, 4, 14, 11])
                 line([7, 11, 17, 11]); line([12, 11, 12, 20]); break

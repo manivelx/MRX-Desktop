@@ -15,10 +15,19 @@ Rectangle {
     // The lock eases in, and out again when the password is accepted.
     opacity: 0
     NumberAnimation on opacity { id: fadeIn; running: false; to: 1; duration: 380; easing.type: Easing.OutCubic }
-    NumberAnimation { id: fadeOut; target: root; property: "opacity"; to: 0; duration: 360; easing.type: Easing.InCubic }
+    NumberAnimation { id: fadeOut; target: root; property: "opacity"; to: 0; duration: 420; easing.type: Easing.InCubic }
+    // 0 to 1 as the lock arrives: the wallpaper settles from slightly large, the clock rises
+    // into place and the password field follows a beat later. Unlocking runs it the other
+    // way while the whole screen fades, with the content drifting up and away.
+    property real reveal: 0
+    property real leaving: 0
+    NumberAnimation { id: revealIn; target: root; property: "reveal"; to: 1; duration: 900; easing.type: Easing.OutQuart }
+    NumberAnimation { id: leaveOut; target: root; property: "leaving"; to: 1; duration: 420; easing.type: Easing.InCubic }
+    readonly property real clockP: Math.min(1, reveal / 0.7)
+    readonly property real entryP: Math.max(0, Math.min(1, (reveal - 0.3) / 0.7))
     Connections {
         target: locker
-        function onUnlocked() { fadeIn.stop(); fadeOut.start() }
+        function onUnlocked() { fadeIn.stop(); fadeOut.start(); leaveOut.start() }
     }
 
     Image {
@@ -27,6 +36,7 @@ Rectangle {
         fillMode: Image.PreserveAspectCrop
         asynchronous: false
         opacity: 0.35
+        scale: 1.1 - 0.1 * root.reveal + 0.05 * root.leaving
     }
     Rectangle {
         anchors.fill: parent
@@ -44,11 +54,13 @@ Rectangle {
 
     Column {
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: -root.height * 0.06
+        anchors.verticalCenterOffset: -root.height * 0.06 - 30 * root.leaving + 34 * (1 - root.clockP)
         spacing: 22
+        scale: 1 + 0.04 * root.leaving
 
         DsDotText {
             anchors.horizontalCenter: parent.horizontalCenter
+            opacity: root.clockP
             pitch: Math.max(5, Math.round(root.height / 90))
             color: DsTheme.ink
             text: Qt.formatTime(root.now, "HH:mm")
@@ -68,6 +80,8 @@ Rectangle {
             width: 292
             height: 46
             x: 0
+            opacity: root.entryP
+            transform: Translate { y: 18 * (1 - root.entryP) }
 
             Rectangle {
                 anchors.fill: parent
@@ -153,5 +167,5 @@ Rectangle {
             event.accepted = true
         }
     }
-    Component.onCompleted: { forceActiveFocus(); fadeIn.start() }
+    Component.onCompleted: { forceActiveFocus(); fadeIn.start(); revealIn.start() }
 }

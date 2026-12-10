@@ -421,9 +421,8 @@ Item {
                 target: "disk"; tab: 1
                 // Storage reads as free space, not a third percentage like CPU and RAM.
                 visible: root.barOn("disk") && root.tools && root.tools.metrics.diskFreeGb >= 0
-                value: root.tools && root.tools.metrics.diskFreeGb >= 0
-                       ? (root.tools.metrics.diskFreeGb >= 1000 ? (root.tools.metrics.diskFreeGb / 1000).toFixed(1) + "T"
-                                                                  : root.tools.metrics.diskFreeGb + "G") : ""
+                // Used share like the CPU and RAM readings; the 191G it showed was free space.
+                value: Math.round(root.tools.metrics.disk) + "%"
                 alert: root.tools && root.tools.metrics.disk >= 95
             }
             Stat {

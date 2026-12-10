@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import MRX.Probe 1.0
 
 // Wallpaper changer: a coverflow carousel. Left/Right (or the wheel) turn it, Enter or a
@@ -114,8 +115,23 @@ FocusScope {
                     anchors.fill: parent
                     radius: 10
                     color: DsTheme.surface3
-                    clip: true
+                    // A clipped Rectangle keeps square corners, so the picture is masked instead.
+                    Item {
+                        id: cardMask
+                        anchors.fill: parent
+                        visible: false
+                        layer.enabled: true
+                        Rectangle { anchors.fill: parent; radius: 10 }
+                    }
+                    MultiEffect {
+                        anchors.fill: parent
+                        source: cardImage
+                        maskEnabled: true
+                        maskSource: cardMask
+                    }
                     Image {
+                        id: cardImage
+                        visible: false
                         anchors.fill: parent
                         source: card.modelData.preview
                         asynchronous: true
@@ -125,6 +141,7 @@ FocusScope {
                     }
                     Rectangle {          // darkens the side cards
                         anchors.fill: parent
+                        radius: 10
                         color: "#000000"
                         opacity: Math.min(0.6, card.ad * 0.3)
                     }

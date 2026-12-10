@@ -103,6 +103,8 @@ signals:
     void snapshotChanged();
     void applicationsChanged();
     void applicationLaunched();
+    // A logout, restart or shut down is about to be sent; the shell shows its goodbye first.
+    void farewell(const QString &kind);
     void processesChanged();
     void systemChanged();
     void historyChanged();

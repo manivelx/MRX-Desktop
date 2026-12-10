@@ -62,7 +62,24 @@ public:
 
     QVariantMap media() const { return media_; }
 
-    Q_INVOKABLE void playPause() { call(QStringLiteral("PlayPause")); }
+    // Bluetooth headsets (through BlueZ's MPRIS proxy) and some players answer Play and Pause
+    // but not PlayPause, so ask for the opposite of the current state explicitly and fall
+    // back to PlayPause when that is refused.
+    Q_INVOKABLE void playPause() {
+        if (active_.isEmpty()) return;
+        const QString status = players_.value(active_).value(QStringLiteral("PlaybackStatus")).toString();
+        const QString first = status == QLatin1String("Playing") ? QStringLiteral("Pause") : QStringLiteral("Play");
+        const QString asked = active_;
+        auto *w = new QDBusPendingCallWatcher(
+            bus_.asyncCall(QDBusMessage::createMethodCall(asked, kPath, kPlayer, first), 1500), this);
+        connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, asked] {
+            const bool failed = QDBusPendingReply<>(*w).isError();
+            w->deleteLater();
+            if (failed)
+                bus_.asyncCall(QDBusMessage::createMethodCall(asked, kPath, kPlayer, QStringLiteral("PlayPause")));
+            QTimer::singleShot(250, this, [this, asked] { if (players_.contains(asked)) fetch(asked); });
+        });
+    }
     Q_INVOKABLE void next() { call(QStringLiteral("Next")); }
     Q_INVOKABLE void previous() { call(QStringLiteral("Previous")); }
     // Jump by a number of seconds (negative goes back).

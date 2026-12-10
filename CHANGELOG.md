@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (UI polish)
+- Dwindle with 4+ windows splits into equal areas (balanced tree); 1-3 windows keep the classic spiral.
+- Control centre opens at its final height the first time; media card shows the cover blurred behind it with rounded corners; play/pause now sends explicit Play/Pause (fixes Bluetooth headsets).
+- Bar shows disk used percent instead of free gigabytes.
+- `Super+B` opens btop; notifications moved to `Super+Shift+N`.
+- Terminal: compact fastfetch with an MRX dot-matrix logo (no CachyOS mark).
+- Essential: floating rounded panel, whole screenshot is draggable, icons for apps, compact presets. Wallpaper changer cards have rounded corners.
+- Lock screen reveal/leave animation; logout, restart and shut down play a farewell screen first.
+
 ## Unreleased (claude/ui-foundation)
 
 - Media: players that start after the shell (Spotify in Firefox) are now found (the wildcard D-Bus watcher missed them); rail play icon follows playback.

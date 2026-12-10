@@ -135,7 +135,12 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(letter('x'), SUPER, Shell("session")),
         bind(letter('a'), SUPER, Shell("essential")),
         bind(letter('n'), SUPER, Shell("control")),
-        bind(letter('b'), SUPER, Shell("notifications")),
+        bind(
+            letter('b'),
+            SUPER,
+            RunArgs("kitty", &["--class", "mrx-btop", "-e", "btop"]),
+        ),
+        bind(letter('n'), SUPER | SHIFT, Shell("notifications")),
         bind(letter('i'), SUPER, Shell("settings")),
         bind(letter('p'), SUPER, Shell("displays")),
         bind(letter('g'), SUPER, Shell("game")),

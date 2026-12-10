@@ -140,6 +140,9 @@ set_source_files_properties(qml/edge.qml PROPERTIES
 set_source_files_properties(qml/lock.qml PROPERTIES
     QT_RESOURCE_ALIAS lock.qml
 )
+set_source_files_properties(qml/farewell.qml PROPERTIES
+    QT_RESOURCE_ALIAS farewell.qml
+)
 set_source_files_properties(qml/splash.qml PROPERTIES
     QT_RESOURCE_ALIAS splash.qml
 )
@@ -185,6 +188,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsWallpaper.qml
         qml/design/DsAppIcon.qml
         qml/splash.qml
+        qml/farewell.qml
         qml/lock.qml
         qml/edge.qml
         qml/design/DsDesktopWidgets.qml

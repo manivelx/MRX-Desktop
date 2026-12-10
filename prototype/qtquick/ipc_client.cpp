@@ -2,6 +2,8 @@
 #include <QCoreApplication>
 #include "ipc_client.h"
 
+#include <QTimer>
+
 #include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
@@ -346,14 +348,34 @@ void IpcClient::dismissNotification(uint id) {
                             {QStringLiteral("id"), static_cast<qint64>(id)}});
 }
 
+// With animations on, the goodbye screen plays for a moment before the command goes out.
+static int farewellDelayMs(const QVariantMap &settings) {
+    return settings.value(QStringLiteral("animation")).toMap().value(QStringLiteral("enabled"), true).toBool() ? 1100 : 0;
+}
+
 void IpcClient::power(const QString &action) {
-    sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("power")},
-                            {QStringLiteral("action"), action}});
+    const QJsonObject command{{QStringLiteral("command"), QStringLiteral("power")},
+                              {QStringLiteral("action"), action}};
+    const int delay = (action == QLatin1String("poweroff") || action == QLatin1String("reboot"))
+                          ? farewellDelayMs(settings()) : 0;
+    if (delay == 0) {
+        sendCommand(command);
+        return;
+    }
+    emit farewell(action);
+    QTimer::singleShot(delay, this, [this, command] { sendCommand(command); });
 }
 
 // The WM exits cleanly and the session launcher ends the session with it.
 void IpcClient::logout() {
-    sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("shutdown")}});
+    const QJsonObject command{{QStringLiteral("command"), QStringLiteral("shutdown")}};
+    const int delay = farewellDelayMs(settings());
+    if (delay == 0) {
+        sendCommand(command);
+        return;
+    }
+    emit farewell(QStringLiteral("logout"));
+    QTimer::singleShot(delay, this, [this, command] { sendCommand(command); });
 }
 
 void IpcClient::refreshSystem() {

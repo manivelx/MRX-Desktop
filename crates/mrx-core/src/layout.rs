@@ -64,6 +64,23 @@ pub fn arrange(
     }
 
     match layout {
+        LayoutKind::Dwindle if count >= 4 => {
+            // Four or more windows: split the area as a balanced binary tree so every window
+            // gets the same share, instead of the last ones shrinking to slivers.
+            let mut out = Vec::with_capacity(count);
+            balanced_split(
+                Rect {
+                    x: inner_x,
+                    y: inner_y,
+                    width: inner_w,
+                    height: inner_h,
+                },
+                count,
+                g,
+                &mut out,
+            );
+            out
+        }
         LayoutKind::Dwindle => {
             let mut out: Vec<Rect> = Vec::with_capacity(count);
             let mut rest = Rect {
@@ -178,6 +195,45 @@ pub fn arrange(
     }
 }
 
+/// Split `area` into `n` equal-share rectangles, always cutting across the longer side.
+/// The first ceil(n/2) windows take the first part, in order.
+fn balanced_split(area: Rect, n: usize, gap: u32, out: &mut Vec<Rect>) {
+    if n <= 1 {
+        out.push(area);
+        return;
+    }
+    let first = n.div_ceil(2);
+    if area.width >= area.height {
+        let usable = area.width.saturating_sub(gap).max(2);
+        let w = ((usable as u64 * first as u64 / n as u64) as u32).clamp(1, usable - 1);
+        balanced_split(Rect { width: w, ..area }, first, gap, out);
+        balanced_split(
+            Rect {
+                x: area.x + (w + gap) as i32,
+                width: usable - w,
+                ..area
+            },
+            n - first,
+            gap,
+            out,
+        );
+    } else {
+        let usable = area.height.saturating_sub(gap).max(2);
+        let h = ((usable as u64 * first as u64 / n as u64) as u32).clamp(1, usable - 1);
+        balanced_split(Rect { height: h, ..area }, first, gap, out);
+        balanced_split(
+            Rect {
+                y: area.y + (h + gap) as i32,
+                height: usable - h,
+                ..area
+            },
+            n - first,
+            gap,
+            out,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,6 +271,18 @@ mod tests {
                 assert!(apart, "{a:?} overlaps {b:?}");
             }
         }
+    }
+
+    #[test]
+    fn dwindle_with_many_windows_gives_equal_areas() {
+        let four = arrange(area(), 4, LayoutKind::Dwindle, 0.5, 0);
+        assert!(four.iter().all(|r| r.width == 960 && r.height == 540));
+        let eight = arrange(area(), 8, LayoutKind::Dwindle, 0.5, 0);
+        let min = eight.iter().map(|r| r.width * r.height).min().unwrap();
+        let max = eight.iter().map(|r| r.width * r.height).max().unwrap();
+        assert!(max - min < max / 10, "{eight:?}");
+        let nine = arrange(area(), 9, LayoutKind::Dwindle, 0.5, 8);
+        assert_eq!(nine.len(), 9);
     }
 
     #[test]

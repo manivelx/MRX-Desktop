@@ -43,36 +43,44 @@ Item {
         countdown: "STAT · 2×4", pomodoro: "CUSTOM · 4×4", dice: "STAT · 2×2",
         water: "TRACKER · 2×2", note: "NOTE · 2×2"})
 
+    readonly property var kindIcons: ({
+        countdown: "hourglass", pomodoro: "timer", dice: "dice", water: "drop", note: "note"})
+
     function focusInput() { input.forceActiveFocus() }
 
-    // A handle that drags the screenshot out of the panel as a file (into a browser, a chat,
-    // Thunar, ...). The popup stays open while the drag runs.
-    component DragGrip: Rectangle {
-        id: grip
+    // Lays over a whole screenshot: a tap opens it, a drag carries it out of the panel as a
+    // file (into a browser, a chat, Thunar, ...). The popup stays open while the drag runs, and
+    // the card shrinks under the pointer so the drag reads as picking it up.
+    component ShotDrag: Item {
+        id: sd
         property string url: ""
-        width: 74
-        height: 24
-        radius: 12
-        color: Qt.rgba(0, 0, 0, gripHandler.active ? 0.85 : 0.6)
-        border.width: 1
-        border.color: gripHandler.active || gripHover.hovered ? DsTheme.accent : Qt.rgba(1, 1, 1, 0.25)
+        property Item visual: parent
+        readonly property bool dragging: dragHandler.active
+        readonly property bool hovered: hover.hovered
+        signal tapped()
+        anchors.fill: parent
         Drag.dragType: Drag.Automatic
-        Drag.active: gripHandler.active
+        Drag.active: dragHandler.active
         Drag.supportedActions: Qt.CopyAction
         Drag.proposedAction: Qt.CopyAction
-        Drag.mimeData: ({ "text/uri-list": grip.url + "\r\n", "text/plain": decodeURIComponent(String(grip.url).replace("file://", "")) })
-        Text {
-            anchors.centerIn: parent
-            text: "⠿  DRAG"
-            color: "#f2f2f2"
-            font.pixelSize: 9
-            font.letterSpacing: 1.2
+        Drag.hotSpot: Qt.point(width / 2, height / 2)
+        Drag.mimeData: ({ "text/uri-list": sd.url + "\r\n", "text/plain": decodeURIComponent(String(sd.url).replace("file://", "")) })
+        // The picture that follows the pointer is a snapshot of the card, taken on hover.
+        property bool grabbed: false
+        function grab() {
+            if (grabbed || !visual) return
+            grabbed = true
+            visual.grabToImage(function(result) { sd.Drag.imageSource = result.url }, Qt.size(Math.min(width, 320), Math.min(height, 200)))
         }
-        HoverHandler { id: gripHover; cursorShape: Qt.OpenHandCursor }
+        HoverHandler {
+            id: hover
+            cursorShape: dragHandler.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            onHoveredChanged: if (hovered) sd.grab()
+        }
+        TapHandler { onTapped: sd.tapped() }
         DragHandler {
-            id: gripHandler
+            id: dragHandler
             target: null
-            cursorShape: Qt.ClosedHandCursor
             onActiveChanged: if (root.popupController) root.popupController.setDragging(active)
         }
     }
@@ -161,13 +169,19 @@ Item {
                 fillMode: Image.PreserveAspectCrop
                 sourceSize: Qt.size(640, 360)
             }
-            MouseArea {
+            scale: shotDrag.dragging ? 0.94 : (shotDrag.hovered ? 1.015 : 1)
+            opacity: shotDrag.dragging ? 0.75 : 1
+            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
+            Behavior on opacity { NumberAnimation { duration: 140 } }
+            border.width: shotDrag.dragging || shotDrag.hovered ? 1 : 0
+            border.color: DsTheme.accent
+            ShotDrag {
+                id: shotDrag
+                enabled: noteRow.isShot
                 visible: noteRow.isShot
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: { root.confirmDelete = false; root.viewing = noteRow.modelData.url }
+                url: noteRow.isShot ? noteRow.modelData.url : ""
+                onTapped: { root.confirmDelete = false; root.viewing = noteRow.modelData.url }
             }
-            DragGrip { visible: noteRow.isShot; x: parent.width - width - 12; y: 12; url: noteRow.isShot ? noteRow.modelData.url : "" }
             Text {
                 id: noteText
                 visible: !noteRow.isShot
@@ -231,7 +245,12 @@ Item {
                 fillMode: Image.PreserveAspectFit
                 sourceSize: Qt.size(1280, 800)
             }
-            DragGrip { x: parent.width - width - 10; y: 10; url: root.viewing }
+            ShotDrag {
+                url: root.viewing
+                visual: parent
+                scale: dragging ? 0.96 : 1
+                Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            }
         }
         Row {
             y: parent.height - 30
@@ -288,13 +307,7 @@ Item {
                 height: 34
                 radius: 17
                 color: DsTheme.surface3
-                Text {
-                    anchors.centerIn: parent
-                    text: root.kindTitles[appRow.modelData.kind].charAt(0)
-                    color: DsTheme.ink
-                    font.pixelSize: DsTheme.textBody
-                    font.weight: Font.DemiBold
-                }
+                DsIcon { anchors.centerIn: parent; size: 18; name: root.kindIcons[appRow.modelData.kind]; color: DsTheme.accent }
             }
             Column {
                 x: 60
@@ -360,19 +373,27 @@ Item {
         y: root.contentTop
         width: parent.width - 28
         spacing: 6
-        // The five presets share the whole height, so nothing is left hanging below them.
-        readonly property real rowHeight: Math.floor((root.height - root.contentTop - 16 - 4 * 6) / 5)
+        // Compact rows that keep their natural size, with the icon in front.
+        readonly property real rowHeight: 52
         Repeater {
             model: ["countdown", "pomodoro", "dice", "water", "note"]
             delegate: Rectangle {
                 id: preset
                 required property string modelData
                 width: parent.width
-                height: Math.max(48, parent.rowHeight)
+                height: parent.rowHeight
                 radius: DsTheme.radiusChip
                 color: DsTheme.surface2
+                Rectangle {
+                    id: presetIcon
+                    x: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 32; height: 32; radius: 16
+                    color: DsTheme.surface3
+                    DsIcon { anchors.centerIn: parent; size: 17; name: root.kindIcons[preset.modelData]; color: DsTheme.accent }
+                }
                 Column {
-                    x: 16
+                    x: 56
                     anchors.verticalCenter: parent.verticalCenter
                     Text { text: root.kindTitles[preset.modelData]; color: DsTheme.ink; font.pixelSize: DsTheme.textBody }
                     Text {

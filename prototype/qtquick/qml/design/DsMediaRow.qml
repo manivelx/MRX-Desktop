@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import MRX.Probe 1.0
 
 // Control-centre player, after the original's PlayerRow: one compact card with
@@ -10,9 +11,9 @@ Item {
     required property var mpris
     readonly property var m: mpris ? mpris.media : ({})
     readonly property bool present: m.title !== undefined
-    // The cover is drawn as the small picture only: a clipped Rectangle keeps square corners,
-    // so a full-card cover would break the rounding.
-    readonly property bool hasArt: false
+    // The cover also fills the card behind a dark scrim. It is masked with a rounded shape
+    // (a clipped Rectangle would keep square corners).
+    readonly property bool hasArt: present && bgArt.status === Image.Ready
     readonly property bool seekable: present && m.length > 0
     // The control centre decides the height (the page has no spare room), so the
     // card is the same size whether or not something plays.
@@ -29,12 +30,49 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
+            visible: !root.hasArt
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: DsTheme.surface3 }
                 GradientStop { position: 0.55; color: DsTheme.surface2 }
                 GradientStop { position: 1.0; color: Qt.rgba(DsTheme.accent.r, DsTheme.accent.g, DsTheme.accent.b, 0.32) }
             }
+        }
+
+        Image {
+            id: bgArt
+            anchors.fill: parent
+            visible: false
+            source: root.present && root.m.artUrl ? root.m.artUrl : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            sourceSize: Qt.size(320, 320)
+        }
+        Item {
+            id: roundMask
+            anchors.fill: parent
+            visible: false
+            layer.enabled: true
+            Rectangle { anchors.fill: parent; radius: 14 }
+        }
+        MultiEffect {
+            anchors.fill: parent
+            source: bgArt
+            visible: root.hasArt
+            opacity: root.hasArt ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+            blurEnabled: true
+            blurMax: 24
+            blur: 0.55
+            brightness: -0.1
+            maskEnabled: true
+            maskSource: roundMask
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: 14
+            visible: root.hasArt
+            color: Qt.rgba(0, 0, 0, 0.5)
         }
 
         // Nothing playing: one quiet line.

@@ -53,6 +53,8 @@ Item {
             anchors.fill: parent
             visible: false
             layer.enabled: true
+            layer.smooth: true
+            layer.textureSize: Qt.size(width * 3, height * 3)
             Rectangle { anchors.fill: parent; radius: 14 }
         }
         MultiEffect {
@@ -61,6 +63,7 @@ Item {
             visible: root.hasArt
             opacity: root.hasArt ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+            autoPaddingEnabled: false
             blurEnabled: true
             blurMax: 24
             blur: 0.55
@@ -104,7 +107,6 @@ Item {
                 width: root.coverSize; height: root.coverSize
                 radius: 10
                 color: Qt.rgba(0, 0, 0, 0.35)
-                clip: true
                 DsIcon { anchors.centerIn: parent; size: 22; name: "speaker"; color: DsTheme.inkFaint; visible: art.status !== Image.Ready }
                 Image {
                     id: art
@@ -112,8 +114,28 @@ Item {
                     source: root.present && root.m.artUrl ? root.m.artUrl : ""
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                    sourceSize: Qt.size(152, 152)
-                    visible: status === Image.Ready
+                    sourceSize: Qt.size(228, 228)
+                    visible: false
+                }
+                // Masked rather than clipped: a clipped Rectangle keeps square corners.
+                Item {
+                    id: coverMask
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+                    layer.smooth: true
+                    layer.textureSize: Qt.size(cover.width * 4, cover.height * 4)
+                    Rectangle { anchors.fill: parent; radius: cover.radius }
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: art
+                    visible: art.status === Image.Ready
+                    autoPaddingEnabled: false
+                    maskEnabled: true
+                    maskSource: coverMask
+                    maskThresholdMin: 0.4
+                    maskSpreadAtMin: 0.4
                 }
             }
             Column {

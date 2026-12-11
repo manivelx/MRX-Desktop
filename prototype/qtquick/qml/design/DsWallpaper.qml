@@ -121,13 +121,20 @@ FocusScope {
                         anchors.fill: parent
                         visible: false
                         layer.enabled: true
+                        layer.smooth: true
+                        // The cards are drawn scaled and tilted; a mask rendered at card size would
+                        // be stretched and blur the edge, so it is rendered at 4x and sampled down.
+                        layer.textureSize: Qt.size(width * 4, height * 4)
                         Rectangle { anchors.fill: parent; radius: 10 }
                     }
                     MultiEffect {
                         anchors.fill: parent
                         source: cardImage
+                        autoPaddingEnabled: false
                         maskEnabled: true
                         maskSource: cardMask
+                        maskThresholdMin: 0.4
+                        maskSpreadAtMin: 0.4
                     }
                     Image {
                         id: cardImage

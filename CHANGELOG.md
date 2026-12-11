@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased (UI polish)
+- Built-in compositor now draws antialiased rounded corners, soft shadows and blur behind translucent windows (`compositor.corner_radius`, `compositor.shadows`, `compositor.blur`). Picom is removed from the session, installer, dependencies, tests and docs.
+- Session environment: GTK dark theme, X11 backends and cursor size are exported and handed to D-Bus/systemd-started apps. `mrx-themes` also writes GTK settings and applies Spicetify when Spotify's folder is writable (otherwise it prints the one sudo line).
 - Bluetooth headset play/pause: every keycode that produces a media keysym is now bound (headsets send KEY_PLAYCD, a different key from the laptop media key).
 - Space plays/pauses the music while the pointer is over the open edge rail.
 - Right-rail now-playing card uses the same crisp rounded masks as the control centre.

@@ -7,9 +7,21 @@ export XDG_SESSION_TYPE=x11
 export QT_QPA_PLATFORM=xcb
 export QT_AUTO_SCREEN_SCALE_FACTOR=0
 export MRX_SESSION=1
+# The MRX desktop environment: one place that makes every app agree with the shell.
+export GDK_BACKEND=x11
+export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+export MOZ_USE_XINPUT2=1
+export MOZ_ENABLE_WAYLAND=0
 export MRX_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/mrx"
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 mkdir -p "$MRX_CONFIG_HOME" "$XDG_CACHE_HOME/mrx"
+# Programs started through D-Bus or systemd (KDE Connect, portals, file manager helpers) must
+# see the same session variables as programs started from the shell.
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+  dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
+    XDG_SESSION_TYPE GTK_THEME GDK_BACKEND XCURSOR_SIZE PATH 2>/dev/null || true
+fi
 # A calm dark root at once, so the first frame after login is not the login manager's leftovers.
 command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#0b0b0b" 2>/dev/null || true
 

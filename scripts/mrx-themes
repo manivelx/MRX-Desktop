@@ -80,13 +80,38 @@ for dir in "$CONF/Code/User" "$CONF/Code - OSS/User"; do
   fi
 done
 
-# Spicetify: only when it is installed; it needs `spicetify apply` afterwards.
+# GTK settings: dark, with the Adwaita icons and the default cursor, for Thunar and friends.
+for v in gtk-3.0 gtk-4.0; do
+  ini="$CONF/$v/settings.ini"
+  mkdir -p "$CONF/$v"
+  if ! grep -q "gtk-application-prefer-dark-theme" "$ini" 2>/dev/null; then
+    [[ -e "$ini" && ! -e "$ini.mrx-backup" ]] && cp -p "$ini" "$ini.mrx-backup"
+    printf '[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-theme-name=Adwaita-dark\ngtk-font-name=Inter 10\ngtk-cursor-theme-size=24\n' >> "$ini"
+  fi
+done
+note "GTK settings (dark)"
+
+# Spicetify: only when it is installed. Spotify's folder must be writable for it to patch
+# the client; that needs root once, so MRX prints the line instead of running sudo itself.
 if have spicetify; then
+  spicetify >/dev/null 2>&1 || true   # first run writes the config
   theme_dir="$CONF/spicetify/Themes/mrx"
   mkdir -p "$theme_dir"
   put "$SRC/spicetify-color.ini" "$theme_dir/color.ini"
   [[ -e "$theme_dir/user.css" ]] || : > "$theme_dir/user.css"
-  spicetify config current_theme mrx color_scheme mrx >/dev/null 2>&1 && note "Spicetify (run: spicetify apply)"
+  if spicetify config current_theme mrx color_scheme mrx >/dev/null 2>&1; then
+    note "Spicetify theme"
+    spotify_dir=""
+    for d in /opt/spotify /usr/share/spotify "$HOME/.local/share/spotify-launcher/install/usr/share/spotify"; do [[ -d "$d" ]] && { spotify_dir="$d"; break; }; done
+    if [[ -n "$spotify_dir" && -w "$spotify_dir" ]]; then
+      spicetify config spotify_path "$spotify_dir" >/dev/null 2>&1 || true
+      { spicetify backup apply >/dev/null 2>&1 || spicetify apply >/dev/null 2>&1; } && echo "  spicetify applied" || echo "  spicetify apply failed; run: spicetify backup apply"
+    elif [[ -n "$spotify_dir" ]]; then
+      echo "  Spotify's folder is root-owned. Once, run: sudo chmod a+wr $spotify_dir -R && spicetify backup apply"
+    else
+      echo "  Spotify is not installed yet; after installing it run: spicetify backup apply"
+    fi
+  fi
 fi
 
 echo "Done: ${#done_list[@]} themed. Originals were kept as *.mrx-backup."

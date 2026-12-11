@@ -42,18 +42,18 @@ if grep -q "^TryExec=" "$HOME/.local/share/xsessions/mrx.desktop"; then echo "FA
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == new-mrx-wm ]]
 [[ "$(cat "$HOME/.local/bin/mrx-compositor")" == new-mrx-compositor ]]
 [[ "$(cat "$HOME/.local/bin/mrx-diagnose" | head -n1)" == '#!/usr/bin/env bash' ]]
-compgen -G "$HOME/.local/bin/mrx-wm.backup.*" >/dev/null
+test -e "$HOME/.local/bin/mrx-wm.backup"
 [[ "$(cat "$HOME/.local/bin/mrx-shell")" == new-mrx-shell ]]
-compgen -G "$HOME/.local/bin/mrx-compositor.backup.*" >/dev/null
-compgen -G "$HOME/.local/bin/mrx-diagnose.backup.*" >/dev/null
+test -e "$HOME/.local/bin/mrx-compositor.backup"
+test -e "$HOME/.local/bin/mrx-diagnose.backup"
 [[ -f "$HOME/.config/quickshell/mrx/user.qml" ]]
-compgen -G "$HOME/.local/share/xsessions/mrx.desktop.backup.*" >/dev/null
+test -e "$HOME/.local/share/xsessions/mrx.desktop.backup"
 
 # Reinstall must keep user settings and Picom config and retain a shell backup.
 bash "$ROOT/install.sh"
 [[ "$(cat "$HOME/.config/mrx/picom.conf")" == user-picom-config ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
-! compgen -G "$HOME/.config/quickshell/mrx.backup.*" >/dev/null
+! test -e "$HOME/.config/quickshell/mrx.backup"
 
 bash "$ROOT/uninstall.sh"
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == pre-existing-wm ]]

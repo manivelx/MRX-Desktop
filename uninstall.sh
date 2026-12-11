@@ -8,8 +8,10 @@ restore_latest_backup() {
   local destination="$1"
   local backups=()
   shopt -s nullglob
-  backups=( "${destination}.backup" "${destination}.backup."* )
-  backups=( $(printf '%s\n' "${backups[@]}" | while read -r b; do [[ -e "$b" ]] && echo "$b"; done) )
+  # The single current backup, or the newest of older timestamped ones.
+  for candidate in "${destination}.backup" "${destination}.backup."*; do
+    if [[ -e "$candidate" ]]; then backups+=( "$candidate" ); fi
+  done
   shopt -u nullglob
   if (("${#backups[@]}" == 0)); then
     return 0

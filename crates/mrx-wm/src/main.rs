@@ -2306,6 +2306,10 @@ fn main() -> Result<()> {
         grab_key_with(&conn, root, ModMask::from(0u16), *code);
     }
     let mut super_tap = input::SuperTap::default();
+    // Edge rail windows ("MRX Edge left/right"): while the pointer is over an open
+    // one, plain Space is grabbed and toggles the music.
+    let mut edge_windows: std::collections::HashSet<Window> = std::collections::HashSet::new();
+    let mut rail_hover = false;
     let mut drag: Option<PointerDrag> = None;
     let mut locker: Option<Child> = None;
     // A marker left by an earlier session must not lock this one.
@@ -3246,7 +3250,7 @@ fn main() -> Result<()> {
                     arrange(&conn, root, &s);
                 }
             }
-            Some(Event::EnterNotify(e)) => {
+            Some(Event::EnterNotify(e)) if !edge_windows.contains(&e.event) => {
                 // Only normal pointer crossings should trigger focus. Inferior crossings
                 // are movement into a child window, not entry into another toplevel.
                 if e.mode == xproto::NotifyMode::NORMAL
@@ -3517,6 +3521,51 @@ fn main() -> Result<()> {
                     warn!(window=e.window,%error,"failed to map requested client");
                 }
             }
+            Some(Event::MapNotify(e)) if e.override_redirect => {
+                let is_edge = conn
+                    .get_property(false, e.window, AtomEnum::WM_NAME, AtomEnum::ANY, 0, 16)
+                    .ok()
+                    .and_then(|cookie| cookie.reply().ok())
+                    .is_some_and(|reply| reply.value.starts_with(b"MRX Edge "));
+                if is_edge {
+                    let _ = conn.change_window_attributes(
+                        e.window,
+                        &ChangeWindowAttributesAux::new()
+                            .event_mask(EventMask::ENTER_WINDOW | EventMask::LEAVE_WINDOW),
+                    );
+                    edge_windows.insert(e.window);
+                }
+            }
+            Some(Event::LeaveNotify(e)) if edge_windows.contains(&e.event) => {
+                if rail_hover {
+                    rail_hover = false;
+                    for code in keymap.space_codes() {
+                        let _ = conn.ungrab_key(*code, root, ModMask::ANY);
+                    }
+                }
+            }
+            Some(Event::EnterNotify(e)) if edge_windows.contains(&e.event) => {
+                // The closed rail is a 3 px trigger strip: only the open panel counts.
+                let open = conn
+                    .get_geometry(e.event)
+                    .ok()
+                    .and_then(|cookie| cookie.reply().ok())
+                    .is_some_and(|geometry| geometry.width > 40);
+                if open && !rail_hover {
+                    rail_hover = true;
+                    for code in keymap.space_codes() {
+                        grab_key_with(&conn, root, ModMask::from(0u16), *code);
+                    }
+                }
+            }
+            Some(Event::UnmapNotify(e)) if edge_windows.remove(&e.window) => {
+                if rail_hover {
+                    rail_hover = false;
+                    for code in keymap.space_codes() {
+                        let _ = conn.ungrab_key(*code, root, ModMask::ANY);
+                    }
+                }
+            }
             Some(Event::UnmapNotify(e)) => {
                 let mut s = state.lock().unwrap();
                 let dock_removed = s.docks.remove(&e.window).is_some();
@@ -3621,7 +3670,10 @@ fn main() -> Result<()> {
             }
             Some(Event::KeyPress(e)) => {
                 let key = e.detail;
-                if keymap.is_super(key) {
+                if rail_hover && keymap.space_codes().contains(&key) {
+                    let _ = conn.ungrab_keyboard(CURRENT_TIME);
+                    shortcuts::run_args("mrx-media", &["play-pause"]);
+                } else if keymap.is_super(key) {
                     super_tap.press(Instant::now());
                 } else {
                     super_tap.other_input();

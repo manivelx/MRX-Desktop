@@ -118,7 +118,7 @@ Item {
         { page: "windows", kind: "stepper", title: "Master size", src: "set", key: "window.master_ratio",
           from: 20, to: 80, step: 5, scale: 100, unit: "%", dflt: 50 },
         { page: "windows", kind: "toggle", title: "Focus follows pointer", src: "set",
-          key: "window.focus_follows_pointer", dflt: false },
+          key: "window.focus_follows_pointer", dflt: true },
 
         { page: "dock", kind: "toggle", title: "Enable dock", src: "dock", key: "dockEnabled", dflt: true,
           note: "The dock hides on its own while windows are open." },

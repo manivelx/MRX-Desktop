@@ -171,15 +171,17 @@ pub fn default_bindings() -> Vec<Binding> {
     list
 }
 
-/// Find the keycode that produces each wanted keysym in the first two columns
-/// (plain and shifted) of a keyboard mapping.
-pub fn resolve_keycodes(
+/// Every keycode that produces each wanted keysym. Several physical keys can
+/// share a keysym (a laptop media key and a Bluetooth headset's KEY_PLAYCD both
+/// give XF86AudioPlay), so all of them must be bound. The shifted column only
+/// counts when the key's plain symbol is not itself wanted.
+pub fn resolve_all_keycodes(
     min_keycode: u8,
     keysyms_per_keycode: usize,
     keysyms: &[u32],
     wanted: &[u32],
-) -> HashMap<u32, u8> {
-    let mut found = HashMap::new();
+) -> HashMap<u32, Vec<u8>> {
+    let mut found: HashMap<u32, Vec<u8>> = HashMap::new();
     if keysyms_per_keycode == 0 {
         return found;
     }
@@ -190,10 +192,14 @@ pub fn resolve_keycodes(
         let Some(code) = min_keycode.checked_add(offset) else {
             break;
         };
-        // The first column is the unshifted symbol: it wins over later columns.
-        for symbol in row.iter().take(2).copied() {
+        let plain = row.first().copied().unwrap_or(0);
+        let columns = if wanted.contains(&plain) { 1 } else { 2 };
+        for symbol in row.iter().take(columns).copied() {
             if wanted.contains(&symbol) {
-                found.entry(symbol).or_insert(code);
+                let codes = found.entry(symbol).or_default();
+                if !codes.contains(&code) {
+                    codes.push(code);
+                }
             }
         }
     }
@@ -205,6 +211,7 @@ pub fn resolve_keycodes(
 pub struct Keymap {
     actions: HashMap<(u8, u16), KeyAction>,
     super_codes: Vec<u8>,
+    space_codes: Vec<u8>,
 }
 
 impl Keymap {
@@ -217,20 +224,25 @@ impl Keymap {
         let mut wanted: Vec<u32> = bindings.iter().map(|b| b.keysym).collect();
         wanted.push(KEYSYM_SUPER_L);
         wanted.push(KEYSYM_SUPER_R);
-        let codes = resolve_keycodes(min_keycode, per, keysyms, &wanted);
+        wanted.push(KEYSYM_SPACE);
+        let codes = resolve_all_keycodes(min_keycode, per, keysyms, &wanted);
         let mut actions = HashMap::new();
         for binding in bindings {
-            if let Some(code) = codes.get(&binding.keysym) {
+            for code in codes.get(&binding.keysym).into_iter().flatten() {
                 actions.insert((*code, binding.mods), binding.action);
             }
         }
         let super_codes = [KEYSYM_SUPER_L, KEYSYM_SUPER_R]
             .iter()
-            .filter_map(|symbol| codes.get(symbol).copied())
+            .filter_map(|symbol| codes.get(symbol))
+            .flatten()
+            .copied()
             .collect();
+        let space_codes = codes.get(&KEYSYM_SPACE).cloned().unwrap_or_default();
         Self {
             actions,
             super_codes,
+            space_codes,
         }
     }
 
@@ -248,6 +260,11 @@ impl Keymap {
         let mut grabs: Vec<(u8, u16)> = self.actions.keys().copied().collect();
         grabs.sort_unstable();
         grabs
+    }
+
+    /// Space is only grabbed while the pointer is over the open edge rail.
+    pub fn space_codes(&self) -> &[u8] {
+        &self.space_codes
     }
 
     pub fn super_codes(&self) -> &[u8] {
@@ -334,10 +351,22 @@ mod tests {
     #[test]
     fn keysyms_resolve_to_keycodes() {
         let (min, per, rows) = sample();
-        let found = resolve_keycodes(min, per, &rows, &['t' as u32, '1' as u32, 'z' as u32]);
-        assert_eq!(found.get(&('t' as u32)), Some(&28));
-        assert_eq!(found.get(&('1' as u32)), Some(&10));
+        let found = resolve_all_keycodes(min, per, &rows, &['t' as u32, '1' as u32, 'z' as u32]);
+        assert_eq!(found.get(&('t' as u32)), Some(&vec![28]));
+        assert_eq!(found.get(&('1' as u32)), Some(&vec![10]));
         assert!(!found.contains_key(&('z' as u32)));
+    }
+
+    #[test]
+    fn media_keys_bind_every_keycode_including_headset_ones() {
+        // 172 = XF86AudioPlay (plain) / XF86AudioPause (shifted), 208 = XF86AudioPlay.
+        let mut rows = vec![0u32; 2 * (220 - 8)];
+        rows[(172 - 8) * 2] = XF86_AUDIO_PLAY;
+        rows[(172 - 8) * 2 + 1] = XF86_AUDIO_PAUSE;
+        rows[(208 - 8) * 2] = XF86_AUDIO_PLAY;
+        let map = Keymap::from_mapping(8, 2, &rows, &default_bindings());
+        assert_eq!(map.lookup(172, 0), Some(MEDIA_PLAY_PAUSE));
+        assert_eq!(map.lookup(208, 0), Some(MEDIA_PLAY_PAUSE));
     }
 
     #[test]

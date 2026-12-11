@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import MRX.Probe 1.0
 
 // Right-rail player, after the original's NOW PLAYING module: the cover dimmed
@@ -17,20 +18,39 @@ Item {
         anchors.fill: parent
         radius: DsTheme.radiusChip
         color: DsTheme.surface2
-        clip: true
         Image {
             id: backdrop
             anchors.fill: parent
+            visible: false
             source: root.present && root.m.artUrl ? root.m.artUrl : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true
             sourceSize: Qt.size(96, 96) // small and smoothed up: a cheap soft backdrop
             smooth: true
-            opacity: 0.4
-            visible: status === Image.Ready
         }
-        Rectangle { anchors.fill: parent; color: DsTheme.surface; opacity: root.hasArt ? 0.5 : 0 }
+        // Masked, not clipped: a clipped Rectangle keeps square corners.
+        Item {
+            id: cardMask
+            anchors.fill: parent
+            visible: false
+            layer.enabled: true
+            layer.smooth: true
+            layer.textureSize: Qt.size(width * 3, height * 3)
+            Rectangle { anchors.fill: parent; radius: DsTheme.radiusChip }
+        }
+        MultiEffect {
+            anchors.fill: parent
+            source: backdrop
+            visible: root.hasArt
+            opacity: 0.4
+            autoPaddingEnabled: false
+            maskEnabled: true
+            maskSource: cardMask
+            maskThresholdMin: 0.4
+            maskSpreadAtMin: 0.4
+        }
+        Rectangle { anchors.fill: parent; radius: DsTheme.radiusChip; color: DsTheme.surface; opacity: root.hasArt ? 0.5 : 0 }
     }
 
     Row {
@@ -45,7 +65,6 @@ Item {
             color: DsTheme.surface2
             border.width: 1
             border.color: DsTheme.outline
-            clip: true
             DsIcon { anchors.centerIn: parent; size: 26; name: "speaker"; color: DsTheme.inkFaint; visible: art.status !== Image.Ready }
             Image {
                 id: art
@@ -53,8 +72,27 @@ Item {
                 source: root.present && root.m.artUrl ? root.m.artUrl : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
-                sourceSize: Qt.size(152, 152)
-                visible: status === Image.Ready
+                sourceSize: Qt.size(228, 228)
+                visible: false
+            }
+            Item {
+                id: coverMask
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                layer.smooth: true
+                layer.textureSize: Qt.size(width * 4, height * 4)
+                Rectangle { anchors.fill: parent; radius: cover.radius }
+            }
+            MultiEffect {
+                anchors.fill: parent
+                source: art
+                visible: art.status === Image.Ready
+                autoPaddingEnabled: false
+                maskEnabled: true
+                maskSource: coverMask
+                maskThresholdMin: 0.4
+                maskSpreadAtMin: 0.4
             }
         }
         Column {

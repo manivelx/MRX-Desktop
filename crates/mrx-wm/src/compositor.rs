@@ -103,6 +103,22 @@ fn lerp_area(from: Area, to: Area, p: f64) -> Area {
     )
 }
 
+fn ease_out_quart(t: f64) -> f64 {
+    let rest = 1.0 - t.clamp(0.0, 1.0);
+    1.0 - rest * rest * rest * rest
+}
+
+/// Where and how large a window is drawn at this instant, in fractional pixels, and how
+/// opaque. Fractions matter: rounding to whole pixels makes the end of every ease step.
+#[derive(Clone, Copy)]
+struct Pose {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    fade: f64,
+}
+
 fn ease_out_cubic(t: f64) -> f64 {
     let rest = 1.0 - t.clamp(0.0, 1.0);
     1.0 - rest * rest * rest
@@ -202,6 +218,9 @@ struct Tracked {
     height: i32,
     mapped: bool,
     override_redirect: bool,
+    /// The shell's reusable popup (control centre, launcher, ...): it opens and closes with
+    /// the compositor's slide instead of animating itself.
+    popup: bool,
     input_only: bool,
     format: u32,
     alpha: bool,
@@ -220,7 +239,7 @@ struct Tracked {
 struct Ghost {
     surface: Surface,
     area: Area,
-    alpha: bool,
+    popup: bool,
     opacity: u32,
     started: Instant,
 }
@@ -267,11 +286,15 @@ const PRESENT_TIMEOUT: Duration = Duration::from_millis(50);
 /// Frame interval when the Present extension is not available.
 const TIMER_FRAME: Duration = Duration::from_millis(16);
 /// Open and close animations of ordinary windows.
-const OPEN_TIME: Duration = Duration::from_millis(200);
-const CLOSE_TIME: Duration = Duration::from_millis(140);
-const GLIDE_TIME: Duration = Duration::from_millis(220);
+const OPEN_TIME: Duration = Duration::from_millis(280);
+const CLOSE_TIME: Duration = Duration::from_millis(170);
+const GLIDE_TIME: Duration = Duration::from_millis(280);
 /// How far (pixels) a window rises while it opens, and sinks while it closes.
-const OPEN_TRAVEL: f64 = 18.0;
+const OPEN_TRAVEL: f64 = 16.0;
+/// The shell's popups: how long they take to drop in, and how far above their place they start.
+const POPUP_TIME: Duration = Duration::from_millis(320);
+const POPUP_TRAVEL: f64 = 22.0;
+const POPUP_CLOSE_TIME: Duration = Duration::from_millis(150);
 const CLOSE_TRAVEL: f64 = 8.0;
 
 impl Renderer {
@@ -459,7 +482,7 @@ impl Renderer {
     /// Ordinary application windows animate; bars, docks, the wallpaper and full-screen
     /// windows do not.
     fn animates(tracked: &Tracked, screen: Area) -> bool {
-        if tracked.override_redirect
+        if (tracked.override_redirect && !tracked.popup)
             || tracked.input_only
             || tracked.width < 120
             || tracked.height < 80
@@ -477,21 +500,74 @@ impl Renderer {
             && !(area.width * 10 >= screen.width * 9 && area.height * 10 >= screen.height * 9)
     }
 
-    /// Where a window is drawn right now, how far it is lowered, and how opaque it is.
-    fn pose(tracked: &Tracked) -> (Area, i32, f64) {
-        let mut area = tracked.area();
-        let (mut dy, mut fade) = (0, 1.0);
-        if let Some(at) = tracked.appeared {
-            let p = ease_out_cubic((at.elapsed().as_secs_f64() / OPEN_TIME.as_secs_f64()).min(1.0));
-            fade = p;
-            dy = ((1.0 - p) * OPEN_TRAVEL) as i32;
-        }
+    /// Where a window is drawn right now. A new window grows from 95.5% around its centre while
+    /// it rises and fades in; a tile glides from its old rectangle to the new one.
+    fn pose(tracked: &Tracked) -> Pose {
+        let area = tracked.area();
+        let mut pose = Pose {
+            x: f64::from(area.x),
+            y: f64::from(area.y),
+            width: f64::from(area.width),
+            height: f64::from(area.height),
+            fade: 1.0,
+        };
         if let Some((from, at)) = tracked.glide {
             let p =
-                ease_out_cubic((at.elapsed().as_secs_f64() / GLIDE_TIME.as_secs_f64()).min(1.0));
-            area = lerp_area(from, area, p);
+                ease_out_quart((at.elapsed().as_secs_f64() / GLIDE_TIME.as_secs_f64()).min(1.0));
+            let mix = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * p;
+            pose.x = mix(from.x, area.x);
+            pose.y = mix(from.y, area.y);
+            pose.width = mix(from.width, area.width);
+            pose.height = mix(from.height, area.height);
         }
-        (area, dy, fade)
+        if let Some(at) = tracked.appeared.filter(|_| tracked.popup) {
+            // A panel drops in from the bar like a notch: it grows from the top edge while it
+            // slides down and fades in.
+            let t = (at.elapsed().as_secs_f64() / POPUP_TIME.as_secs_f64()).min(1.0);
+            let e = ease_out_quart(t);
+            let scale = 0.94 + 0.06 * e;
+            let cx = pose.x + pose.width / 2.0;
+            pose.width *= scale;
+            pose.height *= scale;
+            pose.x = cx - pose.width / 2.0;
+            pose.y -= (1.0 - e) * POPUP_TRAVEL;
+            pose.fade = ease_out_cubic((t * 1.6).min(1.0));
+        } else if let Some(at) = tracked.appeared {
+            let t = (at.elapsed().as_secs_f64() / OPEN_TIME.as_secs_f64()).min(1.0);
+            let e = ease_out_quart(t);
+            let scale = 0.955 + 0.045 * e;
+            let (cx, cy) = (pose.x + pose.width / 2.0, pose.y + pose.height / 2.0);
+            pose.width *= scale;
+            pose.height *= scale;
+            pose.x = cx - pose.width / 2.0;
+            pose.y = cy - pose.height / 2.0 + (1.0 - e) * OPEN_TRAVEL;
+            pose.fade = ease_out_cubic((t * 1.3).min(1.0));
+        }
+        pose
+    }
+
+    /// Everything an open, close or glide of this window can touch: its rectangle with room for
+    /// the scale change and the travel.
+    fn zone(area: Area) -> Area {
+        let (mx, my) = (area.width / 12 + 8, area.height / 12 + 32);
+        Area::new(
+            area.x - mx,
+            area.y - my,
+            area.width + 2 * mx,
+            area.height + 2 * my,
+        )
+    }
+
+    /// The whole-pixel box that contains a pose.
+    fn bounds(pose: Pose) -> Area {
+        let x = pose.x.floor() as i32 - 1;
+        let y = pose.y.floor() as i32 - 1;
+        Area::new(
+            x,
+            y,
+            (pose.x + pose.width).ceil() as i32 + 1 - x,
+            (pose.y + pose.height).ceil() as i32 + 1 - y,
+        )
     }
 
     /// True while any open, glide or close animation still has frames to draw.
@@ -541,6 +617,7 @@ impl Renderer {
                 height: i32::from(geometry.height) + border,
                 mapped: false,
                 override_redirect: attributes.override_redirect,
+                popup: false,
                 input_only,
                 format,
                 alpha,
@@ -557,6 +634,22 @@ impl Renderer {
             self.map(window)?;
         }
         Ok(())
+    }
+
+    /// The shell names its reusable popup window; that is how the compositor knows it.
+    fn is_popup(&self, window: Window) -> bool {
+        self.conn
+            .get_property(
+                false,
+                window,
+                xproto::AtomEnum::WM_NAME,
+                xproto::AtomEnum::ANY,
+                0,
+                16,
+            )
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .is_some_and(|reply| reply.value.starts_with(b"MRX Qt Quick Prototype Popup"))
     }
 
     fn read_opacity(&mut self, window: Window) -> Result<()> {
@@ -655,12 +748,23 @@ impl Renderer {
         let Some(tracked) = self.windows.get_mut(&window) else {
             return;
         };
+        let was_mapped = tracked.mapped;
         tracked.mapped = false;
         tracked.appeared = None;
         tracked.hidden_at = Some(Instant::now());
         self.damaged = self.damaged.union(tracked.area());
+        let (popup, area, opacity) = (tracked.popup, tracked.area(), tracked.opacity);
         if let Some(surface) = tracked.surface.take() {
-            if let Some(old) = self.retained.insert(window, surface) {
+            if popup && was_mapped && self.running.is_none() {
+                // A closing panel lifts away and fades instead of vanishing.
+                self.ghosts.push(Ghost {
+                    surface,
+                    area,
+                    popup: true,
+                    opacity,
+                    started: Instant::now(),
+                });
+            } else if let Some(old) = self.retained.insert(window, surface) {
                 self.free(old);
             }
         }
@@ -683,13 +787,13 @@ impl Renderer {
                         .hidden_at
                         .is_some_and(|at| at.elapsed() < Duration::from_millis(150)));
             let area = tracked.area();
-            let (alpha, opacity) = (tracked.alpha, tracked.opacity);
+            let opacity = tracked.opacity;
             let picture = tracked.surface.or_else(|| self.retained.remove(&window));
             match picture {
                 Some(surface) if closing => self.ghosts.push(Ghost {
                     surface,
                     area,
-                    alpha,
+                    popup: tracked.popup,
                     opacity,
                     started: Instant::now(),
                 }),
@@ -736,6 +840,10 @@ impl Renderer {
             Event::DestroyNotify(e) => self.forget(e.window, true),
             Event::MapNotify(e) if e.event == self.root => {
                 self.add(e.window)?;
+                let is_popup = self.is_popup(e.window);
+                if let Some(tracked) = self.windows.get_mut(&e.window) {
+                    tracked.popup = is_popup;
+                }
                 self.map(e.window)?;
                 let screen = self.screen;
                 let sliding = self.running.is_some();
@@ -779,7 +887,7 @@ impl Renderer {
                                     .glide
                                     .map(|(from, started)| {
                                         // Continue from where the glide currently is.
-                                        let p = ease_out_cubic(
+                                        let p = ease_out_quart(
                                             (started.elapsed().as_secs_f64()
                                                 / GLIDE_TIME.as_secs_f64())
                                             .min(1.0),
@@ -947,8 +1055,96 @@ impl Renderer {
     }
 
     fn draw_posed(&self, tracked: &Tracked, surface: &Surface) -> Result<()> {
-        let (area, dy, fade) = Self::pose(tracked);
-        self.draw_at(area, tracked.alpha, tracked.opacity, surface, 0, dy, fade)
+        let pose = Self::pose(tracked);
+        if pose.fade >= 1.0
+            && pose.x.fract() == 0.0
+            && pose.y.fract() == 0.0
+            && pose.width == f64::from(surface.width)
+            && pose.height == f64::from(surface.height)
+        {
+            // At rest: the plain, exact copy.
+            return self.draw_at(
+                tracked.area(),
+                tracked.alpha,
+                tracked.opacity,
+                surface,
+                0,
+                0,
+                1.0,
+            );
+        }
+        self.draw_fractional(pose, tracked.opacity, surface)
+    }
+
+    /// Draw a surface at a fractional position and size: the source is sampled through a
+    /// bilinear transform, so the motion stays smooth to the last pixel and a size change
+    /// resamples instead of stepping.
+    fn draw_fractional(&self, pose: Pose, opacity: u32, surface: &Surface) -> Result<()> {
+        if pose.width < 1.0 || pose.height < 1.0 {
+            return Ok(());
+        }
+        let x0 = pose.x.floor();
+        let y0 = pose.y.floor();
+        let (fx, fy) = (pose.x - x0, pose.y - y0);
+        let sx = f64::from(surface.width) / pose.width;
+        let sy = f64::from(surface.height) / pose.height;
+        let mask = self.conn.generate_id()?;
+        self.conn.render_create_solid_fill(
+            mask,
+            render::Color {
+                red: 0,
+                green: 0,
+                blue: 0,
+                alpha: (f64::from((opacity >> 16) as u16) * pose.fade.clamp(0.0, 1.0)) as u16,
+            },
+        )?;
+        let fixed = |v: f64| (v * 65536.0).round() as i32;
+        self.conn.render_set_picture_transform(
+            surface.picture,
+            render::Transform {
+                matrix11: fixed(sx),
+                matrix12: 0,
+                matrix13: fixed(-fx * sx),
+                matrix21: 0,
+                matrix22: fixed(sy),
+                matrix23: fixed(-fy * sy),
+                matrix31: 0,
+                matrix32: 0,
+                matrix33: 65536,
+            },
+        )?;
+        self.conn
+            .render_set_picture_filter(surface.picture, b"bilinear", &[])?;
+        self.conn.render_composite(
+            PictOp::OVER,
+            surface.picture,
+            mask,
+            self.back_picture,
+            0,
+            0,
+            0,
+            0,
+            x0 as i16,
+            y0 as i16,
+            ((pose.width + fx).ceil() as u16).saturating_add(1),
+            ((pose.height + fy).ceil() as u16).saturating_add(1),
+        )?;
+        self.conn.render_set_picture_transform(
+            surface.picture,
+            render::Transform {
+                matrix11: 65536,
+                matrix12: 0,
+                matrix13: 0,
+                matrix21: 0,
+                matrix22: 65536,
+                matrix23: 0,
+                matrix31: 0,
+                matrix32: 0,
+                matrix33: 65536,
+            },
+        )?;
+        self.conn.render_free_picture(mask)?;
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1059,7 +1255,9 @@ impl Renderer {
             if !tracked.mapped {
                 continue;
             }
-            if tracked.appeared.is_some_and(|at| at.elapsed() >= OPEN_TIME) {
+            if tracked.appeared.is_some_and(|at| {
+                at.elapsed() >= if tracked.popup { POPUP_TIME } else { OPEN_TIME }
+            }) {
                 tracked.appeared = None;
                 dirty = dirty.union(Area::new(
                     tracked.x,
@@ -1078,26 +1276,20 @@ impl Renderer {
                 dirty = dirty.union(tracked.area());
             }
             if tracked.appeared.is_some() || tracked.glide.is_some() {
-                let (area, _, _) = Self::pose(tracked);
                 dirty = dirty
-                    .union(Area::new(
-                        area.x,
-                        area.y - OPEN_TRAVEL as i32 - 2,
-                        area.width,
-                        area.height + 2 * OPEN_TRAVEL as i32 + 4,
-                    ))
+                    .union(Self::bounds(Self::pose(tracked)))
                     .union(tracked.area());
             }
         }
         let mut keep = Vec::new();
         for ghost in std::mem::take(&mut self.ghosts) {
-            let done = ghost.started.elapsed() >= CLOSE_TIME;
-            dirty = dirty.union(Area::new(
-                ghost.area.x,
-                ghost.area.y - 2,
-                ghost.area.width,
-                ghost.area.height + CLOSE_TRAVEL as i32 + 4,
-            ));
+            let done = ghost.started.elapsed()
+                >= if ghost.popup {
+                    POPUP_CLOSE_TIME
+                } else {
+                    CLOSE_TIME
+                };
+            dirty = dirty.union(Self::zone(ghost.area));
             if done {
                 self.free(ghost.surface);
             } else {
@@ -1151,8 +1343,7 @@ impl Renderer {
                 if !tracked.mapped
                     || moving(window)
                     || on_top(window, tracked) != top
-                    || Self::pose(tracked)
-                        .0
+                    || Self::bounds(Self::pose(tracked))
                         .union(tracked.area())
                         .intersect(region)
                         .is_empty()
@@ -1167,15 +1358,38 @@ impl Renderer {
         };
         still(false)?;
         for ghost in &self.ghosts {
-            let p = (ghost.started.elapsed().as_secs_f64() / CLOSE_TIME.as_secs_f64()).min(1.0);
-            self.draw_at(
-                ghost.area,
-                ghost.alpha,
+            let duration = if ghost.popup {
+                POPUP_CLOSE_TIME
+            } else {
+                CLOSE_TIME
+            };
+            let p = (ghost.started.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0);
+            let e = ease_out_cubic(p);
+            let scale = if ghost.popup {
+                1.0 - 0.05 * e
+            } else {
+                1.0 - 0.04 * e
+            };
+            let (w, h) = (
+                f64::from(ghost.area.width) * scale,
+                f64::from(ghost.area.height) * scale,
+            );
+            self.draw_fractional(
+                Pose {
+                    x: f64::from(ghost.area.x) + (f64::from(ghost.area.width) - w) / 2.0,
+                    y: if ghost.popup {
+                        f64::from(ghost.area.y) - e * 12.0
+                    } else {
+                        f64::from(ghost.area.y)
+                            + (f64::from(ghost.area.height) - h) / 2.0
+                            + e * CLOSE_TRAVEL
+                    },
+                    width: w,
+                    height: h,
+                    fade: 1.0 - p,
+                },
                 ghost.opacity,
                 &ghost.surface,
-                0,
-                (p * CLOSE_TRAVEL) as i32,
-                1.0 - p,
             )?;
         }
         if let Some(running) = &self.running {

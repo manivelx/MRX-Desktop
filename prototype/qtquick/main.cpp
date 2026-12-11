@@ -495,9 +495,17 @@ public:
     void setOutsideDismissEnabled(bool enabled) { outsideDismissEnabled_ = enabled; }
     // Notch motion: the panel drops out of the top bar and rises back into it. Only the
     // window position and opacity change, so the shape and the QML stay untouched.
+    // With MRX's own compositor running, it animates the popup (it paces frames with the
+    // display); the window then only appears and disappears.
+    void setNativeSlide(bool native) { nativeSlide_ = native; }
     void slideIn(const QPoint &target) {
         stopSlide();
         closing_ = false;
+        if (nativeSlide_) {
+            setPosition(target);
+            setOpacity(1.0);
+            return;
+        }
         setOpacity(0.0);
         setPosition(target - QPoint(0, kTravel));
         slide_ = new QVariantAnimation(this);
@@ -524,6 +532,10 @@ public:
         if (!isVisible() || closing_) {
             if (!closing_)
                 dismissHandler_(reason);
+            return;
+        }
+        if (nativeSlide_) {
+            dismissHandler_(reason);
             return;
         }
         closing_ = true;
@@ -580,6 +592,7 @@ private:
     }
     QPointer<QVariantAnimation> slide_;
     bool closing_ = false;
+    bool nativeSlide_ = false;
     bool busy_ = false;
     std::function<void(const char *)> dismissHandler_;
     bool outsideDismissEnabled_ = false;
@@ -1230,6 +1243,10 @@ int main(int argc, char **argv) {
 
     PopupView popup(&engine);
     auto *popupController = new PopupController(&popup, popupMode, &x11, &engine);
+    QObject::connect(&ipc, &IpcClient::snapshotChanged, &popup, [&ipc, &popup] {
+        popup.setNativeSlide(ipc.settings().value(QStringLiteral("compositor")).toMap()
+                                 .value(QStringLiteral("backend")).toString() == QLatin1String("mrx"));
+    });
     QObject::connect(&ipc, &IpcClient::applicationLaunched,
                      popupController, &PopupController::dismissLauncherAfterLaunch);
     ClipboardHistory clipboardHistory;

@@ -28,9 +28,9 @@ packages=(
   # Helper tools, file manager, media and image utilities
   jq imagemagick ffmpeg matugen feh maim xclip slop
   tesseract tesseract-data-eng translate-shell libqalculate
-  thunar eza fish kitty starship fastfetch coreutils curl wget ripgrep rsync
+  thunar eza fish alacritty kitty starship fastfetch coreutils curl wget ripgrep rsync
   # Apps MRX themes (see scripts/mrx-themes). Spicetify is AUR-only and is themed when present.
-  kate kdeconnect firefox chromium code python-pillow
+  kate kdeconnect firefox code python-pillow xdg-utils shared-mime-info
   # Fonts (official repositories only: one unknown name aborts the whole transaction)
   fontconfig ttf-jetbrains-mono-nerd inter-font
   # X11 and software rendering diagnostics

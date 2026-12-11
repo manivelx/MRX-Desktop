@@ -984,7 +984,7 @@ private:
     bool triggerHeld_ = false, hoverOpened_ = false;
     int leftMs_ = 0;
     QTimer *hoverTimer_ = nullptr;
-    int lastControlHeight_ = 550; // DsControl.desiredHeight; a larger first guess made the first open too tall
+    int lastControlHeight_ = 562; // DsControl.desiredHeight (550) plus the popup surface inset (12); must equal what fitControl() reports
     QPoint popupPos_;
     bool warmed_ = false;
     QTimer *outsideTimer_ = nullptr;

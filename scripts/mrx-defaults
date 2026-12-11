@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Make MRX's own app choices the defaults: Thunar for folders, Kate for text, Firefox for the
+# web, KDE Connect for its links. Per-user only (xdg-mime writes ~/.config/mimeapps.list).
+set -uo pipefail
+have() { command -v "$1" >/dev/null 2>&1; }
+desktop_exists() {
+  local f
+  for f in "/usr/share/applications/$1" "$HOME/.local/share/applications/$1"; do [[ -e "$f" ]] && return 0; done
+  return 1
+}
+set_default() { # <desktop file> <mime>...
+  local desk="$1"; shift
+  desktop_exists "$desk" || return 0
+  have xdg-mime || return 0
+  xdg-mime default "$desk" "$@" && echo "  default: $desk <- $*"
+}
+set_default thunar.desktop inode/directory application/x-gnome-saved-search
+set_default org.kde.kate.desktop text/plain text/markdown text/x-python text/x-shellscript text/x-csrc text/x-c++src text/x-rust application/json application/xml application/x-shellscript text/css text/javascript
+set_default firefox.desktop text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https x-scheme-handler/about x-scheme-handler/unknown
+desktop_exists firefox.desktop && have xdg-settings && xdg-settings set default-web-browser firefox.desktop 2>/dev/null || true
+set_default org.kde.kdeconnect.handler.desktop x-scheme-handler/kdeconnect
+set_default org.kde.kdeconnect.app.desktop application/x-kdeconnect 2>/dev/null || true
+set_default code.desktop text/x-java text/x-go
+# The terminal MRX opens is alacritty (Super+T); keep xdg's "x-terminal-emulator" users in line.
+desktop_exists Alacritty.desktop && have xdg-mime && xdg-mime default Alacritty.desktop x-scheme-handler/terminal 2>/dev/null || true
+exit 0

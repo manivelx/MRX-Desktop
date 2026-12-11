@@ -99,6 +99,9 @@ install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$USER_BIN/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-media" "$USER_BIN/mrx-media"
 install -m755 "$ROOT/scripts/mrx-themes" "$USER_BIN/mrx-themes"
+install -m755 "$ROOT/scripts/mrx-defaults" "$USER_BIN/mrx-defaults"
+install -m755 "$ROOT/scripts/mrx-extras" "$USER_BIN/mrx-extras"
+install -m755 "$ROOT/scripts/mrx-chatgpt" "$USER_BIN/mrx-chatgpt"
 THEME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes"
 mkdir -p "$THEME_DIR"
 for f in "$ROOT"/config/themes/*; do [[ -f "$f" ]] && install -m644 "$f" "$THEME_DIR/$(basename "$f")"; done
@@ -159,6 +162,28 @@ fi
 if [[ "${MRX_SKIP_THEMES:-0}" != 1 ]]; then
   MRX_THEME_SRC="$THEME_DIR" "$USER_BIN/mrx-themes" || echo "Some app themes could not be applied (non-fatal)."
   [[ -x "$ROOT/scripts/mrx-terminal-setup" ]] && "$ROOT/scripts/mrx-terminal-setup" --apply || true
+fi
+
+# Spicetify (Super+M opens Spotify with it) is AUR-only: install it through an AUR helper when
+# one exists, then theme it. Without a helper this is skipped with a note.
+if [[ "${MRX_SKIP_DEPS:-0}" != 1 ]] && command -v pacman >/dev/null 2>&1; then
+  if ! command -v spicetify >/dev/null 2>&1; then
+    helper="$(command -v paru || command -v yay || true)"
+    if [[ -n "$helper" ]]; then
+      echo "Installing Spotify and Spicetify from the AUR with $(basename "$helper")..."
+      "$helper" -S --needed spotify spicetify-cli || echo "Spicetify was not installed (non-fatal)."
+    else
+      echo "Spicetify is AUR-only and no AUR helper (paru or yay) was found; skipping it."
+    fi
+  fi
+  [[ "${MRX_SKIP_THEMES:-0}" != 1 ]] && MRX_THEME_SRC="$THEME_DIR" "$USER_BIN/mrx-themes" >/dev/null 2>&1 || true
+fi
+
+# Thunar, Kate, KDE Connect and Firefox become the default apps; the optional extras
+# (ChatGPT window, Chromium) are offered last.
+if [[ "${MRX_SKIP_THEMES:-0}" != 1 ]]; then
+  "$USER_BIN/mrx-defaults" || true
+  "$USER_BIN/mrx-extras" || true
 fi
 
 cat <<MSG

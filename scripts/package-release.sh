@@ -55,6 +55,7 @@ install -m755 "$ROOT/scripts/mrx-update" "$STAGE/scripts/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$STAGE/scripts/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-media" "$STAGE/scripts/mrx-media"
 install -m755 "$ROOT/scripts/mrx-themes" "$STAGE/scripts/mrx-themes"
+for extra in mrx-defaults mrx-extras mrx-chatgpt; do install -m755 "$ROOT/scripts/$extra" "$STAGE/scripts/$extra"; done
 install -m755 "$ROOT/scripts/mrx-terminal-setup" "$STAGE/scripts/mrx-terminal-setup"
 cp -a "$ROOT/config/themes" "$STAGE/config/themes"
 cp -a "$ROOT/config/terminal" "$STAGE/config/terminal"

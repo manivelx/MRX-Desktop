@@ -52,6 +52,11 @@ struct State {
     size_hints: BTreeMap<u32, WmSizeHints>,
     /// Tile order override: dragging a tile onto another swaps their slots.
     slots: BTreeMap<u32, u64>,
+    /// Dwindle's split tree per (monitor, workspace). `arrange` only has `&State`, so this is
+    /// interior-mutable: the tree is brought in line with the open windows each time.
+    bsp: std::cell::RefCell<BTreeMap<(String, u32), mrx_core::layout::Bsp>>,
+    /// The window that had focus when the newest window was mapped; the new tile halves it.
+    bsp_hint: std::cell::Cell<Option<u32>>,
     /// Opening order for tiles. Starts above any window id, so windows already open when the
     /// WM started (ordered by id) stay before the ones opened later.
     next_slot: u64,
@@ -169,6 +174,8 @@ struct PointerDrag {
     start_y: i16,
     origin: (i16, i16, u16, u16),
     ratio: f32,
+    /// Dwindle: the window's split tree as it was when the drag began, and which tree it is.
+    bsp_before: Option<((String, u32), mrx_core::layout::Bsp)>,
 }
 
 fn locker_process_alive() -> bool {
@@ -3407,6 +3414,7 @@ fn main() -> Result<()> {
                 s.next_slot += 1;
                 let slot = s.next_slot;
                 s.slots.insert(e.window, slot);
+                s.bsp_hint.set(previous_focus);
                 // Dwindle splits the focused window's tile: the new window is placed right
                 // after it in the order, so its tile is the one that gets halved.
                 if !dock
@@ -3767,6 +3775,19 @@ fn main() -> Result<()> {
                                 start_y: e.root_y,
                                 origin: (g.x, g.y, g.width, g.height),
                                 ratio: s.settings.window.master_ratio,
+                                bsp_before: {
+                                    let monitor = s
+                                        .clients
+                                        .get(&target)
+                                        .map(|w| w.monitor.clone())
+                                        .unwrap_or_default();
+                                    let key = (monitor.clone(), active_workspace_for(&s, &monitor));
+                                    s.bsp
+                                        .borrow()
+                                        .get(&key)
+                                        .filter(|t| t.contains(target))
+                                        .map(|t| (key, t.clone()))
+                                },
                             })
                         } else {
                             None
@@ -3848,6 +3869,19 @@ fn main() -> Result<()> {
                                 .y(i32::from(oy) + dy)
                                 .stack_mode(xproto::StackMode::ABOVE),
                         );
+                    } else if d.tiled && d.bsp_before.is_some() {
+                        // Dwindle: move just the edge(s) nearest to where the grab began.
+                        let s = state.lock().unwrap();
+                        if let Some((key, before)) = d.bsp_before.as_ref() {
+                            let area = tiling_area_for(&s, &key.0);
+                            let gap = s.settings.appearance.gaps;
+                            let left = i32::from(d.start_x) < i32::from(ox) + i32::from(ow) / 2;
+                            let top = i32::from(d.start_y) < i32::from(oy) + i32::from(oh) / 2;
+                            let mut tree = before.clone();
+                            tree.resize(d.window, bsp_area(area, gap), gap, left, top, dx, dy);
+                            s.bsp.borrow_mut().insert(key.clone(), tree);
+                        }
+                        arrange(&conn, root, &s);
                     } else if d.tiled {
                         let mut s = state.lock().unwrap();
                         let width = s
@@ -3909,6 +3943,11 @@ fn main() -> Result<()> {
                             let b = s.slots.get(&other).copied().unwrap_or(u64::from(other));
                             s.slots.insert(d.window, b);
                             s.slots.insert(other, a);
+                            for tree in s.bsp.borrow_mut().values_mut() {
+                                if tree.contains(d.window) && tree.contains(other) {
+                                    tree.swap(d.window, other);
+                                }
+                            }
                         }
                     }
                     arrange(&conn, root, &s);
@@ -4824,13 +4863,28 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
             area.y -= BAR_SHADOW_PX as i32;
             area.height += BAR_SHADOW_PX;
         }
-        let rects = calculate(
-            area,
-            visible.len(),
-            layout,
-            s.settings.window.master_ratio,
-            s.settings.appearance.gaps,
-        );
+        let rects = if layout == LayoutKind::Dwindle {
+            let gap = s.settings.appearance.gaps;
+            let inner = bsp_area(area, gap);
+            let ids: Vec<u32> = visible.iter().map(|w| w.id).collect();
+            let key = (monitor.name.clone(), active_workspace_for(s, &monitor.name));
+            let mut trees = s.bsp.borrow_mut();
+            let tree = trees.entry(key).or_default();
+            tree.sync(&ids, s.bsp_hint.get(), inner, gap);
+            let placed: BTreeMap<u32, mrx_core::layout::Rect> =
+                tree.rects(inner, gap).into_iter().collect();
+            ids.iter()
+                .map(|id| placed.get(id).copied().unwrap_or(inner))
+                .collect()
+        } else {
+            calculate(
+                area,
+                visible.len(),
+                layout,
+                s.settings.window.master_ratio,
+                s.settings.appearance.gaps,
+            )
+        };
         for (window, rect) in visible.iter().zip(rects.iter()) {
             let constrained = constrain_rect(*rect, s.size_hints.get(&window.id));
             let aux = ConfigureWindowAux::new()
@@ -4844,6 +4898,37 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
             }
         }
     }
+}
+
+/// The tiling area inside the outer gap, as the other layouts compute it.
+fn bsp_area(area: mrx_core::layout::Rect, gap: u32) -> mrx_core::layout::Rect {
+    let g = gap
+        .min(area.width.saturating_sub(1) / 2)
+        .min(area.height.saturating_sub(1) / 2);
+    mrx_core::layout::Rect {
+        x: area.x.saturating_add(g as i32),
+        y: area.y.saturating_add(g as i32),
+        width: area.width.saturating_sub(g * 2).max(1),
+        height: area.height.saturating_sub(g * 2).max(1),
+    }
+}
+
+/// The tiling work area of the monitor a window is on, before the outer gap.
+fn tiling_area_for(s: &State, monitor_name: &str) -> mrx_core::layout::Rect {
+    let monitor = s
+        .monitors
+        .iter()
+        .find(|m| m.name == monitor_name)
+        .or_else(|| s.monitors.iter().find(|m| m.focused))
+        .or_else(|| s.monitors.first())
+        .cloned()
+        .unwrap_or_default();
+    let mut area = monitor_workarea(&monitor, &s.docks, s.root_width, s.root_height);
+    if area.y > monitor.y + BAR_SHADOW_PX as i32 {
+        area.y -= BAR_SHADOW_PX as i32;
+        area.height += BAR_SHADOW_PX;
+    }
+    area
 }
 
 /// Stable managed-client order with protocol layer precedence:

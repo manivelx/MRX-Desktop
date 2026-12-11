@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# ChatGPT in its own app-style window (Super+G): Chromium's app mode when Chromium exists,
+# otherwise a plain Firefox window.
+url="https://chatgpt.com"
+if command -v chromium >/dev/null 2>&1; then exec chromium --app="$url" --class=mrx-chatgpt; fi
+if command -v firefox >/dev/null 2>&1; then exec firefox --new-window "$url"; fi
+echo "No Chromium or Firefox found for ChatGPT." >&2
+exit 1

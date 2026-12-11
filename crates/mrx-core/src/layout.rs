@@ -234,6 +234,267 @@ fn balanced_split(area: Rect, n: usize, gap: u32, out: &mut Vec<Rect>) {
     }
 }
 
+/// A binary space partition of one workspace, as in Hyprland's dwindle: every window is a
+/// leaf, a new window halves the tile of the window that had focus (across the longer side),
+/// closing a window gives its space to its sibling, and each split keeps its own ratio so a
+/// drag resizes just that edge.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Bsp {
+    root: Option<BspNode>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum BspNode {
+    Leaf(u32),
+    Split {
+        /// Children sit side by side (a left, b right) when true, else a above b.
+        side_by_side: bool,
+        ratio: f32,
+        a: Box<BspNode>,
+        b: Box<BspNode>,
+    },
+}
+
+fn split_rects(rect: Rect, side_by_side: bool, ratio: f32, gap: u32) -> (Rect, Rect) {
+    if side_by_side {
+        let usable = rect.width.saturating_sub(gap).max(2);
+        let wa = ((usable as f32 * ratio) as u32).clamp(1, usable - 1);
+        (
+            Rect { width: wa, ..rect },
+            Rect {
+                x: rect.x + (wa + gap) as i32,
+                width: usable - wa,
+                ..rect
+            },
+        )
+    } else {
+        let usable = rect.height.saturating_sub(gap).max(2);
+        let ha = ((usable as f32 * ratio) as u32).clamp(1, usable - 1);
+        (
+            Rect { height: ha, ..rect },
+            Rect {
+                y: rect.y + (ha + gap) as i32,
+                height: usable - ha,
+                ..rect
+            },
+        )
+    }
+}
+
+impl BspNode {
+    fn contains(&self, id: u32) -> bool {
+        match self {
+            Self::Leaf(w) => *w == id,
+            Self::Split { a, b, .. } => a.contains(id) || b.contains(id),
+        }
+    }
+    fn collect(&self, out: &mut Vec<u32>) {
+        match self {
+            Self::Leaf(w) => out.push(*w),
+            Self::Split { a, b, .. } => {
+                a.collect(out);
+                b.collect(out);
+            }
+        }
+    }
+    fn place(&self, rect: Rect, gap: u32, out: &mut Vec<(u32, Rect)>) {
+        match self {
+            Self::Leaf(w) => out.push((*w, rect)),
+            Self::Split {
+                side_by_side,
+                ratio,
+                a,
+                b,
+            } => {
+                let (ra, rb) = split_rects(rect, *side_by_side, *ratio, gap);
+                a.place(ra, gap, out);
+                b.place(rb, gap, out);
+            }
+        }
+    }
+    /// Remove a leaf; its sibling takes the parent's place. Returns true when found.
+    fn remove(&mut self, id: u32) -> bool {
+        let Self::Split { a, b, .. } = self else {
+            return false;
+        };
+        if matches!(**a, Self::Leaf(w) if w == id) {
+            *self = (**b).clone();
+            return true;
+        }
+        if matches!(**b, Self::Leaf(w) if w == id) {
+            *self = (**a).clone();
+            return true;
+        }
+        a.remove(id) || b.remove(id)
+    }
+    /// Replace a leaf with a split holding the old window and the new one.
+    fn insert_at(&mut self, target: u32, new: u32, rect: Rect, gap: u32) -> bool {
+        match self {
+            Self::Leaf(w) if *w == target => {
+                *self = Self::Split {
+                    side_by_side: rect.width >= rect.height,
+                    ratio: 0.5,
+                    a: Box::new(Self::Leaf(target)),
+                    b: Box::new(Self::Leaf(new)),
+                };
+                true
+            }
+            Self::Leaf(_) => false,
+            Self::Split {
+                side_by_side,
+                ratio,
+                a,
+                b,
+            } => {
+                let (ra, rb) = split_rects(rect, *side_by_side, *ratio, gap);
+                a.insert_at(target, new, ra, gap) || b.insert_at(target, new, rb, gap)
+            }
+        }
+    }
+    fn swap_ids(&mut self, x: u32, y: u32) {
+        match self {
+            Self::Leaf(w) => {
+                if *w == x {
+                    *w = y;
+                } else if *w == y {
+                    *w = x;
+                }
+            }
+            Self::Split { a, b, .. } => {
+                a.swap_ids(x, y);
+                b.swap_ids(x, y);
+            }
+        }
+    }
+    /// Move the boundary nearest the window on one axis by `delta` pixels.
+    fn resize(
+        &mut self,
+        rect: Rect,
+        gap: u32,
+        id: u32,
+        along_x: bool,
+        far: bool,
+        delta: i32,
+    ) -> bool {
+        let Self::Split {
+            side_by_side,
+            ratio,
+            a,
+            b,
+        } = self
+        else {
+            return false;
+        };
+        let (ra, rb) = split_rects(rect, *side_by_side, *ratio, gap);
+        let in_a = a.contains(id);
+        let done = if in_a {
+            a.resize(ra, gap, id, along_x, far, delta)
+        } else {
+            b.resize(rb, gap, id, along_x, far, delta)
+        };
+        if done {
+            return true;
+        }
+        // The window's right/bottom edge is this boundary when it is in the first child;
+        // its left/top edge when it is in the second.
+        if *side_by_side == along_x && (far == in_a) {
+            let total = if along_x { rect.width } else { rect.height }
+                .saturating_sub(gap)
+                .max(1);
+            *ratio = (*ratio + delta as f32 / total as f32).clamp(0.1, 0.9);
+            return true;
+        }
+        false
+    }
+}
+
+impl Bsp {
+    pub fn is_empty(&self) -> bool {
+        self.root.is_none()
+    }
+
+    pub fn ids(&self) -> Vec<u32> {
+        let mut out = Vec::new();
+        if let Some(root) = &self.root {
+            root.collect(&mut out);
+        }
+        out
+    }
+
+    pub fn rects(&self, area: Rect, gap: u32) -> Vec<(u32, Rect)> {
+        let mut out = Vec::new();
+        if let Some(root) = &self.root {
+            root.place(area, gap, &mut out);
+        }
+        out
+    }
+
+    /// Bring the tree in line with the windows that are tiled now: drop the ones that are gone,
+    /// and put each new one next to `hint` (the window that had focus), else after the last tile.
+    /// `area` is the already-inset tiling area.
+    pub fn sync(&mut self, ids: &[u32], mut hint: Option<u32>, area: Rect, gap: u32) {
+        for gone in self.ids().into_iter().filter(|id| !ids.contains(id)) {
+            if matches!(&self.root, Some(BspNode::Leaf(w)) if *w == gone) {
+                self.root = None;
+            } else if let Some(root) = &mut self.root {
+                root.remove(gone);
+            }
+        }
+        for &id in ids {
+            if self.root.as_ref().is_some_and(|r| r.contains(id)) {
+                continue;
+            }
+            match &mut self.root {
+                None => self.root = Some(BspNode::Leaf(id)),
+                Some(root) => {
+                    let target = hint
+                        .filter(|h| root.contains(*h))
+                        .or_else(|| {
+                            let mut all = Vec::new();
+                            root.collect(&mut all);
+                            all.last().copied()
+                        })
+                        .unwrap_or(id);
+                    root.insert_at(target, id, area, gap);
+                }
+            }
+            hint = Some(id);
+        }
+    }
+
+    pub fn swap(&mut self, x: u32, y: u32) {
+        if let Some(root) = &mut self.root {
+            root.swap_ids(x, y);
+        }
+    }
+
+    pub fn contains(&self, id: u32) -> bool {
+        self.root.as_ref().is_some_and(|r| r.contains(id))
+    }
+
+    /// Drag-resize a window: `left`/`top` say which edges the grab is nearest, `dx`/`dy`
+    /// are the pointer travel in pixels since the drag began (apply to a copy taken then).
+    pub fn resize(
+        &mut self,
+        id: u32,
+        area: Rect,
+        gap: u32,
+        left: bool,
+        top: bool,
+        dx: i32,
+        dy: i32,
+    ) {
+        if let Some(root) = &mut self.root {
+            if dx != 0 {
+                root.resize(area, gap, id, true, !left, dx);
+            }
+            if dy != 0 {
+                root.resize(area, gap, id, false, !top, dy);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,6 +544,52 @@ mod tests {
         assert!(max - min < max / 10, "{eight:?}");
         let nine = arrange(area(), 9, LayoutKind::Dwindle, 0.5, 8);
         assert_eq!(nine.len(), 9);
+    }
+
+    #[test]
+    fn bsp_new_window_halves_the_focused_tile() {
+        let mut t = Bsp::default();
+        t.sync(&[1], None, area(), 0);
+        t.sync(&[1, 2], Some(1), area(), 0);
+        let r = t.rects(area(), 0);
+        assert_eq!(r[0].1.width, 960);
+        assert_eq!(r[1].1.width, 960);
+        // Focus was on window 1: it is the one halved, across its longer (tall) side.
+        t.sync(&[1, 2, 3], Some(1), area(), 0);
+        let r: std::collections::HashMap<u32, Rect> = t.rects(area(), 0).into_iter().collect();
+        assert_eq!((r[&1].width, r[&1].height), (960, 540));
+        assert_eq!((r[&3].width, r[&3].height), (960, 540));
+        assert_eq!((r[&2].width, r[&2].height), (960, 1080));
+    }
+
+    #[test]
+    fn bsp_close_gives_space_to_the_sibling() {
+        let mut t = Bsp::default();
+        t.sync(&[1, 2, 3], None, area(), 0);
+        t.sync(&[1, 3], None, area(), 0);
+        let total: u32 = t
+            .rects(area(), 0)
+            .iter()
+            .map(|(_, r)| r.width * r.height)
+            .sum();
+        assert_eq!(total, 1920 * 1080);
+        t.sync(&[3], None, area(), 0);
+        assert_eq!(t.rects(area(), 0)[0].1.width, 1920);
+    }
+
+    #[test]
+    fn bsp_resize_moves_only_the_nearest_boundary() {
+        let mut t = Bsp::default();
+        t.sync(&[1, 2, 3], Some(2), area(), 0);
+        let before = t.clone();
+        // Drag window 1's right edge 192 px to the right.
+        t.resize(1, area(), 0, false, false, 192, 0);
+        let r: std::collections::HashMap<u32, Rect> = t.rects(area(), 0).into_iter().collect();
+        assert_eq!(r[&1].width, 1152);
+        assert_eq!(r[&2].width, 768);
+        assert_eq!(r[&3].width, 768);
+        // The copy taken at the drag start is untouched, so dragging back restores it.
+        assert_eq!(before.rects(area(), 0)[0].1.width, 960);
     }
 
     #[test]

@@ -27,7 +27,7 @@ Item {
     }
     width: page === "launcher" || page === "clipboard" ? 420 : page === "session" ? 460 : page === "processes" ? 420 : page === "control" ? 460 : page === "settings" ? 1240 : page === "wallpaper" ? 920 : page === "stat" ? 300 : 360
     height: page === "launcher" || page === "clipboard" ? 500
-            : page === "control" ? 550 : page === "settings" ? 800
+            : page === "control" ? 562 : page === "settings" ? 800
             : page === "session" ? 350 : page === "wallpaper" ? 380 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
             : page === "displays" || page === "game" ? 260 : page === "stat" ? (statKind === "cpu" || statKind === "memory" ? 332 : (statKind === "gpu" || statKind === "disk" ? 268 : 126)) : 356

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Optional extras: the ChatGPT app window (Super+G) and Chromium (Super+O), both with the
+# MRX look. The installer asks; answer with MRX_EXTRAS=yes or MRX_EXTRAS=no to skip the question.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+USER_BIN="${HOME}/.local/bin"
+mkdir -p "$USER_BIN"
+
+answer="${MRX_EXTRAS:-}"
+if [[ -z "$answer" ]]; then
+  if [[ -t 0 ]]; then
+    read -r -p "Also install the optional extras (ChatGPT window on Super+G, Chromium on Super+O, both themed)? [y/N] " answer
+  else
+    answer=no
+  fi
+fi
+case "${answer,,}" in
+  y|yes|1|true) ;;
+  *) echo "Extras skipped (run scripts/mrx-extras any time to add them)."; exit 0 ;;
+esac
+
+# Super+G and Super+O need these two things to work whatever the answer to the browser.
+install -m755 "$ROOT/scripts/mrx-chatgpt" "$USER_BIN/mrx-chatgpt"
+
+if command -v pacman >/dev/null 2>&1 && ! pacman -Qq chromium >/dev/null 2>&1; then
+  echo "Installing Chromium (pacman asks for your password)..."
+  sudo pacman -S --needed chromium || echo "Chromium was not installed." >&2
+fi
+
+# Chromium takes its theme colour from a managed policy, which only root can write.
+if command -v chromium >/dev/null 2>&1 && [[ -f "$ROOT/config/themes/chromium-policy.json" ]]; then
+  echo "Installing the Chromium MRX theme policy (needs sudo)..."
+  sudo install -D -m644 "$ROOT/config/themes/chromium-policy.json" /etc/chromium/policies/managed/mrx.json \
+    || echo "Could not write the Chromium policy; Chromium keeps its default colours." >&2
+fi
+echo "Extras installed."

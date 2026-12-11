@@ -254,7 +254,10 @@ Useful places to start:
 | `Super+X` | Session menu |
 | `Super+/` | Wallpaper changer |
 | `Super+I` | Settings |
-| `Super+P` / `Super+G` | Displays / game mode |
+| `Super+P` / `Super+Alt+G` | Displays / game mode |
+| `Super+G` | ChatGPT window (optional extra) |
+| `Super+M` | Spotify with Spicetify |
+| `Super+E` / `Super+K` / `Super+D` / `Super+W` / `Super+C` / `Super+O` | Thunar / Kate / KDE Connect / Firefox / VS Code / Chromium (optional extra) |
 | `Super+Shift+S` / `Print` | Screenshot region / screen |
 | `Super+Shift+X` | OCR from screen |
 | `Super+Shift+G` | Glyph panel |

@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased (UI polish)
+- Dwindle is now a real split tree like Hyprland: a new window halves the focused tile, closing gives the space to the sibling, Super+right-drag moves only the nearest edge(s), Super+left-drag swaps tiles.
+- Control centre: the first open used 550 px instead of 562, so the usage cells ran into the bottom row.
+- `mrx-media` sends explicit Play/Pause, ignores the headset's BlueZ proxy player when a real player exists, drops a repeated play-pause within 350 ms and logs to `~/.cache/mrx/media.log`.
+- Alacritty (the default terminal) gets the MRX theme and the Nought fonts.conf; fastfetch is back to the original layout with the MRX logo.
+- Installer: Thunar, Kate, Firefox, Alacritty, VS Code and (through an AUR helper) Spotify + Spicetify are installed, themed and set as defaults; it asks before installing the ChatGPT window (`Super+G`) and Chromium (`Super+O`). `Super+M` opens Spotify; game mode moved to `Super+Alt+G`.
 - Dwindle with 4+ windows splits into equal areas (balanced tree); 1-3 windows keep the classic spiral.
 - Control centre opens at its final height the first time; media card shows the cover blurred behind it with rounded corners; play/pause now sends explicit Play/Pause (fixes Bluetooth headsets).
 - Bar shows disk used percent instead of free gigabytes.

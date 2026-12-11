@@ -17,6 +17,8 @@ install_file() {  # source destination
   cp "$from" "$to"; echo "wrote   $to"
 }
 
+install_file "$SRC/alacritty.toml"             "$CFG/alacritty/alacritty.toml"
+install_file "$SRC/fonts.conf"                 "$CFG/fontconfig/fonts.conf"
 install_file "$SRC/kitty.conf"                 "$CFG/kitty/kitty.conf"
 install_file "$SRC/starship.toml"              "$CFG/starship.toml"
 install_file "$SRC/fastfetch/config.jsonc"     "$CFG/fastfetch/config.jsonc"
@@ -24,7 +26,7 @@ install_file "$SRC/fastfetch/logos/mrx.txt" "$CFG/fastfetch/logos/mrx.txt"
 install_file "$SRC/fish/conf.d/mrx-terminal.fish" "$CFG/fish/conf.d/mrx-terminal.fish"
 
 if [[ $apply -eq 1 ]]; then
-  echo "Done. Needs: kitty, starship, fastfetch, JetBrainsMono Nerd Font (eza optional)."
+  echo "Done. Needs: alacritty (or kitty), starship, fastfetch, JetBrainsMono Nerd Font (eza optional)."
 else
   echo "Nothing changed. Run with --apply to install."
 fi

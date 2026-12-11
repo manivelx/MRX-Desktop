@@ -3878,7 +3878,7 @@ fn main() -> Result<()> {
                             let left = i32::from(d.start_x) < i32::from(ox) + i32::from(ow) / 2;
                             let top = i32::from(d.start_y) < i32::from(oy) + i32::from(oh) / 2;
                             let mut tree = before.clone();
-                            tree.resize(d.window, bsp_area(area, gap), gap, left, top, dx, dy);
+                            tree.resize(d.window, bsp_area(area, gap), gap, (left, top), (dx, dy));
                             s.bsp.borrow_mut().insert(key.clone(), tree);
                         }
                         arrange(&conn, root, &s);

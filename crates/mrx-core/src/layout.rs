@@ -479,10 +479,8 @@ impl Bsp {
         id: u32,
         area: Rect,
         gap: u32,
-        left: bool,
-        top: bool,
-        dx: i32,
-        dy: i32,
+        (left, top): (bool, bool),
+        (dx, dy): (i32, i32),
     ) {
         if let Some(root) = &mut self.root {
             if dx != 0 {
@@ -583,7 +581,7 @@ mod tests {
         t.sync(&[1, 2, 3], Some(2), area(), 0);
         let before = t.clone();
         // Drag window 1's right edge 192 px to the right.
-        t.resize(1, area(), 0, false, false, 192, 0);
+        t.resize(1, area(), 0, (false, false), (192, 0));
         let r: std::collections::HashMap<u32, Rect> = t.rects(area(), 0).into_iter().collect();
         assert_eq!(r[&1].width, 1152);
         assert_eq!(r[&2].width, 768);

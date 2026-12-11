@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 mod compositor;
+mod fx;
 mod input;
 mod notifications;
 mod shortcuts;
@@ -4796,32 +4797,24 @@ fn compositor_marker() -> PathBuf {
     runtime_dir().join("mrx-compositor.active")
 }
 
-/// Picom takes over if the built-in compositor stops with an error.
-fn start_picom_fallback() {
+/// If the built-in compositor stops with an error the windows keep working, just without
+/// effects; the marker is removed so the shell knows.
+fn compositor_stopped() {
     let _ = std::fs::remove_file(compositor_marker());
-    let Some(config) = std::env::var_os("MRX_CONFIG_HOME") else {
-        return;
-    };
-    let config = PathBuf::from(config).join("picom.conf");
-    match Command::new("picom").arg("--config").arg(config).spawn() {
-        Ok(mut child) => {
-            thread::spawn(move || {
-                let _ = child.wait();
-            });
-        }
-        Err(error) => warn!(%error, "could not start Picom as the fallback"),
-    }
 }
 
-/// Off unless chosen in settings (or MRX_COMPOSITOR=mrx for a test session).
+/// The built-in compositor always runs, unless MRX_COMPOSITOR=off (for a test session).
 fn start_compositor(settings: &Settings) -> Option<compositor::Handle> {
     let _ = std::fs::remove_file(compositor_marker());
-    let backend =
-        std::env::var("MRX_COMPOSITOR").unwrap_or_else(|_| settings.compositor.backend.clone());
-    if backend != "mrx" {
+    if std::env::var("MRX_COMPOSITOR").is_ok_and(|v| v == "off" || v == "none") {
         return None;
     }
-    match compositor::start(start_picom_fallback) {
+    let effects = compositor::Effects {
+        radius: settings.compositor.corner_radius.min(32) as i32,
+        shadows: settings.compositor.shadows,
+        blur: settings.compositor.blur,
+    };
+    match compositor::start(effects, compositor_stopped) {
         Ok(handle) => {
             let _ = std::fs::create_dir_all(runtime_dir());
             if let Err(error) = std::fs::write(compositor_marker(), b"mrx\n") {
@@ -4830,7 +4823,7 @@ fn start_compositor(settings: &Settings) -> Option<compositor::Handle> {
             Some(handle)
         }
         Err(error) => {
-            warn!(error = %format!("{error:#}"), "built-in compositor unavailable; use Picom");
+            warn!(error = %format!("{error:#}"), "built-in compositor unavailable; windows are shown without effects");
             None
         }
     }

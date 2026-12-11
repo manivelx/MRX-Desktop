@@ -45,14 +45,24 @@ pub struct Settings {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct CompositorSettings {
-    /// "picom" (default) or "mrx", the compositor built into the window manager.
+    /// "mrx" is the compositor built into the window manager. "picom" is only accepted
+    /// from older settings files and means the same thing: Picom is no longer used.
     pub backend: String,
+    /// Soft shadows behind ordinary windows.
+    pub shadows: bool,
+    /// Blur behind translucent windows (a translucent terminal, for example).
+    pub blur: bool,
+    /// Antialiased corner radius of ordinary windows in pixels; 0 keeps them square.
+    pub corner_radius: u32,
 }
 
 impl Default for CompositorSettings {
     fn default() -> Self {
         Self {
-            backend: "picom".into(),
+            backend: "mrx".into(),
+            shadows: true,
+            blur: true,
+            corner_radius: 10,
         }
     }
 }

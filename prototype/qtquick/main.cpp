@@ -1245,7 +1245,7 @@ int main(int argc, char **argv) {
     auto *popupController = new PopupController(&popup, popupMode, &x11, &engine);
     QObject::connect(&ipc, &IpcClient::snapshotChanged, &popup, [&ipc, &popup] {
         popup.setNativeSlide(ipc.settings().value(QStringLiteral("compositor")).toMap()
-                                 .value(QStringLiteral("backend")).toString() == QLatin1String("mrx"));
+                                 .value(QStringLiteral("backend")).toString() != QLatin1String("off"));
     });
     QObject::connect(&ipc, &IpcClient::applicationLaunched,
                      popupController, &PopupController::dismissLauncherAfterLaunch);

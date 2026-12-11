@@ -73,16 +73,8 @@ done
 mrxctl ping >/dev/null 2>&1 || { report_startup_failure "MRX window manager did not become healthy"; exit 1; }
 stamp "window manager answers IPC"
 
-# Picom is optional. Never kill an existing compositor; the session is responsible
-# for ensuring only one compositor is active before selecting this session.
-# The built-in compositor is off unless settings or MRX_COMPOSITOR choose it. When the WM
-# started it, it leaves a marker and Picom stays out of the way; if it could not start,
-# there is no marker and Picom runs as before.
-if [[ -e "${XDG_RUNTIME_DIR:-/tmp/mrx-${USER:-user}}/mrx-compositor.active" ]]; then
-  :
-elif command -v picom >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x picom >/dev/null 2>&1; then
-  picom --config "$MRX_CONFIG_HOME/picom.conf" --daemon || true
-fi
+# The compositor (shadows, blur, rounded corners, animations) is built into mrx-wm.
+# There is no separate compositor process to start.
 
 # Idle behaviour: lock after MRX_LOCK_SECONDS without input (default 300), then
 # switch the screen off MRX_SCREEN_OFF_SECONDS after the last input (default 600).

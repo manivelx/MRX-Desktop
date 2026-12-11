@@ -23,7 +23,7 @@ check "window manager running" pgrep -u "$(id -u)" -x mrx-wm
 check "MRX shell running" pgrep -u "$(id -u)" -x mrx-shell
 check "window manager answers" mrxctl ping
 check "shell renders with the NVIDIA GPU" grep -Eiq 'MRX-GL.*(nvidia|geforce)' "$logs/shell.log"
-for tool in wpctl brightnessctl nmcli bluetoothctl playerctl maim xclip picom; do
+for tool in wpctl brightnessctl nmcli bluetoothctl playerctl maim xclip; do
     check "$tool installed" command -v "$tool"
 done
 check "lock script present" test -x "$HOME/.scripts/lock-orbital"
@@ -35,7 +35,7 @@ check "lock script present" test -x "$HOME/.scripts/lock-orbital"
     section "graphics"; lspci -nnk 2>/dev/null | grep -A3 -Ei 'vga|3d'
     glxinfo -B 2>/dev/null; xrandr --current 2>/dev/null
     section "processes (CPU %, memory KiB)"
-    ps -o comm=,pcpu=,rss= -C mrx-wm,mrx-shell,picom
+    ps -o comm=,pcpu=,rss= -C mrx-wm,mrx-shell
     section "health";   mrxctl health 2>&1
     section "settings"; cat "${MRX_CONFIG_HOME:-$HOME/.config/mrx}/settings.toml" 2>/dev/null
     section "shell warnings"; grep -E 'WARNING|CRITICAL|MRX-GL|MRX-RENDERER' "$logs/shell.log" 2>/dev/null | tail -60

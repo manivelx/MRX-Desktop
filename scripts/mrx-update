@@ -5,7 +5,7 @@
 #   mrx-update status         show what is installed and what was last found
 #   mrx-update auto on|off    daily check (and apply when "on") through a systemd user timer
 #   mrx-update rollback       restore the binaries saved before the last apply
-# It never touches the kernel, NVIDIA driver, SDDM theme, BSPWM session or Picom config.
+# It never touches the kernel, NVIDIA driver, SDDM theme or BSPWM session.
 set -euo pipefail
 
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/mrx/update.conf"

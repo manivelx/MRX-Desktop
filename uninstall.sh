@@ -42,7 +42,7 @@ if [[ -f "$QS_CONFIG/.mrx-installed" ]]; then
   restore_latest_backup "$QS_CONFIG"
 fi
 
-# The installer never overwrites settings.toml or picom.conf. Keep this
+# The installer never overwrites settings.toml. Keep this
 # user-editable configuration directory in place on uninstall.
 if [[ -d "$USER_CONFIG" ]]; then
   echo "Preserved user configuration: $USER_CONFIG"

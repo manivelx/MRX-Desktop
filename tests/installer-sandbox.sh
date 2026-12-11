@@ -14,7 +14,6 @@ for name in mrx-wm mrxctl mrx-compositor; do
 done
 printf 'new-mrx-shell\n' > "$TMP/bin/mrx-shell"
 chmod +x "$TMP/bin/mrx-shell"
-printf 'user-picom-config\n' > "$TMP/home/.config/mrx/picom.conf"
 printf 'user-settings\n' > "$TMP/home/.config/mrx/settings.toml"
 printf 'user-shell-file\n' > "$TMP/home/.config/quickshell/mrx/user.qml"
 printf 'pre-existing-session\n' > "$TMP/home/.local/share/xsessions/mrx.desktop"
@@ -30,7 +29,6 @@ export MRX_BIN_DIR="$TMP/bin"
 export PATH="$TMP/mock:$PATH"
 
 bash "$ROOT/install.sh"
-[[ "$(cat "$HOME/.config/mrx/picom.conf")" == user-picom-config ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
 expected_exec="$HOME/.local/bin/mrx-session"
 [[ ! "$expected_exec" =~ [^A-Za-z0-9_./+@-] ]] || expected_exec="\"$expected_exec\""
@@ -49,9 +47,8 @@ test -e "$HOME/.local/bin/mrx-diagnose.backup"
 [[ -f "$HOME/.config/quickshell/mrx/user.qml" ]]
 test -e "$HOME/.local/share/xsessions/mrx.desktop.backup"
 
-# Reinstall must keep user settings and Picom config and retain a shell backup.
+# Reinstall must keep user settings and retain a shell backup.
 bash "$ROOT/install.sh"
-[[ "$(cat "$HOME/.config/mrx/picom.conf")" == user-picom-config ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
 ! test -e "$HOME/.config/quickshell/mrx.backup"
 
@@ -64,7 +61,6 @@ bash "$ROOT/uninstall.sh"
 [[ "$(cat "$HOME/.local/share/xsessions/mrx.desktop")" == pre-existing-session ]]
 [[ "$(cat "$HOME/.config/quickshell/mrx/user.qml")" == user-shell-file ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
-[[ "$(cat "$HOME/.config/mrx/picom.conf")" == user-picom-config ]]
 ! compgen -G "$HOME/.config/quickshell/mrx.removed.*" >/dev/null
 [[ -d "$HOME/.config/mrx" ]]
 ! compgen -G "$HOME/.config/mrx.removed.*" >/dev/null

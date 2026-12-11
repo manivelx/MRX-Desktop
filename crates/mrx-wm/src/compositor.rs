@@ -32,6 +32,23 @@ use x11rb::{
     CURRENT_TIME, NONE,
 };
 
+/// Visual effects drawn by the compositor.
+#[derive(Clone, Copy, Debug)]
+pub struct Effects {
+    /// Corner radius of ordinary windows (0 = square).
+    pub radius: i32,
+    pub shadows: bool,
+    /// Blur what is behind translucent windows.
+    pub blur: bool,
+}
+
+/// How far a shadow reaches, and how far it drops.
+const SHADOW_SPREAD: i32 = 28;
+const SHADOW_DROP: i32 = 8;
+const SHADOW_ALPHA: f64 = 0.5;
+/// Shadows and the blur are built at this fraction of the real size: they are soft anyway.
+const FX_SCALE: i32 = 4;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Area {
     pub x: i32,
@@ -162,14 +179,14 @@ impl Handle {
 
 /// Start the compositor and wait until it owns the screen, or report why it cannot.
 /// `on_failure` runs if it stops with an error later.
-pub fn start(on_failure: impl FnOnce() + Send + 'static) -> Result<Handle> {
+pub fn start(effects: Effects, on_failure: impl FnOnce() + Send + 'static) -> Result<Handle> {
     let (tx, rx) = mpsc::channel();
     let (waker, wakeup) = wait::pair()?;
     let (ready_tx, ready_rx) = mpsc::channel();
     thread::Builder::new()
         .name("mrx-compositor".into())
         .spawn(move || {
-            let mut renderer = match Renderer::new() {
+            let mut renderer = match Renderer::new(effects) {
                 Ok(renderer) => {
                     let _ = ready_tx.send(Ok(()));
                     renderer
@@ -282,6 +299,13 @@ struct Renderer {
     /// A full-screen opaque window is drawn by the server directly.
     unredirected: bool,
     stopped: bool,
+    effects: Effects,
+    paint_region: Area,
+    a8_format: u32,
+    scanline_pad: u32,
+    /// Corner masks by (radius, corner) and shadows by (width, height): picture and pixmap.
+    corners: HashMap<(i32, u8), (u32, u32)>,
+    shadows: HashMap<(i32, i32), (u32, u32)>,
 }
 
 /// Longest wait for the server to report a presented frame.
@@ -301,7 +325,7 @@ const POPUP_CLOSE_TIME: Duration = Duration::from_millis(150);
 const CLOSE_TRAVEL: f64 = 8.0;
 
 impl Renderer {
-    fn new() -> Result<Self> {
+    fn new(effects: Effects) -> Result<Self> {
         let (conn, screen_num) = x11rb::connect(None).context("connect to X11 display")?;
         let screen = conn.setup().roots[screen_num].clone();
         let root = screen.root;
@@ -327,6 +351,22 @@ impl Renderer {
             .filter(|f| f.type_ == PictType::DIRECT && f.direct.alpha_mask != 0)
             .map(|f| f.id)
             .collect();
+        let a8_format = reply
+            .formats
+            .iter()
+            .find(|f| {
+                f.type_ == PictType::DIRECT
+                    && f.depth == 8
+                    && f.direct.alpha_mask == 0xff
+                    && f.direct.red_mask == 0
+            })
+            .map_or(NONE, |f| f.id);
+        let scanline_pad = conn
+            .setup()
+            .pixmap_formats
+            .iter()
+            .find(|f| f.depth == 8)
+            .map_or(32, |f| u32::from(f.scanline_pad));
         let formats: HashMap<u32, (u32, bool)> = reply
             .screens
             .get(screen_num)
@@ -448,6 +488,16 @@ impl Renderer {
             waiting_since: None,
             unredirected: false,
             stopped: false,
+            effects: Effects {
+                shadows: effects.shadows && a8_format != NONE,
+                radius: if a8_format == NONE { 0 } else { effects.radius },
+                blur: effects.blur,
+            },
+            paint_region: Area::default(),
+            a8_format,
+            scanline_pad,
+            corners: HashMap::new(),
+            shadows: HashMap::new(),
         };
         renderer.create_back_buffer()?;
         let children = renderer.conn.query_tree(root)?.reply()?.children;
@@ -552,7 +602,10 @@ impl Renderer {
     /// Everything an open, close or glide of this window can touch: its rectangle with room for
     /// the scale change and the travel.
     fn zone(area: Area) -> Area {
-        let (mx, my) = (area.width / 12 + 8, area.height / 12 + 32);
+        let (mx, my) = (
+            (area.width / 12 + 8).max(SHADOW_SPREAD + 8),
+            (area.height / 12 + 32).max(SHADOW_SPREAD + SHADOW_DROP + 8),
+        );
         Area::new(
             area.x - mx,
             area.y - my,
@@ -741,7 +794,7 @@ impl Renderer {
         tracked.mapped = true;
         tracked.recapture = None;
         let old = std::mem::replace(&mut tracked.surface, surface);
-        self.damaged = self.damaged.union(tracked.area());
+        self.damaged = self.damaged.union(Self::zone(tracked.area()));
         if let Some(old) = old {
             self.free(old);
         }
@@ -756,7 +809,7 @@ impl Renderer {
         tracked.mapped = false;
         tracked.appeared = None;
         tracked.hidden_at = Some(Instant::now());
-        self.damaged = self.damaged.union(tracked.area());
+        self.damaged = self.damaged.union(Self::zone(tracked.area()));
         let (popup, area, opacity) = (tracked.popup, tracked.area(), tracked.opacity);
         if let Some(surface) = tracked.surface.take() {
             if popup && was_mapped && self.running.is_none() {
@@ -777,7 +830,7 @@ impl Renderer {
     fn forget(&mut self, window: Window, destroyed: bool) {
         self.order.retain(|w| *w != window);
         if let Some(tracked) = self.windows.remove(&window) {
-            self.damaged = self.damaged.union(tracked.area());
+            self.damaged = self.damaged.union(Self::zone(tracked.area()));
             if tracked.damage != NONE && !destroyed {
                 let _ = self.conn.damage_destroy(tracked.damage);
             }
@@ -1089,26 +1142,414 @@ impl Renderer {
         )
     }
 
+    /// An ordinary application window: the shell's own panels draw their own corners.
+    fn managed(&self, t: &Tracked) -> bool {
+        !t.override_redirect
+            && !t.popup
+            && !t.input_only
+            && t.area().intersect(self.screen) != self.screen
+    }
+
+    fn needs_blur(&self, t: &Tracked) -> bool {
+        self.effects.blur && t.mapped && self.managed(t) && (t.alpha || t.opacity != u32::MAX)
+    }
+
     fn draw_posed(&self, tracked: &Tracked, surface: &Surface) -> Result<()> {
         let pose = Self::pose(tracked);
-        if pose.fade >= 1.0
+        let managed = self.managed(tracked);
+        let at_rest = pose.fade >= 1.0
             && pose.x.fract() == 0.0
             && pose.y.fract() == 0.0
             && pose.width == f64::from(surface.width)
-            && pose.height == f64::from(surface.height)
-        {
-            // At rest: the plain, exact copy.
-            return self.draw_at(
-                tracked.area(),
-                tracked.alpha,
-                tracked.opacity,
-                surface,
-                0,
-                0,
-                1.0,
-            );
+            && pose.height == f64::from(surface.height);
+        if managed && self.effects.shadows {
+            let shadow_area = if at_rest {
+                tracked.area()
+            } else {
+                Self::bounds(pose)
+            };
+            self.draw_shadow(shadow_area, pose.fade)?;
+        }
+        if at_rest {
+            // At rest: the plain, exact copy, with antialiased corners.
+            let area = tracked.area();
+            if managed && self.needs_blur(tracked) {
+                self.blur_behind(area)?;
+            }
+            if managed && self.effects.radius > 0 && tracked.opacity == u32::MAX {
+                return self.draw_rounded(surface, tracked.alpha, area);
+            }
+            return self.draw_at(area, tracked.alpha, tracked.opacity, surface, 0, 0, 1.0);
         }
         self.draw_fractional(pose, tracked.opacity, surface)
+    }
+
+    fn make_a8(&self, data: &[u8], w: usize, h: usize) -> Result<(u32, u32)> {
+        let pixmap = self.conn.generate_id()?;
+        self.conn
+            .create_pixmap(8, pixmap, self.root, w as u16, h as u16)?;
+        let gc = self.conn.generate_id()?;
+        self.conn
+            .create_gc(gc, pixmap, &xproto::CreateGCAux::new())?;
+        let pad = (self.scanline_pad.max(8) / 8) as usize;
+        let stride = w.div_ceil(pad) * pad;
+        // Rows in chunks, so a request never grows past what the server accepts.
+        let rows_per_request = (60_000 / stride).max(1);
+        let mut y = 0;
+        while y < h {
+            let rows = rows_per_request.min(h - y);
+            let mut chunk = vec![0u8; stride * rows];
+            for r in 0..rows {
+                chunk[r * stride..r * stride + w]
+                    .copy_from_slice(&data[(y + r) * w..(y + r) * w + w]);
+            }
+            self.conn.put_image(
+                xproto::ImageFormat::Z_PIXMAP,
+                pixmap,
+                gc,
+                w as u16,
+                rows as u16,
+                0,
+                y as i16,
+                0,
+                8,
+                &chunk,
+            )?;
+            y += rows;
+        }
+        self.conn.free_gc(gc)?;
+        let picture = self.conn.generate_id()?;
+        self.conn.render_create_picture(
+            picture,
+            pixmap,
+            self.a8_format,
+            &CreatePictureAux::new(),
+        )?;
+        Ok((picture, pixmap))
+    }
+
+    fn corner_mask(&mut self, radius: i32, corner: u8) -> Result<u32> {
+        if let Some((picture, _)) = self.corners.get(&(radius, corner)) {
+            return Ok(*picture);
+        }
+        let tl = crate::fx::corner_alpha(radius);
+        let data = crate::fx::mirror_corner(&tl, radius, corner);
+        let entry = self.make_a8(&data, radius as usize, radius as usize)?;
+        self.corners.insert((radius, corner), entry);
+        Ok(entry.0)
+    }
+
+    /// Fill the corner and shadow caches before drawing (drawing itself only borrows).
+    fn prepare_fx(&mut self, region: Area) -> Result<()> {
+        let mut radii = Vec::new();
+        let mut sizes = Vec::new();
+        for window in &self.order {
+            let Some(t) = self.windows.get(window) else {
+                continue;
+            };
+            if !t.mapped || !self.managed(t) || Self::zone(t.area()).intersect(region).is_empty() {
+                continue;
+            }
+            let (w, h) = (t.width, t.height);
+            radii.push(self.effects.radius.min(w.min(h) / 2));
+            sizes.push((w, h));
+            if t.appeared.is_some() || t.glide.is_some() {
+                let b = Self::bounds(Self::pose(t));
+                sizes.push((b.width, b.height));
+            }
+        }
+        if self.effects.radius > 0 {
+            for r in radii.into_iter().filter(|r| *r > 1) {
+                for corner in 0..4 {
+                    self.corner_mask(r, corner)?;
+                }
+            }
+        }
+        if self.effects.shadows {
+            if self.shadows.len() > 24 {
+                for (_, (picture, pixmap)) in self.shadows.drain() {
+                    let _ = self.conn.render_free_picture(picture);
+                    let _ = self.conn.free_pixmap(pixmap);
+                }
+            }
+            for (w, h) in sizes {
+                if w < 8 || h < 8 || self.shadows.contains_key(&(w, h)) {
+                    continue;
+                }
+                let (data, bw, bh) =
+                    crate::fx::shadow_alpha(w, h, self.effects.radius, SHADOW_SPREAD, FX_SCALE);
+                let entry = self.make_a8(&data, bw, bh)?;
+                self.conn
+                    .render_set_picture_filter(entry.0, b"bilinear", &[])?;
+                self.shadows.insert((w, h), entry);
+            }
+        }
+        Ok(())
+    }
+
+    /// The window's picture with antialiased rounded corners: the body and the straight edges
+    /// are plain copies, only the four small corner squares go through a coverage mask.
+    fn draw_rounded(&self, surface: &Surface, alpha: bool, area: Area) -> Result<()> {
+        let r = self.effects.radius.min(area.width.min(area.height) / 2);
+        let plain = if alpha { PictOp::OVER } else { PictOp::SRC };
+        let comp = |op: PictOp, mask: u32, bx: i32, by: i32, bw: i32, bh: i32| -> Result<()> {
+            if bw <= 0 || bh <= 0 {
+                return Ok(());
+            }
+            self.conn.render_composite(
+                op,
+                surface.picture,
+                mask,
+                self.back_picture,
+                bx as i16,
+                by as i16,
+                0,
+                0,
+                (area.x + bx) as i16,
+                (area.y + by) as i16,
+                bw as u16,
+                bh as u16,
+            )?;
+            Ok(())
+        };
+        if r <= 1 || !self.corners.contains_key(&(r, 0)) {
+            return comp(plain, NONE, 0, 0, area.width, area.height);
+        }
+        let (w, h) = (area.width, area.height);
+        comp(plain, NONE, 0, r, w, h - 2 * r)?;
+        comp(plain, NONE, r, 0, w - 2 * r, r)?;
+        comp(plain, NONE, r, h - r, w - 2 * r, r)?;
+        for (corner, bx, by) in [(0u8, 0, 0), (1, w - r, 0), (2, 0, h - r), (3, w - r, h - r)] {
+            if let Some((mask, _)) = self.corners.get(&(r, corner)) {
+                comp(PictOp::OVER, *mask, bx, by, r, r)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A soft drop shadow behind `area`, never drawn over the window itself.
+    fn draw_shadow(&self, area: Area, fade: f64) -> Result<()> {
+        if area.width < 8 || area.height < 8 || fade <= 0.0 {
+            return Ok(());
+        }
+        let Some((mask, _)) = self.shadows.get(&(area.width, area.height)) else {
+            return Ok(());
+        };
+        let ink = self.conn.generate_id()?;
+        self.conn.render_create_solid_fill(
+            ink,
+            render::Color {
+                red: 0,
+                green: 0,
+                blue: 0,
+                alpha: (SHADOW_ALPHA * fade.clamp(0.0, 1.0) * 65535.0) as u16,
+            },
+        )?;
+        let s = 65536 / FX_SCALE;
+        self.conn.render_set_picture_transform(
+            *mask,
+            render::Transform {
+                matrix11: s,
+                matrix12: 0,
+                matrix13: 0,
+                matrix21: 0,
+                matrix22: s,
+                matrix23: 0,
+                matrix31: 0,
+                matrix32: 0,
+                matrix33: 65536,
+            },
+        )?;
+        let (sx, sy) = (area.x - SHADOW_SPREAD, area.y - SHADOW_SPREAD + SHADOW_DROP);
+        let (sw, sh) = (
+            area.width + 2 * SHADOW_SPREAD,
+            area.height + 2 * SHADOW_SPREAD,
+        );
+        // Clip out the window's own rectangle: a translucent window must not show the shadow
+        // through itself.
+        let screen = self.screen;
+        let rects: Vec<xproto::Rectangle> = [
+            Area::new(sx, sy, sw, area.y - sy),
+            Area::new(
+                sx,
+                area.y + area.height,
+                sw,
+                sy + sh - (area.y + area.height),
+            ),
+            Area::new(sx, area.y, area.x - sx, area.height),
+            Area::new(
+                area.x + area.width,
+                area.y,
+                sx + sw - (area.x + area.width),
+                area.height,
+            ),
+        ]
+        .into_iter()
+        .map(|r| r.intersect(screen))
+        .filter(|r| !r.is_empty())
+        .map(Area::rectangle)
+        .collect();
+        if !rects.is_empty() {
+            self.conn
+                .render_set_picture_clip_rectangles(self.back_picture, 0, 0, &rects)?;
+            self.conn.render_composite(
+                PictOp::OVER,
+                ink,
+                *mask,
+                self.back_picture,
+                0,
+                0,
+                0,
+                0,
+                sx as i16,
+                sy as i16,
+                sw as u16,
+                sh as u16,
+            )?;
+            self.clip(self.paint_region)?;
+        }
+        self.conn.render_free_picture(ink)?;
+        Ok(())
+    }
+
+    /// Frosted glass: what is already drawn behind a translucent window, shrunk, blurred and
+    /// enlarged back under the window's rounded shape.
+    fn blur_behind(&self, area: Area) -> Result<()> {
+        let a = area.intersect(self.screen);
+        if a.width < 16 || a.height < 16 {
+            return Ok(());
+        }
+        let (half_w, half_h) = ((a.width + 1) / 2, (a.height + 1) / 2);
+        let (qw, qh) = ((a.width + 3) / 4, (a.height + 3) / 4);
+        let make = |w: i32, h: i32| -> Result<(u32, u32)> {
+            let pixmap = self.conn.generate_id()?;
+            self.conn
+                .create_pixmap(self.root_depth, pixmap, self.root, w as u16, h as u16)?;
+            let picture = self.conn.generate_id()?;
+            self.conn.render_create_picture(
+                picture,
+                pixmap,
+                self.overlay_format,
+                &CreatePictureAux::new().repeat(render::Repeat::PAD),
+            )?;
+            Ok((picture, pixmap))
+        };
+        let scale = |matrix: i32| render::Transform {
+            matrix11: matrix,
+            matrix12: 0,
+            matrix13: 0,
+            matrix21: 0,
+            matrix22: matrix,
+            matrix23: 0,
+            matrix31: 0,
+            matrix32: 0,
+            matrix33: 65536,
+        };
+        let (half, half_pix) = make(half_w, half_h)?;
+        let (one, one_pix) = make(qw, qh)?;
+        let (two, two_pix) = make(qw, qh)?;
+        // Two exact halvings (bilinear at 2x is a box average) instead of one aliased 4x.
+        self.conn
+            .render_set_picture_transform(self.back_picture, scale(2 * 65536))?;
+        self.conn
+            .render_set_picture_filter(self.back_picture, b"bilinear", &[])?;
+        self.conn.render_composite(
+            PictOp::SRC,
+            self.back_picture,
+            NONE,
+            half,
+            (a.x / 2) as i16,
+            (a.y / 2) as i16,
+            0,
+            0,
+            0,
+            0,
+            half_w as u16,
+            half_h as u16,
+        )?;
+        self.conn
+            .render_set_picture_transform(self.back_picture, scale(65536))?;
+        self.conn
+            .render_set_picture_transform(half, scale(2 * 65536))?;
+        self.conn
+            .render_set_picture_filter(half, b"bilinear", &[])?;
+        self.conn.render_composite(
+            PictOp::SRC,
+            half,
+            NONE,
+            one,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            qw as u16,
+            qh as u16,
+        )?;
+        // A 3x3 gaussian, applied six times back and forth.
+        let kernel: [i32; 11] = [
+            3 << 16,
+            3 << 16,
+            65536 / 16,
+            65536 / 8,
+            65536 / 16,
+            65536 / 8,
+            65536 / 4,
+            65536 / 8,
+            65536 / 16,
+            65536 / 8,
+            65536 / 16,
+        ];
+        self.conn
+            .render_set_picture_filter(one, b"convolution", &kernel)?;
+        self.conn
+            .render_set_picture_filter(two, b"convolution", &kernel)?;
+        for pass in 0..6 {
+            let (from, to) = if pass % 2 == 0 {
+                (one, two)
+            } else {
+                (two, one)
+            };
+            self.conn.render_composite(
+                PictOp::SRC,
+                from,
+                NONE,
+                to,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                qw as u16,
+                qh as u16,
+            )?;
+        }
+        // Back up to full size, in the window's rounded shape. After six passes the result is in `one`.
+        self.conn.render_set_picture_filter(one, b"bilinear", &[])?;
+        self.conn
+            .render_set_picture_transform(one, scale(65536 / 4))?;
+        self.draw_rounded_from(one, a)?;
+        for (picture, pixmap) in [(half, half_pix), (one, one_pix), (two, two_pix)] {
+            self.conn.render_free_picture(picture)?;
+            self.conn.free_pixmap(pixmap)?;
+        }
+        Ok(())
+    }
+
+    /// Like `draw_rounded`, for an opaque source whose coordinates start at the area's corner.
+    fn draw_rounded_from(&self, source: u32, area: Area) -> Result<()> {
+        self.draw_rounded(
+            &Surface {
+                pixmap: NONE,
+                picture: source,
+                width: area.width,
+                height: area.height,
+            },
+            false,
+            area,
+        )
     }
 
     /// Draw a surface at a fractional position and size: the source is sampled through a
@@ -1346,10 +1787,25 @@ impl Renderer {
         if let Some(running) = &self.running {
             self.damaged = self.damaged.union(running.slide.area);
         }
-        let region = self.damaged.intersect(self.screen);
+        let mut region = self.damaged.intersect(self.screen);
         self.damaged = Area::default();
         if region.is_empty() {
             return Ok(());
+        }
+        // A blurred window reads what is behind it, so it is repainted whole, never in part
+        // (a partial repaint would blur its own previous picture).
+        for _ in 0..2 {
+            for window in &self.order {
+                if let Some(t) = self.windows.get(window) {
+                    if self.needs_blur(t) && !t.area().intersect(region).is_empty() {
+                        region = region.union(t.area().intersect(self.screen));
+                    }
+                }
+            }
+        }
+        self.paint_region = region;
+        if self.effects.radius > 0 || self.effects.shadows {
+            self.prepare_fx(region)?;
         }
         self.clip(region)?;
         self.conn.render_fill_rectangles(
@@ -1379,7 +1835,11 @@ impl Renderer {
                     || moving(window)
                     || on_top(window, tracked) != top
                     || Self::bounds(Self::pose(tracked))
-                        .union(tracked.area())
+                        .union(if self.effects.shadows && self.managed(tracked) {
+                            Self::zone(tracked.area())
+                        } else {
+                            tracked.area()
+                        })
                         .intersect(region)
                         .is_empty()
                 {

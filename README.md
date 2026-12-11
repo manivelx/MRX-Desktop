@@ -126,21 +126,24 @@ See [Feature status](docs/FEATURE_STATUS.md), [Phase 1 status](docs/PHASE-1-STAT
 
 **Design principle:** Rust is the source of truth for window state and window-management policy. QML presents state and sends supported actions through the MRX API. It must not silently issue compositor-specific commands that MRX does not implement.
 
-### Built-in compositor (optional, off by default)
+### Built-in compositor
 
-The window manager contains an optional XRender compositor (`crates/mrx-wm/src/compositor.rs`) that draws the horizontal workspace-slide animation. **Picom stays the default and the fallback.**
+The window manager contains the compositor (`crates/mrx-wm/src/compositor.rs`, XRender). **Picom is no longer used or installed.** It draws:
 
-- Off unless you choose it: `mrxctl set compositor.backend '"mrx"'`, then log out and in. (`MRX_COMPOSITOR=mrx` does the same for one test session.) Back to Picom: `mrxctl set compositor.backend '"picom"'`.
-- When it is active the session does not start Picom. If it cannot start, or stops with an error, Picom is started instead.
-- It runs on its own thread and X connection, repaints only damaged areas into a back buffer, draws nothing while the screen is idle, hands a full-screen opaque window back to the X server, and paces frames with the Present extension when available.
-- The slide uses `animation.workspace_duration_ms` (default 280 ms) and turns off with `animation.enabled = false`. Bars and docks stay still. Switching again mid-slide continues from where the windows are.
-- Not in this version: shadows, fades, blur, rounded corners. These are in the Picom config today.
-- Verified only on Xvfb (software): `tests/wm-compositor-slide.sh`. Frame times, tearing, vsync and CPU/GPU cost on the GT 740 / NVIDIA 470 are **unmeasured**; test it on the real machine before relying on it.
-- The WM now sleeps until X or an IPC request wakes it, instead of polling every 8 ms (Xvfb, 3 windows: about 135 to 20 wakeups per second).
+- the workspace slide, window open/close and tile glide animations;
+- antialiased rounded corners on ordinary windows (`compositor.corner_radius`, default 10; 0 = square);
+- soft shadows behind ordinary windows (`compositor.shadows`, default on);
+- blur behind translucent windows such as the translucent kitty terminal (`compositor.blur`, default on).
+
+The shell's own panels (popups, rail, dock) draw their own rounding. Change a setting with `mrxctl set compositor.blur false`, then log out and in. A stale `compositor.backend = "picom"` from an old settings file is treated as the built-in compositor. `MRX_COMPOSITOR=off` disables it for a test session.
+
+- It runs on its own thread and X connection, repaints only damaged areas into a back buffer, draws nothing while the screen is idle, hands a full-screen opaque window back to the X server, and paces frames with the Present extension when available. Shadows and blur are built at quarter resolution to stay cheap; blur and shadows apply to resting windows (during an open animation the corners and blur appear when it settles).
+- The slide uses `animation.workspace_duration_ms` (default 280 ms) and turns off with `animation.enabled = false`.
+- Verified only on Xvfb (software): `tests/wm-compositor-slide.sh` and a rendered screenshot. Frame times, tearing, vsync and CPU/GPU cost on the GT 740 / NVIDIA 470 are **unmeasured**.
 
 ### Independent compositor safety
 
-`mrx-compositor` is a separate X11 process; it is not launched automatically by the MRX session or installer. It claims `_NET_WM_CM_Sn`, refuses to start when another compositor owns the selection, and uses XComposite manual redirection plus XDamage/XRender. The current renderer is an initial XRender baseline, not the planned GLX-accelerated production renderer. Do not run it alongside Picom or another compositor. Test it in Xvfb first; it does not modify the user's Picom configuration.
+`mrx-compositor` is a separate X11 process; it is not launched automatically by the MRX session or installer. It claims `_NET_WM_CM_Sn`, refuses to start when another compositor owns the selection, and uses XComposite manual redirection plus XDamage/XRender. The current renderer is an initial XRender baseline, not the planned GLX-accelerated production renderer. Do not run it alongside another compositor. Test it in Xvfb first.
 
 ## Installation
 

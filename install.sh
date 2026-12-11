@@ -122,8 +122,7 @@ if [[ ! -e "$USER_CONFIG/update.conf" ]]; then
     "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo claude/ui-foundation)" >"$USER_CONFIG/update.conf"
 fi
 [[ -e "$USER_CONFIG/settings.toml" ]] || install -m644 "$ROOT/config/settings.toml" "$USER_CONFIG/settings.toml"
-# The Picom config is user-editable; never replace an existing one on reinstall.
-[[ -e "$USER_CONFIG/picom.conf" ]] || install -m644 "$ROOT/config/picom.conf" "$USER_CONFIG/picom.conf"
+# Compositing is built into mrx-wm; there is no compositor config to install.
 
 # The older Quickshell frontend (adapted from a Hyprland shell) is installed only
 # when MRX's own shell is not available, or when explicitly requested.

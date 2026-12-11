@@ -100,7 +100,8 @@ fi
 pass 'installer scripts do not modify protected SDDM/lock-screen paths'
 if grep -Fq 'install -m644 "$ROOT/session/mrx.desktop" /usr/share/xsessions/mrx.desktop' install.sh; then fail 'installer must not silently overwrite a system-wide session entry'; fi
 if grep -Fq 'rm -f /usr/share/xsessions/mrx.desktop' uninstall.sh; then fail 'uninstaller must not remove a potentially pre-existing system-wide session entry'; fi
-grep -Fq 'picom.conf" ]] || install' install.sh || fail 'reinstall must preserve the existing Picom config'
+! grep -qi 'picom' install.sh session/mrx-session || fail 'the session and installer must not use Picom'
+[[ ! -e config/picom.conf ]] || fail 'Picom config must not ship'
 pass 'installer preserves user configuration and leaves system-wide session registration opt-in'
 bash ./tests/installer-sandbox.sh
 grep -Fq 'bash "$ROOT/install.sh"' tests/installer-sandbox.sh || fail 'installer sandbox must invoke non-executable install.sh through bash'

@@ -9,7 +9,7 @@ mock() {
   printf '#!/bin/sh\n%s\n' "$2" >"$TMP/home/.local/bin/$1"
   chmod +x "$TMP/home/.local/bin/$1"
 }
-for name in mrx-wm mrxctl picom xss-lock notify-send pgrep; do mock "$name" 'exit 0'; done
+for name in mrx-wm mrxctl xss-lock notify-send pgrep; do mock "$name" 'exit 0'; done
 mock mrx-wm-supervisor 'exec sleep 5'
 mock mrx-shell "echo mrx >>'$TMP/started'"
 mock qs "echo quickshell >>'$TMP/started'"

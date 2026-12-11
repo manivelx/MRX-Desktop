@@ -56,7 +56,7 @@ if [[ "$(id -u)" -eq 0 ]]; then chown "$target_user":"$(id -gn "$target_user")" 
     echo "=== X11 topology / compositor ==="
     xrandr --verbose 2>&1 || true
     xprop -root _NET_SUPPORTING_WM_CHECK _NET_WM_CM_S0 2>&1 || true
-    pgrep -af 'picom|compton|mrx-compositor|kwin_x11|xfwm4' || true
+    pgrep -af 'picom|compton|mrx-compositor|kwin_x11|xfwm4' # another compositor here would be a conflict || true
     echo
     echo "=== Qt packages ==="
     pacman -Q 2>/dev/null | grep -E '^(qt6-|libxcb|xcb-util)' || true

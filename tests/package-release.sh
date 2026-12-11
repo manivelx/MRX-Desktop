@@ -41,7 +41,6 @@ HOME="$TMP/install-home" XDG_CONFIG_HOME="$TMP/install-home/.config" XDG_DATA_HO
 [[ -x "$TMP/install-home/.local/bin/mrx-compositor" ]]
 [[ -x "$TMP/install-home/.local/bin/mrx-diagnose" ]]
 [[ -f "$TMP/install-home/.config/mrx/settings.toml" ]]
-[[ -f "$TMP/install-home/.config/mrx/picom.conf" ]]
 [[ -f "$TMP/install-home/.local/share/xsessions/mrx.desktop" ]]
 HOME="$TMP/install-home" XDG_CONFIG_HOME="$TMP/install-home/.config" XDG_DATA_HOME="$TMP/install-home/.local/share" "$RELEASE_ROOT/uninstall.sh"
 [[ ! -e "$TMP/install-home/.local/bin/mrx-wm" ]]

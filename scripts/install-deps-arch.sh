@@ -19,7 +19,7 @@ packages=(
   quickshell qt6-base qt6-declarative qt6-svg qt6-5compat qt6-positioning syntax-highlighting gtk4 libadwaita
   libsoup3 libportal-gtk4 cairo dbus dconf pkgconf
   # Compositing and session utilities
-  libxcomposite libxdamage libxrender picom xss-lock libnotify xdg-utils xdg-user-dirs xdg-desktop-portal
+  libxcomposite libxdamage libxrender xss-lock libnotify xdg-utils xdg-user-dirs xdg-desktop-portal
   xdg-desktop-portal-gtk gammastep
   # Desktop integrations used by the shell
   pipewire pipewire-pulse wireplumber playerctl cava
@@ -40,18 +40,7 @@ packages=(
 printf 'Installing MRX build/runtime dependencies with pacman...\n'
 printf 'NVIDIA drivers, kernel packages, bootloader and existing desktop sessions will NOT be changed.\n'
 
-# Ask only for what is not already satisfied. `pacman -T` honours "provides", so
-# an installed variant (for example a Picom fork) is never offered for replacement.
-# A Picom the user built or installed outside pacman must be left alone: asking
-# pacman for "picom" would install the repository package over it.
-if command -v picom >/dev/null 2>&1; then
-  keep=()
-  for name in "${packages[@]}"; do
-    [[ "$name" == picom ]] || keep+=("$name")
-  done
-  packages=("${keep[@]}")
-  echo "Picom is already on PATH ($(command -v picom)); it will not be installed or replaced."
-fi
+# Ask only for what is not already satisfied. `pacman -T` honours "provides".
 
 status=0
 unsatisfied="$(pacman -T "${packages[@]}")" || status=$?

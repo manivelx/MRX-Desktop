@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Built-in compositor (MRX_COMPOSITOR=mrx) on an isolated Xvfb: windows show, the workspace
-# slide is visible mid-way and ends on the right content, and Picom is not involved.
+# slide is visible mid-way and ends on the right content, and no other compositor is involved.
 # Xvfb/software only: says nothing about NVIDIA 470, vsync or tearing.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"

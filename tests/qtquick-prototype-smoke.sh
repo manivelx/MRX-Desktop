@@ -135,7 +135,7 @@ print_qt_diagnostics() {
     echo "----- end Qt diagnostics -----" >&2
 }
 
-"$wm" >"$wm_log" 2>&1 &
+MRX_COMPOSITOR=off "$wm" >"$wm_log" 2>&1 &
 wm_pid=$!
 
 wm_ready=0

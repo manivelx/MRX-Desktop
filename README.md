@@ -207,7 +207,7 @@ Remove the user-scoped installation with:
 ./uninstall.sh
 ```
 
-`./install.sh` also installs the packages MRX needs on Arch/CachyOS (it never touches drivers, kernels or the bootloader), copies the wallpapers, applies the app and terminal themes and backs up every file it replaces as `*.mrx-backup`. Set `MRX_SKIP_DEPS=1` or `MRX_SKIP_THEMES=1` to skip those steps.
+`./install.sh` also installs the packages MRX needs on Arch/CachyOS (it never touches drivers, kernels or the bootloader), copies the wallpapers, applies the app and terminal themes and keeps one backup of each file it replaces (`*.mrx-backup`; the older copy is replaced on the next run). Set `MRX_SKIP_DEPS=1` or `MRX_SKIP_THEMES=1` to skip those steps.
 
 > [!CAUTION]
 > The installer is still experimental. Its sandbox test uses a temporary home directory; it is not a disposable Arch/CachyOS VM test. Do not use it on your daily driver yet. Keep your current BSPWM session, SDDM theme, Quickshell lock screen and a known recovery path untouched. System-wide session registration is deliberately not automatic.

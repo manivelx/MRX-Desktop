@@ -1925,13 +1925,7 @@ fn main() -> Result<()> {
         AtomEnum::ATOM,
         &atoms,
     )?;
-    conn.change_property8(
-        xproto::PropMode::REPLACE,
-        root,
-        name,
-        utf8,
-        b"MRX Rust Desktop",
-    )?;
+    conn.change_property8(xproto::PropMode::REPLACE, root, name, utf8, b"MRX Desktop")?;
     let check = conn.generate_id()?;
     conn.create_window(
         x11rb::COPY_DEPTH_FROM_PARENT,
@@ -1960,13 +1954,7 @@ fn main() -> Result<()> {
         AtomEnum::WINDOW,
         &[check],
     )?;
-    conn.change_property8(
-        xproto::PropMode::REPLACE,
-        check,
-        name,
-        utf8,
-        b"MRX Rust Desktop",
-    )?;
+    conn.change_property8(xproto::PropMode::REPLACE, check, name, utf8, b"MRX Desktop")?;
     let mut monitors =
         discover_monitors(&conn, root, screen.width_in_pixels, screen.height_in_pixels);
     let primary = monitors

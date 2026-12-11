@@ -233,6 +233,9 @@ struct Tracked {
     glide: Option<(Area, Instant)>,
     /// When it was last hidden; a destroy soon after is a close, not a workspace change.
     hidden_at: Option<Instant>,
+    /// After a resize the old picture stays (stretched) until the client has painted at the new
+    /// size, so a resizing panel never flashes blank.
+    recapture: Option<Instant>,
 }
 
 /// A closed window's last picture, fading out where it was.
@@ -573,10 +576,9 @@ impl Renderer {
     /// True while any open, glide or close animation still has frames to draw.
     fn animating(&self) -> bool {
         !self.ghosts.is_empty()
-            || self
-                .windows
-                .values()
-                .any(|t| t.mapped && (t.appeared.is_some() || t.glide.is_some()))
+            || self.windows.values().any(|t| {
+                t.mapped && (t.appeared.is_some() || t.glide.is_some() || t.recapture.is_some())
+            })
     }
 
     fn add(&mut self, window: Window) -> Result<()> {
@@ -627,6 +629,7 @@ impl Renderer {
                 appeared: None,
                 glide: None,
                 hidden_at: None,
+                recapture: None,
             },
         );
         self.read_opacity(window)?;
@@ -736,6 +739,7 @@ impl Renderer {
             return Ok(());
         };
         tracked.mapped = true;
+        tracked.recapture = None;
         let old = std::mem::replace(&mut tracked.surface, surface);
         self.damaged = self.damaged.union(tracked.area());
         if let Some(old) = old {
@@ -875,10 +879,24 @@ impl Renderer {
                         (tracked.x, tracked.y) = (after.x, after.y);
                         (tracked.width, tracked.height) = (after.width, after.height);
                         if tracked.mapped {
-                            self.damaged = self.damaged.union(before).union(after);
+                            self.damaged = self
+                                .damaged
+                                .union(before)
+                                .union(after)
+                                .union(Self::zone(before))
+                                .union(Self::zone(after));
+                            // A small move of the same size is a drag: follow the pointer
+                            // exactly, with no glide that would lag and leave traces behind.
+                            let dragged = !resized
+                                && (before.x - after.x).abs() < 96
+                                && (before.y - after.y).abs() < 96;
+                            if dragged {
+                                tracked.glide = None;
+                            }
                             // Tiles glide to their new rectangle (a new window opening
                             // makes the others shrink) instead of jumping.
-                            if self.running.is_none()
+                            if !dragged
+                                && self.running.is_none()
                                 && tracked.appeared.is_none()
                                 && Self::animates(tracked, self.screen)
                                 && Self::animates_area(before, self.screen)
@@ -901,8 +919,17 @@ impl Renderer {
                     }
                 }
                 // A move keeps the same pixmap; only a resize needs a new one.
-                if resized && self.windows.get(&e.window).is_some_and(|t| t.mapped) {
-                    self.map(e.window)?;
+                if resized {
+                    if let Some(tracked) = self
+                        .windows
+                        .get_mut(&e.window)
+                        .filter(|t| t.mapped && t.surface.is_some())
+                    {
+                        // Keep the old picture until the client paints at the new size.
+                        tracked.recapture.get_or_insert_with(Instant::now);
+                    } else if self.windows.get(&e.window).is_some_and(|t| t.mapped) {
+                        self.map(e.window)?;
+                    }
                 }
                 self.restack(e.window, e.above_sibling);
             }
@@ -916,6 +943,14 @@ impl Renderer {
             }
             Event::DamageNotify(e) => {
                 self.conn.damage_subtract(e.damage, NONE, NONE)?;
+                if self
+                    .windows
+                    .get(&e.drawable)
+                    .is_some_and(|t| t.mapped && t.recapture.is_some())
+                {
+                    self.windows.get_mut(&e.drawable).unwrap().recapture = None;
+                    self.map(e.drawable)?;
+                }
                 if let Some(tracked) = self.windows.get(&e.drawable) {
                     if tracked.mapped {
                         let area = Area::new(
@@ -1489,6 +1524,21 @@ impl Renderer {
                 self.handle(event)?;
             }
             self.update_redirection()?;
+            let overdue: Vec<Window> = self
+                .windows
+                .iter()
+                .filter(|(_, t)| {
+                    t.recapture
+                        .is_some_and(|at| at.elapsed() > Duration::from_millis(120))
+                })
+                .map(|(w, _)| *w)
+                .collect();
+            for window in overdue {
+                if let Some(t) = self.windows.get_mut(&window) {
+                    t.recapture = None;
+                }
+                self.map(window)?;
+            }
 
             let limit = if self.present {
                 PRESENT_TIMEOUT

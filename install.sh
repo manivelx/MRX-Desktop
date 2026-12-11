@@ -70,7 +70,9 @@ mkdir -p "$USER_BIN" "$USER_CONFIG" "$SESSION_DIR"
 backup_if_different() {
   local source="$1" destination="$2"
   if [[ -e "$destination" ]] && ! cmp -s "$source" "$destination"; then
-    local backup="${destination}.backup.$(date +%Y%m%d-%H%M%S-%N)"
+    # One backup only: the previous one is replaced, so updates do not pile up copies.
+    rm -f "${destination}".backup "${destination}".backup.*
+    local backup="${destination}.backup"
     cp -a "$destination" "$backup"
     echo "Backed up existing file: $backup"
   fi
@@ -127,7 +129,8 @@ fi
 # when MRX's own shell is not available, or when explicitly requested.
 if [[ ! -x "$SHELL_SRC" || "${MRX_INSTALL_QUICKSHELL:-0}" == 1 ]]; then
   if [[ -d "$QS_CONFIG" ]]; then
-    cp -a "$QS_CONFIG" "${QS_CONFIG}.backup.$(date +%Y%m%d-%H%M%S-%N)"
+    rm -rf "${QS_CONFIG}.backup" "${QS_CONFIG}".backup.*
+    cp -a "$QS_CONFIG" "${QS_CONFIG}.backup"
   fi
   mkdir -p "$QS_CONFIG"
   cp -a "$ROOT/shell/." "$QS_CONFIG/"
@@ -148,7 +151,8 @@ fi
 sed -e "s|^Exec=.*|Exec=$EXEC_PATH|" -e "/^TryExec=/d" \
   "$ROOT/session/mrx.desktop" >"$SESSION_ENTRY"
 if [[ -e "$SESSION_DIR/mrx.desktop" ]] && ! cmp -s "$SESSION_ENTRY" "$SESSION_DIR/mrx.desktop"; then
-  cp -a "$SESSION_DIR/mrx.desktop" "$SESSION_DIR/mrx.desktop.backup.$(date +%Y%m%d-%H%M%S-%N)"
+  rm -f "$SESSION_DIR"/mrx.desktop.backup "$SESSION_DIR"/mrx.desktop.backup.*
+  cp -a "$SESSION_DIR/mrx.desktop" "$SESSION_DIR/mrx.desktop.backup"
 fi
 install -m644 "$SESSION_ENTRY" "$SESSION_DIR/mrx.desktop"
 

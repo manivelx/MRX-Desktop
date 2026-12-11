@@ -49,6 +49,8 @@ cmd_check() {
 }
 
 backup_binaries() {
+  # One backup only: the previous one is deleted before the new one is made.
+  rm -rf "$BACKUPS"
   local dir="$BACKUPS/$(date +%Y%m%d-%H%M%S)-$(git_ rev-parse --short HEAD)"
   mkdir -p "$dir"
   for f in "${FILES[@]}"; do [[ -e "$BIN/$f" ]] && cp -a "$BIN/$f" "$dir/"; done

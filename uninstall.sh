@@ -8,7 +8,8 @@ restore_latest_backup() {
   local destination="$1"
   local backups=()
   shopt -s nullglob
-  backups=( "${destination}.backup."* )
+  backups=( "${destination}.backup" "${destination}.backup."* )
+  backups=( $(printf '%s\n' "${backups[@]}" | while read -r b; do [[ -e "$b" ]] && echo "$b"; done) )
   shopt -u nullglob
   if (("${#backups[@]}" == 0)); then
     return 0

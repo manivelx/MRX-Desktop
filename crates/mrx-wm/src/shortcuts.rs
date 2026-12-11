@@ -8,10 +8,10 @@ use std::{
 };
 use tracing::warn;
 
-// Alacritty is the default terminal.
+// Kitty is the default terminal.
 const TERMINALS: [&str; 7] = [
-    "alacritty",
     "kitty",
+    "alacritty",
     "wezterm",
     "konsole",
     "gnome-terminal",
@@ -118,8 +118,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn alacritty_is_the_first_default_terminal() {
-        assert_eq!(TERMINALS[0], "alacritty");
+    fn kitty_is_the_first_default_terminal() {
+        assert_eq!(TERMINALS[0], "kitty");
     }
 
     #[test]

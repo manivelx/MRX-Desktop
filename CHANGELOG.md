@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased (UI polish)
+- Bluetooth headset play/pause: every keycode that produces a media keysym is now bound (headsets send KEY_PLAYCD, a different key from the laptop media key).
+- Space plays/pauses the music while the pointer is over the open edge rail.
+- Right-rail now-playing card uses the same crisp rounded masks as the control centre.
+- Kitty is the default terminal (translucent); the SDDM session is named "MRX Desktop".
+- Installer, updater and terminal setup keep a single backup and replace the older one.
+- Compositor: Super+drag follows the pointer without lag or traces; resizing panels (edge rail) keep the old picture until repainted instead of flashing.
 - Dwindle is now a real split tree like Hyprland: a new window halves the focused tile, closing gives the space to the sibling, Super+right-drag moves only the nearest edge(s), Super+left-drag swaps tiles.
 - Control centre: the first open used 550 px instead of 562, so the usage cells ran into the bottom row.
 - `mrx-media` sends explicit Play/Pause, ignores the headset's BlueZ proxy player when a real player exists, drops a repeated play-pause within 350 ms and logs to `~/.cache/mrx/media.log`.

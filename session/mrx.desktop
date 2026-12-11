@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=MRX Rust Desktop (X11)
+Name=MRX Desktop
 Comment=MRX window manager and shell on X11
 Exec=mrx-session
 TryExec=mrx-session

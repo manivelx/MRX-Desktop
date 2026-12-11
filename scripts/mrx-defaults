@@ -21,6 +21,6 @@ desktop_exists firefox.desktop && have xdg-settings && xdg-settings set default-
 set_default org.kde.kdeconnect.handler.desktop x-scheme-handler/kdeconnect
 set_default org.kde.kdeconnect.app.desktop application/x-kdeconnect 2>/dev/null || true
 set_default code.desktop text/x-java text/x-go
-# The terminal MRX opens is alacritty (Super+T); keep xdg's "x-terminal-emulator" users in line.
+# The terminal MRX opens is kitty (Super+T); keep xdg's "x-terminal-emulator" users in line.
 desktop_exists Alacritty.desktop && have xdg-mime && xdg-mime default Alacritty.desktop x-scheme-handler/terminal 2>/dev/null || true
 exit 0

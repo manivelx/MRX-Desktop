@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the MRX terminal look (kitty, starship, fastfetch, fish) with the
 # MRX logo. Without --apply it only prints what it would do.
-# Existing files are copied to <name>.mrx-backup-<time> before being replaced.
+# Existing files are copied to <name>.mrx-backup (one copy; the older one is replaced) before being replaced.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/config/terminal"
@@ -13,7 +13,7 @@ install_file() {  # source destination
   local from="$1" to="$2"
   if [[ $apply -eq 0 ]]; then echo "would install $to"; return; fi
   mkdir -p "$(dirname "$to")"
-  if [[ -e "$to" ]]; then cp -a "$to" "$to.mrx-backup-$stamp"; echo "backup  $to.mrx-backup-$stamp"; fi
+  if [[ -e "$to" ]]; then rm -f "$to".mrx-backup-*; cp -a "$to" "$to.mrx-backup"; echo "backup  $to.mrx-backup"; fi
   cp "$from" "$to"; echo "wrote   $to"
 }
 

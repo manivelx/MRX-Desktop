@@ -570,6 +570,22 @@ public:
                 QTimer::singleShot(600, this, [this] { scan(QStringLiteral("bluetooth")); });
                 return;
             }
+            // A stale pairing key (br-connection-key-missing: the device was reset or paired
+            // with another computer): forget it so it can be paired again. The device has to
+            // be in pairing mode for that.
+            if (out.contains(QLatin1String("key-missing"))) {
+                capture(QStringLiteral("sh"), {QStringLiteral("-c"),
+                        QStringLiteral("bluetoothctl remove \"$1\"; bluetoothctl --timeout 10 scan on >/dev/null; "
+                                       "bluetoothctl --timeout 20 pair \"$1\"; bluetoothctl trust \"$1\"; "
+                                       "bluetoothctl --timeout 15 connect \"$1\""),
+                        QStringLiteral("sh"), address}, [this, name](const QString &result) {
+                    setConnection(QStringLiteral("bluetooth"), name,
+                                  result.contains(QLatin1String("Connection successful"))
+                                      ? QStringLiteral("connected") : QStringLiteral("failed"));
+                    QTimer::singleShot(600, this, [this] { scan(QStringLiteral("bluetooth")); });
+                });
+                return;
+            }
             // Not paired yet: pair, trust, then connect.
             capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("20"),
                     QStringLiteral("pair"), address}, [this, address, name](const QString &) {

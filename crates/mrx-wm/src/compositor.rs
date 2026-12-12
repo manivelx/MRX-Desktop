@@ -164,14 +164,30 @@ impl Running {
     }
 }
 
+#[derive(Clone)]
 pub struct Handle {
-    tx: mpsc::Sender<Slide>,
-    waker: wait::Waker,
+    tx: mpsc::Sender<Command>,
+    waker: std::sync::Arc<wait::Waker>,
 }
+
+enum Command {
+    Slide(Slide),
+    Flash,
+}
+
+/// The screenshot flash: a white veil that fades out.
+const FLASH_TIME: Duration = Duration::from_millis(280);
 
 impl Handle {
     pub fn slide(&self, slide: Slide) {
-        if self.tx.send(slide).is_ok() {
+        if self.tx.send(Command::Slide(slide)).is_ok() {
+            self.waker.wake();
+        }
+    }
+
+    /// Flash the screen once (after a screenshot has been taken, so it is not in the picture).
+    pub fn flash(&self) {
+        if self.tx.send(Command::Flash).is_ok() {
             self.waker.wake();
         }
     }
@@ -216,7 +232,10 @@ pub fn start(effects: Effects, on_failure: impl FnOnce() + Send + 'static) -> Re
     ready_rx
         .recv_timeout(Duration::from_secs(3))
         .context("compositor did not start in time")??;
-    Ok(Handle { tx, waker })
+    Ok(Handle {
+        tx,
+        waker: std::sync::Arc::new(waker),
+    })
 }
 
 /// A window's contents as the server last had them.
@@ -292,6 +311,7 @@ struct Renderer {
     ghosts: Vec<Ghost>,
     damaged: Area,
     running: Option<Running>,
+    flash: Option<Instant>,
     present: bool,
     present_serial: u32,
     /// Set while a presented frame has not been shown yet.
@@ -483,6 +503,7 @@ impl Renderer {
             ghosts: Vec::new(),
             damaged: screen_area,
             running: None,
+            flash: None,
             present,
             present_serial: 0,
             waiting_since: None,
@@ -629,6 +650,7 @@ impl Renderer {
     /// True while any open, glide or close animation still has frames to draw.
     fn animating(&self) -> bool {
         !self.ghosts.is_empty()
+            || self.flash.is_some()
             || self.windows.values().any(|t| {
                 t.mapped && (t.appeared.is_some() || t.glide.is_some() || t.recapture.is_some())
             })
@@ -1773,6 +1795,12 @@ impl Renderer {
             }
         }
         self.ghosts = keep;
+        if let Some(at) = self.flash {
+            dirty = screen;
+            if at.elapsed() >= FLASH_TIME {
+                self.flash = None;
+            }
+        }
         self.damaged = self.damaged.union(dirty.intersect(screen));
     }
 
@@ -1916,6 +1944,37 @@ impl Renderer {
             still(true)?;
         }
 
+        if let Some(at) = self.flash {
+            let p = (at.elapsed().as_secs_f64() / FLASH_TIME.as_secs_f64()).min(1.0);
+            let veil = 0.6 * (1.0 - p) * (1.0 - p);
+            let ink = self.conn.generate_id()?;
+            self.conn.render_create_solid_fill(
+                ink,
+                render::Color {
+                    red: (veil * 65535.0) as u16,
+                    green: (veil * 65535.0) as u16,
+                    blue: (veil * 65535.0) as u16,
+                    alpha: (veil * 65535.0) as u16,
+                },
+            )?;
+            self.clip(region)?;
+            self.conn.render_composite(
+                PictOp::OVER,
+                ink,
+                NONE,
+                self.back_picture,
+                0,
+                0,
+                0,
+                0,
+                region.x as i16,
+                region.y as i16,
+                region.width as u16,
+                region.height as u16,
+            )?;
+            self.conn.render_free_picture(ink)?;
+        }
+
         if self.present {
             self.present_serial = self.present_serial.wrapping_add(1);
             let update = self.conn.generate_id()?;
@@ -1962,7 +2021,7 @@ impl Renderer {
         Ok(())
     }
 
-    fn run(&mut self, commands: &mpsc::Receiver<Slide>, wakeup: &wait::Wakeup) -> Result<()> {
+    fn run(&mut self, commands: &mpsc::Receiver<Command>, wakeup: &wait::Wakeup) -> Result<()> {
         let fds = [self.conn.stream().as_raw_fd(), wakeup.fd()];
         while !self.stopped {
             // Read events first, then commands: the WM queues a slide before it
@@ -1974,7 +2033,11 @@ impl Renderer {
             wakeup.drain();
             loop {
                 match commands.try_recv() {
-                    Ok(slide) => self.begin(slide),
+                    Ok(Command::Slide(slide)) => self.begin(slide),
+                    Ok(Command::Flash) => {
+                        self.flash = Some(Instant::now());
+                        self.damaged = self.screen;
+                    }
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
                 }

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (UI polish)
+- Screenshots: Print saves the full screen, Super+Shift+S selects a region (maim + slop, saved to ~/Pictures/Screenshots and copied); the compositor flashes the screen after the picture is taken.
 - Built-in compositor now draws antialiased rounded corners, soft shadows and blur behind translucent windows (`compositor.corner_radius`, `compositor.shadows`, `compositor.blur`). Picom is removed from the session, installer, dependencies, tests and docs.
 - Session environment: GTK dark theme, X11 backends and cursor size are exported and handed to D-Bus/systemd-started apps. `mrx-themes` also writes GTK settings and applies Spicetify when Spotify's folder is writable (otherwise it prints the one sudo line).
 - Bluetooth headset play/pause: every keycode that produces a media keysym is now bound (headsets send KEY_PLAYCD, a different key from the laptop media key).

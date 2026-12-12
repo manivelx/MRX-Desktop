@@ -3688,7 +3688,14 @@ fn main() -> Result<()> {
                             KeyAction::Shell(name) => request_shell(&state, name),
                             KeyAction::Run(program) => shortcuts::run(program),
                             KeyAction::RunArgs(program, args) => shortcuts::run_args(program, args),
-                            KeyAction::Screenshot { region } => shortcuts::screenshot(region),
+                            KeyAction::Screenshot { region } => {
+                                let flash = state.lock().unwrap().compositor.clone();
+                                shortcuts::screenshot(region, move || {
+                                    if let Some(handle) = flash {
+                                        handle.flash();
+                                    }
+                                });
+                            }
                             KeyAction::Lock => {
                                 last_lock_start = Instant::now();
                                 lock_screen(&mut locker)

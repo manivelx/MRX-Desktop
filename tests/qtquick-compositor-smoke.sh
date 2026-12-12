@@ -73,7 +73,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$wm" >"$wm_log" 2>&1 &
+MRX_COMPOSITOR=off "$wm" >"$wm_log" 2>&1 &
 wm_pid=$!
 ready=0
 for _ in $(seq 1 100); do

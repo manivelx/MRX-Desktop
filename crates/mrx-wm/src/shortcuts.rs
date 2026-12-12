@@ -78,7 +78,7 @@ fn screenshot_dir() -> Option<PathBuf> {
 }
 
 /// Saves a PNG with `maim` and copies it with `xclip` when that is installed.
-pub fn screenshot(region: bool) {
+pub fn screenshot(region: bool, done: impl FnOnce() + Send + 'static) {
     let Some(dir) = screenshot_dir() else {
         warn!("screenshot skipped: HOME is unset");
         return;
@@ -99,6 +99,7 @@ pub fn screenshot(region: bool) {
         }
         match maim.arg(&file).status() {
             Ok(status) if status.success() => {
+                done();
                 let copy = Command::new("xclip")
                     .args(["-selection", "clipboard", "-t", "image/png", "-i"])
                     .arg(&file)

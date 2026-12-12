@@ -61,7 +61,7 @@ impl Default for CompositorSettings {
         Self {
             backend: "mrx".into(),
             shadows: true,
-            blur: true,
+            blur: false,
             corner_radius: 10,
         }
     }

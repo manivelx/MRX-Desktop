@@ -2,6 +2,7 @@
 
 ## Unreleased (UI polish)
 
+- Blur behind glass windows is off by default until it is proven flicker-free on slow GPUs (Settings > Appearance turns it on).
 - Settings > Appearance: window shadows, blur behind glass windows and corner radius (0 = square) switch on and off live, no relogin.
 - Settings > Displays: refresh rate chips, brightness (backlight, or software dimming on desktop monitors) and night-light intensity (xrandr, no extra package; `scripts/mrx-display`).
 - Pointer focus: crossings right after windows re-tile are ignored, and nothing takes focus from the pointer while a shell popup is open (the control-centre buttons no longer close the popup they open).

@@ -193,7 +193,7 @@ Item {
                 x: 14
                 y: 10
                 width: parent.width - 56
-                text: noteRow.modelData.text
+                text: noteRow.isShot ? "" : (noteRow.modelData.text || "")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: DsTheme.ink

@@ -185,6 +185,21 @@ public:
         const bool ok = !path.isEmpty() && QFile::remove(path);
         return ok;
     }
+    // Opens a screenshot in an image viewer that is installed. xdg-open alone asks "which
+    // application?" when no default is set, so it is only the last resort.
+    Q_INVOKABLE void openScreenshot(const QString &url) {
+        const QString path = QUrl(url).toLocalFile();
+        if (path.isEmpty() || !QFileInfo::exists(path))
+            return;
+        for (const char *viewer : {"imv", "feh", "nsxiv", "sxiv", "eog", "loupe", "gwenview", "ristretto", "gpicview", "mirage"}) {
+            const QString found = QStandardPaths::findExecutable(QString::fromLatin1(viewer));
+            if (found.isEmpty())
+                continue;
+            QProcess::startDetached(found, {path});
+            return;
+        }
+        QProcess::startDetached(QStringLiteral("xdg-open"), {path});
+    }
     Q_INVOKABLE void copyScreenshot(const QString &url) {
         const QString path = shotPath(url);
         if (path.isEmpty())

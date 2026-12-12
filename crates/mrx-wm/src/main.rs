@@ -1519,11 +1519,11 @@ fn pointer_focus_target(state: &State, requested: u32) -> Option<u32> {
     let target = modal_focus_target(state, requested);
     let window = state.clients.get(&target)?;
     // A shell popup (control centre, calendar...) closes when it loses focus, so ordinary
-    // windows never take focus away from one while it is open.
+    // windows never take focus from the pointer while one is on screen.
     let popup_open = state
         .clients
         .values()
-        .any(|w| w.focused && w.above && w.title.starts_with("MRX ") && w.title.contains("Popup"));
+        .any(|w| w.above && w.title.starts_with("MRX ") && w.title.contains("Popup"));
     if popup_open && !window.above {
         return None;
     }

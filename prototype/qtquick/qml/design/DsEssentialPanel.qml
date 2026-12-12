@@ -20,6 +20,11 @@ Item {
     property int tab: 0        // 0 space (notes and screenshots together), 1 apps, 3 ai
     property int appsTab: 0    // 0 yours, 1 build, 2 presets
     property int expandedId: 0
+    // The mouse back button (and Escape) leaves the screenshot viewer.
+    TapHandler {
+        acceptedButtons: Qt.BackButton
+        onTapped: { root.viewing = ""; root.confirmDelete = false }
+    }
     property string viewing: ""       // url of the screenshot open in the viewer
     property bool confirmDelete: false
 
@@ -257,7 +262,7 @@ Item {
             spacing: 8
             DsChip { width: 64; height: 28; label: "BACK"; onClicked: { root.viewing = ""; root.confirmDelete = false } }
             DsChip { width: 64; height: 28; label: "COPY"; onClicked: if (root.tools) root.tools.copyScreenshot(root.viewing) }
-            DsChip { width: 64; height: 28; label: "OPEN"; onClicked: Qt.openUrlExternally(root.viewing) }
+            DsChip { width: 64; height: 28; label: "OPEN"; onClicked: if (root.tools) root.tools.openScreenshot(root.viewing) }
             DsChip {
                 width: 84; height: 28
                 label: root.confirmDelete ? "SURE?" : "DELETE"

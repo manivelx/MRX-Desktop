@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased (UI polish)
+
+- Settings > Appearance: window shadows, blur behind glass windows and corner radius (0 = square) switch on and off live, no relogin.
+- Settings > Displays: refresh rate chips, brightness (backlight, or software dimming on desktop monitors) and night-light intensity (xrandr, no extra package; `scripts/mrx-display`).
+- Pointer focus: crossings right after windows re-tile are ignored, and nothing takes focus from the pointer while a shell popup is open (the control-centre buttons no longer close the popup they open).
+- Space play/pause on the right rail now arms when the rail widens under a still pointer.
+- Compositor: the blurred backdrop of a resting glass window (kitty) is cached until something behind it changes, so a blinking cursor no longer redoes the blur and repaints neighbouring windows each time.
+- kitty and GTK text cursors are steady by default (a blink repainted the whole glass window every half second).
+- Essential: mouse back button leaves the screenshot viewer; OPEN uses an installed image viewer instead of an application chooser.
+- Control centre icons are drawn at 4x and the settings icon is a real gear.
 - Compositor: MRX shell windows (bar, dock, rail, wallpaper, lock) no longer get a blur box, shadow or corner mask; the lock screen no longer blinks on unlock (shell windows are never handed back to the X server); new windows stay hidden until they have painted (no black flash); shadows are stronger and no longer rebuilt every animation frame; a resizing shell panel no longer shows a stretched sliver.
 - Switching workspace now always focuses a window (under the pointer, else the most recent), so no click is needed. An old settings file that still has `focus_follows_pointer = false` is switched to true once by the installer.
 - Side panels close faster; the wallpaper picker cards are drawn through a padded, smoothed layer so their tilted edges are no longer stair-stepped.

@@ -20,10 +20,15 @@ Item {
         id: canvas
         anchors.fill: parent
         renderTarget: Canvas.Image
+        // Drawn at 4x and scaled down, so edges stay crisp on any screen scale.
+        readonly property int density: 4
+        canvasSize: Qt.size(Math.max(1, Math.ceil(root.size)) * density, Math.max(1, Math.ceil(root.size)) * density)
+        smooth: true
+        antialiasing: true
         onPaint: {
             const ctx = getContext("2d")
             ctx.reset()
-            const s = width / 24
+            const s = canvasSize.width / 24
             ctx.scale(s, s)
             ctx.strokeStyle = root.color
             ctx.fillStyle = root.color
@@ -80,13 +85,17 @@ Item {
             case "cup":
                 line([5, 9, 5, 15, 8, 19, 15, 19, 18, 15, 18, 9, 5, 9]); arc(18.5, 12, 2.6, -1.4, 1.4)
                 line([8, 3, 8, 6]); line([12, 3, 12, 6]); break
-            case "gear":
-                arc(12, 12, 3, 0, Math.PI * 2)
+            case "gear": {
+                const pts = []
                 for (let i = 0; i < 8; ++i) {
                     const a = i * Math.PI / 4
-                    line([12 + Math.cos(a) * 6.2, 12 + Math.sin(a) * 6.2, 12 + Math.cos(a) * 9, 12 + Math.sin(a) * 9])
+                    for (const [r, d] of [[6.9, -0.42], [9.3, -0.25], [9.3, 0.25], [6.9, 0.42]])
+                        pts.push(12 + Math.cos(a + d) * r, 12 + Math.sin(a + d) * r)
                 }
-                arc(12, 12, 6.2, 0, Math.PI * 2); break
+                pts.push(pts[0], pts[1])
+                line(pts)
+                arc(12, 12, 3, 0, Math.PI * 2); break
+            }
             case "refresh":
                 arc(12, 12, 7.5, 0.6, 5.5); line([18.5, 4.5, 18.5, 9, 14, 9]); break
             case "keyboard":

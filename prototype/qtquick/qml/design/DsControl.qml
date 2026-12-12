@@ -157,7 +157,7 @@ Item {
         height: 30
         radius: 15
         color: on ? DsTheme.ink : area.containsMouse ? DsTheme.surface3 : DsTheme.surface2
-        DsIcon { anchors.centerIn: parent; size: 13; name: button.icon; color: button.on ? DsTheme.surface : DsTheme.ink }
+        DsIcon { anchors.centerIn: parent; size: 15; name: button.icon; color: button.on ? DsTheme.surface : DsTheme.ink }
         MouseArea {
             id: area
             anchors.fill: parent

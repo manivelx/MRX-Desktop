@@ -28,6 +28,7 @@
 #include <QOpenGLFunctions>
 #include <QSurfaceFormat>
 #include <QPointer>
+#include <QDateTime>
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QDebug>
@@ -661,6 +662,10 @@ public:
             if (popup_->isActive()) {
                 popupWasActive_ = true;
             } else if (popupWasActive_ && popup_->isVisible()) {
+                // Moving or resizing the popup for another page can drop focus for a moment;
+                // that is not the user leaving it.
+                if (QDateTime::currentMSecsSinceEpoch() < focusGraceUntil_)
+                    return;
                 popupWasActive_ = false;
                 popup_->dismiss("focus-out");
             }
@@ -895,7 +900,9 @@ private:
         if (const QScreen *screen = panel->screen())
             fitted = size.boundedTo(screen->geometry().size() - QSize(40, 120)).expandedTo(QSize(1040, 640).boundedTo(size));
         popup_->resize(fitted);
-        popup_->setTransientParent(panel);
+        if (popup_->transientParent() != panel)
+            popup_->setTransientParent(panel); // re-parenting a shown window remaps it
+        focusGraceUntil_ = QDateTime::currentMSecsSinceEpoch() + 500;
         // Pages open under their centred button; System Center sits at the right.
         const int offset = page != QStringLiteral("system")
                                ? (panel->width() - popup_->width()) / 2
@@ -947,8 +954,13 @@ private:
             }
         } else {
             popup_->setOutsideDismissEnabled(false);
-            if (!hover)
+            if (!hover) {
                 popup_->requestActivate(); // a hover card must not steal focus
+                QTimer::singleShot(200, popup_, [this] {
+                    if (popup_->isVisible() && !popup_->isActive())
+                        popup_->requestActivate();
+                });
+            }
             startOutsideWatch();
         }
         if (popup_->rootObject())
@@ -1002,6 +1014,7 @@ private:
     bool warmed_ = false;
     QTimer *outsideTimer_ = nullptr;
     bool outsidePressed_ = false;
+    qint64 focusGraceUntil_ = 0;
     PopupView *popup_ = nullptr;
     QByteArray mode_;
     X11SurfaceAdapter *x11_ = nullptr;

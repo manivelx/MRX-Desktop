@@ -273,6 +273,7 @@ import json,sys
 with open(sys.argv[1],encoding='utf-8') as f: data=json.load(f)
 assert data['settings']['window']['focus_follows_pointer'] is True, data['settings']['window']
 PY
+sleep 0.4 # pointer crossings right after a re-tile are ignored (see layout_age_ms)
 "$RUNTIME/x11-pointer-warp" outside
 "$RUNTIME/x11-pointer-warp" "$STARTUP_ABOVE" center
 POINTER_FOCUS_ABOVE=0

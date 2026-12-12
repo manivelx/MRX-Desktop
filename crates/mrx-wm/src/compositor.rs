@@ -9,6 +9,7 @@
 use crate::wait;
 use anyhow::{bail, Context, Result};
 use std::{
+    cell::RefCell,
     collections::{HashMap, HashSet},
     os::fd::AsRawFd,
     sync::mpsc,
@@ -338,6 +339,12 @@ struct Renderer {
     stopped: bool,
     effects: Effects,
     paint_region: Area,
+    /// Blurred backdrops of resting glass windows by window pixmap: (picture, pixmap, area).
+    /// They stay valid until something behind the window changes, so a blinking cursor in
+    /// a glass terminal does not redo the blur (and repaint everything near it) every time.
+    blur_cache: RefCell<HashMap<u32, (u32, u32, Area)>>,
+    /// Damage that did not come from a glass window painting itself.
+    backdrop_dirty: Area,
     a8_format: u32,
     scanline_pad: u32,
     /// Corner masks by (radius, corner) and shadows by (width, height): picture and pixmap.
@@ -534,6 +541,8 @@ impl Renderer {
                 blur: effects.blur,
             },
             paint_region: Area::default(),
+            blur_cache: RefCell::new(HashMap::new()),
+            backdrop_dirty: Area::default(),
             a8_format,
             scanline_pad,
             corners: HashMap::new(),
@@ -1249,6 +1258,36 @@ impl Renderer {
             && t.area().intersect(self.screen) != self.screen
     }
 
+    /// Forget blurred backdrops that something behind them has changed, or that are no longer
+    /// needed.
+    fn expire_blur_cache(&mut self) {
+        let volatile = self.running.is_some() || self.animating() || !self.ghosts.is_empty();
+        let dirty = if volatile {
+            self.screen
+        } else {
+            self.backdrop_dirty
+        };
+        self.backdrop_dirty = Area::default();
+        let live: HashSet<u32> = self
+            .windows
+            .values()
+            .filter(|t| self.needs_blur(t))
+            .filter_map(|t| t.surface.as_ref().map(|s| s.pixmap))
+            .collect();
+        let mut cache = self.blur_cache.borrow_mut();
+        let dead: Vec<u32> = cache
+            .iter()
+            .filter(|(key, entry)| !live.contains(key) || !entry.2.intersect(dirty).is_empty())
+            .map(|(key, _)| *key)
+            .collect();
+        for key in dead {
+            if let Some((picture, pixmap, _)) = cache.remove(&key) {
+                let _ = self.conn.render_free_picture(picture);
+                let _ = self.conn.free_pixmap(pixmap);
+            }
+        }
+    }
+
     fn needs_blur(&self, t: &Tracked) -> bool {
         self.effects.blur && t.mapped && self.managed(t) && (t.alpha || t.opacity != u32::MAX)
     }
@@ -1289,7 +1328,7 @@ impl Renderer {
             // At rest: the plain, exact copy, with antialiased corners.
             let area = tracked.area();
             if managed && self.needs_blur(tracked) {
-                self.blur_behind(area, 1.0)?;
+                self.blur_behind(area, 1.0, Some(surface.pixmap))?;
             }
             if managed && self.effects.radius > 0 && tracked.opacity == u32::MAX {
                 return self.draw_rounded(surface, tracked.alpha, area);
@@ -1303,7 +1342,7 @@ impl Renderer {
                 pose.width.round() as i32,
                 pose.height.round() as i32,
             );
-            self.blur_behind(bounds, pose.fade)?;
+            self.blur_behind(bounds, pose.fade, None)?;
         }
         let r = self
             .effects
@@ -1570,10 +1609,21 @@ impl Renderer {
 
     /// Frosted glass: what is already drawn behind a translucent window, shrunk, blurred and
     /// enlarged back under the window's rounded shape.
-    fn blur_behind(&self, area: Area, fade: f64) -> Result<()> {
+    fn blur_behind(&self, area: Area, fade: f64, key: Option<u32>) -> Result<()> {
         let a = area.intersect(self.screen);
         if a.width < 16 || a.height < 16 {
             return Ok(());
+        }
+        if let Some(key) = key {
+            let cached = self
+                .blur_cache
+                .borrow()
+                .get(&key)
+                .filter(|entry| entry.2 == a)
+                .map(|entry| entry.0);
+            if let Some(one) = cached {
+                return self.finish_blur(one, a, fade);
+            }
         }
         let (half_w, half_h) = ((a.width + 1) / 2, (a.height + 1) / 2);
         let (qw, qh) = ((a.width + 3) / 4, (a.height + 3) / 4);
@@ -1682,7 +1732,39 @@ impl Renderer {
                 qh as u16,
             )?;
         }
-        // Back up to full size, in the window's rounded shape. After six passes the result is in `one`.
+        self.finish_blur(one, a, fade)?;
+        for (picture, pixmap) in [(half, half_pix), (two, two_pix)] {
+            self.conn.render_free_picture(picture)?;
+            self.conn.free_pixmap(pixmap)?;
+        }
+        if let Some(key) = key {
+            if let Some((old, old_pix, _)) =
+                self.blur_cache.borrow_mut().insert(key, (one, one_pix, a))
+            {
+                self.conn.render_free_picture(old)?;
+                self.conn.free_pixmap(old_pix)?;
+            }
+        } else {
+            self.conn.render_free_picture(one)?;
+            self.conn.free_pixmap(one_pix)?;
+        }
+        Ok(())
+    }
+
+    /// Back up to full size, in the window's rounded shape. `one` is the blurred quarter-size
+    /// picture.
+    fn finish_blur(&self, one: u32, a: Area, fade: f64) -> Result<()> {
+        let scale = |matrix: i32| render::Transform {
+            matrix11: matrix,
+            matrix12: 0,
+            matrix13: 0,
+            matrix21: 0,
+            matrix22: matrix,
+            matrix23: 0,
+            matrix31: 0,
+            matrix32: 0,
+            matrix33: 65536,
+        };
         self.conn.render_set_picture_filter(one, b"bilinear", &[])?;
         self.conn
             .render_set_picture_transform(one, scale(65536 / 4))?;
@@ -1714,10 +1796,6 @@ impl Renderer {
                 a.height as u16,
             )?;
             self.conn.render_free_picture(veil)?;
-        }
-        for (picture, pixmap) in [(half, half_pix), (one, one_pix), (two, two_pix)] {
-            self.conn.render_free_picture(picture)?;
-            self.conn.free_pixmap(pixmap)?;
         }
         Ok(())
     }
@@ -2051,13 +2129,20 @@ impl Renderer {
         if region.is_empty() {
             return Ok(());
         }
+        self.expire_blur_cache();
         // A blurred window reads what is behind it, so it is repainted whole, never in part
         // (a partial repaint would blur its own previous picture).
         for _ in 0..2 {
             for window in &self.order {
                 if let Some(t) = self.windows.get(window) {
                     let covered = t.area().union(Self::bounds(Self::pose(t)));
-                    if self.needs_blur(t) && !covered.intersect(region).is_empty() {
+                    let cached = t.surface.as_ref().is_some_and(|s| {
+                        self.blur_cache
+                            .borrow()
+                            .get(&s.pixmap)
+                            .is_some_and(|entry| entry.2 == t.area().intersect(self.screen))
+                    });
+                    if self.needs_blur(t) && !cached && !covered.intersect(region).is_empty() {
                         region = region.union(covered.intersect(self.screen));
                     }
                 }
@@ -2266,9 +2351,16 @@ impl Renderer {
             wakeup.drain();
             loop {
                 match commands.try_recv() {
-                    Ok(Command::Slide(slide)) => self.begin(slide),
-                    Ok(Command::Effects(effects)) => self.set_effects(effects),
+                    Ok(Command::Slide(slide)) => {
+                        self.backdrop_dirty = self.screen;
+                        self.begin(slide)
+                    }
+                    Ok(Command::Effects(effects)) => {
+                        self.backdrop_dirty = self.screen;
+                        self.set_effects(effects)
+                    }
                     Ok(Command::Flash) => {
+                        self.backdrop_dirty = self.screen;
                         self.flash = Some(Instant::now());
                         self.damaged = self.screen;
                     }
@@ -2278,7 +2370,31 @@ impl Renderer {
             }
             let idle = events.is_empty();
             for event in events {
+                // Damage from a glass window painting itself does not change its backdrop.
+                let own = match &event {
+                    Event::DamageNotify(e) => self
+                        .windows
+                        .get(&e.drawable)
+                        .is_some_and(|t| self.needs_blur(t)),
+                    _ => false,
+                };
+                let origin = match &event {
+                    Event::DamageNotify(e) => Some(e.drawable),
+                    _ => None,
+                };
+                let saved = std::mem::take(&mut self.damaged);
                 self.handle(event)?;
+                let new = self.damaged;
+                self.damaged = saved.union(new);
+                let overlaps_glass = own
+                    && self.windows.iter().any(|(w, t)| {
+                        Some(*w) != origin
+                            && self.needs_blur(t)
+                            && !t.area().intersect(new).is_empty()
+                    });
+                if !own || overlaps_glass {
+                    self.backdrop_dirty = self.backdrop_dirty.union(new);
+                }
             }
             self.update_redirection()?;
             let overdue: Vec<Window> = self
@@ -2299,6 +2415,9 @@ impl Renderer {
                 })
                 .map(|(w, _)| *w)
                 .collect();
+            if !late.is_empty() || !overdue.is_empty() {
+                self.backdrop_dirty = self.screen;
+            }
             for window in late {
                 if let Some(t) = self.windows.get_mut(&window) {
                     t.unpainted = None;

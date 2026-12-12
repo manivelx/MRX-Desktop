@@ -123,6 +123,15 @@ if [[ ! -e "$USER_CONFIG/update.conf" ]]; then
 fi
 [[ -e "$USER_CONFIG/settings.toml" ]] || install -m644 "$ROOT/config/settings.toml" "$USER_CONFIG/settings.toml"
 # Compositing is built into mrx-wm; there is no compositor config to install.
+# Settings migration, once: the first MRX release shipped focus-follows-pointer off. Hovering a
+# window focuses it now, so an old file that still says false is switched on (one backup kept).
+if [[ ! -e "$USER_CONFIG/.migrated-focus-follows" ]]; then
+  if grep -qE '^focus_follows_pointer *= *false' "$USER_CONFIG/settings.toml" 2>/dev/null; then
+    cp -p "$USER_CONFIG/settings.toml" "$USER_CONFIG/settings.toml.backup"
+    sed -i -E 's/^focus_follows_pointer *= *false/focus_follows_pointer = true/' "$USER_CONFIG/settings.toml"
+  fi
+  : > "$USER_CONFIG/.migrated-focus-follows"
+fi
 
 # The older Quickshell frontend (adapted from a Hyprland shell) is installed only
 # when MRX's own shell is not available, or when explicitly requested.

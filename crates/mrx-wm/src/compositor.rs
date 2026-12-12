@@ -43,9 +43,9 @@ pub struct Effects {
 }
 
 /// How far a shadow reaches, and how far it drops.
-const SHADOW_SPREAD: i32 = 28;
-const SHADOW_DROP: i32 = 8;
-const SHADOW_ALPHA: f64 = 0.5;
+const SHADOW_SPREAD: i32 = 32;
+const SHADOW_DROP: i32 = 10;
+const SHADOW_ALPHA: f64 = 0.8;
 /// Shadows and the blur are built at this fraction of the real size: they are soft anyway.
 const FX_SCALE: i32 = 4;
 
@@ -257,6 +257,9 @@ struct Tracked {
     /// The shell's reusable popup (control centre, launcher, ...): it opens and closes with
     /// the compositor's slide instead of animating itself.
     popup: bool,
+    /// Any MRX shell window (bar, dock, rail, wallpaper, lock...): it draws its own look, so no
+    /// shadow, blur or corner mask is added.
+    shell: bool,
     input_only: bool,
     format: u32,
     alpha: bool,
@@ -272,6 +275,10 @@ struct Tracked {
     /// After a resize the old picture stays (stretched) until the client has painted at the new
     /// size, so a resizing panel never flashes blank.
     recapture: Option<Instant>,
+    /// First time this window is mapped: nothing is drawn until the client has painted (or a
+    /// short time passed), so a new window never shows as a black rectangle.
+    unpainted: Option<Instant>,
+    seen_map: bool,
 }
 
 /// A closed window's last picture, fading out where it was.
@@ -652,7 +659,11 @@ impl Renderer {
         !self.ghosts.is_empty()
             || self.flash.is_some()
             || self.windows.values().any(|t| {
-                t.mapped && (t.appeared.is_some() || t.glide.is_some() || t.recapture.is_some())
+                t.mapped
+                    && (t.appeared.is_some()
+                        || t.glide.is_some()
+                        || t.recapture.is_some()
+                        || t.unpainted.is_some())
             })
     }
 
@@ -695,6 +706,7 @@ impl Renderer {
                 mapped: false,
                 override_redirect: attributes.override_redirect,
                 popup: false,
+                shell: false,
                 input_only,
                 format,
                 alpha,
@@ -705,6 +717,8 @@ impl Renderer {
                 glide: None,
                 hidden_at: None,
                 recapture: None,
+                unpainted: None,
+                seen_map: false,
             },
         );
         self.read_opacity(window)?;
@@ -715,8 +729,10 @@ impl Renderer {
     }
 
     /// The shell names its reusable popup window; that is how the compositor knows it.
-    fn is_popup(&self, window: Window) -> bool {
-        self.conn
+    /// (is an MRX shell window, is the reusable popup)
+    fn shell_kind(&self, window: Window) -> (bool, bool) {
+        let name = self
+            .conn
             .get_property(
                 false,
                 window,
@@ -727,7 +743,12 @@ impl Renderer {
             )
             .ok()
             .and_then(|cookie| cookie.reply().ok())
-            .is_some_and(|reply| reply.value.starts_with(b"MRX Qt Quick Prototype Popup"))
+            .map(|reply| reply.value)
+            .unwrap_or_default();
+        (
+            name.starts_with(b"MRX "),
+            name.starts_with(b"MRX Qt Quick Prototype Popup"),
+        )
     }
 
     fn read_opacity(&mut self, window: Window) -> Result<()> {
@@ -919,16 +940,23 @@ impl Renderer {
             Event::DestroyNotify(e) => self.forget(e.window, true),
             Event::MapNotify(e) if e.event == self.root => {
                 self.add(e.window)?;
-                let is_popup = self.is_popup(e.window);
+                let (is_shell, is_popup) = self.shell_kind(e.window);
                 if let Some(tracked) = self.windows.get_mut(&e.window) {
                     tracked.popup = is_popup;
+                    tracked.shell = is_shell;
                 }
                 self.map(e.window)?;
                 let screen = self.screen;
                 let sliding = self.running.is_some();
                 if let Some(tracked) = self.windows.get_mut(&e.window) {
+                    let first = !tracked.seen_map;
+                    tracked.seen_map = true;
                     if !sliding && Self::animates(tracked, screen) {
-                        tracked.appeared = Some(Instant::now());
+                        if first && !tracked.shell && !tracked.popup && !tracked.override_redirect {
+                            tracked.unpainted = Some(Instant::now());
+                        } else {
+                            tracked.appeared = Some(Instant::now());
+                        }
                     }
                 }
             }
@@ -1026,6 +1054,12 @@ impl Renderer {
                     self.windows.get_mut(&e.drawable).unwrap().recapture = None;
                     self.map(e.drawable)?;
                 }
+                if let Some(tracked) = self.windows.get_mut(&e.drawable) {
+                    if tracked.unpainted.take().is_some() {
+                        tracked.appeared = Some(Instant::now());
+                        self.damaged = self.damaged.union(Self::zone(tracked.area()));
+                    }
+                }
                 if let Some(tracked) = self.windows.get(&e.drawable) {
                     if tracked.mapped {
                         let area = Area::new(
@@ -1099,7 +1133,11 @@ impl Renderer {
             .find(|t| t.mapped && !t.input_only);
         let covered = self.running.is_none()
             && top.is_some_and(|t| {
-                !t.alpha && t.opacity == u32::MAX && t.area().intersect(self.screen) == self.screen
+                !t.alpha
+                    && !t.override_redirect
+                    && !t.shell
+                    && t.opacity == u32::MAX
+                    && t.area().intersect(self.screen) == self.screen
             });
         if covered == self.unredirected {
             return Ok(());
@@ -1167,6 +1205,7 @@ impl Renderer {
     /// An ordinary application window: the shell's own panels draw their own corners.
     fn managed(&self, t: &Tracked) -> bool {
         !t.override_redirect
+            && !t.shell
             && !t.popup
             && !t.input_only
             && t.area().intersect(self.screen) != self.screen
@@ -1177,6 +1216,15 @@ impl Renderer {
     }
 
     fn draw_posed(&self, tracked: &Tracked, surface: &Surface) -> Result<()> {
+        // A shell window that was just resized has not painted at its new size yet: its old
+        // picture would show stretched (a sliver at the screen edge). Draw nothing for that
+        // frame or two; the panel is transparent there anyway.
+        if tracked.shell && tracked.recapture.is_some() {
+            return Ok(());
+        }
+        if tracked.unpainted.is_some() {
+            return Ok(());
+        }
         let pose = Self::pose(tracked);
         let managed = self.managed(tracked);
         let at_rest = pose.fade >= 1.0
@@ -1185,11 +1233,15 @@ impl Renderer {
             && pose.width == f64::from(surface.width)
             && pose.height == f64::from(surface.height);
         if managed && self.effects.shadows {
-            let shadow_area = if at_rest {
-                tracked.area()
-            } else {
-                Self::bounds(pose)
-            };
+            // Always the resting size, so no new shadow bitmap is built on every frame of an
+            // animation; it only follows the window.
+            let rest = tracked.area();
+            let shadow_area = Area::new(
+                pose.x.round() as i32 + ((pose.width - f64::from(rest.width)) / 2.0) as i32,
+                pose.y.round() as i32 + ((pose.height - f64::from(rest.height)) / 2.0) as i32,
+                rest.width,
+                rest.height,
+            );
             self.draw_shadow(shadow_area, pose.fade)?;
         }
         if at_rest {
@@ -1275,10 +1327,6 @@ impl Renderer {
             let (w, h) = (t.width, t.height);
             radii.push(self.effects.radius.min(w.min(h) / 2));
             sizes.push((w, h));
-            if t.appeared.is_some() || t.glide.is_some() {
-                let b = Self::bounds(Self::pose(t));
-                sizes.push((b.width, b.height));
-            }
         }
         if self.effects.radius > 0 {
             for r in radii.into_iter().filter(|r| *r > 1) {
@@ -2056,6 +2104,22 @@ impl Renderer {
                 })
                 .map(|(w, _)| *w)
                 .collect();
+            let late: Vec<Window> = self
+                .windows
+                .iter()
+                .filter(|(_, t)| {
+                    t.unpainted
+                        .is_some_and(|at| at.elapsed() > Duration::from_millis(450))
+                })
+                .map(|(w, _)| *w)
+                .collect();
+            for window in late {
+                if let Some(t) = self.windows.get_mut(&window) {
+                    t.unpainted = None;
+                    t.appeared = Some(Instant::now());
+                    self.damaged = self.damaged.union(Self::zone(t.area()));
+                }
+            }
             for window in overdue {
                 if let Some(t) = self.windows.get_mut(&window) {
                     t.recapture = None;

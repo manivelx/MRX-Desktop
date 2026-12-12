@@ -4768,6 +4768,47 @@ fn switch_monitor_workspace(
         &[id - 1],
     );
     arrange(conn, root, state);
+    // Never leave a workspace with nothing focused (that is what made a click necessary):
+    // the window under the pointer gets focus, otherwise the most recent one.
+    let under = conn
+        .query_pointer(root)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .map(|reply| reply.child);
+    let usable = |state: &State, window: u32| {
+        state
+            .clients
+            .get(&window)
+            .is_some_and(|w| !w.dock && !w.minimized && w.monitor == monitor && w.workspace == id)
+    };
+    let target = under
+        .filter(|window| usable(state, *window))
+        .or_else(|| preferred_focus_client(state));
+    if let Some(target) = target {
+        let protocols = conn
+            .intern_atom(false, b"WM_PROTOCOLS")
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| r.atom);
+        let take_focus = conn
+            .intern_atom(false, b"WM_TAKE_FOCUS")
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| r.atom);
+        if let (Some(protocols), Some(take_focus)) = (protocols, take_focus) {
+            let _ = focus_client(conn, target, protocols, take_focus);
+        }
+        for window in state.clients.values_mut() {
+            window.focused = window.id == target;
+        }
+        let _ = conn.change_property32(
+            xproto::PropMode::REPLACE,
+            root,
+            atoms.net_active_window,
+            AtomEnum::WINDOW,
+            &[target],
+        );
+    }
 }
 
 fn start_slide(state: &State, monitor: &str, id: u32) {

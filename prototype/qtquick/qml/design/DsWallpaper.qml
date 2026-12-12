@@ -102,70 +102,86 @@ FocusScope {
                     angle: -Math.max(-1, Math.min(1, card.d)) * 38
                 }
 
-                Rectangle {
+                // The card is tilted and scaled; a tilted quad has hard, stair-stepped edges. It is
+                // drawn into a padded, smoothed texture (twice the size, for the scale-up) so the
+                // edges are filtered instead.
+                Item {
+                    id: faceWrap
                     anchors.fill: parent
-                    anchors.margins: -2
-                    radius: 12
-                    color: "transparent"
-                    border.width: card.ad < 0.5 ? 2 : 1
-                    border.color: card.modelData.value === root.current ? DsTheme.accent
-                                  : (card.ad < 0.5 ? DsTheme.ink : DsTheme.outline)
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 10
-                    color: DsTheme.surface3
-                    // A clipped Rectangle keeps square corners, so the picture is masked instead.
+                    anchors.margins: -6
+                    layer.enabled: true
+                    layer.smooth: true
+                    layer.textureSize: Qt.size(width * 2, height * 2)
                     Item {
-                        id: cardMask
+                        id: face
                         anchors.fill: parent
-                        visible: false
-                        layer.enabled: true
-                        layer.smooth: true
-                        // The cards are drawn scaled and tilted; a mask rendered at card size would
-                        // be stretched and blur the edge, so it is rendered at 4x and sampled down.
-                        layer.textureSize: Qt.size(width * 4, height * 4)
-                        Rectangle { anchors.fill: parent; radius: 10 }
-                    }
-                    MultiEffect {
+                        anchors.margins: 6
+                    Rectangle {
                         anchors.fill: parent
-                        source: cardImage
-                        autoPaddingEnabled: false
-                        maskEnabled: true
-                        maskSource: cardMask
-                        maskThresholdMin: 0.4
-                        maskSpreadAtMin: 0.4
+                        anchors.margins: -2
+                        radius: 12
+                        color: "transparent"
+                        border.width: card.ad < 0.5 ? 2 : 1
+                        border.color: card.modelData.value === root.current ? DsTheme.accent
+                                      : (card.ad < 0.5 ? DsTheme.ink : DsTheme.outline)
                     }
-                    Image {
-                        id: cardImage
-                        visible: false
-                        anchors.fill: parent
-                        source: card.modelData.preview
-                        asynchronous: true
-                        cache: false
-                        fillMode: Image.PreserveAspectCrop
-                        sourceSize: Qt.size(root.cardW * 1.4, root.cardH * 1.4)
-                    }
-                    Rectangle {          // darkens the side cards
+                    Rectangle {
                         anchors.fill: parent
                         radius: 10
-                        color: "#000000"
-                        opacity: Math.min(0.6, card.ad * 0.3)
-                    }
-                    Rectangle {          // marks the wallpaper in use
-                        visible: card.modelData.value === root.current
-                        x: 8; y: 8
-                        width: inUse.implicitWidth + 14; height: 18; radius: 9
-                        color: DsTheme.accent
-                        Text {
-                            id: inUse
-                            anchors.centerIn: parent
-                            text: "IN USE"
-                            color: DsTheme.accentInk
-                            font.family: DsTheme.monoFamily
-                            font.pixelSize: 8
-                            font.letterSpacing: 1
+                        color: DsTheme.surface3
+                        // A clipped Rectangle keeps square corners, so the picture is masked instead.
+                        Item {
+                            id: cardMask
+                            anchors.fill: parent
+                            visible: false
+                            layer.enabled: true
+                            layer.smooth: true
+                            // The cards are drawn scaled and tilted; a mask rendered at card size would
+                            // be stretched and blur the edge, so it is rendered at 4x and sampled down.
+                            layer.textureSize: Qt.size(width * 4, height * 4)
+                            Rectangle { anchors.fill: parent; radius: 10 }
                         }
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: cardImage
+                            autoPaddingEnabled: false
+                            maskEnabled: true
+                            maskSource: cardMask
+                            maskThresholdMin: 0.4
+                            maskSpreadAtMin: 0.4
+                        }
+                        Image {
+                            id: cardImage
+                            visible: false
+                            anchors.fill: parent
+                            source: card.modelData.preview
+                            asynchronous: true
+                            cache: false
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize: Qt.size(root.cardW * 1.4, root.cardH * 1.4)
+                        }
+                        Rectangle {          // darkens the side cards
+                            anchors.fill: parent
+                            radius: 10
+                            color: "#000000"
+                            opacity: Math.min(0.6, card.ad * 0.3)
+                        }
+                        Rectangle {          // marks the wallpaper in use
+                            visible: card.modelData.value === root.current
+                            x: 8; y: 8
+                            width: inUse.implicitWidth + 14; height: 18; radius: 9
+                            color: DsTheme.accent
+                            Text {
+                                id: inUse
+                                anchors.centerIn: parent
+                                text: "IN USE"
+                                color: DsTheme.accentInk
+                                font.family: DsTheme.monoFamily
+                                font.pixelSize: 8
+                                font.letterSpacing: 1
+                            }
+                        }
+                    }
                     }
                 }
                 MouseArea {

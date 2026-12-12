@@ -100,8 +100,8 @@ Item {
         }
     }
     Timer { id: openTimer; interval: 90; onTriggered: if (hover.hovered) root.openNow() }
-    Timer { id: closeTimer; interval: 500; onTriggered: { if (root.pointerInside() || root.railPinned) { if (root.open) closeTimer.restart() } else root.closeNow() } }
-    Timer { id: settleTimer; interval: DsTheme.motionMedium + 60; onTriggered: if (!root.open) root.widthRequested(false) }
+    Timer { id: closeTimer; interval: 380; onTriggered: { if (root.pointerInside() || root.railPinned) { if (root.open) closeTimer.restart() } else root.closeNow() } }
+    Timer { id: settleTimer; interval: Math.round(DsTheme.motionMedium * 0.6) + 50; onTriggered: if (!root.open) root.widthRequested(false) }
 
     // A faint handle shows where the edge is live.
     Rectangle {
@@ -128,7 +128,8 @@ Item {
         border.width: 1
         border.color: DsTheme.outline
         radius: DsTheme.radiusCard + 2
-        Behavior on x { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutExpo } }
+        // Out is a touch slower than in is to feel right, but closing is quicker than opening.
+        Behavior on x { NumberAnimation { duration: root.open ? DsTheme.motionMedium : Math.round(DsTheme.motionMedium * 0.6); easing.type: root.open ? Easing.OutExpo : Easing.InQuad } }
 
         Loader {
             id: panelLoader

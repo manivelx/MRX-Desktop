@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased (UI polish)
+- Compositor: MRX shell windows (bar, dock, rail, wallpaper, lock) no longer get a blur box, shadow or corner mask; the lock screen no longer blinks on unlock (shell windows are never handed back to the X server); new windows stay hidden until they have painted (no black flash); shadows are stronger and no longer rebuilt every animation frame; a resizing shell panel no longer shows a stretched sliver.
+- Switching workspace now always focuses a window (under the pointer, else the most recent), so no click is needed. An old settings file that still has `focus_follows_pointer = false` is switched to true once by the installer.
+- Side panels close faster; the wallpaper picker cards are drawn through a padded, smoothed layer so their tilted edges are no longer stair-stepped.
 - Screenshots: Print saves the full screen, Super+Shift+S selects a region (maim + slop, saved to ~/Pictures/Screenshots and copied); the compositor flashes the screen after the picture is taken.
 - Built-in compositor now draws antialiased rounded corners, soft shadows and blur behind translucent windows (`compositor.corner_radius`, `compositor.shadows`, `compositor.blur`). Picom is removed from the session, installer, dependencies, tests and docs.
 - Session environment: GTK dark theme, X11 backends and cursor size are exported and handed to D-Bus/systemd-started apps. `mrx-themes` also writes GTK settings and applies Spicetify when Spotify's folder is writable (otherwise it prints the one sudo line).

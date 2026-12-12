@@ -225,6 +225,34 @@ fn lock_screen(running: &mut Option<Child>) {
 }
 
 // X key grabs match modifiers exactly, so Num Lock and Caps Lock need their own grabs.
+/// Plain Space is grabbed only while the pointer is inside the open right rail.
+/// Returns whether the grab is now active.
+fn rearm_rail(
+    conn: &RustConnection,
+    root: Window,
+    keymap: &input::Keymap,
+    rail: Window,
+    inside: bool,
+    armed: bool,
+) -> bool {
+    let open = inside
+        && conn
+            .get_geometry(rail)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .is_some_and(|geometry| geometry.width > 40);
+    if open && !armed {
+        for code in keymap.space_codes() {
+            grab_key_with(conn, root, ModMask::from(0u16), *code);
+        }
+    } else if !open && armed {
+        for code in keymap.space_codes() {
+            let _ = conn.ungrab_key(*code, root, ModMask::ANY);
+        }
+    }
+    open
+}
+
 fn grab_key_with(conn: &RustConnection, root: Window, modifiers: ModMask, key: u8) {
     for locks in [
         ModMask::from(0u16),
@@ -1464,12 +1492,41 @@ fn modal_focus_target(state: &State, requested: u32) -> u32 {
 
 /// Resolve a pointer-enter focus request while respecting the configured
 /// policy, workspace visibility, dock exclusion and modal descendants.
+static LAST_LAYOUT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+        + 1_000
+}
+
+fn layout_age_ms() -> u64 {
+    now_ms().saturating_sub(LAST_LAYOUT_MS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
 fn pointer_focus_target(state: &State, requested: u32) -> Option<u32> {
     if !state.settings.window.focus_follows_pointer {
         return None;
     }
+    // Windows slide and re-tile under a pointer that is not moving; those crossings are not
+    // the user choosing a window, and following them makes focus (and repaints) jump around.
+    if layout_age_ms() < 250 {
+        return None;
+    }
     let target = modal_focus_target(state, requested);
     let window = state.clients.get(&target)?;
+    // A shell popup (control centre, calendar...) closes when it loses focus, so ordinary
+    // windows never take focus away from one while it is open.
+    let popup_open = state
+        .clients
+        .values()
+        .any(|w| w.focused && w.above && w.title.starts_with("MRX ") && w.title.contains("Popup"));
+    if popup_open && !window.above {
+        return None;
+    }
     if window.dock
         || window.minimized
         || window.workspace != active_workspace_for(state, &window.monitor)
@@ -2299,6 +2356,7 @@ fn main() -> Result<()> {
     // one, plain Space is grabbed and toggles the music.
     let mut edge_windows: std::collections::HashSet<Window> = std::collections::HashSet::new();
     let mut rail_hover = false;
+    let mut rail_inside = false;
     let mut drag: Option<PointerDrag> = None;
     let mut locker: Option<Child> = None;
     // A marker left by an earlier session must not lock this one.
@@ -2741,6 +2799,7 @@ fn main() -> Result<()> {
                         });
                     } else {
                         push_settings_history(&mut s, previous);
+                        sync_effects(&s);
                         for window in s.clients.values() {
                             let _ = conn.configure_window(
                                 window.id,
@@ -2757,6 +2816,7 @@ fn main() -> Result<()> {
                             Ok(()) => {
                                 s.settings_history.pop();
                                 s.settings = previous;
+                                sync_effects(&s);
                                 arrange(&conn, root, &s);
                             }
                             Err(error) => {
@@ -2784,6 +2844,7 @@ fn main() -> Result<()> {
                                 push_settings_history(&mut s, previous);
                             }
                             s.settings = defaults;
+                            sync_effects(&s);
                             arrange(&conn, root, &s);
                         }
                         Err(error) => {
@@ -3519,13 +3580,17 @@ fn main() -> Result<()> {
                 if is_edge {
                     let _ = conn.change_window_attributes(
                         e.window,
-                        &ChangeWindowAttributesAux::new()
-                            .event_mask(EventMask::ENTER_WINDOW | EventMask::LEAVE_WINDOW),
+                        &ChangeWindowAttributesAux::new().event_mask(
+                            EventMask::ENTER_WINDOW
+                                | EventMask::LEAVE_WINDOW
+                                | EventMask::STRUCTURE_NOTIFY,
+                        ),
                     );
                     edge_windows.insert(e.window);
                 }
             }
             Some(Event::LeaveNotify(e)) if edge_windows.contains(&e.event) => {
+                rail_inside = false;
                 if rail_hover {
                     rail_hover = false;
                     for code in keymap.space_codes() {
@@ -3534,20 +3599,16 @@ fn main() -> Result<()> {
                 }
             }
             Some(Event::EnterNotify(e)) if edge_windows.contains(&e.event) => {
-                // The closed rail is a 3 px trigger strip: only the open panel counts.
-                let open = conn
-                    .get_geometry(e.event)
-                    .ok()
-                    .and_then(|cookie| cookie.reply().ok())
-                    .is_some_and(|geometry| geometry.width > 40);
-                if open && !rail_hover {
-                    rail_hover = true;
-                    for code in keymap.space_codes() {
-                        grab_key_with(&conn, root, ModMask::from(0u16), *code);
-                    }
-                }
+                rail_inside = true;
+                rail_hover = rearm_rail(&conn, root, &keymap, e.event, rail_inside, rail_hover);
+            }
+            Some(Event::ConfigureNotify(e)) if edge_windows.contains(&e.window) => {
+                // The rail is a narrow trigger strip that widens into the panel while the pointer
+                // stays where it is, so arming has to follow the size, not only the entry.
+                rail_hover = rearm_rail(&conn, root, &keymap, e.window, rail_inside, rail_hover);
             }
             Some(Event::UnmapNotify(e)) if edge_windows.remove(&e.window) => {
+                rail_inside = false;
                 if rail_hover {
                     rail_hover = false;
                     for code in keymap.space_codes() {
@@ -4902,6 +4963,7 @@ fn switch_focused_workspace(
 }
 
 fn arrange(conn: &RustConnection, _root: Window, s: &State) {
+    LAST_LAYOUT_MS.store(now_ms(), std::sync::atomic::Ordering::Relaxed);
     use mrx_core::layout::{arrange as calculate, LayoutKind};
     let layout = LayoutKind::parse(&s.settings.window.layout).unwrap_or(LayoutKind::Dwindle);
     let fallback = s
@@ -5065,6 +5127,16 @@ fn restack_managed_clients(conn: &RustConnection, state: &State) {
     }
 }
 
+fn sync_effects(s: &State) {
+    if let Some(handle) = &s.compositor {
+        handle.set_effects(compositor::Effects {
+            radius: s.settings.compositor.corner_radius.min(32) as i32,
+            shadows: s.settings.compositor.shadows,
+            blur: s.settings.compositor.blur,
+        });
+    }
+}
+
 fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<()> {
     // Apply to a candidate copy first. Invalid values must never poison the
     // in-memory runtime state if validation or persistence fails.
@@ -5101,6 +5173,18 @@ fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<(
         }
         "appearance.accent" => {
             candidate.appearance.accent = value.as_str().context("expected string")?.to_owned()
+        }
+        "compositor.shadows" => {
+            candidate.compositor.shadows = value.as_bool().context("expected boolean")?
+        }
+        "compositor.blur" => {
+            candidate.compositor.blur = value.as_bool().context("expected boolean")?
+        }
+        "compositor.corner_radius" => {
+            candidate.compositor.corner_radius =
+                u32::try_from(value.as_u64().context("expected non-negative integer")?)
+                    .context("corner radius is too large")?
+                    .min(32)
         }
         "window.layout" => {
             candidate.window.layout = value.as_str().context("expected string")?.to_owned()

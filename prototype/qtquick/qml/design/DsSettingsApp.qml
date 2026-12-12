@@ -104,6 +104,11 @@ Item {
         { page: "appearance", kind: "stepper", title: "Border width", src: "set",
           key: "appearance.border_width", from: 0, to: 8, step: 1, scale: 1, unit: " px", dflt: 2 },
 
+        { page: "appearance", kind: "toggle", title: "Window shadows", src: "set", key: "compositor.shadows", dflt: true },
+        { page: "appearance", kind: "toggle", title: "Blur behind glass windows", src: "set", key: "compositor.blur", dflt: true },
+        { page: "appearance", kind: "stepper", title: "Rounded corners (0 = square)", src: "set",
+          key: "compositor.corner_radius", from: 0, to: 20, step: 2, scale: 1, unit: " px", dflt: 10 },
+
         { page: "bar", kind: "toggle", title: "Wi-Fi", src: "pref", key: "bar_wifi", dflt: true },
         { page: "bar", kind: "toggle", title: "Bluetooth", src: "pref", key: "bar_bluetooth", dflt: true },
         { page: "bar", kind: "toggle", title: "CPU", src: "pref", key: "bar_cpu", dflt: true },

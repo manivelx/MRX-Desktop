@@ -88,6 +88,14 @@ for v in gtk-3.0 gtk-4.0; do
     [[ -e "$ini" && ! -e "$ini.mrx-backup" ]] && cp -p "$ini" "$ini.mrx-backup"
     printf '[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-theme-name=Adwaita-dark\ngtk-font-name=Inter 10\ngtk-cursor-theme-size=24\n' >> "$ini"
   fi
+  # A blinking text cursor repaints its window every half second; a steady one costs nothing.
+  if ! grep -q "gtk-cursor-blink" "$ini" 2>/dev/null; then
+    if grep -q '^\[Settings\]' "$ini" 2>/dev/null; then
+      sed -i '/^\[Settings\]/a gtk-cursor-blink=false' "$ini"
+    else
+      printf '[Settings]\ngtk-cursor-blink=false\n' >> "$ini"
+    fi
+  fi
 done
 note "GTK settings (dark)"
 

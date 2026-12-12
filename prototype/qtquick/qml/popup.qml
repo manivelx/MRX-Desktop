@@ -30,7 +30,7 @@ Item {
             : page === "control" ? 562 : page === "settings" ? 800
             : page === "session" ? 350 : page === "wallpaper" ? 380 : page === "notifications" ? 420
             : page === "glyph" ? 340 : page === "processes" ? 460
-            : page === "displays" || page === "game" ? 260 : page === "stat" ? (statKind === "cpu" || statKind === "memory" ? 332 : (statKind === "gpu" || statKind === "disk" ? 268 : 126)) : 356
+            : page === "displays" ? 440 : page === "game" ? 260 : page === "stat" ? (statKind === "cpu" || statKind === "memory" ? 332 : (statKind === "gpu" || statKind === "disk" ? 268 : 126)) : 356
 
     // Fit the control centre's window to the page it shows.
     function fitControl() {
@@ -128,6 +128,7 @@ Item {
             anchors.fill: parent
             visible: root.page === "displays"
             mrxIpc: root.mrxIpc
+            tools: root.tools
         }
         DsGame {
             anchors.fill: parent

@@ -576,6 +576,8 @@ public:
         quick_.insert(QStringLiteral("hasWarp"), has("warp-cli"));
         quick_.insert(QStringLiteral("hasProfiles"), has("powerprofilesctl"));
         quick_.insert(QStringLiteral("hasNightLight"), !nightTool().isEmpty());
+        nightKelvin_ = readNightKelvin();
+        nightOn_ = nightKelvin_ < 6500;
         quick_.insert(QStringLiteral("nightlight"), nightOn_);
         quick_.insert(QStringLiteral("caffeine"), caffeineOn_);
         emit quickChanged();
@@ -695,15 +697,48 @@ public:
         setQuick(QStringLiteral("warp"), on ? QStringLiteral("off") : QStringLiteral("on"));
     }
     Q_INVOKABLE void toggleNightLight() {
-        const QString tool = nightTool();
-        if (tool.isEmpty())
+        if (nightTool().isEmpty())
             return;
         nightOn_ = !nightOn_;
-        if (nightOn_)
-            QProcess::startDetached(tool, {QStringLiteral("-P"), QStringLiteral("-O"), QStringLiteral("3500")});
-        else
-            QProcess::startDetached(tool, {QStringLiteral("-x")});
+        nightKelvin_ = nightOn_ ? (lastNight_ < 6500 ? lastNight_ : 4000) : 6500;
+        runDisplay({QStringLiteral("nightlight"), nightOn_ ? QString::number(nightKelvin_) : QStringLiteral("off")});
         setQuick(QStringLiteral("nightlight"), nightOn_);
+        emit displayChanged();
+    }
+    // Colour temperature in kelvin; 6500 means no tint. Works on any monitor through xrandr.
+    Q_INVOKABLE int nightTemperature() const { return nightKelvin_; }
+    Q_INVOKABLE void setNightTemperature(int kelvin) {
+        nightKelvin_ = qBound(2500, kelvin, 6500);
+        if (nightKelvin_ < 6500)
+            lastNight_ = nightKelvin_;
+        nightOn_ = nightKelvin_ < 6500;
+        runDisplay({QStringLiteral("nightlight"), nightOn_ ? QString::number(nightKelvin_) : QStringLiteral("off")});
+        setQuick(QStringLiteral("nightlight"), nightOn_);
+        emit displayChanged();
+    }
+    // Screen brightness 5-100: the backlight on laptops, software dimming on desktop monitors.
+    Q_INVOKABLE int brightnessLevel() const {
+        QProcess process;
+        process.start(QStringLiteral("mrx-display"), {QStringLiteral("state")});
+        if (!process.waitForFinished(1500))
+            return 100;
+        const int level = QString::fromUtf8(process.readAllStandardOutput()).split(QLatin1Char(' ')).value(0).toInt();
+        return level > 0 ? qBound(5, level, 100) : 100;
+    }
+    Q_INVOKABLE void setBrightness(int percent) {
+        runDisplay({QStringLiteral("brightness"), QString::number(qBound(5, percent, 100))});
+    }
+    // Refresh rates the output supports, highest first; the one in use ends in "*".
+    Q_INVOKABLE QStringList refreshRates(const QString &output) const {
+        QProcess process;
+        process.start(QStringLiteral("mrx-display"), {QStringLiteral("rates"), output});
+        if (!process.waitForFinished(1500))
+            return {};
+        return QString::fromUtf8(process.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    }
+    Q_INVOKABLE void setRefreshRate(const QString &output, int hz) {
+        runDisplay({QStringLiteral("rate"), output, QString::number(hz)});
+        emit displayChanged();
     }
     // Keeps the screen awake: no blanking, no power saving, until switched off.
     Q_INVOKABLE void toggleCaffeine() {
@@ -863,17 +898,21 @@ signals:
     void backupsChanged();
     void outputsChanged();
     void quickChanged();
+    void displayChanged();
     void updateChanged();
 
 private:
     QFileSystemWatcher *shotWatcher_ = nullptr;
-    static QString nightTool() {
-        for (const char *name : {"redshift", "gammastep"}) {
-            const QString found = QStandardPaths::findExecutable(QString::fromLatin1(name));
-            if (!found.isEmpty())
-                return found;
-        }
-        return {};
+    // The night light is applied by mrx-display (xrandr), so it needs no extra package.
+    static QString nightTool() { return QStandardPaths::findExecutable(QStringLiteral("mrx-display")); }
+    static void runDisplay(const QStringList &args) {
+        QProcess::startDetached(QStringLiteral("mrx-display"), args);
+    }
+    static int readNightKelvin() {
+        QFile file(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/mrx-nightlight"));
+        if (!file.open(QIODevice::ReadOnly))
+            return 6500;
+        return qBound(2500, QString::fromUtf8(file.readAll()).trimmed().toInt(), 6500);
     }
     void setQuick(const QString &key, const QVariant &value) {
         if (quick_.value(key) == value)
@@ -940,6 +979,8 @@ private:
     QVariantMap update_{{QStringLiteral("state"), QStringLiteral("unknown")}, {QStringLiteral("behind"), 0}};
     QProcess *gpuProbe_ = nullptr;
     bool nightOn_ = false;
+    int nightKelvin_ = 6500;
+    int lastNight_ = 4000;
     bool caffeineOn_ = false;
     QVariantList processes_;
     ProcessCpu processCpu_;

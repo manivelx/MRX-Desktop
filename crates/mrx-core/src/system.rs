@@ -99,6 +99,23 @@ fn parse_volume(text: &str) -> Option<(u8, bool)> {
     Some((percent(value * 100.0), text.contains("[MUTED]")))
 }
 
+/// Monitors with no backlight are dimmed in software (see `mrx-display`); this is that level.
+fn software_brightness() -> Option<u8> {
+    let xrandr = std::env::var_os("PATH")?
+        .to_str()?
+        .split(':')
+        .any(|dir| std::path::Path::new(dir).join("xrandr").is_file());
+    if !xrandr {
+        return None;
+    }
+    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
+    let level = std::fs::read_to_string(format!("{dir}/mrx-brightness"))
+        .ok()
+        .and_then(|t| t.trim().parse::<u8>().ok())
+        .unwrap_or(100);
+    Some(level.clamp(10, 100))
+}
+
 /// `brightnessctl -m`: `device,class,current,50%,maximum`.
 fn parse_brightness(text: &str) -> Option<u8> {
     let field = text.lines().next()?.split(',').nth(3)?;
@@ -186,7 +203,9 @@ pub fn status() -> Status {
             run("wpctl", &["get-volume", "@DEFAULT_AUDIO_SINK@"]).and_then(|t| parse_volume(&t))
         });
         let brightness = scope.spawn(|| {
-            run("brightnessctl", &["-m", "-c", "backlight"]).and_then(|t| parse_brightness(&t))
+            run("brightnessctl", &["-m", "-c", "backlight"])
+                .and_then(|t| parse_brightness(&t))
+                .or_else(software_brightness)
         });
         let wifi = scope.spawn(|| match run("nmcli", &["radio", "wifi"])?.trim() {
             "enabled" => Some(true),
@@ -256,6 +275,18 @@ fn command(
 
 pub fn apply(control: Control, value: Option<u8>) -> Result<(), String> {
     let (program, args) = command(control, value)?;
+    // No backlight device (a desktop monitor): `mrx-display` dims in software instead.
+    let (program, args) = if program == "brightnessctl"
+        && run("brightnessctl", &["-c", "backlight", "-m"]).is_none_or(|t| t.trim().is_empty())
+    {
+        let level = args
+            .last()
+            .map(|l| l.trim_end_matches('%').to_owned())
+            .unwrap_or_default();
+        ("mrx-display", vec!["brightness".to_owned(), level])
+    } else {
+        (program, args)
+    };
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     run(program, &args)
         .map(drop)

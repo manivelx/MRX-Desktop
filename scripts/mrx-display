@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# mrx-display: screen controls that work on desktop monitors as well as laptops.
+#   brightness <5-100>       backlight when there is one, otherwise software dimming
+#   nightlight <1000-6500|off>  colour temperature (6500 = no change)
+#   rates <output>           refresh rates the output supports, current one first
+#   rate <output> <hz>       change the refresh rate
+#   state                    "brightness night" as numbers, for the shell
+# Software dimming and the night light share one xrandr call, so they never fight.
+set -u
+dir="${XDG_RUNTIME_DIR:-/tmp}"
+bfile="$dir/mrx-brightness"
+nfile="$dir/mrx-nightlight"
+
+have_backlight() {
+  command -v brightnessctl >/dev/null 2>&1 && brightnessctl -c backlight -m 2>/dev/null | grep -q .
+}
+
+clamp() { awk -v v="$1" -v lo="$2" -v hi="$3" 'BEGIN{v=int(v); if(v<lo)v=lo; if(v>hi)v=hi; print v}'; }
+
+apply_screen() {
+  command -v xrandr >/dev/null 2>&1 || return 1
+  local b n bright gamma
+  b="$(cat "$bfile" 2>/dev/null || echo 100)"
+  n="$(cat "$nfile" 2>/dev/null || echo 6500)"
+  have_backlight && b=100
+  bright="$(awk -v l="$b" 'BEGIN{printf "%.2f", l/100}')"
+  gamma="$(awk -v k="$n" 'BEGIN{
+    if (k >= 6500) { print "1:1:1"; exit }
+    t=k/100
+    r=(t<=66)?1:329.698727446*((t-60)^-0.1332047592)/255
+    g=(t<=66)?(99.4708025861*log(t)-161.1195681661)/255:288.1221695283*((t-60)^-0.0755148492)/255
+    b=(t>=66)?1:((t<=19)?0:(138.5177312231*log(t-10)-305.0447927307)/255)
+    if(r>1)r=1; if(g>1)g=1; if(b>1)b=1
+    if(r<0.2)r=0.2; if(g<0.2)g=0.2; if(b<0.2)b=0.2
+    printf "%.3f:%.3f:%.3f", 1/(1+log(1/r)/log(2)), 1/(1+log(1/g)/log(2)), 1/(1+log(1/b)/log(2))
+  }')"
+  for output in $(xrandr --query | awk '/ connected/{print $1}'); do
+    xrandr --output "$output" --brightness "$bright" --gamma "$gamma"
+  done
+}
+
+case "${1:-}" in
+  brightness)
+    level="$(clamp "${2:-100}" 5 100)"
+    if have_backlight; then
+      brightnessctl -q -c backlight set "${level}%"
+    else
+      echo "$(clamp "$level" 10 100)" >"$bfile"
+      apply_screen
+    fi
+    ;;
+  nightlight)
+    if [[ "${2:-off}" == off ]]; then
+      echo 6500 >"$nfile"
+    else
+      clamp "$2" 1000 6500 >"$nfile"
+    fi
+    apply_screen
+    ;;
+  rates)
+    # One rate per line, highest first; the one in use ends in "*".
+    xrandr --query | awk -v out="${2:-}" '
+      $1 == out {on=1; next}
+      /^[^ ]/ {on=0}
+      on && $1 ~ /^[0-9]+x[0-9]+/ {
+        cur=1; for (i=2;i<=NF;i++) { r=$i; star=(r ~ /\*/); gsub(/[*+]/,"",r)
+          if (r ~ /^[0-9.]+$/) { r=sprintf("%.0f", r); if (star) used[r]=1; seen[r]=1 } }
+        exit }
+      END { for (r in seen) print r (used[r] ? "*" : "") }' | sort -rn | head -12
+    ;;
+  rate)
+    [[ -n "${2:-}" && -n "${3:-}" ]] || exit 2
+    xrandr --output "$2" --rate "$3"
+    ;;
+  state)
+    if have_backlight; then
+      b="$(brightnessctl -c backlight -m | awk -F, '{gsub(/%/,"",$4); print $4; exit}')"
+    else
+      b="$(cat "$bfile" 2>/dev/null || echo 100)"
+    fi
+    echo "$b $(cat "$nfile" 2>/dev/null || echo 6500)"
+    ;;
+  *)
+    echo "usage: mrx-display brightness N | nightlight K|off | rates OUT | rate OUT HZ | state" >&2
+    exit 2
+    ;;
+esac

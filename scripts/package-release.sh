@@ -52,6 +52,7 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$STAGE/scripts/mrx-diagnose.sh"
 install -m755 "$ROOT/scripts/hardware-check.sh" "$STAGE/scripts/hardware-check.sh"
 install -m755 "$ROOT/scripts/mrx-update" "$STAGE/scripts/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$STAGE/scripts/mrx-brightness"
+install -m755 "$ROOT/scripts/mrx-display" "$STAGE/scripts/mrx-display"
 install -m755 "$ROOT/scripts/mrx-media" "$STAGE/scripts/mrx-media"
 install -m755 "$ROOT/scripts/mrx-themes" "$STAGE/scripts/mrx-themes"
 for extra in mrx-defaults mrx-extras mrx-chatgpt; do install -m755 "$ROOT/scripts/$extra" "$STAGE/scripts/$extra"; done

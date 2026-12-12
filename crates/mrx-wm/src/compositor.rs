@@ -173,6 +173,7 @@ pub struct Handle {
 enum Command {
     Slide(Slide),
     Flash,
+    Effects(Effects),
 }
 
 /// The screenshot flash: a white veil that fades out.
@@ -181,6 +182,13 @@ const FLASH_TIME: Duration = Duration::from_millis(280);
 impl Handle {
     pub fn slide(&self, slide: Slide) {
         if self.tx.send(Command::Slide(slide)).is_ok() {
+            self.waker.wake();
+        }
+    }
+
+    /// Change corners, shadows and blur while running.
+    pub fn set_effects(&self, effects: Effects) {
+        if self.tx.send(Command::Effects(effects)).is_ok() {
             self.waker.wake();
         }
     }
@@ -539,6 +547,27 @@ impl Renderer {
         }
         info!(present, "MRX compositor ready (XRender)");
         Ok(renderer)
+    }
+
+    /// Switch effects on or off. Cached masks and shadows depend on them, so drop them.
+    fn set_effects(&mut self, effects: Effects) {
+        self.effects = Effects {
+            shadows: effects.shadows && self.a8_format != NONE,
+            radius: if self.a8_format == NONE {
+                0
+            } else {
+                effects.radius
+            },
+            blur: effects.blur,
+        };
+        let mut all: Vec<(u32, u32)> = self.corners.drain().map(|(_, v)| v).collect();
+        all.extend(self.shadows.drain().map(|(_, v)| v));
+        all.extend(self.shapes.drain().map(|(_, v)| v));
+        for (picture, pixmap) in all {
+            let _ = self.conn.render_free_picture(picture);
+            let _ = self.conn.free_pixmap(pixmap);
+        }
+        self.damaged = self.screen;
     }
 
     fn create_back_buffer(&mut self) -> Result<()> {
@@ -2238,6 +2267,7 @@ impl Renderer {
             loop {
                 match commands.try_recv() {
                     Ok(Command::Slide(slide)) => self.begin(slide),
+                    Ok(Command::Effects(effects)) => self.set_effects(effects),
                     Ok(Command::Flash) => {
                         self.flash = Some(Instant::now());
                         self.damaged = self.screen;

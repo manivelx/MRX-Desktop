@@ -21,15 +21,16 @@ Item {
         objectName: "mrxSurface"
         anchors.fill: parent
         anchors.bottomMargin: root.autoHide ? 8 : 0
-        radius: height / 2.4
-        color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.92 : 1.0)
-        border.width: 1
-        border.color: DsTheme.outline
+        // The reference dock: a small, fully rounded near-black pill, no outline, bare icons.
+        radius: height / 2
+        color: Qt.rgba(0.04, 0.04, 0.04, root.compositingAvailable ? 0.96 : 1.0)
+        border.width: 0
 
         ListView {
             anchors.fill: parent
             anchors.leftMargin: 6
             anchors.rightMargin: 6
+            spacing: 0
             orientation: ListView.Horizontal
             boundsBehavior: Flickable.StopAtBounds
             clip: false
@@ -49,11 +50,11 @@ Item {
                 DsAppIcon {
                     id: tile
                     anchors.centerIn: parent
-                    anchors.verticalCenterOffset: -2
-                    width: 26
-                    height: 26
+                    anchors.verticalCenterOffset: -1
+                    width: 22
+                    height: 22
                     opacity: cell.modelData.minimized ? 0.45 : 1
-                    scale: area.containsMouse && !cell.modelData.minimized ? 1.2 : 1
+                    scale: area.containsMouse && !cell.modelData.minimized ? 1.25 : 1
                     // The shell resolves the window class through desktop entries.
                     icon: String(cell.modelData.iconName || "")
                     fallback: String(cell.modelData.appClass || cell.modelData.title || "?")
@@ -66,7 +67,7 @@ Item {
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 3
+                    anchors.bottomMargin: 2
                     visible: cell.modelData.id >= 0
                     width: cell.modelData.focused ? 10 : 3
                     height: 2

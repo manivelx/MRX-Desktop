@@ -238,7 +238,10 @@ Item {
                         objectName: "mrxWorkspaceInput"
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.mrxIpc.switchWorkspaceOnMonitor(root.monitorName, chip.modelData.id)
+                        acceptedButtons: Qt.LeftButton
+                        // Pressed, not clicked: the chips are rebuilt whenever a window opens or
+                        // changes, and a rebuild between press and release used to swallow the click.
+                        onPressed: root.mrxIpc.switchWorkspaceOnMonitor(root.monitorName, chip.modelData.id)
                     }
                 }
             }

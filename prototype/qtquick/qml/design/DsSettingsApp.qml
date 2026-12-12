@@ -17,6 +17,32 @@ Item {
     property string current: "appearance"
     property string query: ""
 
+    // Display values are read from mrx-display once (not on every binding evaluation, each read
+    // runs a process) and refreshed when the page opens and after every change.
+    property int brightnessNow: 100
+    property int kelvinNow: 6500
+    property var ratesNow: []
+    readonly property string activeOutput: mrxIpc ? (mrxIpc.activeMonitor || "") : ""
+    // Manual backups and restores ask a second time; the question expires on its own.
+    property string confirming: ""
+    function reloadDisplay() {
+        if (!tools)
+            return
+        brightnessNow = tools.brightnessLevel()
+        kelvinNow = tools.nightTemperature()
+        ratesNow = activeOutput !== "" ? tools.refreshRates(activeOutput) : []
+    }
+    Timer { id: confirmTimer; interval: 5000; onTriggered: root.confirming = "" }
+    Connections {
+        target: root.tools
+        ignoreUnknownSignals: true
+        function onDisplayChanged() { displayRefresh.restart() }
+    }
+    Timer { id: displayRefresh; interval: 900; onTriggered: root.reloadDisplay() }
+    readonly property var refreshRow: ({
+        page: "screen", kind: "choice", title: "Refresh rate", src: "tool", key: "rate",
+        options: root.ratesNow.map(r => parseInt(r) + " Hz") })
+
     readonly property var wm: mrxIpc ? mrxIpc.settings || ({}) : ({})
     readonly property var prefs: store ? store.prefs || ({}) : ({})
     readonly property var machine: tools ? tools.machine || ({}) : ({})
@@ -44,11 +70,14 @@ Item {
         "Tiling layout": "LAYOUT", "Master size": "LAYOUT", "Focus follows pointer": "FOCUS",
         "Enable dock": "DOCK", "Hide desktop widgets": "WIDGETS",
         "Lock and turn the screen off when idle": "IDLE", "Lock after": "IDLE", "Screen off after": "IDLE",
+        "Night light": "NIGHT LIGHT", "Warmth": "NIGHT LIGHT",
+        "Monitor brightness": "DISPLAYS", "Refresh rate": "DISPLAYS",
         "Custom key repeat": "REPEAT", "Repeat delay": "REPEAT", "Repeat rate": "REPEAT",
         "Output volume": "OUTPUT", "Muted": "OUTPUT", "Volume controls": "OUTPUT",
         "Wi-Fi": "RADIOS", "Bluetooth": "RADIOS", "Network panel": "RADIOS",
         "Processor": "THIS MACHINE", "Updates": "UPDATES", "Check for updates": "UPDATES", "Install updates": "UPDATES",
-        "Back up settings": "BACKUPS", "Latest backup": "BACKUPS", "Restore latest backup": "BACKUPS",
+        "Back up settings": "BACKUPS", "Latest manual backup": "BACKUPS", "Restore latest manual backup": "BACKUPS",
+        "Automatic backup": "BACKUPS", "Restore automatic backup": "BACKUPS",
         "Notes saved": "SPACE", "Apps built": "SPACE", "Assistant": "SPACE"
     })
     readonly property var descs: ({
@@ -71,8 +100,14 @@ Item {
         "Network panel": "Join networks and pair devices in the control centre",
         "Check for updates": "Looks at the repository, changes nothing",
         "Install updates": "Pulls the latest version and rebuilds",
-        "Back up settings": "Copies your settings to a dated file",
-        "Restore latest backup": "Puts the newest backup back"
+        "Night light": "Warms the colours of every screen",
+        "Warmth": "Lower is warmer and more yellow; 6500 K is no tint",
+        "Monitor brightness": "Changes the monitor itself over DDC/CI (set up once with: mrx-display ddc-setup); software dimming otherwise",
+        "Refresh rate": "Rates the active screen supports",
+        "Back up settings": "Saves a new dated copy. Manual backups are kept until you remove them. Asks to confirm.",
+        "Automatic backup": "Made once when MRX updates, and replaced by the next update",
+        "Restore latest manual backup": "Puts your newest manual backup back. Asks to confirm.",
+        "Restore automatic backup": "Puts back the settings from before the last update. Asks to confirm."
     })
 
     // Extra rows for the pages that only read what the shell already knows.
@@ -135,6 +170,12 @@ Item {
         { page: "screen", kind: "stepper", title: "Screen off after", src: "pref", key: "idle_off_min",
           from: 1, to: 120, step: 1, scale: 1, unit: " min", dflt: 10, apply: "idle" },
 
+        { page: "screen", kind: "toggle", title: "Night light", src: "tool", key: "nightOn", dflt: false },
+        { page: "screen", kind: "stepper", title: "Warmth", src: "tool", key: "kelvin",
+          from: 2500, to: 6500, step: 250, scale: 1, unit: " K", dflt: 4000 },
+        { page: "screen", kind: "stepper", title: "Monitor brightness", src: "tool", key: "brightness",
+          from: 5, to: 100, step: 5, scale: 1, unit: "%", dflt: 100 },
+
         { page: "input", kind: "toggle", title: "Custom key repeat", src: "pref", key: "repeat_set",
           dflt: false, apply: "repeat" },
         { page: "input", kind: "stepper", title: "Repeat delay", src: "pref", key: "repeat_delay",
@@ -161,14 +202,16 @@ Item {
         { page: "system", kind: "info", title: "Updates", srcInfo: "update" },
         { page: "system", kind: "action", title: "Check for updates", label: "CHECK", act: "check" },
         { page: "system", kind: "action", title: "Install updates", label: "UPDATE", act: "apply" },
-        { page: "system", kind: "action", title: "Back up settings", label: "BACK UP", act: "backup" },
-        { page: "system", kind: "info", title: "Latest backup", srcInfo: "backup" },
-        { page: "system", kind: "action", title: "Restore latest backup", label: "RESTORE", act: "restore" }
+        { page: "system", kind: "action", title: "Back up settings", label: "BACK UP", act: "backup", confirm: true },
+        { page: "system", kind: "info", title: "Latest manual backup", srcInfo: "backup" },
+        { page: "system", kind: "action", title: "Restore latest manual backup", label: "RESTORE", act: "restore", confirm: true },
+        { page: "system", kind: "info", title: "Automatic backup", srcInfo: "autobackup" },
+        { page: "system", kind: "action", title: "Restore automatic backup", label: "RESTORE", act: "restore-auto", confirm: true }
     ]
 
     readonly property var visibleRows: {
         const q = query.trim().toLowerCase()
-        const all = rows.concat(extraRows)
+        const all = rows.concat(extraRows, root.ratesNow.length > 1 ? [root.refreshRow] : [])
         const list = all.filter(r => q === "" ? r.page === current : r.title.toLowerCase().indexOf(q) >= 0)
         // Section headings between the cards, as in the original.
         const out = []
@@ -201,6 +244,15 @@ Item {
         }
         if (row.src === "dock")
             return !store ? false : row.key === "dockEnabled" ? !store.dockDisabled : store.widgetsHidden
+        if (row.src === "tool") {
+            if (row.key === "brightness") return brightnessNow
+            if (row.key === "nightOn") return kelvinNow < 6500
+            if (row.key === "kelvin") return kelvinNow < 6500 ? kelvinNow : row.dflt
+            if (row.key === "rate") {
+                const current = ratesNow.find(r => String(r).endsWith("*"))
+                return current !== undefined ? parseInt(current) + " Hz" : ""
+            }
+        }
         return false
     }
 
@@ -220,6 +272,22 @@ Item {
                 if (store.pref("repeat_set", false))
                     tools.applyKeyRepeat(store.pref("repeat_delay", 300), store.pref("repeat_rate", 30))
             }
+        } else if (row.src === "tool") {
+            if (!tools)
+                return
+            if (row.key === "brightness") {
+                brightnessNow = value
+                tools.setBrightness(value)
+            } else if (row.key === "kelvin") {
+                kelvinNow = value
+                tools.setNightTemperature(value)
+            } else if (row.key === "nightOn") {
+                if (value !== (kelvinNow < 6500))
+                    tools.toggleNightLight()
+                kelvinNow = value ? tools.nightTemperature() : 6500
+            } else if (row.key === "rate" && activeOutput !== "") {
+                tools.setRefreshRate(activeOutput, parseInt(value))
+            }
         } else if (row.src === "dock") {
             if (row.key === "dockEnabled")
                 store.dockDisabled = !value
@@ -236,8 +304,14 @@ Item {
                 return update.behind + " update" + (update.behind === 1 ? "" : "s") + " available"
             return update.state === "current" ? "Up to date" : "Not checked yet"
         }
-        if (row.srcInfo === "backup")
-            return !tools ? "-" : tools.backups.length > 0 ? tools.backups[0].name + "  " + tools.backups[0].when : "None yet"
+        if (row.srcInfo === "backup") {
+            const manual = manualBackups()
+            return manual.length > 0 ? manual[0].name + "  " + manual[0].when + "  (" + manual.length + " kept)" : "None yet"
+        }
+        if (row.srcInfo === "autobackup") {
+            const auto = autoBackup()
+            return auto ? auto.when : "None yet (made on the next update)"
+        }
         const sys = mrxIpc ? mrxIpc.system || ({}) : ({})
         if (row.srcInfo === "volume")
             return sys.volume_percent !== undefined && sys.volume_percent !== null ? Math.round(sys.volume_percent) + "%" : "-"
@@ -255,12 +329,26 @@ Item {
         return value === undefined || value === "" ? "-" : String(value)
     }
 
-    function act(name) {
+    function manualBackups() {
+        return !tools ? [] : tools.backups.filter(b => String(b.name).indexOf("backup-") === 0)
+    }
+    function autoBackup() {
+        return !tools ? null : (tools.backups.find(b => b.name === "auto-update") || null)
+    }
+    function act(name, confirm) {
+        if (confirm && confirming !== name) {
+            confirming = name
+            confirmTimer.restart()
+            return
+        }
+        confirming = ""
+        confirmTimer.stop()
         if (name === "check") tools.checkUpdates()
         else if (name === "apply") tools.applyUpdate()
         else if (name === "backup") { tools.backupSettings(); tools.refreshBackups() }
         else if (name.indexOf("popup:") === 0 && popupController) popupController.showRequested(name.substring(6), monitorName)
-        else if (name === "restore" && tools.backups.length > 0) tools.restoreBackup(tools.backups[0].name)
+        else if (name === "restore" && manualBackups().length > 0) tools.restoreBackup(manualBackups()[0].name)
+        else if (name === "restore-auto" && autoBackup()) tools.restoreBackup("auto-update")
     }
 
     Component.onCompleted: Qt.callLater(function() {
@@ -269,6 +357,7 @@ Item {
         root.tools.refreshMachine()
         root.tools.refreshUpdateInfo()
         root.tools.refreshBackups()
+        root.reloadDisplay()
     })
 
     // Sidebar
@@ -394,6 +483,8 @@ Item {
                             onClicked: {
                                 search.text = ""
                                 root.current = entry.modelData.id
+                                if (entry.modelData.id === "screen")
+                                    root.reloadDisplay()
                             }
                         }
                     }
@@ -675,8 +766,9 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 96
                         height: 28
-                        label: row.modelData.label || ""
-                        onClicked: root.act(row.modelData.act)
+                        label: root.confirming === row.modelData.act ? "CONFIRM?" : (row.modelData.label || "")
+                        selected: root.confirming === row.modelData.act
+                        onClicked: root.act(row.modelData.act, row.modelData.confirm === true)
                     }
                 }
             }

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (Nought parity pass)
+
+- Window manager: a tile always wins over a client's minimum size. Firefox and other toolkit windows (450 px or more) no longer spill over their neighbours when many windows are open; covered by a new test.
+- Installer: terminal UI (banner, steps, spinner). Missing packages are listed per group and installed after one question (`--yes` answers yes). `--update` (used by `mrx-update`) never asks about optional parts; app themes, default apps, Spotify/Spicetify and the ChatGPT/Chromium extras are offered once at first install and any time later with `mrx-integrations`.
+- Backups: one automatic backup (binaries plus a settings profile named `auto-update`) that each update replaces; theme backups keep one `*.mrx-backup`; manual settings backups stay until removed, and Settings asks to confirm before making or restoring one.
+- Settings > Screen: night light on/off and Warmth (K), monitor brightness and refresh rate rows.
+- `mrx-display`: brightness goes to the monitor itself over DDC/CI when it answers (`mrx-display ddc-setup` once), software dimming otherwise; night light uses gammastep (RandR) with an xrandr fallback; `mode` forces a method.
+- Themes: Thunar/GTK block is replaced on every run (it was never refreshed before) and covers the side pane, path bar, lists, menus and scrollbars; VLC gets the MRX palette through qt5ct; `Super+B` btop window gets an icon through a launcher entry.
+- kitty background opacity 0.95. Dock redrawn as the small near-black pill from the reference. Workspace chips react on press; wallpaper thumbnails are mipmapped.
+
 ## Unreleased (UI polish)
 
 - Blur behind glass windows is off by default until it is proven flicker-free on slow GPUs (Settings > Appearance turns it on).

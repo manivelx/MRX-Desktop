@@ -2,36 +2,51 @@
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "$0")" && pwd)"
 
-case "${1:-}" in
-  --install-deps)
-    exec "$ROOT/scripts/install-deps-arch.sh"
-    ;;
-  --help|-h)
-    cat <<'MSG'
+UPDATE=${MRX_UPDATE:-0}
+for arg in "$@"; do
+  case "$arg" in
+    --install-deps) exec "$ROOT/scripts/install-deps-arch.sh" ;;
+    --update) UPDATE=1 ;;
+    --yes|-y) export MRX_ASSUME_YES=1 ;;
+    --help|-h)
+      cat <<'MSG'
 MRX Desktop installer
 
 Usage:
-  ./install.sh                 Install already-built MRX files for this user
-  ./install.sh --install-deps  Install build/runtime dependencies on Arch/CachyOS
+  ./install.sh                 Install MRX for this user (checks dependencies and asks before installing them)
+  ./install.sh --yes           Same, answering "yes" to every question
+  ./install.sh --update        Update mode used by mrx-update: no optional questions
+  ./install.sh --install-deps  Only check and install the build/runtime dependencies
   ./build.sh                   Format, test and build the Rust workspace
-  ./tests/xvfb-smoke.sh        Test the WM in an isolated Xvfb server
-  ./tests/compositor-xvfb-smoke.sh  Test the compositor in an isolated Xvfb server
+  mrx-integrations             Optional app themes, default apps and extras (any time, separately)
 
 The dependency installer never installs or changes NVIDIA drivers, kernels,
 bootloaders, SDDM themes, BSPWM sessions or the existing lock screen.
 MSG
-    exit 0
-    ;;
-  "") ;;
-  *) echo "Unknown option: $1 (use --help)" >&2; exit 2 ;;
-esac
-
-# Packages the desktop needs are installed automatically on Arch/CachyOS (compulsory), unless
-# MRX_SKIP_DEPS=1 (isolated tests, packagers). Drivers and kernels are never touched.
-if [[ "${MRX_SKIP_DEPS:-0}" != 1 ]] && command -v pacman >/dev/null 2>&1 && [[ -x "$ROOT/scripts/install-deps-arch.sh" ]]; then
-  echo "Installing the packages MRX needs (pacman asks for your password if something is missing)..."
-  "$ROOT/scripts/install-deps-arch.sh" || { echo "Package installation failed; fix it and run ./install.sh again." >&2; exit 1; }
+      exit 0 ;;
+    *) echo "Unknown option: $arg (use --help)" >&2; exit 2 ;;
+  esac
+done
+export MRX_UPDATE="$UPDATE"
+# shellcheck source=scripts/lib/mrx-ui.sh
+. "$ROOT/scripts/lib/mrx-ui.sh"
+if [[ "$UPDATE" == 1 ]]; then
+  ui_banner "MRX update" "Reinstalling files; optional integrations are not asked again"
+  ui_steps 3
+else
+  ui_banner "MRX Desktop installer" "Dependencies, files, themes and optional extras"
+  ui_steps 4
 fi
+
+# Packages the desktop needs: everything missing is listed, then you are asked once. Skipped with
+# MRX_SKIP_DEPS=1 (isolated tests, packagers). Drivers and kernels are never touched.
+ui_step "Dependencies"
+if [[ "${MRX_SKIP_DEPS:-0}" != 1 ]] && command -v pacman >/dev/null 2>&1 && [[ -x "$ROOT/scripts/install-deps-arch.sh" ]]; then
+  "$ROOT/scripts/install-deps-arch.sh" || { ui_err "Dependencies are missing; install them (or answer yes above) and run ./install.sh again."; exit 1; }
+else
+  ui_info "Skipped (not Arch/CachyOS, or MRX_SKIP_DEPS=1)."
+fi
+ui_step "Installing MRX files"
 
 # MRX_BIN_DIR is primarily useful for isolated installer tests and packagers.
 BIN="${MRX_BIN_DIR:-$ROOT/target/release}"
@@ -74,7 +89,7 @@ backup_if_different() {
     rm -f "${destination}".backup "${destination}".backup.*
     local backup="${destination}.backup"
     cp -a "$destination" "$backup"
-    echo "Backed up existing file: $backup"
+    ui_info "backup (one, replaced on update): $backup"
   fi
 }
 for pair in mrx-wm mrxctl mrx-compositor; do
@@ -171,37 +186,41 @@ if [[ -d /usr/share/xsessions ]]; then
   echo "  sudo install -Dm644 '$SESSION_DIR/mrx.desktop' /usr/share/xsessions/mrx.desktop"
 fi
 
-# App themes and the terminal look. Existing files are backed up first (*.mrx-backup).
+# User-level helpers and the launcher entry that gives the Super+B monitor window its icon.
+mkdir -p "$HOME/.local/lib/mrx" "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+install -m644 "$ROOT/scripts/lib/mrx-ui.sh" "$HOME/.local/lib/mrx/mrx-ui.sh"
+install -m755 "$ROOT/scripts/mrx-integrations" "$USER_BIN/mrx-integrations"
+install -m755 "$ROOT/scripts/mrx-terminal-setup" "$USER_BIN/mrx-terminal-setup" 2>/dev/null || true
+install -m644 "$ROOT/config/applications/mrx-btop.desktop" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/mrx-btop.desktop"
+ui_ok "files installed in $USER_BIN"
+
+# Themes and the terminal look are part of MRX and are re-applied quietly on every run. Existing
+# files get ONE backup (*.mrx-backup) that the next run replaces.
+ui_step "Themes"
 if [[ "${MRX_SKIP_THEMES:-0}" != 1 ]]; then
-  MRX_THEME_SRC="$THEME_DIR" "$USER_BIN/mrx-themes" || echo "Some app themes could not be applied (non-fatal)."
+  MRX_THEME_SRC="$THEME_DIR" "$USER_BIN/mrx-themes" || ui_warn "Some app themes could not be applied (non-fatal)."
   [[ -x "$ROOT/scripts/mrx-terminal-setup" ]] && "$ROOT/scripts/mrx-terminal-setup" --apply || true
+else
+  ui_info "Skipped (MRX_SKIP_THEMES=1)."
 fi
 
-# Spicetify (Super+M opens Spotify with it) is AUR-only: install it through an AUR helper when
-# one exists, then theme it. Without a helper this is skipped with a note.
-if [[ "${MRX_SKIP_DEPS:-0}" != 1 ]] && command -v pacman >/dev/null 2>&1; then
-  if ! command -v spicetify >/dev/null 2>&1; then
-    helper="$(command -v paru || command -v yay || true)"
-    if [[ -n "$helper" ]]; then
-      echo "Installing Spotify and Spicetify from the AUR with $(basename "$helper")..."
-      "$helper" -S --needed spotify spicetify-cli || echo "Spicetify was not installed (non-fatal)."
-    else
-      echo "Spicetify is AUR-only and no AUR helper (paru or yay) was found; skipping it."
-    fi
+# Optional integrations (default apps, Spotify with Spicetify, ChatGPT window, Chromium) are
+# offered ONCE, on the first install. Updates never ask; run `mrx-integrations` any time.
+MARK="$USER_CONFIG/.integrations-offered"
+if [[ "${MRX_SKIP_THEMES:-0}" != 1 && "$UPDATE" != 1 ]]; then
+  ui_step "Optional integrations"
+  if [[ -e "$MARK" ]]; then
+    ui_info "Offered before. Run mrx-integrations to change them."
+  else
+    "$USER_BIN/mrx-integrations" ask || true
+    : > "$MARK"
   fi
-  [[ "${MRX_SKIP_THEMES:-0}" != 1 ]] && MRX_THEME_SRC="$THEME_DIR" "$USER_BIN/mrx-themes" >/dev/null 2>&1 || true
 fi
 
-# Thunar, Kate, KDE Connect and Firefox become the default apps; the optional extras
-# (ChatGPT window, Chromium) are offered last.
-if [[ "${MRX_SKIP_THEMES:-0}" != 1 ]]; then
-  "$USER_BIN/mrx-defaults" || true
-  "$USER_BIN/mrx-extras" || true
-fi
-
+ui_banner "MRX is installed" "Log out and choose the MRX session to try it"
 cat <<MSG
-MRX user files installed.
-Ensure $USER_BIN is in PATH.
-Build validation commands: cargo test --workspace and ./tests/xvfb-smoke.sh.
-Your existing BSPWM session, SDDM theme and lock-screen directory were not edited.
+  Ensure $USER_BIN is in PATH.
+  Optional extras any time:   mrx-integrations
+  Brightness of a desktop monitor (DDC/CI), once:   mrx-display ddc-setup
+  Your existing BSPWM session, SDDM theme and lock-screen directory were not edited.
 MSG

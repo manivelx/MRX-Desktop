@@ -11,15 +11,15 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 done_list=()
 
 have() { command -v "$1" >/dev/null 2>&1; }
-put() { # put <source> <destination>: install, backing up a different existing file once
+put() { # put <source> <destination>: install; the single backup is replaced by the file being replaced
   local src="$1" dst="$2"
   mkdir -p "$(dirname "$dst")"
-  if [[ -e "$dst" ]] && ! cmp -s "$src" "$dst" && [[ ! -e "$dst.mrx-backup" ]]; then cp -p "$dst" "$dst.mrx-backup"; fi
+  if [[ -e "$dst" ]] && ! cmp -s "$src" "$dst"; then cp -p "$dst" "$dst.mrx-backup"; fi
   install -m644 "$src" "$dst"
 }
 note() { done_list+=("$1"); echo "  themed: $1"; }
 
-[[ "${1:-}" == "--list" ]] && { echo "Kate/KDE apps (KDE Connect), GTK (Thunar), Firefox, VS Code, Spicetify (the terminal is mrx-terminal-setup)"; exit 0; }
+[[ "${1:-}" == "--list" ]] && { echo "Kate/KDE apps (KDE Connect), GTK (Thunar), VLC, Firefox, VS Code, Spicetify (the terminal is mrx-terminal-setup)"; exit 0; }
 
 # KDE colour scheme: Kate, KDE Connect and every other Qt/KDE app follow it.
 put "$SRC/MRXRed.colors" "$DATA/color-schemes/MRXRed.colors"
@@ -37,18 +37,52 @@ if have kate || [[ -d "$DATA/org.kde.syntax-highlighting" ]] || have kwrite; the
   note "Kate editor theme"
 fi
 
-# GTK 3/4 (Thunar and other GTK apps).
+# GTK 3/4 (Thunar and other GTK apps). The MRX part is a marked block that is replaced on every
+# run, so a newer theme takes effect and your own rules around it stay untouched.
 if have thunar || have gtk4-demo || [[ -d "$CONF/gtk-3.0" ]]; then
   for v in gtk-3.0 gtk-4.0; do
     target="$CONF/$v/gtk.css"
     mkdir -p "$CONF/$v"
-    if ! grep -q "MRX red-and-black accents" "$target" 2>/dev/null; then
-      [[ -e "$target" && ! -e "$target.mrx-backup" ]] && cp -p "$target" "$target.mrx-backup"
-      { cat "$SRC/gtk.css"; [[ -e "$target.mrx-backup" ]] && cat "$target.mrx-backup"; } > "$target.tmp" && mv "$target.tmp" "$target"
+    existing=""
+    if [[ -e "$target" ]]; then
+      cp -p "$target" "$target.mrx-backup"
+      # Remove an earlier MRX block (marked, or the first release's unmarked header lines).
+      existing="$(awk '/^\/\* >>> MRX/{skip=1} !skip{print} /^\/\* <<< MRX/{skip=0}' "$target" | grep -v "MRX red-and-black accents" | grep -v '^@define-color \(accent\|window\|view\|headerbar\|sidebar\|card\|popover\|theme\)_' || true)"
     fi
+    { cat "$SRC/gtk.css"; [[ -n "$existing" ]] && printf '\n%s\n' "$existing"; } > "$target.tmp" && mv "$target.tmp" "$target"
   done
   have gsettings && gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null || true
+  have xfconf-query && xfconf-query -c thunar -p /misc-small-toolbar-icons -n -t bool -s false 2>/dev/null || true
   note "GTK 3/4 (Thunar)"
+fi
+
+# VLC and other Qt 5 apps: qt5ct supplies the MRX palette. Only VLC is pointed at it (a
+# launcher override), so KDE apps keep using the KDE colour scheme.
+if have vlc; then
+  mkdir -p "$CONF/qt5ct/colors" "$DATA/applications"
+  cat > "$CONF/qt5ct/colors/mrx.conf" <<'QTC'
+[ColorScheme]
+active_colors=#e6e6e6, #1a1a1a, #2a2a2a, #222222, #0b0b0b, #151515, #e6e6e6, #ffffff, #e6e6e6, #111111, #0b0b0b, #000000, #d71921, #ffffff, #ff4d4d, #c4c4c4, #151515, #ffffdc, #000000, #8a8a8a
+inactive_colors=#e6e6e6, #1a1a1a, #2a2a2a, #222222, #0b0b0b, #151515, #e6e6e6, #ffffff, #e6e6e6, #111111, #0b0b0b, #000000, #8f1319, #ffffff, #ff4d4d, #c4c4c4, #151515, #ffffdc, #000000, #8a8a8a
+disabled_colors=#5c5c5c, #101010, #2a2a2a, #222222, #0b0b0b, #151515, #5c5c5c, #ffffff, #5c5c5c, #0f0f0f, #0b0b0b, #000000, #3a3a3a, #8a8a8a, #ff4d4d, #c4c4c4, #151515, #ffffdc, #000000, #5c5c5c
+QTC
+  if [[ ! -e "$CONF/qt5ct/qt5ct.conf" ]] || ! grep -q "mrx.conf" "$CONF/qt5ct/qt5ct.conf"; then
+    [[ -e "$CONF/qt5ct/qt5ct.conf" ]] && cp -p "$CONF/qt5ct/qt5ct.conf" "$CONF/qt5ct/qt5ct.conf.mrx-backup"
+    printf '[Appearance]\ncolor_scheme_path=%s/qt5ct/colors/mrx.conf\ncustom_palette=true\nstyle=Fusion\n' "$CONF" > "$CONF/qt5ct/qt5ct.conf"
+  fi
+  vlc_src=""
+  for d in /usr/share/applications/vlc.desktop "$DATA/applications/vlc.desktop"; do [[ -e "$d" ]] && { vlc_src="$d"; break; }; done
+  if [[ -n "$vlc_src" ]]; then
+    sed -E 's|^Exec=(.*)$|Exec=env QT_QPA_PLATFORMTHEME=qt5ct QT_STYLE_OVERRIDE=Fusion \1|' "$vlc_src" > "$DATA/applications/vlc.desktop.tmp" && mv "$DATA/applications/vlc.desktop.tmp" "$DATA/applications/vlc.desktop"
+  fi
+  note "VLC (qt5ct palette)"
+fi
+
+# The Super+B system monitor needs a launcher entry so its window gets an icon in the bar.
+if [[ -f "$SRC/../applications/mrx-btop.desktop" ]]; then
+  mkdir -p "$DATA/applications"; install -m644 "$SRC/../applications/mrx-btop.desktop" "$DATA/applications/mrx-btop.desktop"
+elif [[ -f "$SRC/mrx-btop.desktop" ]]; then
+  mkdir -p "$DATA/applications"; install -m644 "$SRC/mrx-btop.desktop" "$DATA/applications/mrx-btop.desktop"
 fi
 
 # Firefox: every profile gets userChrome.css; the stylesheet switch lives in user.js.
@@ -69,7 +103,7 @@ for dir in "$CONF/Code/User" "$CONF/Code - OSS/User"; do
   settings="$dir/settings.json"
   [[ -e "$settings" ]] || echo '{}' > "$settings"
   if have jq && jq -e . "$settings" >/dev/null 2>&1; then
-    [[ -e "$settings.mrx-backup" ]] || cp -p "$settings" "$settings.mrx-backup"
+    cp -p "$settings" "$settings.mrx-backup"
     jq '. + {"workbench.colorCustomizations": ((.["workbench.colorCustomizations"] // {}) + {
         "editor.background":"#0b0b0b","sideBar.background":"#0f0f0f","activityBar.background":"#0b0b0b",
         "titleBar.activeBackground":"#0b0b0b","statusBar.background":"#d71921","statusBar.foreground":"#ffffff",
@@ -122,5 +156,5 @@ if have spicetify; then
   fi
 fi
 
-echo "Done: ${#done_list[@]} themed. Originals were kept as *.mrx-backup."
+echo "Done: ${#done_list[@]} themed. One backup of each replaced file is kept as *.mrx-backup (replaced on the next run)."
 echo "Chromium needs a root-owned policy to take a browser theme, so MRX leaves it alone."

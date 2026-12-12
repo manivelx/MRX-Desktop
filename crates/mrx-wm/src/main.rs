@@ -1166,7 +1166,15 @@ fn constrain_rect(
     let Some(hints) = hints else {
         return rect;
     };
+    // A tile always wins over a client's minimum size. Firefox and other toolkit windows ask for
+    // 400-500 px minimums; honouring them in a small tile made the client spill over its
+    // neighbours (the "windows overlap when many are open" bug). The client is told its tile
+    // size and clips or scrolls its own content.
     let min = hints.min_size.unwrap_or((1, 1));
+    let min = (
+        min.0.min(rect.width.min(i32::MAX as u32) as i32),
+        min.1.min(rect.height.min(i32::MAX as u32) as i32),
+    );
     let max = hints.max_size.unwrap_or((0, 0));
     let base = hints.base_size.unwrap_or(min);
     let increment = hints.size_increment.unwrap_or((1, 1));
@@ -1226,6 +1234,9 @@ fn constrain_rect(
         }
     }
 
+    // Whatever the hints said, never leave the cell.
+    width = width.min(rect.width.max(1));
+    height = height.min(rect.height.max(1));
     let dx = (rect.width as i64 - width as i64) / 2;
     let dy = (rect.height as i64 - height as i64) / 2;
     let x = (rect.x as i64 + dx).clamp(i32::MIN as i64, i32::MAX as i64) as i32;
@@ -5360,6 +5371,23 @@ mod monitor_tests {
             Some(&hints),
         );
         assert_eq!((rect.width, rect.height), (900, 700));
+    }
+
+    #[test]
+    fn a_tile_smaller_than_the_minimum_size_never_overflows_its_cell() {
+        let hints = WmSizeHints {
+            min_size: Some((500, 400)),
+            ..Default::default()
+        };
+        let cell = mrx_core::layout::Rect {
+            x: 100,
+            y: 50,
+            width: 300,
+            height: 250,
+        };
+        let rect = constrain_rect(cell, Some(&hints));
+        assert!(rect.width <= cell.width && rect.height <= cell.height);
+        assert!(rect.x >= cell.x && rect.y >= cell.y);
     }
 
     #[test]

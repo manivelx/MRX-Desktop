@@ -158,7 +158,10 @@ FocusScope {
                             asynchronous: true
                             cache: false
                             fillMode: Image.PreserveAspectCrop
-                            sourceSize: Qt.size(root.cardW * 1.4, root.cardH * 1.4)
+                            smooth: true
+                            mipmap: true
+                            antialiasing: true
+                            sourceSize: Qt.size(root.cardW * 2, root.cardH * 2)
                         }
                         Rectangle {          // darkens the side cards
                             anchors.fill: parent

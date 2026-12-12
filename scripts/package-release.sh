@@ -55,9 +55,12 @@ install -m755 "$ROOT/scripts/mrx-brightness" "$STAGE/scripts/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-display" "$STAGE/scripts/mrx-display"
 install -m755 "$ROOT/scripts/mrx-media" "$STAGE/scripts/mrx-media"
 install -m755 "$ROOT/scripts/mrx-themes" "$STAGE/scripts/mrx-themes"
-for extra in mrx-defaults mrx-extras mrx-chatgpt; do install -m755 "$ROOT/scripts/$extra" "$STAGE/scripts/$extra"; done
+mkdir -p "$STAGE/scripts/lib"
+install -m644 "$ROOT/scripts/lib/mrx-ui.sh" "$STAGE/scripts/lib/mrx-ui.sh"
+for extra in mrx-defaults mrx-extras mrx-chatgpt mrx-integrations; do install -m755 "$ROOT/scripts/$extra" "$STAGE/scripts/$extra"; done
 install -m755 "$ROOT/scripts/mrx-terminal-setup" "$STAGE/scripts/mrx-terminal-setup"
 cp -a "$ROOT/config/themes" "$STAGE/config/themes"
+cp -a "$ROOT/config/applications" "$STAGE/config/applications"
 cp -a "$ROOT/config/terminal" "$STAGE/config/terminal"
 mkdir -p "$STAGE/assets" && cp -a "$ROOT/assets/wallpapers" "$STAGE/assets/wallpapers"
 mkdir -p "$STAGE/session/systemd"

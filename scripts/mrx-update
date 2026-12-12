@@ -69,6 +69,9 @@ cmd_apply() {
   git_ fetch --quiet origin "$BRANCH"
   local old; old="$(git_ rev-parse --short HEAD)"
   git_ merge --ff-only "origin/$BRANCH"
+  # The one automatic backup: binaries and a settings profile, each replacing the previous one.
+  # (Manual backups from Settings are kept separately and never replaced.)
+  mrxctl profile export auto-update >/dev/null 2>&1 || true
   local backup; backup="$(backup_binaries)"
   echo "Previous binaries saved in $backup"
   if ! ( cd "$REPO" && cargo build --release --workspace \
@@ -79,7 +82,7 @@ cmd_apply() {
     write_state unknown 0
     exit 1
   fi
-  ( cd "$REPO" && ./install.sh )
+  ( cd "$REPO" && MRX_UPDATE=1 ./install.sh --update )
   write_state current 0
   echo "Updated to $(git_ rev-parse --short HEAD). Log out and back in to run the new session."
 }

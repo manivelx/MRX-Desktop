@@ -1261,12 +1261,27 @@ impl Renderer {
     /// Forget blurred backdrops that something behind them has changed, or that are no longer
     /// needed.
     fn expire_blur_cache(&mut self) {
-        let volatile = self.running.is_some() || self.animating() || !self.ghosts.is_empty();
-        let dirty = if volatile {
-            self.screen
+        // Windows fading in or out change what is behind others everywhere; a slide only does
+        // where managed windows move (shell windows slide above them), and a closing window
+        // only where it was.
+        let mut dirty = self.backdrop_dirty;
+        if self.animating() {
+            dirty = self.screen;
         } else {
-            self.backdrop_dirty
-        };
+            for ghost in &self.ghosts {
+                dirty = dirty.union(ghost.area);
+            }
+            if let Some(running) = &self.running {
+                for (window, t) in &self.windows {
+                    if (running.slide.incoming.contains(window)
+                        || running.slide.outgoing.contains(window))
+                        && self.managed(t)
+                    {
+                        dirty = dirty.union(Self::bounds(Self::pose(t))).union(t.area());
+                    }
+                }
+            }
+        }
         self.backdrop_dirty = Area::default();
         let live: HashSet<u32> = self
             .windows
@@ -2382,6 +2397,17 @@ impl Renderer {
                     Event::DamageNotify(e) => Some(e.drawable),
                     _ => None,
                 };
+                // Shell windows (bar, rail, panels) are drawn above managed windows, so their
+                // changes never alter what is behind a glass window.
+                let shell_origin = match &event {
+                    Event::DamageNotify(e) => Some(e.drawable),
+                    Event::MapNotify(e) => Some(e.window),
+                    Event::UnmapNotify(e) => Some(e.window),
+                    Event::ConfigureNotify(e) => Some(e.window),
+                    _ => None,
+                }
+                .and_then(|w| self.windows.get(&w))
+                .is_some_and(|t| t.shell && !self.managed(t));
                 let saved = std::mem::take(&mut self.damaged);
                 self.handle(event)?;
                 let new = self.damaged;
@@ -2392,7 +2418,7 @@ impl Renderer {
                             && self.needs_blur(t)
                             && !t.area().intersect(new).is_empty()
                     });
-                if !own || overlaps_glass {
+                if !shell_origin && (!own || overlaps_glass) {
                     self.backdrop_dirty = self.backdrop_dirty.union(new);
                 }
             }

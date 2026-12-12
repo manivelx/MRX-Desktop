@@ -18,15 +18,8 @@ Item {
 
     Canvas {
         id: canvas
-        // Drawn at 4x and scaled down, so edges stay crisp on any screen scale.
-        readonly property int density: 4
-        width: root.size * density
-        height: root.size * density
-        scale: 1 / density
-        transformOrigin: Item.TopLeft
+        anchors.fill: parent
         renderTarget: Canvas.Image
-        smooth: true
-        antialiasing: true
         onPaint: {
             const ctx = getContext("2d")
             ctx.reset()

@@ -558,6 +558,11 @@ public:
             return;
         }
         setConnection(QStringLiteral("bluetooth"), name, QStringLiteral("connecting"));
+        // A powered-off or rfkill-blocked adapter answers "not ready" to everything else.
+        capture(QStringLiteral("sh"), {QStringLiteral("-c"),
+                QStringLiteral("rfkill unblock bluetooth 2>/dev/null; bluetoothctl power on; bluetoothctl agent on; bluetoothctl default-agent")},
+                [this, address, name](const QString &) {
+        QTimer::singleShot(500, this, [this, address, name] {
         capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("15"),
                 QStringLiteral("connect"), address}, [this, address, name](const QString &out) {
             if (out.contains(QLatin1String("Connection successful")) || out.contains(QLatin1String("AlreadyConnected"))) {
@@ -578,6 +583,8 @@ public:
                     });
                 });
             });
+        });
+        });
         });
     }
 

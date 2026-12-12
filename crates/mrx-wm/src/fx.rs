@@ -25,6 +25,29 @@ pub fn corner_alpha(r: i32) -> Vec<u8> {
     out
 }
 
+/// A whole `w` x `h` rounded rectangle (255 inside, antialiased corners).
+pub fn rounded_rect(w: i32, h: i32, r: i32) -> Vec<u8> {
+    let (w, h) = (w.max(1) as usize, h.max(1) as usize);
+    let r = (r.max(0) as usize).min(w / 2).min(h / 2);
+    let mut out = vec![255u8; w * h];
+    if r > 1 {
+        let tl = corner_alpha(r as i32);
+        for corner in 0..4u8 {
+            let c = mirror_corner(&tl, r as i32, corner);
+            let (ox, oy) = (
+                if corner & 1 == 1 { w - r } else { 0 },
+                if corner & 2 == 2 { h - r } else { 0 },
+            );
+            for y in 0..r {
+                for x in 0..r {
+                    out[(oy + y) * w + ox + x] = c[y * r + x];
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Mirror a top-left corner bitmap for another corner (0 = TL, 1 = TR, 2 = BL, 3 = BR).
 pub fn mirror_corner(tl: &[u8], r: i32, corner: u8) -> Vec<u8> {
     let r = r.max(1) as usize;
@@ -141,6 +164,15 @@ mod tests {
         assert_eq!(c[10 * 10 - 1], 255);
         // The edge pixels along the arc are partially covered: that is the antialiasing.
         assert!(c.iter().any(|v| *v > 0 && *v < 255));
+    }
+
+    #[test]
+    fn rounded_rect_is_solid_inside_and_cut_at_the_corners() {
+        let m = rounded_rect(40, 30, 8);
+        assert_eq!(m[15 * 40 + 20], 255);
+        assert_eq!(m[0], 0);
+        assert_eq!(m[40 * 30 - 1], 0);
+        assert_eq!(m[39], 0);
     }
 
     #[test]

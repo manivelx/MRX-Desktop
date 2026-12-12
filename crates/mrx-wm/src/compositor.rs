@@ -333,6 +333,8 @@ struct Renderer {
     /// Corner masks by (radius, corner) and shadows by (width, height): picture and pixmap.
     corners: HashMap<(i32, u8), (u32, u32)>,
     shadows: HashMap<(i32, i32), (u32, u32)>,
+    /// Whole-window rounded masks by (width, height, radius), used while a window animates.
+    shapes: HashMap<(i32, i32, i32), (u32, u32)>,
 }
 
 /// Longest wait for the server to report a presented frame.
@@ -526,6 +528,7 @@ impl Renderer {
             scanline_pad,
             corners: HashMap::new(),
             shadows: HashMap::new(),
+            shapes: HashMap::new(),
         };
         renderer.create_back_buffer()?;
         let children = renderer.conn.query_tree(root)?.reply()?.children;
@@ -1248,14 +1251,34 @@ impl Renderer {
             // At rest: the plain, exact copy, with antialiased corners.
             let area = tracked.area();
             if managed && self.needs_blur(tracked) {
-                self.blur_behind(area)?;
+                self.blur_behind(area, 1.0)?;
             }
             if managed && self.effects.radius > 0 && tracked.opacity == u32::MAX {
                 return self.draw_rounded(surface, tracked.alpha, area);
             }
             return self.draw_at(area, tracked.alpha, tracked.opacity, surface, 0, 0, 1.0);
         }
-        self.draw_fractional(pose, tracked.opacity, surface)
+        if managed && self.needs_blur(tracked) {
+            let bounds = Area::new(
+                pose.x.round() as i32,
+                pose.y.round() as i32,
+                pose.width.round() as i32,
+                pose.height.round() as i32,
+            );
+            self.blur_behind(bounds, pose.fade)?;
+        }
+        let r = self
+            .effects
+            .radius
+            .min(surface.width.min(surface.height) / 2);
+        let shape = if managed && r > 1 {
+            self.shapes
+                .get(&(surface.width, surface.height, r))
+                .map(|e| e.0)
+        } else {
+            None
+        };
+        self.draw_fractional(pose, tracked.opacity, surface, shape)
     }
 
     fn make_a8(&self, data: &[u8], w: usize, h: usize) -> Result<(u32, u32)> {
@@ -1329,6 +1352,31 @@ impl Renderer {
             sizes.push((w, h));
         }
         if self.effects.radius > 0 {
+            if self.shapes.len() > 16 {
+                for (_, (picture, pixmap)) in self.shapes.drain() {
+                    let _ = self.conn.render_free_picture(picture);
+                    let _ = self.conn.free_pixmap(pixmap);
+                }
+            }
+            for window in &self.order {
+                let Some(t) = self.windows.get(window) else {
+                    continue;
+                };
+                let moving = t.appeared.is_some() || t.glide.is_some();
+                let r = self.effects.radius.min(t.width.min(t.height) / 2);
+                if !moving
+                    || !t.mapped
+                    || !self.managed(t)
+                    || r <= 1
+                    || t.width * t.height > 4_000_000
+                    || self.shapes.contains_key(&(t.width, t.height, r))
+                {
+                    continue;
+                }
+                let data = crate::fx::rounded_rect(t.width, t.height, r);
+                let entry = self.make_a8(&data, t.width as usize, t.height as usize)?;
+                self.shapes.insert((t.width, t.height, r), entry);
+            }
             for r in radii.into_iter().filter(|r| *r > 1) {
                 for corner in 0..4 {
                     self.corner_mask(r, corner)?;
@@ -1484,7 +1532,7 @@ impl Renderer {
 
     /// Frosted glass: what is already drawn behind a translucent window, shrunk, blurred and
     /// enlarged back under the window's rounded shape.
-    fn blur_behind(&self, area: Area) -> Result<()> {
+    fn blur_behind(&self, area: Area, fade: f64) -> Result<()> {
         let a = area.intersect(self.screen);
         if a.width < 16 || a.height < 16 {
             return Ok(());
@@ -1600,7 +1648,35 @@ impl Renderer {
         self.conn.render_set_picture_filter(one, b"bilinear", &[])?;
         self.conn
             .render_set_picture_transform(one, scale(65536 / 4))?;
-        self.draw_rounded_from(one, a)?;
+        if fade >= 0.999 {
+            self.draw_rounded_from(one, a)?;
+        } else {
+            let veil = self.conn.generate_id()?;
+            self.conn.render_create_solid_fill(
+                veil,
+                render::Color {
+                    red: 0,
+                    green: 0,
+                    blue: 0,
+                    alpha: (fade.clamp(0.0, 1.0) * 65535.0) as u16,
+                },
+            )?;
+            self.conn.render_composite(
+                PictOp::OVER,
+                one,
+                veil,
+                self.back_picture,
+                0,
+                0,
+                0,
+                0,
+                a.x as i16,
+                a.y as i16,
+                a.width as u16,
+                a.height as u16,
+            )?;
+            self.conn.render_free_picture(veil)?;
+        }
         for (picture, pixmap) in [(half, half_pix), (one, one_pix), (two, two_pix)] {
             self.conn.render_free_picture(picture)?;
             self.conn.free_pixmap(pixmap)?;
@@ -1625,7 +1701,13 @@ impl Renderer {
     /// Draw a surface at a fractional position and size: the source is sampled through a
     /// bilinear transform, so the motion stays smooth to the last pixel and a size change
     /// resamples instead of stepping.
-    fn draw_fractional(&self, pose: Pose, opacity: u32, surface: &Surface) -> Result<()> {
+    fn draw_fractional(
+        &self,
+        pose: Pose,
+        opacity: u32,
+        surface: &Surface,
+        shape: Option<u32>,
+    ) -> Result<()> {
         if pose.width < 1.0 || pose.height < 1.0 {
             return Ok(());
         }
@@ -1645,6 +1727,61 @@ impl Renderer {
             },
         )?;
         let fixed = |v: f64| (v * 65536.0).round() as i32;
+        // With a rounded shape the mask is the shape scaled by the fade, built into a scratch
+        // 8-bit picture; the window and its mask are then transformed together.
+        let mut scratch = None;
+        let mask = if let Some(shape) = shape {
+            let pixmap = self.conn.generate_id()?;
+            self.conn.create_pixmap(
+                8,
+                pixmap,
+                self.root,
+                surface.width as u16,
+                surface.height as u16,
+            )?;
+            let picture = self.conn.generate_id()?;
+            self.conn.render_create_picture(
+                picture,
+                pixmap,
+                self.a8_format,
+                &CreatePictureAux::new(),
+            )?;
+            self.conn.render_composite(
+                PictOp::SRC,
+                mask,
+                shape,
+                picture,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                surface.width as u16,
+                surface.height as u16,
+            )?;
+            self.conn.render_free_picture(mask)?;
+            scratch = Some((picture, pixmap));
+            picture
+        } else {
+            mask
+        };
+        let matrix = render::Transform {
+            matrix11: fixed(sx),
+            matrix12: 0,
+            matrix13: fixed(-fx * sx),
+            matrix21: 0,
+            matrix22: fixed(sy),
+            matrix23: fixed(-fy * sy),
+            matrix31: 0,
+            matrix32: 0,
+            matrix33: 65536,
+        };
+        if scratch.is_some() {
+            self.conn.render_set_picture_transform(mask, matrix)?;
+            self.conn
+                .render_set_picture_filter(mask, b"bilinear", &[])?;
+        }
         self.conn.render_set_picture_transform(
             surface.picture,
             render::Transform {
@@ -1689,7 +1826,15 @@ impl Renderer {
                 matrix33: 65536,
             },
         )?;
-        self.conn.render_free_picture(mask)?;
+        match scratch {
+            Some((picture, pixmap)) => {
+                self.conn.render_free_picture(picture)?;
+                self.conn.free_pixmap(pixmap)?;
+            }
+            None => {
+                self.conn.render_free_picture(mask)?;
+            }
+        }
         Ok(())
     }
 
@@ -1873,8 +2018,9 @@ impl Renderer {
         for _ in 0..2 {
             for window in &self.order {
                 if let Some(t) = self.windows.get(window) {
-                    if self.needs_blur(t) && !t.area().intersect(region).is_empty() {
-                        region = region.union(t.area().intersect(self.screen));
+                    let covered = t.area().union(Self::bounds(Self::pose(t)));
+                    if self.needs_blur(t) && !covered.intersect(region).is_empty() {
+                        region = region.union(covered.intersect(self.screen));
                     }
                 }
             }
@@ -1961,6 +2107,7 @@ impl Renderer {
                 },
                 ghost.opacity,
                 &ghost.surface,
+                None,
             )?;
         }
         if let Some(running) = &self.running {

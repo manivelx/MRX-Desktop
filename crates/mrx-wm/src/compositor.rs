@@ -275,6 +275,8 @@ struct Tracked {
     /// After a resize the old picture stays (stretched) until the client has painted at the new
     /// size, so a resizing panel never flashes blank.
     recapture: Option<Instant>,
+    /// Where the picture kept during a `recapture` was drawn before the resize.
+    stale: Area,
     /// First time this window is mapped: nothing is drawn until the client has painted (or a
     /// short time passed), so a new window never shows as a black rectangle.
     unpainted: Option<Instant>,
@@ -720,6 +722,7 @@ impl Renderer {
                 glide: None,
                 hidden_at: None,
                 recapture: None,
+                stale: Area::default(),
                 unpainted: None,
                 seen_map: false,
             },
@@ -981,6 +984,9 @@ impl Renderer {
                         i32::from(e.height) + border,
                     );
                     resized = before.width != after.width || before.height != after.height;
+                    if resized && tracked.recapture.is_none() {
+                        tracked.stale = before;
+                    }
                     if before != after {
                         (tracked.x, tracked.y) = (after.x, after.y);
                         (tracked.width, tracked.height) = (after.width, after.height);
@@ -1219,10 +1225,13 @@ impl Renderer {
     }
 
     fn draw_posed(&self, tracked: &Tracked, surface: &Surface) -> Result<()> {
-        // A shell window that was just resized has not painted at its new size yet: its old
-        // picture would show stretched (a sliver at the screen edge). Draw nothing for that
-        // frame or two; the panel is transparent there anyway.
+        // A shell window that was just resized has not painted at its new size yet.
         if tracked.shell && tracked.recapture.is_some() {
+            // Keep showing the old picture exactly where it was until the new one is ready.
+            let old = tracked.stale;
+            if old.width == surface.width && old.height == surface.height {
+                return self.draw_at(old, tracked.alpha, tracked.opacity, surface, 0, 0, 1.0);
+            }
             return Ok(());
         }
         if tracked.unpainted.is_some() {

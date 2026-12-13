@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Make MRX's own app choices the defaults: Thunar for folders, Kate for text, Firefox for the
-# web, KDE Connect for its links. Per-user only (xdg-mime writes ~/.config/mimeapps.list).
+# web, MRX Connect for its links. Per-user only (xdg-mime writes ~/.config/mimeapps.list).
 set -uo pipefail
 have() { command -v "$1" >/dev/null 2>&1; }
 desktop_exists() {

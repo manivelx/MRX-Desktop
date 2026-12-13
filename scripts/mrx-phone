@@ -2,7 +2,7 @@
 # mrx-phone: the paired phone, for the control centre (talks to kdeconnectd; MRX Connect uses the same daemon).
 #   mrx-phone refresh     read the phone's state into a small cache (fast, run in the background)
 #   mrx-phone state       print the cache as JSON: {"name":..,"battery":44,"charging":true}
-#   mrx-phone ring | clipboard | open
+#   mrx-phone ring | clipboard | open | send <file>...
 set -uo pipefail
 CACHE="${XDG_RUNTIME_DIR:-/tmp}/mrx-phone.json"
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -21,6 +21,9 @@ case "${1:-state}" in
   state) cat "$CACHE" 2>/dev/null || echo '{}' ;;
   ring) id="$(first_device)"; [[ -n "$id" ]] && kdeconnect-cli -d "${id%% *}" --ring ;;
   clipboard) id="$(first_device)"; [[ -n "$id" ]] && kdeconnect-cli -d "${id%% *}" --send-clipboard ;;
+  send) shift; id="$(first_device)"; [[ -n "$id" ]] || { notify-send "MRX Connect" "No phone is connected" 2>/dev/null; exit 1; }
+        for f in "$@"; do kdeconnect-cli -d "${id%% *}" --share "$f"; done
+        notify-send "MRX Connect" "Sending $# item(s) to ${id#* }" 2>/dev/null || true ;;
   open) if have mrx-connect; then exec mrx-connect --toggle; else exec kdeconnect-app; fi ;;
-  *) echo "usage: mrx-phone refresh|state|ring|clipboard|open" >&2; exit 2 ;;
+  *) echo "usage: mrx-phone refresh|state|ring|clipboard|open|send" >&2; exit 2 ;;
 esac

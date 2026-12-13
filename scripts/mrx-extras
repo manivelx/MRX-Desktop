@@ -1,36 +1,68 @@
 #!/usr/bin/env bash
-# Optional extras: the ChatGPT app window (Super+G) and Chromium (Super+O), both with the
-# MRX look. The installer asks; answer with MRX_EXTRAS=yes or MRX_EXTRAS=no to skip the question.
+# The two optional extras, each its own yes/no question:
+#   ChatGPT app  (Super+G)  - the ChatGPT desktop app; falls back to a themed browser window
+#   Chromium     (Super+O)  - a second browser, themed through a managed policy
+# Usage: mrx-extras [spotify|chatgpt|chromium|all]   (MRX_ASSUME_YES=1 answers yes without asking)
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-USER_BIN="${HOME}/.local/bin"
-mkdir -p "$USER_BIN"
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+for c in "$ROOT/scripts/lib/mrx-ui.sh" "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/mrx-ui.sh" "$HOME/.local/lib/mrx/mrx-ui.sh"; do [[ -f "$c" ]] && { . "$c"; break; }; done
+type ui_ask >/dev/null 2>&1 || { ui_ask() { read -r -p "$1 [Y/n] " a; [[ "${a,,}" != n* ]]; }; ui_ok() { echo "ok $*"; }; ui_warn() { echo "! $*" >&2; }; ui_info() { echo "- $*"; }; }
+USER_BIN="${HOME}/.local/bin"; mkdir -p "$USER_BIN"
+have() { command -v "$1" >/dev/null 2>&1; }
 
-answer="${MRX_EXTRAS:-}"
-if [[ -z "$answer" ]]; then
-  if [[ -t 0 ]]; then
-    read -r -p "Also install the optional extras (ChatGPT window on Super+G, Chromium on Super+O, both themed)? [y/N] " answer
-  else
-    answer=no
+aur_helper() { command -v paru || command -v yay || true; }
+ensure_aur_helper() {
+  [[ -n "$(aur_helper)" ]] && return 0
+  have git && have makepkg || { ui_warn "git and base-devel are needed to build AUR packages."; return 1; }
+  ui_ask "These apps come from the AUR. Install the AUR helper paru first?" y || return 1
+  local dir; dir="$(mktemp -d)"
+  git clone --depth 1 https://aur.archlinux.org/paru-bin.git "$dir/paru-bin" >/dev/null 2>&1 \
+    && (cd "$dir/paru-bin" && makepkg -si --noconfirm) || { ui_warn "Could not install paru."; rm -rf "$dir"; return 1; }
+  rm -rf "$dir"; [[ -n "$(aur_helper)" ]]
+}
+
+do_chatgpt() {
+  install -m755 "$ROOT/scripts/mrx-chatgpt" "$USER_BIN/mrx-chatgpt" 2>/dev/null || true
+  local found=0 f
+  for f in "$HOME/.local/share/applications"/*[Cc]hat[Gg][Pp][Tt]*.desktop /usr/share/applications/*[Cc]hat[Gg][Pp][Tt]*.desktop; do [[ -e "$f" && "$f" != *mrx-chatgpt* ]] && found=1; done
+  for b in chatgpt chatgpt-desktop ChatGPT; do have "$b" && found=1; done
+  if [[ "$found" == 1 ]]; then ui_ok "A ChatGPT app is already installed; Super+G opens it."; return 0; fi
+  ui_ask "Install the ChatGPT desktop app for Super+G?" y || { ui_info "Skipped. Super+G will open ChatGPT in a browser window."; return 0; }
+  if ensure_aur_helper; then
+    local h pkg; h="$(aur_helper)"
+    for pkg in chatgpt-desktop-bin chatgpt-desktop chatgpt-desktop-git; do
+      if "$h" -Si "$pkg" >/dev/null 2>&1; then "$h" -S --needed --noconfirm "$pkg" && { ui_ok "ChatGPT app installed ($pkg)."; return 0; }; fi
+    done
+    ui_warn "No ChatGPT desktop package found in the AUR; Super+G uses a browser window."
   fi
-fi
-case "${answer,,}" in
-  y|yes|1|true) ;;
-  *) echo "Extras skipped (run scripts/mrx-extras any time to add them)."; exit 0 ;;
+}
+
+do_chromium() {
+  if ! have chromium; then
+    ui_ask "Install Chromium (Super+O)?" y || { ui_info "Chromium skipped."; return 0; }
+    have pacman && sudo pacman -S --needed --noconfirm chromium || { ui_warn "Chromium was not installed."; return 0; }
+  else ui_ok "Chromium is already installed."; fi
+  local policy="$ROOT/config/themes/chromium-policy.json"
+  [[ -f "$policy" ]] || policy="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes/chromium-policy.json"
+  if [[ -f "$policy" ]]; then
+    sudo install -D -m644 "$policy" /etc/chromium/policies/managed/mrx.json \
+      && ui_ok "Chromium MRX theme applied." || ui_warn "Could not write the Chromium policy; it keeps its default colours."
+  fi
+}
+
+do_spotify() {
+  if have spicetify && have spotify; then ui_ok "Spotify with Spicetify is installed."; else
+    ui_ask "Install Spotify with the MRX Spicetify theme (Super+M)?" y || { ui_info "Spotify skipped."; return 0; }
+    ensure_aur_helper || return 0
+    "$(aur_helper)" -S --needed --noconfirm spotify spicetify-cli || { ui_warn "Spotify was not installed."; return 0; }
+  fi
+  command -v mrx-themes >/dev/null 2>&1 && mrx-themes >/dev/null 2>&1 || true
+}
+
+case "${1:-all}" in
+  spotify) do_spotify ;;
+  chatgpt) do_chatgpt ;;
+  chromium) do_chromium ;;
+  all) do_spotify; do_chatgpt; do_chromium ;;
+  *) echo "usage: mrx-extras [spotify|chatgpt|chromium|all]" >&2; exit 2 ;;
 esac
-
-# Super+G and Super+O need these two things to work whatever the answer to the browser.
-install -m755 "$ROOT/scripts/mrx-chatgpt" "$USER_BIN/mrx-chatgpt"
-
-if command -v pacman >/dev/null 2>&1 && ! pacman -Qq chromium >/dev/null 2>&1; then
-  echo "Installing Chromium (pacman asks for your password)..."
-  sudo pacman -S --needed chromium || echo "Chromium was not installed." >&2
-fi
-
-# Chromium takes its theme colour from a managed policy, which only root can write.
-if command -v chromium >/dev/null 2>&1 && [[ -f "$ROOT/config/themes/chromium-policy.json" ]]; then
-  echo "Installing the Chromium MRX theme policy (needs sudo)..."
-  sudo install -D -m644 "$ROOT/config/themes/chromium-policy.json" /etc/chromium/policies/managed/mrx.json \
-    || echo "Could not write the Chromium policy; Chromium keeps its default colours." >&2
-fi
-echo "Extras installed."

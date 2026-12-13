@@ -80,6 +80,22 @@ public:
     Q_INVOKABLE void focusWindow(uint id);
     Q_INVOKABLE void closeWindow(uint id);
     Q_INVOKABLE void dismissNotification(uint id);
+    Q_INVOKABLE void invokeNotificationAction(uint id, const QString &key);
+    Q_INVOKABLE void removeFromHistory(uint id) {
+        for (int i = 0; i < history_.size(); ++i) {
+            if (history_.at(i).toMap().value(QStringLiteral("id")).toUInt() == id) {
+                history_.removeAt(i);
+                emit historyChanged();
+                break;
+            }
+        }
+    }
+    Q_INVOKABLE void removeAppFromHistory(const QString &app) {
+        for (int i = history_.size() - 1; i >= 0; --i)
+            if (history_.at(i).toMap().value(QStringLiteral("app")).toString() == app)
+                history_.removeAt(i);
+        emit historyChanged();
+    }
     Q_INVOKABLE void power(const QString &action);
     Q_INVOKABLE void logout();
     // Start the full-screen locker (this program under its locker name).

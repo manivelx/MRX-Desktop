@@ -46,7 +46,7 @@ Item {
     onCurrentChanged: {
         loadHelpers()
         if (current === "input" && tools) loadShortcuts()
-        if (current === "network" && tools) tools.helper("mrx-network", ["rescan"])
+        if (current === "network" && tools) { tools.helper("mrx-network", ["rescan"]); tools.helper("mrx-bluetooth", ["scan"]); refreshNet() }
     }
     // A key combination drawn as separate key caps, always right-aligned.
     component KeyCaps: Row {
@@ -181,6 +181,32 @@ Item {
         }
         wifiStatus = tools.helperText("mrx-network", ["status"]).trim()
     }
+    // ---- Network details, Bluetooth and the phone ----
+    property var netInfo: ({})
+    property var btList: []
+    property var phoneInfo: ({})
+    property string btRaw: ""
+    function refreshNet() {
+        if (!tools) return
+        const info = {}
+        tools.helperText("mrx-network", ["info"]).split("\n").forEach(l => {
+            const i = l.indexOf("|")
+            if (i > 0) info[l.substring(0, i)] = l.substring(i + 1)
+        })
+        netInfo = info
+        const raw = tools.helperText("mrx-bluetooth", ["list"])
+        if (raw !== btRaw) {
+            btRaw = raw
+            btList = raw.split("\n").filter(l => l !== "").map(l => {
+                const f = l.split("|")
+                return { page: "network", kind: "bt", section: "BLUETOOTH DEVICES", title: f[1] || f[0],
+                         mac: f[0], connected: f[2] === "1", paired: f[3] === "1",
+                         note: f[2] === "1" ? "Connected" : f[3] === "1" ? "Paired, not connected" : "Not paired - " + f[0] }
+            })
+        }
+        tools.helper("mrx-phone", ["refresh"])
+        try { phoneInfo = JSON.parse(tools.helperText("mrx-phone", ["state"]) || "{}") } catch (e) { phoneInfo = ({}) }
+    }
     function bars(sig) { return "▂▄▆█".substring(0, sig >= 75 ? 4 : sig >= 50 ? 3 : sig >= 25 ? 2 : 1) }
     function joinWifi(w) {
         if (w.security !== "open" && !w.saved && pwFor !== w.ssid) { pwFor = w.ssid; pwText = ""; return }
@@ -195,8 +221,9 @@ Item {
         repeat: true
         running: root.current === "network" && root.visible
         triggeredOnStart: true
-        onTriggered: root.refreshWifi()
+        onTriggered: { root.refreshWifi(); if (!root.netBusy) root.refreshNet() }
     }
+    property bool netBusy: false
     Timer {
         interval: 12000
         repeat: true
@@ -409,7 +436,7 @@ Item {
         { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "ChatGPT window", id: "run:mrx-chatgpt", dflt: "Super+G" },
         { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "System monitor (btop)", id: "run:btop", dflt: "Super+B" },
         { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Control centre", id: "shell:control", dflt: "Super+N" },
-        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "KDE Connect", id: "run:kdeconnect-app", dflt: "Super+D" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "MRX Connect", id: "run:mrx-phone", dflt: "Super+D" },
         { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Displays", id: "shell:displays", dflt: "Super+P" },
         { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Close window", id: "close", dflt: "Super+Q" },
         { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Lock", id: "lock", dflt: "Super+L" },
@@ -455,9 +482,25 @@ Item {
           getArgs: ["mic"], setArgs: ["mic"], from: 0, to: 100, step: 5, scale: 1, unit: "%", dflt: 50, section: "INPUT" },
         { page: "sound", kind: "action", title: "Mute microphone", label: "TOGGLE", act: "helper:mrx-sound:micmute", section: "INPUT" },
 
+        { page: "network", kind: "toggle", title: "Wi-Fi", src: "helper", helper: "mrx-network", key: "wifi_radio",
+          getArgs: ["get", "wifi", "1"], setArgs: ["set", "wifi"], dflt: true, section: "CONNECTION" },
+        { page: "network", kind: "toggle", title: "Airplane mode", src: "helper", helper: "mrx-network", key: "airplane",
+          getArgs: ["get", "airplane", "0"], setArgs: ["set", "airplane"], dflt: false, section: "CONNECTION" },
         { page: "network", kind: "info", title: "Connected to", srcInfo: "ssid", section: "CONNECTION" },
-        { page: "network", kind: "info", title: "Bluetooth devices", srcInfo: "btdevices", section: "CONNECTION" },
-        { page: "network", kind: "info", title: "Your phone", value: "MRX Connect is being built separately and will appear here", section: "PHONE" },
+        { page: "network", kind: "info", title: "IP address", srcInfo: "ni:ip", section: "CONNECTION" },
+        { page: "network", kind: "info", title: "Gateway", srcInfo: "ni:gateway", section: "CONNECTION" },
+        { page: "network", kind: "info", title: "DNS", srcInfo: "ni:dns", section: "CONNECTION" },
+        { page: "network", kind: "info", title: "Hardware address", srcInfo: "ni:mac", section: "CONNECTION" },
+        { page: "network", kind: "info", title: "Link speed", srcInfo: "ni:rate", section: "CONNECTION" },
+        { page: "network", kind: "info", title: "VPN", srcInfo: "ni:vpn", section: "CONNECTION" },
+        { page: "network", kind: "action", title: "Advanced network editor", label: "OPEN", act: "helper:mrx-network:editor", section: "CONNECTION",
+          note: "Static addresses, VPN profiles and hidden networks." },
+
+        { page: "network", kind: "info", title: "Your phone", srcInfo: "phone", section: "MRX CONNECT" },
+        { page: "network", kind: "action", title: "Open MRX Connect", label: "OPEN", act: "helper:mrx-phone:open", section: "MRX CONNECT",
+          note: "Share files, notifications, media and remote input with your phone." },
+        { page: "network", kind: "action", title: "Send clipboard to phone", label: "SEND", act: "helper:mrx-phone:clipboard", section: "MRX CONNECT" },
+        { page: "network", kind: "action", title: "Ring my phone", label: "RING", act: "helper:mrx-phone:ring", section: "MRX CONNECT" },
 
         { page: "hub", kind: "choice", title: "Power profile", src: "profile", options: ["power-saver", "balanced", "performance"], section: "POWER" },
         { page: "hub", kind: "info", title: "Battery", srcInfo: "battery", section: "POWER" },
@@ -477,7 +520,7 @@ Item {
         { page: "system", kind: "toggle", title: "Spotify", src: "startup", key: "spotify.desktop", dflt: false, section: "STARTUP APPS" },
         { page: "system", kind: "toggle", title: "Kate", src: "startup", key: "org.kde.kate.desktop", dflt: false, section: "STARTUP APPS" },
         { page: "system", kind: "toggle", title: "VS Code", src: "startup", key: "code.desktop", dflt: false, section: "STARTUP APPS" },
-        { page: "system", kind: "toggle", title: "KDE Connect", src: "startup", key: "org.kde.kdeconnect.app.desktop", dflt: false, section: "STARTUP APPS" },
+        { page: "system", kind: "toggle", title: "MRX Connect", src: "startup", key: "org.kde.kdeconnect.app.desktop", dflt: false, section: "STARTUP APPS" },
 
         { page: "system", kind: "info", title: "Processor", srcInfo: "cpuModel" },
         { page: "system", kind: "updater", title: "Update MRX", section: "UPDATES" },
@@ -495,7 +538,19 @@ Item {
         let list = all.filter(r => q === "" ? r.page === current : r.title.toLowerCase().indexOf(q) >= 0)
         if (q === "" && current === "input")
             list = list.concat(customRows)
-        if (q === "" && current === "network")
+        if (q === "" && current === "network") {
+            const conn = list.filter(r => r.section === "CONNECTION")
+            const phone = list.filter(r => r.section === "MRX CONNECT")
+            const btHead = [{ page: "network", kind: "toggle", title: "Bluetooth", src: "helper", helper: "mrx-bluetooth", key: "bt_power",
+                              getArgs: ["get", "power", "0"], setArgs: ["set", "power"], dflt: false, section: "BLUETOOTH DEVICES" },
+                            { page: "network", kind: "action", title: "Look for devices", label: "SCAN", act: "helper:mrx-bluetooth:scan", section: "BLUETOOTH DEVICES" }]
+            list = conn.concat(netFront, wifiList, wifiList.length === 0
+                ? [{ page: "network", kind: "info", title: "No networks found yet", value: "Scanning...", section: "WI-FI NETWORKS IN RANGE" }] : [],
+                btHead, btList, btList.length === 0
+                ? [{ page: "network", kind: "info", title: "No devices yet", value: "Press SCAN to find devices", section: "BLUETOOTH DEVICES" }] : [],
+                phone)
+        }
+        if (false)
             list = netFront.concat(wifiList, wifiList.length === 0
                 ? [{ page: "network", kind: "info", title: "No networks found yet", value: "Scanning...", section: "WI-FI NETWORKS IN RANGE" }] : [],
                 list)
@@ -658,7 +713,13 @@ Item {
             return bytes === undefined ? "-" : bytes > 1048576 ? (bytes / 1048576).toFixed(1) + " MB/s" : Math.round(bytes / 1024) + " KB/s"
         }
         if (row.srcInfo === "ssid")
-            return tools && tools.quick.ssid ? tools.quick.ssid : "-"
+            return tools && tools.quick.ssid ? tools.quick.ssid : (netInfo.ethernet ? "Ethernet (" + netInfo.ethernet + ")" : "Not connected")
+        if (row.srcInfo && row.srcInfo.indexOf("ni:") === 0) {
+            const v = netInfo[row.srcInfo.substring(3)]
+            return v === undefined || v === "" ? "-" : (row.srcInfo === "ni:rate" ? v + " Mbit/s" : v)
+        }
+        if (row.srcInfo === "phone")
+            return phoneInfo.name ? phoneInfo.name + (phoneInfo.battery >= 0 ? "  -  " + phoneInfo.battery + "%" + (phoneInfo.charging ? "  charging" : "") : "") : "No phone connected"
         if (row.srcInfo === "btdevices") {
             const list = tools ? tools.bluetoothDevices : []
             return list.length === 0 ? "None" : list.map(d => d.name + (d.battery >= 0 ? " " + d.battery + "%" : "")).join(", ")
@@ -973,7 +1034,7 @@ Item {
                     readonly property bool isHeader: kind === "header"
                     readonly property string desc: modelData.note || root.descs[modelData.title] || ""
                     width: list.width
-                    height: isHeader ? 34 : (kind === "updater" ? 156 : 66)
+                    height: isHeader ? 34 : (kind === "updater" ? (root.upd.state === "idle" ? 66 : 118) : 66)
                     radius: DsTheme.px(16)
                     color: isHeader ? "transparent" : DsTheme.surface2
 
@@ -1018,7 +1079,7 @@ Item {
                         x: 66
                         width: parent.width - 82 - (row.kind === "choice" ? choiceRow.width + 10
                                                     : row.kind === "stepper" ? 150
-                                                    : row.kind === "wifi" ? 380
+                                                    : row.kind === "wifi" || row.kind === "bt" ? 380
                                                     : row.kind === "shortcut" || row.kind === "custom" ? 470
                                                     : row.kind === "addkey" ? 640 : 140)
                         spacing: 3
@@ -1319,16 +1380,50 @@ Item {
                         }
                     }
 
-                    // ---- updater ----
+                    // ---- Bluetooth device row ----
+                    Row {
+                        visible: row.kind === "bt"
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+                        DsChip {
+                            visible: row.kind === "bt" && !row.modelData.connected
+                            width: 100
+                            height: 28
+                            label: row.kind === "bt" && row.modelData.paired ? "CONNECT" : "PAIR"
+                            onClicked: { tools.helper("mrx-bluetooth", [row.modelData.paired ? "connect" : "pair", row.modelData.mac]); root.btRaw = "" }
+                        }
+                        DsChip {
+                            visible: row.kind === "bt" && row.modelData.connected
+                            width: 110
+                            height: 28
+                            label: "DISCONNECT"
+                            selected: true
+                            onClicked: { tools.helper("mrx-bluetooth", ["disconnect", row.modelData.mac]); root.btRaw = "" }
+                        }
+                        DsChip {
+                            visible: row.kind === "bt" && row.modelData.paired
+                            width: 70
+                            height: 28
+                            label: "FORGET"
+                            onClicked: { tools.helper("mrx-bluetooth", ["forget", row.modelData.mac]); root.btRaw = "" }
+                        }
+                    }
+
+                    // ---- updater: one compact line; grows only while it runs or after it ends ----
                     Item {
                         visible: row.kind === "updater"
                         x: 20
-                        y: 14
-                        width: parent.width - 20 - 20
-                        height: parent.height - 24
+                        y: 0
+                        width: parent.width - 40
+                        height: parent.height
                         readonly property bool busy: root.upd.state === "running"
+                        readonly property bool open: root.upd.state !== "idle"
+                        Behavior on height { NumberAnimation { duration: 180 } }
                         Text {
                             id: updTitle
+                            y: 12
                             text: parent.busy ? "Updating MRX..." : root.upd.state === "done" ? "Update complete"
                                   : root.upd.state === "failed" ? "Update failed"
                                   : root.update.state === "available" ? root.update.behind + " update" + (root.update.behind === 1 ? "" : "s") + " available"
@@ -1338,58 +1433,28 @@ Item {
                             font.pixelSize: DsTheme.textBig
                         }
                         Text {
-                            anchors.top: updTitle.bottom
-                            anchors.topMargin: 3
-                            width: parent.width * 0.6
+                            y: updTitle.y + updTitle.height + 2
+                            width: parent.width - 250
                             text: root.upd.message !== "" ? root.upd.message + (parent.busy ? "  -  " + root.upd.percent + "%" : "")
-                                  : "Checks the repository, builds and installs. Your settings are backed up first."
+                                  : "Builds and installs from the repository. Settings are backed up first."
                             color: DsTheme.inkDim
                             font.pixelSize: DsTheme.textSmall
                             elide: Text.ElideRight
                         }
-                        Rectangle {
-                            id: updBar
-                            y: 54
-                            width: parent.width
-                            height: 6
-                            radius: 3
-                            color: DsTheme.surface3
-                            visible: root.upd.state !== "idle"
-                            Rectangle {
-                                width: parent.width * Math.max(0.02, Math.min(1, root.upd.percent / 100))
-                                height: parent.height
-                                radius: 3
-                                color: root.upd.state === "failed" ? "#b00020" : DsTheme.accent
-                                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
-                            }
-                        }
-                        Text {
-                            y: 68
-                            width: parent.width
-                            height: 30
-                            visible: root.updLog !== ""
-                            text: root.updLog
-                            color: DsTheme.inkFaint
-                            font.family: DsTheme.monoFamily
-                            font.pixelSize: 10
-                            elide: Text.ElideLeft
-                            wrapMode: Text.NoWrap
-                            clip: true
-                        }
                         Row {
                             anchors.right: parent.right
-                            anchors.bottom: parent.bottom
+                            y: 18
                             spacing: 8
                             DsChip {
                                 visible: !parent.parent.busy
-                                width: 90
+                                width: 78
                                 height: 30
                                 label: "CHECK"
                                 onClicked: { root.upd = ({ state: "idle", percent: 0, message: "" }); tools.helper("mrx-update", ["dismiss"]); tools.checkUpdates() }
                             }
                             DsChip {
                                 visible: !parent.parent.busy && root.upd.state !== "done"
-                                width: 100
+                                width: 88
                                 height: 30
                                 label: "UPDATE"
                                 selected: root.update.state === "available"
@@ -1397,12 +1462,40 @@ Item {
                             }
                             DsChip {
                                 visible: root.upd.state === "done"
-                                width: 130
+                                width: 120
                                 height: 30
-                                label: "LOG OUT NOW"
+                                label: "LOG OUT"
                                 selected: true
                                 onClicked: root.mrxIpc.logout()
                             }
+                        }
+                        Rectangle {
+                            visible: parent.open
+                            y: 66
+                            width: parent.width
+                            height: 4
+                            radius: 2
+                            color: DsTheme.surface3
+                            Rectangle {
+                                width: parent.width * Math.max(0.02, Math.min(1, root.upd.percent / 100))
+                                height: parent.height
+                                radius: 2
+                                color: root.upd.state === "failed" ? "#b00020" : DsTheme.accent
+                                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                            }
+                        }
+                        Text {
+                            visible: parent.open && root.updLog !== ""
+                            y: 78
+                            width: parent.width
+                            height: 28
+                            text: root.updLog
+                            color: DsTheme.inkFaint
+                            font.family: DsTheme.monoFamily
+                            font.pixelSize: 10
+                            elide: Text.ElideLeft
+                            wrapMode: Text.NoWrap
+                            clip: true
                         }
                     }
                     DsChip {

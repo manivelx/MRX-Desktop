@@ -31,20 +31,37 @@ Item {
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.summary
 
+                readonly property var actionList: {
+                    const flat = card.modelData.actions || []
+                    const out = []
+                    for (let i = 0; i + 1 < flat.length; i += 2)
+                        if (flat[i] !== "default" && out.length < 2) out.push({ key: flat[i], label: flat[i + 1] })
+                    return out
+                }
+                DsAppIcon {
+                    x: 14
+                    y: 14
+                    width: 28
+                    height: 28
+                    icon: String(card.modelData.icon || card.modelData.app || "").toLowerCase()
+                    fallback: String(card.modelData.app || "?")
+                    ink: DsTheme.ink
+                }
                 Rectangle {
-                    x: 16
-                    y: 16
-                    width: 8
-                    height: 8
+                    x: 8
+                    y: 8
+                    width: 7
+                    height: 7
                     radius: 4
-                    color: card.modelData.urgency >= 2 ? DsTheme.accent : DsTheme.inkDim
+                    visible: card.modelData.urgency >= 2
+                    color: DsTheme.accent
                 }
                 Column {
                     anchors.left: parent.left
-                    anchors.leftMargin: 34
+                    anchors.leftMargin: 54
                     anchors.right: parent.right
                     anchors.rightMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
+                    y: card.actionList.length > 0 ? 8 : (parent.height - height) / 2
                     spacing: 2
 
                     Text {
@@ -64,7 +81,7 @@ Item {
                         color: DsTheme.inkDim
                         font.pixelSize: DsTheme.textSmall
                         wrapMode: Text.Wrap
-                        maximumLineCount: 2
+                        maximumLineCount: card.actionList.length > 0 ? 1 : 2
                         elide: Text.ElideRight
                     }
                 }
@@ -72,6 +89,24 @@ Item {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.mrxIpc.dismissNotification(card.modelData.id)
+                }
+                Row {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 8
+                    spacing: 6
+                    Repeater {
+                        model: card.actionList
+                        delegate: DsChip {
+                            required property var modelData
+                            width: Math.max(64, implicitLabel + 24)
+                            height: 24
+                            label: String(modelData.label).toUpperCase()
+                            readonly property int implicitLabel: String(modelData.label).length * 7
+                            onClicked: root.mrxIpc.invokeNotificationAction(card.modelData.id, modelData.key)
+                        }
+                    }
                 }
             }
         }

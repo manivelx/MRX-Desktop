@@ -83,6 +83,9 @@ set_source_files_properties(qml/design/DsEssentialApp.qml PROPERTIES
 set_source_files_properties(qml/design/DsEssentialPanel.qml PROPERTIES
     QT_RESOURCE_ALIAS DsEssentialPanel.qml
 )
+set_source_files_properties(qml/design/DsRoundArt.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsRoundArt.qml
+)
 set_source_files_properties(qml/design/DsMediaRow.qml PROPERTIES
     QT_RESOURCE_ALIAS DsMediaRow.qml
 )
@@ -172,6 +175,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsEssentialPanel.qml
         qml/design/DsRail.qml
         qml/design/DsMediaRow.qml
+        qml/design/DsRoundArt.qml
         qml/design/DsMediaModule.qml
         qml/design/DsSeekBand.qml
         qml/design/DsGlyphPanel.qml

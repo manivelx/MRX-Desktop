@@ -20,6 +20,12 @@ pub struct Notification {
     pub body: String,
     /// 0 low, 1 normal, 2 critical.
     pub urgency: u8,
+    /// Icon name or path the application gave (may be empty).
+    #[serde(default)]
+    pub icon: String,
+    /// Action key and label pairs, flattened: [key, label, key, label, ...].
+    #[serde(default)]
+    pub actions: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -27,6 +33,7 @@ pub struct NotificationStore {
     last_id: u32,
     items: Vec<(Notification, Option<Instant>)>,
     closed: Vec<(u32, u32)>,
+    invoked: Vec<(u32, String)>,
 }
 
 fn clamp(text: &str, limit: usize) -> String {
@@ -65,6 +72,8 @@ impl NotificationStore {
             summary: clamp(summary, 120),
             body: clamp(body, 300),
             urgency: urgency.min(2),
+            icon: String::new(),
+            actions: Vec::new(),
         };
         if let Some(slot) = self.items.iter_mut().find(|(n, _)| n.id == id) {
             *slot = (item, deadline);
@@ -76,6 +85,37 @@ impl NotificationStore {
             }
         }
         id
+    }
+
+    /// Icon and action buttons for a notification just added by `notify`.
+    pub fn set_extras(&mut self, id: u32, icon: &str, actions: Vec<String>) {
+        if let Some((n, _)) = self.items.iter_mut().find(|(n, _)| n.id == id) {
+            n.icon = clamp(icon, 200);
+            n.actions = actions
+                .into_iter()
+                .take(12)
+                .map(|a| clamp(&a, 60))
+                .collect();
+        }
+    }
+
+    /// The user pressed an action button; the service announces it and the notification closes.
+    pub fn invoke(&mut self, id: u32, key: &str) -> bool {
+        let known = self.items.iter().any(|(n, _)| {
+            n.id == id
+                && n.actions
+                    .chunks(2)
+                    .any(|pair| pair.first().is_some_and(|k| k == key))
+        });
+        if known {
+            self.invoked.push((id, key.to_string()));
+            self.close(id, CLOSED_DISMISSED);
+        }
+        known
+    }
+
+    pub fn take_invoked(&mut self) -> Vec<(u32, String)> {
+        std::mem::take(&mut self.invoked)
     }
 
     pub fn close(&mut self, id: u32, reason: u32) -> bool {
@@ -127,6 +167,18 @@ mod tests {
         assert_eq!(store.take_closed(), vec![(a, CLOSED_EXPIRED)]);
         assert!(store.close(b, CLOSED_DISMISSED));
         assert!(!store.close(b, CLOSED_DISMISSED));
+    }
+
+    #[test]
+    fn actions_are_announced_once() {
+        let now = Instant::now();
+        let mut store = NotificationStore::default();
+        let id = store.notify(0, "app", "msg", "", 1, 0, now);
+        store.set_extras(id, "mail", vec!["reply".into(), "Reply".into()]);
+        assert!(!store.invoke(id, "nope"));
+        assert!(store.invoke(id, "reply"));
+        assert_eq!(store.take_invoked(), vec![(id, "reply".to_string())]);
+        assert!(store.list().is_empty());
     }
 
     #[test]

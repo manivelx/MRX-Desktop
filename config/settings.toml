@@ -11,7 +11,7 @@ accent = "#D6A84B"
 corner_radius = 14
 panel_opacity = 0.94
 gaps = 8
-border_width = 2
+border_width = 0
 wallpaper = "manga-dark"
 
 [workspace]

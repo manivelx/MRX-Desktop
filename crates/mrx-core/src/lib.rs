@@ -127,7 +127,7 @@ impl Default for AppearanceSettings {
             corner_radius: 14,
             panel_opacity: 0.94,
             gaps: 8,
-            border_width: 2,
+            border_width: 0,
             wallpaper: "manga-dark".into(),
         }
     }
@@ -542,6 +542,11 @@ pub enum Request {
     },
     DismissNotification {
         id: u32,
+    },
+    /// Press one of a notification's action buttons (announced to the sender).
+    InvokeNotificationAction {
+        id: u32,
+        key: String,
     },
     /// Ask systemd-logind to suspend, restart or power off. Logging out is `shutdown`.
     Power {

@@ -829,6 +829,15 @@ fn handle_ipc_connection(
                             )
                         }
                     }
+                    Request::InvokeNotificationAction { id, key } => {
+                        let store = Arc::clone(&state.lock().unwrap().notifications);
+                        let ok = store.lock().unwrap().invoke(id, &key);
+                        if ok {
+                            Response::ok("notification action sent")
+                        } else {
+                            Response::err_code("unknown_notification", "no such action", false)
+                        }
+                    }
                     Request::CloseWindow { id } => {
                         enqueue_operation(state, tx, "close_window", Action::Close(id))
                     }

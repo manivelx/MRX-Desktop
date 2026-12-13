@@ -111,7 +111,7 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(letter('q'), SUPER, CloseWindow),
         bind(letter('k'), SUPER, Run("kate")),
         bind(letter('w'), SUPER, Run("firefox")),
-        bind(letter('d'), SUPER, Run("kdeconnect-app")),
+        bind(letter('d'), SUPER, RunArgs("mrx-phone", &["open"])),
         bind(letter('o'), SUPER, Run("chromium")),
         bind(letter('e'), SUPER, Run("thunar")),
         // Media keys. Many keyboards send these for Fn plus the arrow keys; Super+Alt
@@ -140,7 +140,11 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(
             letter('b'),
             SUPER,
-            Toggle("mrx-btop", "kitty", &["--class", "mrx-btop", "-e", "btop"]),
+            Toggle(
+                "mrx-btop",
+                "kitty",
+                &["--class", "mrx-btop", "--name", "mrx-btop", "-e", "btop"],
+            ),
         ),
         bind(letter('n'), SUPER | SHIFT, Shell("notifications")),
         bind(letter('i'), SUPER, Shell("settings")),
@@ -186,6 +190,7 @@ pub fn binding_id(action: &KeyAction) -> Option<String> {
         Screenshot { region: false } => "screenshot".into(),
         Shell(name) => format!("shell:{name}"),
         Run(name) => format!("run:{name}"),
+        RunArgs("mrx-phone", _) => "run:mrx-phone".into(),
         Toggle(class, _, _) => format!("run:{}", class.trim_start_matches("mrx-")),
         ToggleFloating => "float".into(),
         CycleLayout => "layout".into(),

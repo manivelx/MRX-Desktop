@@ -5,9 +5,10 @@
 #   mrx-integrations            choose interactively
 #   mrx-integrations all        everything, no questions
 #   mrx-integrations themes     re-apply the app themes (Thunar, Kate, Firefox, VS Code, VLC, Spicetify, terminal)
-#   mrx-integrations defaults   make Thunar, Kate, Firefox and KDE Connect the default apps
-#   mrx-integrations extras     ChatGPT window (Super+G) and Chromium (Super+O)
+#   mrx-integrations defaults   make Thunar, Kate, Firefox and MRX Connect the default apps
+#   mrx-integrations extras     optional apps: ChatGPT app (Super+G), Chromium (Super+O), Spotify
 #   mrx-integrations spotify    Spotify with Spicetify (AUR)
+#   mrx-integrations thunar     (re)apply the Thunar setup
 set -uo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -24,32 +25,25 @@ TOOL() { # run a sibling script, installed or from the checkout
   if [[ -x "$HERE/$name" ]]; then "$HERE/$name" "$@"; elif command -v "$name" >/dev/null 2>&1; then "$name" "$@"; else ui_warn "$name not found"; fi
 }
 
-do_themes()   { ui_step "App themes"; TOOL mrx-themes; TOOL mrx-terminal-setup --apply; }
+do_themes()   { ui_step "App themes"; TOOL mrx-themes; TOOL mrx-thunar; TOOL mrx-terminal-setup --apply; }
 do_defaults() { ui_step "Default apps"; TOOL mrx-defaults; }
-do_extras()   { ui_step "Extras (ChatGPT window, Chromium)"; MRX_EXTRAS=yes TOOL mrx-extras; }
-do_spotify() {
-  ui_step "Spotify with Spicetify"
-  command -v pacman >/dev/null 2>&1 || { ui_warn "Needs Arch/CachyOS."; return; }
-  if command -v spicetify >/dev/null 2>&1 && command -v spotify >/dev/null 2>&1; then ui_ok "Already installed."; else
-    local helper; helper="$(command -v paru || command -v yay || true)"
-    if [[ -z "$helper" ]]; then ui_warn "Spicetify is AUR-only and no AUR helper (paru or yay) was found."; return; fi
-    "$helper" -S --needed spotify spicetify-cli || ui_warn "Spicetify was not installed."
-  fi
-  TOOL mrx-themes
-}
+do_extras()   { ui_step "Extra apps"; TOOL mrx-extras all; }
+do_spotify()  { ui_step "Spotify"; TOOL mrx-extras spotify; }
 
 case "${1:-ask}" in
-  all)      do_themes; do_defaults; do_extras; do_spotify ;;
+  all)      do_themes; do_defaults; do_extras ;;
   themes)   do_themes ;;
   defaults) do_defaults ;;
   extras)   do_extras ;;
   spotify)  do_spotify ;;
+  thunar)   TOOL mrx-thunar ;;
   ask)
-    ui_banner "MRX integrations" "Optional: say yes or no to each"
-    ui_ask "Theme Thunar, Kate, Firefox, VS Code, VLC and the terminal in MRX red and black?" y && do_themes
-    ui_ask "Make Thunar, Kate, Firefox and KDE Connect your default apps?" y && do_defaults
-    ui_ask "Install Spotify with the Spicetify theme (Super+M, from the AUR)?" n && do_spotify
-    ui_ask "Install the extras: ChatGPT window (Super+G) and Chromium (Super+O), themed?" n && do_extras
+    # The core apps (Thunar, Kate, Firefox, VS Code, VLC, MRX Connect) are installed with the
+    # dependencies and themed automatically. Only the extras are questions.
+    ui_banner "MRX extras" "Optional apps - answer yes or no, MRX does the rest"
+    do_themes; do_defaults
+    ui_step "Optional apps"
+    TOOL mrx-extras all
     ui_ok "Done. Run mrx-integrations again whenever you want to change this."
     ;;
   -h|--help|help) sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;

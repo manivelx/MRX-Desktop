@@ -130,38 +130,12 @@ FocusScope {
                         anchors.fill: parent
                         radius: 10
                         color: DsTheme.surface3
-                        // A clipped Rectangle keeps square corners, so the picture is masked instead.
-                        Item {
-                            id: cardMask
-                            anchors.fill: parent
-                            visible: false
-                            layer.enabled: true
-                            layer.smooth: true
-                            // The cards are drawn scaled and tilted; a mask rendered at card size would
-                            // be stretched and blur the edge, so it is rendered at 4x and sampled down.
-                            layer.textureSize: Qt.size(width * 2, height * 2)
-                            layer.mipmap: true
-                            Rectangle { anchors.fill: parent; radius: 10 }
-                        }
-                        MultiEffect {
-                            anchors.fill: parent
-                            source: cardImage
-                            autoPaddingEnabled: false
-                            maskEnabled: true
-                            maskSource: cardMask
-                        }
-                        Image {
+                        DsRoundArt {
                             id: cardImage
-                            visible: false
                             anchors.fill: parent
                             source: card.modelData.preview
-                            asynchronous: true
-                            cache: false
-                            fillMode: Image.PreserveAspectCrop
-                            smooth: true
-                            mipmap: true
-                            antialiasing: true
-                            sourceSize: Qt.size(root.cardW * 2, root.cardH * 2)
+                            radius: 10
+                            fallback: DsTheme.surface3
                         }
                         Rectangle {          // darkens the side cards
                             anchors.fill: parent

@@ -744,7 +744,7 @@ public:
         static const QSet<QString> allowed{QStringLiteral("mrx-input"), QStringLiteral("mrx-sound"),
                                            QStringLiteral("mrx-startup"), QStringLiteral("mrx-display"),
                                            QStringLiteral("mrx-defaults"), QStringLiteral("mrx-shortcuts"),
-                                           QStringLiteral("mrx-network"), QStringLiteral("mrx-update"), QStringLiteral("mrx-phone")};
+                                           QStringLiteral("mrx-network"), QStringLiteral("mrx-update"), QStringLiteral("mrx-phone"), QStringLiteral("mrx-bluetooth")};
         return allowed.contains(name);
     }
     Q_INVOKABLE void helper(const QString &name, const QStringList &args = {}) {

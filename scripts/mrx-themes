@@ -19,14 +19,14 @@ put() { # put <source> <destination>: install; the single backup is replaced by 
 }
 note() { done_list+=("$1"); echo "  themed: $1"; }
 
-[[ "${1:-}" == "--list" ]] && { echo "Kate/KDE apps (KDE Connect), GTK (Thunar), VLC, Firefox, VS Code, Spicetify (the terminal is mrx-terminal-setup)"; exit 0; }
+[[ "${1:-}" == "--list" ]] && { echo "Kate/KDE apps (MRX Connect), GTK (Thunar), VLC, Firefox, VS Code, Spicetify (the terminal is mrx-terminal-setup)"; exit 0; }
 
-# KDE colour scheme: Kate, KDE Connect and every other Qt/KDE app follow it.
+# KDE colour scheme: Kate, MRX Connect and every other Qt/KDE app follow it.
 put "$SRC/MRXRed.colors" "$DATA/color-schemes/MRXRed.colors"
 if have kwriteconfig6 || have kwriteconfig5; then
   kw=$(command -v kwriteconfig6 || command -v kwriteconfig5)
   "$kw" --file kdeglobals --group General --key ColorScheme MRXRed
-  note "KDE colour scheme (Kate, KDE Connect, Qt apps)"
+  note "KDE colour scheme (Kate, MRX Connect, Qt apps)"
 fi
 if have kate || [[ -d "$DATA/org.kde.syntax-highlighting" ]] || have kwrite; then
   put "$SRC/kate-theme.json" "$DATA/org.kde.syntax-highlighting/themes/MRX-Red.theme"
@@ -56,9 +56,10 @@ if have thunar || have gtk4-demo || [[ -d "$CONF/gtk-3.0" ]]; then
   have thunar && pgrep -x thunar >/dev/null 2>&1 && { thunar -q 2>/dev/null || true; }
   have xfconf-query && xfconf-query -c thunar -p /misc-small-toolbar-icons -n -t bool -s false 2>/dev/null || true
   note "GTK 3/4 (Thunar)"
+  have mrx-thunar && mrx-thunar >/dev/null 2>&1 || true
 fi
 
-# Qt apps without a KDE colour scheme (KDE Connect dialogs, VLC, Qt 5 tools) were light: qt5ct
+# Qt apps without a KDE colour scheme (MRX Connect and KDE dialogs, VLC, Qt 5 tools) were light: qt5ct
 # and qt6ct supply the MRX palette, and the session points every Qt app at them.
 mkdir -p "$DATA/applications"
 for qt in qt5ct qt6ct; do
@@ -72,6 +73,44 @@ QTC
   if [[ ! -e "$CONF/$qt/$qt.conf" ]] || ! grep -q "mrx.conf" "$CONF/$qt/$qt.conf"; then
     [[ -e "$CONF/$qt/$qt.conf" ]] && cp -p "$CONF/$qt/$qt.conf" "$CONF/$qt/$qt.conf.mrx-backup"
     printf '[Appearance]\ncolor_scheme_path=%s/%s/colors/mrx.conf\ncustom_palette=true\nstyle=Fusion\nstandard_dialogs=default\n' "$CONF" "$qt" > "$CONF/$qt/$qt.conf"
+  fi
+done
+# Qt dialogs (the file-transfer progress window, device pickers, KDE dialogs) get MRX's own
+# style sheet through qt5ct/qt6ct: pills, a red progress bar, dark fields.
+for qt in qt5ct qt6ct; do
+  qss="$CONF/$qt/qss/mrx.qss"
+  mkdir -p "$CONF/$qt/qss"
+  cat > "$qss" <<'QSS'
+QDialog, QProgressDialog, QMessageBox, QInputDialog { background-color: #0b0b0b; color: #e6e6e6; border: 1px solid #232323; }
+QLabel { color: #e6e6e6; background: transparent; }
+QProgressBar { background-color: #1a1a1a; border: none; border-radius: 5px; min-height: 10px; max-height: 10px; text-align: center; color: #e6e6e6; }
+QProgressBar::chunk { background-color: #d71921; border-radius: 5px; }
+QPushButton, QToolButton, QDialogButtonBox QPushButton { background-color: #1a1a1a; color: #e6e6e6; border: 1px solid #262626; border-radius: 15px; padding: 6px 18px; min-height: 18px; }
+QPushButton:hover, QToolButton:hover { background-color: #242424; }
+QPushButton:default, QPushButton:pressed { background-color: #d71921; border-color: #d71921; color: #ffffff; }
+QPushButton:disabled { background-color: #101010; color: #5c5c5c; }
+QLineEdit, QComboBox, QSpinBox, QPlainTextEdit, QTextEdit { background-color: #111111; color: #e6e6e6; border: 1px solid #262626; border-radius: 12px; padding: 5px 10px; selection-background-color: #d71921; }
+QLineEdit:focus, QComboBox:focus { border-color: #d71921; }
+QListView, QTreeView, QTableView { background-color: #111111; color: #e6e6e6; border: 1px solid #232323; border-radius: 12px; }
+QListView::item:selected, QTreeView::item:selected { background-color: #d71921; color: #ffffff; border-radius: 8px; }
+QScrollBar:vertical { background: transparent; width: 8px; }
+QScrollBar::handle:vertical { background: #3a3a3a; border-radius: 4px; min-height: 24px; }
+QScrollBar::handle:vertical:hover { background: #d71921; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
+QMenu { background-color: #151515; color: #e6e6e6; border: 1px solid #232323; padding: 4px; }
+QMenu::item { padding: 6px 18px; border-radius: 8px; }
+QMenu::item:selected { background-color: #d71921; color: #ffffff; }
+QToolTip { background-color: #151515; color: #e6e6e6; border: 1px solid #232323; }
+QCheckBox::indicator:checked, QRadioButton::indicator:checked { background-color: #d71921; border: 1px solid #d71921; }
+QSS
+  conf="$CONF/$qt/$qt.conf"
+  if [[ -e "$conf" ]] && ! grep -q "mrx.qss" "$conf"; then
+    if grep -q '^\[Interface\]' "$conf"; then
+      sed -i '/^stylesheets=/d' "$conf"
+      sed -i "/^\[Interface\]/a stylesheets=$qss" "$conf"
+    else
+      printf '\n[Interface]\nstylesheets=%s\n' "$qss" >> "$conf"
+    fi
   fi
 done
 note "Qt apps (qt5ct and qt6ct palette, applied at next login)"

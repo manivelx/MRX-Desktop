@@ -11,7 +11,7 @@ export MRX_SESSION=1
 export GDK_BACKEND=x11
 export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
-# Qt apps (KDE Connect dialogs and the like) take the MRX palette from qt6ct/qt5ct, else they are light.
+# Qt apps (MRX Connect and KDE dialogs) take the MRX palette from qt6ct/qt5ct, else they are light.
 # MRX_QT_THEME=0 turns this off.
 if [[ "${MRX_QT_THEME:-1}" != 0 ]] && { command -v qt6ct >/dev/null 2>&1 || command -v qt5ct >/dev/null 2>&1; }; then
   export QT_QPA_PLATFORMTHEME="qt6ct:qt5ct"

@@ -32,10 +32,10 @@ export MRX_UPDATE="$UPDATE"
 . "$ROOT/scripts/lib/mrx-ui.sh"
 if [[ "$UPDATE" == 1 ]]; then
   ui_banner "MRX update" "Reinstalling files; optional integrations are not asked again"
-  ui_steps 3
+  ui_steps 4
 else
   ui_banner "MRX Desktop installer" "Dependencies, files, themes and optional extras"
-  ui_steps 4
+  ui_steps 5
 fi
 
 # Packages the desktop needs: everything missing is listed, then you are asked once. Skipped with
@@ -46,6 +46,24 @@ if [[ "${MRX_SKIP_DEPS:-0}" != 1 ]] && command -v pacman >/dev/null 2>&1 && [[ -
 else
   ui_info "Skipped (not Arch/CachyOS, or MRX_SKIP_DEPS=1)."
 fi
+
+# Build what is missing (Rust workspace and the Qt shell). A release archive already contains the
+# binaries, so nothing is built there. MRX_NO_BUILD=1 skips this (isolated tests, packagers).
+ui_step "Building MRX"
+need_build=0
+[[ -z "${MRX_BIN_DIR:-}" && ! -x "$ROOT/bin/mrx-wm" ]] && {
+  [[ -x "$ROOT/target/release/mrx-wm" && -x "$ROOT/target/release/mrxctl" && -x "$ROOT/target/release/mrx-compositor" ]] || need_build=1
+  [[ -x "$ROOT/build/qtquick-probe/mrx-qtquick-probe" ]] || need_build=1
+}
+if [[ "${MRX_NO_BUILD:-0}" == 1 || "$need_build" == 0 ]]; then
+  ui_info "Binaries are present; nothing to build."
+else
+  ui_ask "MRX is not built yet. Build it now (a few minutes)?" y || { ui_err "MRX needs to be built; run ./build.sh and then ./install.sh."; exit 1; }
+  ui_run "Building the window manager, compositor and mrxctl" bash -c "cd '$ROOT' && cargo build --release --workspace" || exit 1
+  ui_run "Configuring the shell" bash -c "cd '$ROOT' && cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release" || exit 1
+  ui_run "Building the shell" bash -c "cd '$ROOT' && cmake --build build/qtquick-probe" || exit 1
+fi
+
 ui_step "Installing MRX files"
 
 # MRX_BIN_DIR is primarily useful for isolated installer tests and packagers.
@@ -115,7 +133,7 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$USER_BIN/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-display" "$USER_BIN/mrx-display"
-for helper in mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
+for helper in mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
 install -m755 "$ROOT/scripts/mrx-media" "$USER_BIN/mrx-media"
 install -m755 "$ROOT/scripts/mrx-themes" "$USER_BIN/mrx-themes"
 install -m755 "$ROOT/scripts/mrx-defaults" "$USER_BIN/mrx-defaults"
@@ -148,6 +166,16 @@ if [[ ! -e "$USER_CONFIG/.migrated-focus-follows" ]]; then
     sed -i -E 's/^focus_follows_pointer *= *false/focus_follows_pointer = true/' "$USER_CONFIG/settings.toml"
   fi
   : > "$USER_CONFIG/.migrated-focus-follows"
+fi
+
+# Windows no longer draw a border (it showed as an extra frame around every app): old files
+# that still say 2 are switched to 0 once, with one backup.
+if [[ ! -e "$USER_CONFIG/.migrated-border" ]]; then
+  if grep -qE '^border_width *= *2' "$USER_CONFIG/settings.toml" 2>/dev/null; then
+    cp -p "$USER_CONFIG/settings.toml" "$USER_CONFIG/settings.toml.backup"
+    sed -i -E 's/^border_width *= *2/border_width = 0/' "$USER_CONFIG/settings.toml"
+  fi
+  : > "$USER_CONFIG/.migrated-border"
 fi
 
 # The older Quickshell frontend (adapted from a Hyprland shell) is installed only
@@ -205,11 +233,11 @@ else
   ui_info "Skipped (MRX_SKIP_THEMES=1)."
 fi
 
-# Optional integrations (default apps, Spotify with Spicetify, ChatGPT window, Chromium) are
-# offered ONCE, on the first install. Updates never ask; run `mrx-integrations` any time.
+# Optional apps (Spotify, ChatGPT app, Chromium) are offered ONCE as yes/no questions on the
+# first install; the core apps came with the dependencies. Updates never ask.
 MARK="$USER_CONFIG/.integrations-offered"
 if [[ "${MRX_SKIP_THEMES:-0}" != 1 && "$UPDATE" != 1 ]]; then
-  ui_step "Optional integrations"
+  ui_step "Apps"
   if [[ -e "$MARK" ]]; then
     ui_info "Offered before. Run mrx-integrations to change them."
   else
@@ -221,7 +249,7 @@ fi
 ui_banner "MRX is installed" "Log out and choose the MRX session to try it"
 cat <<MSG
   Ensure $USER_BIN is in PATH.
-  Optional extras any time:   mrx-integrations
+  Optional apps any time:     mrx-integrations
   Brightness of a desktop monitor (DDC/CI), once:   mrx-display ddc-setup
   Your existing BSPWM session, SDDM theme and lock-screen directory were not edited.
 MSG

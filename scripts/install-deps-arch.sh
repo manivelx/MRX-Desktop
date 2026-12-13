@@ -31,10 +31,11 @@ groups=(
   "X11 session|X server, xrandr/xinput tools, test servers|xorg-server xorg-server-xephyr xorg-server-xvfb xorg-xrandr xorg-xprop xorg-xwininfo xorg-xinput xorg-xdpyinfo xorg-xset xorg-xsetroot xdotool xsettingsd xterm xorg-xmessage xorg-fonts-misc"
   "Qt shell|Qt 6 / QML runtime for the MRX shell|quickshell qt6-base qt6-declarative qt6-svg qt6-5compat qt6-positioning syntax-highlighting gtk4 libadwaita libsoup3 libportal-gtk4 cairo dbus dconf"
   "Session services|compositing libraries, lock/idle, portals, notifications|libxcomposite libxdamage libxrender xss-lock libnotify xdg-utils xdg-user-dirs xdg-desktop-portal xdg-desktop-portal-gtk gammastep"
-  "Hardware|audio, network, Bluetooth, power, brightness|pipewire pipewire-pulse wireplumber playerctl cava libdbusmenu-gtk3 networkmanager bluez bluez-utils upower brightnessctl gnome-keyring polkit-gnome"
+  "Hardware|audio, network, Bluetooth, power, brightness|pipewire pipewire-pulse wireplumber playerctl cava libdbusmenu-gtk3 networkmanager nm-connection-editor bluez bluez-utils rfkill upower brightnessctl gnome-keyring polkit-gnome"
   "Monitor control|brightness through the monitor itself (DDC/CI)|ddcutil i2c-tools"
   "Tools|screenshots, OCR, images, shells and prompt|jq imagemagick ffmpeg matugen feh maim xclip slop tesseract tesseract-data-eng translate-shell libqalculate eza fish alacritty kitty starship fastfetch coreutils curl wget ripgrep rsync btop"
-  "Apps MRX themes|file manager, editor, browser, phone link, video, code|thunar kate kdeconnect firefox code vlc python-pillow shared-mime-info qt5ct qt6ct papirus-icon-theme"
+  "Core apps|file manager, editor, Firefox, VS Code, VLC, phone link (MRX Connect uses KDE Connect underneath)|thunar kate kdeconnect firefox code vlc python-pillow shared-mime-info qt5ct qt6ct papirus-icon-theme"
+  "Files|Thunar extras: archives, thumbnails, phone and USB drives, network shares|thunar-archive-plugin thunar-volman thunar-media-tags-plugin tumbler ffmpegthumbnailer gvfs gvfs-mtp gvfs-smb gvfs-afc file-roller udisks2 zip unzip p7zip libarchive"
   "Fonts|icons and text|fontconfig ttf-jetbrains-mono-nerd inter-font"
   "Diagnostics|hardware and rendering checks|pciutils kmod mesa-utils"
 )
@@ -64,7 +65,7 @@ fi
 
 printf '\n'
 ui_info "$total_missing package(s) are missing (${todo_names[*]})."
-ui_info "They come from the official Arch/CachyOS repositories and are installed with pacman (sudo asks for your password)."
+ui_info "They come from the official Arch/CachyOS repositories. MRX picks the defaults itself, so there are no menus - only this question."
 ui_info "NVIDIA drivers, kernels, the bootloader and your other sessions are not touched."
 if ! ui_ask "Install these $total_missing packages now?" y; then
   ui_warn "Skipped. MRX may not build or run until they are installed: sudo pacman -S --needed ${todo_pkgs[*]}"

@@ -39,27 +39,23 @@ Item {
             }
         }
 
+        // The cover fills the card, softened and dimmed toward every side. It is inset by the
+        // corner radius and fades into the card colour, so nothing ever has to be clipped
+        // along the rounded edge (that clip is what showed as broken pixels).
         Image {
             id: bgArt
-            anchors.fill: parent
+            x: 14; y: 14
+            width: parent.width - 28
+            height: parent.height - 28
             visible: false
             source: root.present && root.m.artUrl ? root.m.artUrl : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             sourceSize: Qt.size(320, 320)
         }
-        Item {
-            id: roundMask
-            anchors.fill: parent
-            visible: false
-            layer.enabled: true
-            layer.smooth: true
-            layer.textureSize: Qt.size(Math.max(1, width) * 4, Math.max(1, height) * 4)
-            layer.mipmap: true
-            Rectangle { anchors.fill: parent; radius: 14 }
-        }
         MultiEffect {
-            anchors.fill: parent
+            x: bgArt.x; y: bgArt.y
+            width: bgArt.width; height: bgArt.height
             source: bgArt
             visible: root.hasArt
             opacity: root.hasArt ? 1 : 0
@@ -69,8 +65,22 @@ Item {
             blurMax: 24
             blur: 0.55
             brightness: -0.1
-            maskEnabled: true
-            maskSource: roundMask
+        }
+        Repeater {
+            model: root.hasArt ? 4 : 0
+            delegate: Rectangle {
+                required property int index
+                readonly property bool horiz: index < 2
+                x: index === 3 ? parent.width - 26 : 0
+                y: index === 1 ? parent.height - 26 : 0
+                width: horiz ? parent.width : 26
+                height: horiz ? 26 : parent.height
+                gradient: Gradient {
+                    orientation: horiz ? Gradient.Vertical : Gradient.Horizontal
+                    GradientStop { position: 0.0; color: (index === 1 || index === 3) ? "transparent" : DsTheme.surface3 }
+                    GradientStop { position: 1.0; color: (index === 1 || index === 3) ? DsTheme.surface3 : "transparent" }
+                }
+            }
         }
         Rectangle {
             anchors.fill: parent
@@ -108,36 +118,12 @@ Item {
                 width: root.coverSize; height: root.coverSize
                 radius: 10
                 color: Qt.rgba(0, 0, 0, 0.35)
-                DsIcon { anchors.centerIn: parent; size: 22; name: "speaker"; color: DsTheme.inkFaint; visible: art.status !== Image.Ready }
-                Image {
+                DsIcon { anchors.centerIn: parent; size: 22; name: "speaker"; color: DsTheme.inkFaint; visible: !art.ready }
+                DsRoundArt {
                     id: art
                     anchors.fill: parent
                     source: root.present && root.m.artUrl ? root.m.artUrl : ""
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    sourceSize: Qt.size(228, 228)
-                mipmap: true
-                smooth: true
-                    visible: false
-                }
-                // Masked rather than clipped: a clipped Rectangle keeps square corners.
-                Item {
-                    id: coverMask
-                    anchors.fill: parent
-                    visible: false
-                    layer.enabled: true
-                    layer.smooth: true
-                    layer.textureSize: Qt.size(Math.max(1, width) * 4, Math.max(1, height) * 4)
-                    layer.mipmap: true
-                    Rectangle { anchors.fill: parent; radius: cover.radius }
-                }
-                MultiEffect {
-                    anchors.fill: parent
-                    source: art
-                    visible: art.status === Image.Ready
-                    autoPaddingEnabled: false
-                    maskEnabled: true
-                    maskSource: coverMask
+                    radius: cover.radius
                 }
             }
             Column {

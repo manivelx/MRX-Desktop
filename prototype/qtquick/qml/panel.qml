@@ -212,7 +212,7 @@ Item {
                     required property var modelData
                     // Apps open here show their icons; a workspace with none keeps its numeral.
                     readonly property bool iconMode: root.barOn("wsicons") && chip.modelData.icons.length > 0
-                    width: iconMode ? Math.max(24, chip.modelData.icons.length * 18 + 8)
+                    width: iconMode ? Math.max(24, chip.modelData.icons.length * 20 + 8)
                                     : Math.max(24, chipLabel.implicitWidth + 10)
                     height: workspaces.height
                     onWidthChanged: root.scheduleRegion()
@@ -228,8 +228,8 @@ Item {
                             model: chip.modelData.icons
                             delegate: DsAppIcon {
                                 required property string modelData
-                                width: 14
-                                height: 14
+                                width: 16
+                                height: 16
                                 icon: modelData
                                 fallback: modelData
                                 opacity: chip.modelData.active ? 1 : 0.62

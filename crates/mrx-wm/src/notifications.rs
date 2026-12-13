@@ -21,7 +21,7 @@ struct Server {
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl Server {
     fn get_capabilities(&self) -> Vec<String> {
-        vec!["body".into()]
+        vec!["body".into(), "actions".into(), "icon-static".into()]
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -29,10 +29,10 @@ impl Server {
         &self,
         app_name: String,
         replaces_id: u32,
-        _app_icon: String,
+        app_icon: String,
         summary: String,
         body: String,
-        _actions: Vec<String>,
+        actions: Vec<String>,
         hints: HashMap<String, OwnedValue>,
         expire_timeout: i32,
     ) -> u32 {
@@ -40,7 +40,8 @@ impl Server {
             .get("urgency")
             .and_then(|value| u8::try_from(value).ok())
             .unwrap_or(1);
-        self.store.lock().unwrap().notify(
+        let mut store = self.store.lock().unwrap();
+        let id = store.notify(
             replaces_id,
             &app_name,
             &summary,
@@ -48,7 +49,9 @@ impl Server {
             urgency,
             expire_timeout,
             Instant::now(),
-        )
+        );
+        store.set_extras(id, &app_icon, actions);
+        id
     }
 
     fn close_notification(&self, id: u32) {
@@ -83,6 +86,16 @@ fn run(store: Arc<Mutex<NotificationStore>>) -> zbus::Result<()> {
             store.expire(Instant::now());
             store.take_closed()
         };
+        let invoked = store.lock().unwrap().take_invoked();
+        for (id, key) in invoked {
+            connection.emit_signal(
+                None::<&str>,
+                PATH,
+                NAME,
+                "ActionInvoked",
+                &(id, key.as_str()),
+            )?;
+        }
         for (id, reason) in closed {
             connection.emit_signal(
                 None::<&str>,

@@ -232,6 +232,7 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
             QVariantMap stored = entry;
             stored.insert(QStringLiteral("time"),
                           QDateTime::currentDateTime().toString(QStringLiteral("HH:mm")));
+            stored.insert(QStringLiteral("stamp"), QDateTime::currentMSecsSinceEpoch());
             history_.append(stored);
             historyGrew = true;
         }
@@ -346,6 +347,12 @@ void IpcClient::closeWindow(uint id) {
 void IpcClient::dismissNotification(uint id) {
     sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("dismiss_notification")},
                             {QStringLiteral("id"), static_cast<qint64>(id)}});
+}
+
+void IpcClient::invokeNotificationAction(uint id, const QString &key) {
+    sendCommand(QJsonObject{{QStringLiteral("command"), QStringLiteral("invoke_notification_action")},
+                            {QStringLiteral("id"), static_cast<qint64>(id)},
+                            {QStringLiteral("key"), key}});
 }
 
 // With animations on, the goodbye screen plays for a moment before the command goes out.

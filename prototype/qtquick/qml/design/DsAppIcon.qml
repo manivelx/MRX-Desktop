@@ -17,7 +17,12 @@ Item {
         id: image
         anchors.fill: parent
         visible: root.found
-        sourceSize: Qt.size(48, 48)
+        // Rendered at twice the box and mip-mapped down: a fixed 48 px source shrunk to a
+        // 14 px bar icon is what made the logos look pixel-broken.
+        sourceSize: Qt.size(Math.max(32, Math.ceil(root.width * 2)), Math.max(32, Math.ceil(root.height * 2)))
+        smooth: true
+        mipmap: true
+        antialiasing: true
         fillMode: Image.PreserveAspectFit
         asynchronous: false
         source: root.icon ? "image://appicon/" + encodeURIComponent(root.icon) : ""

@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 # Super+B: the system monitor in its own floating window (class mrx-btop).
-exec kitty --class mrx-btop -e btop
+exec kitty --class mrx-btop --name mrx-btop -e btop

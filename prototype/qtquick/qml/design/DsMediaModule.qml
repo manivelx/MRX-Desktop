@@ -12,42 +12,43 @@ Item {
     required property var mpris
     readonly property var m: mpris ? mpris.media : ({})
     readonly property bool present: m.title !== undefined
-    readonly property bool hasArt: backdrop.status === Image.Ready
+    readonly property bool hasArt: root.present && art.ready
 
     Rectangle {
         anchors.fill: parent
         radius: DsTheme.radiusChip
         color: DsTheme.surface2
+        // Backdrop: the cover, inset and faded into the card on every side (no clipping, so
+        // the rounded outline stays smooth).
         Image {
             id: backdrop
-            anchors.fill: parent
-            visible: false
+            x: 12; y: 12
+            width: parent.width - 24
+            height: parent.height - 24
+            visible: root.hasArt
+            opacity: 0.4
             source: root.present && root.m.artUrl ? root.m.artUrl : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true
-            sourceSize: Qt.size(96, 96) // small and smoothed up: a cheap soft backdrop
+            sourceSize: Qt.size(96, 96)
             smooth: true
         }
-        // Masked, not clipped: a clipped Rectangle keeps square corners.
-        Item {
-            id: cardMask
-            anchors.fill: parent
-            visible: false
-            layer.enabled: true
-            layer.smooth: true
-            layer.textureSize: Qt.size(Math.max(1, width) * 4, Math.max(1, height) * 4)
-            layer.mipmap: true
-            Rectangle { anchors.fill: parent; radius: DsTheme.radiusChip }
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: backdrop
-            visible: root.hasArt
-            opacity: 0.4
-            autoPaddingEnabled: false
-            maskEnabled: true
-            maskSource: cardMask
+        Repeater {
+            model: root.hasArt ? 4 : 0
+            delegate: Rectangle {
+                required property int index
+                readonly property bool horiz: index < 2
+                x: index === 3 ? parent.width - 40 : 0
+                y: index === 1 ? parent.height - 40 : 0
+                width: horiz ? parent.width : 40
+                height: horiz ? 40 : parent.height
+                gradient: Gradient {
+                    orientation: horiz ? Gradient.Vertical : Gradient.Horizontal
+                    GradientStop { position: 0.0; color: (index === 1 || index === 3) ? "transparent" : DsTheme.surface2 }
+                    GradientStop { position: 1.0; color: (index === 1 || index === 3) ? DsTheme.surface2 : "transparent" }
+                }
+            }
         }
         Rectangle { anchors.fill: parent; radius: DsTheme.radiusChip; color: DsTheme.surface; opacity: root.hasArt ? 0.5 : 0 }
     }
@@ -64,35 +65,12 @@ Item {
             color: DsTheme.surface2
             border.width: 1
             border.color: DsTheme.outline
-            DsIcon { anchors.centerIn: parent; size: 26; name: "speaker"; color: DsTheme.inkFaint; visible: art.status !== Image.Ready }
-            Image {
+            DsIcon { anchors.centerIn: parent; size: 26; name: "speaker"; color: DsTheme.inkFaint; visible: !art.ready }
+            DsRoundArt {
                 id: art
                 anchors.fill: parent
                 source: root.present && root.m.artUrl ? root.m.artUrl : ""
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                sourceSize: Qt.size(228, 228)
-                mipmap: true
-                smooth: true
-                visible: false
-            }
-            Item {
-                id: coverMask
-                anchors.fill: parent
-                visible: false
-                layer.enabled: true
-                layer.smooth: true
-                layer.textureSize: Qt.size(Math.max(1, width) * 4, Math.max(1, height) * 4)
-                layer.mipmap: true
-                Rectangle { anchors.fill: parent; radius: cover.radius }
-            }
-            MultiEffect {
-                anchors.fill: parent
-                source: art
-                visible: art.status === Image.Ready
-                autoPaddingEnabled: false
-                maskEnabled: true
-                maskSource: coverMask
+                radius: cover.radius
             }
         }
         Column {

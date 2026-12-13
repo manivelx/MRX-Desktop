@@ -3,7 +3,7 @@
 #   mrx-network rescan             scan in the background, result cached
 #   mrx-network list               "SSID|signal|security|active|saved" per line, strongest first
 #   mrx-network connect SSID [PW]  join a network (saved ones need no password)
-#   mrx-network disconnect | forget SSID | status | wifi on|off
+#   mrx-network disconnect | forget SSID | status | wifi on|off | get/set wifi|airplane | info
 set -uo pipefail
 RUN="${XDG_RUNTIME_DIR:-/tmp}"
 CACHE="$RUN/mrx-wifi.list"; STATUS="$RUN/mrx-wifi.status"
@@ -35,6 +35,33 @@ case "${1:-list}" in
   disconnect) d="$(dev)"; [[ -n "$d" ]] && nmcli device disconnect "$d" >/dev/null 2>&1; echo "Disconnected" >"$STATUS"; "$0" rescan ;;
   forget) nmcli connection delete id "${2:-}" >/dev/null 2>&1; echo "Forgot ${2:-}" >"$STATUS"; "$0" rescan ;;
   wifi) nmcli radio wifi "${2:-on}" ;;
+  get) # get <key> <default>: wifi (radio) or airplane (all radios off), as 1/0
+    case "${2:-}" in
+      wifi) [[ "$(nmcli radio wifi 2>/dev/null)" == enabled ]] && echo 1 || echo 0 ;;
+      airplane) [[ "$(nmcli radio all 2>/dev/null | awk 'NR==2{print $2}')" == enabled ]] && echo 0 || echo 1 ;;
+      *) echo "${3:-0}" ;;
+    esac ;;
+  set) # set <key> <1|0>
+    case "${2:-}" in
+      wifi) [[ "${3:-1}" == 1 ]] && nmcli radio wifi on || nmcli radio wifi off ;;
+      airplane) if [[ "${3:-0}" == 1 ]]; then nmcli radio all off; have rfkill && rfkill block bluetooth 2>/dev/null; else nmcli radio all on; have rfkill && rfkill unblock bluetooth 2>/dev/null; fi ;;
+    esac ;;
+  info) # key|value lines about the active connection
+    d="$(nmcli -t -f DEVICE,TYPE,STATE device | awk -F: '$2=="wifi" && $3=="connected"{print $1; exit}')"
+    e="$(nmcli -t -f DEVICE,TYPE,STATE device | awk -F: '$2=="ethernet" && $3=="connected"{print $1; exit}')"
+    main="${d:-$e}"
+    if [[ -n "$main" ]]; then
+      show="$(nmcli -t -f IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,GENERAL.HWADDR,GENERAL.CONNECTION device show "$main" 2>/dev/null)"
+      echo "ip|$(sed -n 's/^IP4.ADDRESS\[1\]://p' <<<"$show" | head -1)"
+      echo "gateway|$(sed -n 's/^IP4.GATEWAY://p' <<<"$show" | head -1)"
+      echo "dns|$(sed -n 's/^IP4.DNS\[[0-9]*\]://p' <<<"$show" | paste -sd' ' -)"
+      echo "mac|$(sed -n 's/^GENERAL.HWADDR://p' <<<"$show" | head -1 | sed 's/\\//g')"
+      echo "link|$main"
+    fi
+    [[ -n "$d" ]] && echo "rate|$(nmcli -t -f IN-USE,RATE device wifi list 2>/dev/null | awk -F: '$1=="*"{print $2; exit}')"
+    echo "ethernet|${e:-}"
+    echo "vpn|$(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | awk -F: '$2=="vpn"||$2=="wireguard"{print $1}' | paste -sd, -)" ;;
+  editor) have nm-connection-editor && exec nm-connection-editor; echo "nm-connection-editor is not installed" >"$STATUS" ;;
   status) cat "$STATUS" 2>/dev/null; true ;;
   *) echo "usage: mrx-network rescan|list|connect|disconnect|forget|status|wifi" >&2; exit 2 ;;
 esac

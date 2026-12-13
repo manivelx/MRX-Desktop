@@ -73,9 +73,9 @@ void mrxQtMessageHandler(QtMsgType type, const QMessageLogContext &context, cons
 namespace {
 
 constexpr int kPanelHeight = 42;
-constexpr int kDockHeight = 38;
+constexpr int kDockHeight = 46;
 constexpr int kDockGap = 8;
-constexpr int kDockCell = 34;
+constexpr int kDockCell = 46;
 constexpr int kToastWidth = 360;
 constexpr int kToastHeight = 76;
 constexpr int kToastGap = 8;
@@ -1587,8 +1587,11 @@ int main(int argc, char **argv) {
                 if (window.value(QStringLiteral("class")).toString().contains(
                         QStringLiteral("mrx-qtquick-probe")))
                     continue;
-                if (window.value(QStringLiteral("monitor")).toString() != name ||
-                    window.value(QStringLiteral("workspace")).toInt() != workspace)
+                // Every window of this monitor, whatever its workspace: the dock is the
+                // list of running apps, and a click brings the app's workspace forward.
+                if (window.value(QStringLiteral("monitor")).toString() != name)
+                    continue;
+                if (window.value(QStringLiteral("dock")).toBool())
                     continue;
                 items[name].append(QVariantMap{
                     {QStringLiteral("id"), window.value(QStringLiteral("id"))},
@@ -1597,6 +1600,9 @@ int main(int argc, char **argv) {
                     {QStringLiteral("iconName"),
                      windowIcons.iconFor(window.value(QStringLiteral("class")).toString())},
                     {QStringLiteral("focused"), window.value(QStringLiteral("focused"))},
+                    {QStringLiteral("workspace"), window.value(QStringLiteral("workspace"))},
+                    {QStringLiteral("activeWorkspace"), workspace},
+                    {QStringLiteral("monitor"), name},
                     {QStringLiteral("minimized"), window.value(QStringLiteral("minimized"))}});
             }
         }
@@ -1645,7 +1651,7 @@ int main(int argc, char **argv) {
             if (!monitorRects.contains(it.key()))
                 continue;
             const QRect monitor = monitorRects.value(it.key());
-            const int width = qMin(int(it.value().size()) * kDockCell + 12, monitor.width() - 40);
+            const int width = qMin(int(it.value().size()) * kDockCell + 20, monitor.width() - 40);
             const bool autoHide = busy.contains(it.key());
             const bool revealed = !autoHide || dockHover.value(it.key(), false);
             const QRect fullGeometry(monitor.x() + (monitor.width() - width) / 2,

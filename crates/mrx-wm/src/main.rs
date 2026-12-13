@@ -1286,10 +1286,26 @@ fn is_floating_class(class: &str) -> bool {
         .any(|c| c.eq_ignore_ascii_case(class))
 }
 
-/// 70% x 75% of the work area, centred.
+/// 58% x 64% of the work area, centred: a compact floating window.
 fn centered_float_rect(area: mrx_core::layout::Rect) -> mrx_core::layout::Rect {
-    let width = (area.width as u64 * 70 / 100).max(480) as u32;
-    let height = (area.height as u64 * 75 / 100).max(320) as u32;
+    let width = (area.width as u64 * 58 / 100).max(480) as u32;
+    let height = (area.height as u64 * 64 / 100).max(320) as u32;
+    let width = width.min(area.width.max(1));
+    let height = height.min(area.height.max(1));
+    mrx_core::layout::Rect {
+        x: area.x + ((area.width - width) / 2) as i32,
+        y: area.y + ((area.height - height) / 2) as i32,
+        width,
+        height,
+    }
+}
+
+/// A window of its own size, centred in the work area (dialogs and pop-up windows).
+fn centered_rect_of(
+    area: mrx_core::layout::Rect,
+    width: u32,
+    height: u32,
+) -> mrx_core::layout::Rect {
     let width = width.min(area.width.max(1));
     let height = height.min(area.height.max(1));
     mrx_core::layout::Rect {
@@ -3492,6 +3508,18 @@ fn main() -> Result<()> {
                         .find(|m| m.name == assigned_monitor)
                         .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
                         .map(centered_float_rect)
+                } else if floating
+                    && !dock
+                    && !shell_window
+                    && (transient_for != 0 || (g.x < 48 && g.y < 48))
+                {
+                    // Dialogs and fixed-size pop-ups open in the middle of the screen, not
+                    // wherever the toolkit left them (often the top-left corner).
+                    s.monitors
+                        .iter()
+                        .find(|m| m.name == assigned_monitor)
+                        .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
+                        .map(|area| centered_rect_of(area, g.width as u32, g.height as u32))
                 } else {
                     None
                 };
@@ -3809,6 +3837,7 @@ fn main() -> Result<()> {
                                 | KeyAction::Screenshot { .. }
                                 | KeyAction::Lock
                                 | KeyAction::Run(_)
+                                | KeyAction::Toggle(..)
                                 | KeyAction::Terminal
                         ) {
                             let _ = conn.ungrab_keyboard(CURRENT_TIME);
@@ -3820,6 +3849,25 @@ fn main() -> Result<()> {
                             KeyAction::Shell(name) => request_shell(&state, name),
                             KeyAction::Run(program) => shortcuts::run(program),
                             KeyAction::RunArgs(program, args) => shortcuts::run_args(program, args),
+                            KeyAction::Toggle(class, program, args) => {
+                                let open = {
+                                    let s = state.lock().unwrap();
+                                    s.clients
+                                        .values()
+                                        .find(|c| c.class.eq_ignore_ascii_case(class))
+                                        .map(|c| c.id)
+                                };
+                                match open {
+                                    Some(id) => {
+                                        if let Err(e) =
+                                            request_close(&conn, id, wm_protocols, wm_delete)
+                                        {
+                                            warn!(error=%e,"polite close failed")
+                                        }
+                                    }
+                                    None => shortcuts::run_args(program, args),
+                                }
+                            }
                             KeyAction::Screenshot { region } => {
                                 let flash = state.lock().unwrap().compositor.clone();
                                 shortcuts::screenshot(region, move || {
@@ -5468,7 +5516,7 @@ mod monitor_tests {
         };
         let rect = centered_float_rect(area);
         assert!(rect.width < area.width && rect.height < area.height);
-        assert_eq!(rect.x as u32 * 2 + rect.width, area.width);
+        assert!((rect.x as i64 * 2 + rect.width as i64 - area.width as i64).abs() <= 1);
     }
 
     #[test]

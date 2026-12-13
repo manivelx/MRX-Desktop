@@ -4,6 +4,8 @@
 #   mrx-shortcuts set ID COMBO   e.g. mrx-shortcuts set run:kate Super+Shift+K
 #   mrx-shortcuts reset ID       back to the default for that action
 #   mrx-shortcuts reset-all
+#   mrx-shortcuts add COMBO COMMAND...   your own shortcut for any program
+#   mrx-shortcuts remove COMBO | apps
 # The window manager notices the file change within a second; no logout is needed.
 set -euo pipefail
 FILE="${XDG_CONFIG_HOME:-$HOME/.config}/mrx/shortcuts.conf"
@@ -16,6 +18,15 @@ case "${1:-all}" in
   set)
     valid_id "${2:-}" && valid_combo "${3:-}" || { echo "bad id or combination" >&2; exit 2; }
     drop "$2"; echo "$2=$3" >>"$FILE" ;;
+  apps) sed -n 's/^bind \([^ ]*\) exec \(.*\)$/\1|\2/p' "$FILE" ;;
+  add)
+    valid_combo "${2:-}" || { echo "bad combination" >&2; exit 2; }
+    COMBO_PLACEHOLDER="$2"
+    shift 2; cmd="$*"; cmd="${cmd//$'\n'/ }"
+    [[ -n "${cmd// /}" ]] || { echo "no command" >&2; exit 2; }
+    grep -v "^bind $COMBO_PLACEHOLDER exec " "$FILE" >"$FILE.tmp" || true; mv "$FILE.tmp" "$FILE"
+    printf 'bind %s exec %s\n' "$COMBO_PLACEHOLDER" "$cmd" >>"$FILE" ;;
+  remove) valid_combo "${2:-}" || exit 2; grep -v "^bind $2 exec " "$FILE" >"$FILE.tmp" || true; mv "$FILE.tmp" "$FILE" ;;
   reset) valid_id "${2:-}" || exit 2; drop "$2" ;;
   reset-all) : >"$FILE" ;;
   *) echo "usage: mrx-shortcuts all|set ID COMBO|reset ID|reset-all" >&2; exit 2 ;;

@@ -34,7 +34,7 @@ groups=(
   "Hardware|audio, network, Bluetooth, power, brightness|pipewire pipewire-pulse wireplumber playerctl cava libdbusmenu-gtk3 networkmanager bluez bluez-utils upower brightnessctl gnome-keyring polkit-gnome"
   "Monitor control|brightness through the monitor itself (DDC/CI)|ddcutil i2c-tools"
   "Tools|screenshots, OCR, images, shells and prompt|jq imagemagick ffmpeg matugen feh maim xclip slop tesseract tesseract-data-eng translate-shell libqalculate eza fish alacritty kitty starship fastfetch coreutils curl wget ripgrep rsync btop"
-  "Apps MRX themes|file manager, editor, browser, phone link, video, code|thunar kate kdeconnect firefox code vlc python-pillow shared-mime-info qt5ct papirus-icon-theme"
+  "Apps MRX themes|file manager, editor, browser, phone link, video, code|thunar kate kdeconnect firefox code vlc python-pillow shared-mime-info qt5ct qt6ct papirus-icon-theme"
   "Fonts|icons and text|fontconfig ttf-jetbrains-mono-nerd inter-font"
   "Diagnostics|hardware and rendering checks|pciutils kmod mesa-utils"
 )

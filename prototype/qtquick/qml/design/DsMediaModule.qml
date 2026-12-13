@@ -36,6 +36,8 @@ Item {
             visible: false
             layer.enabled: true
             layer.smooth: true
+            layer.textureSize: Qt.size(Math.max(1, width) * 4, Math.max(1, height) * 4)
+            layer.mipmap: true
             Rectangle { anchors.fill: parent; radius: DsTheme.radiusChip }
         }
         MultiEffect {
@@ -72,6 +74,8 @@ Item {
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 sourceSize: Qt.size(228, 228)
+                mipmap: true
+                smooth: true
                 visible: false
             }
             Item {
@@ -80,6 +84,8 @@ Item {
                 visible: false
                 layer.enabled: true
                 layer.smooth: true
+                layer.textureSize: Qt.size(Math.max(1, width) * 4, Math.max(1, height) * 4)
+                layer.mipmap: true
                 Rectangle { anchors.fill: parent; radius: cover.radius }
             }
             MultiEffect {

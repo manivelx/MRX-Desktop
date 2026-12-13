@@ -77,6 +77,8 @@ pub enum KeyAction {
     FocusStep(i32),
     ToggleFloating,
     CycleLayout,
+    /// Open a program, or close it again when a window of this class already exists.
+    Toggle(&'static str, &'static str, &'static [&'static str]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,7 +140,7 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(
             letter('b'),
             SUPER,
-            RunArgs("kitty", &["--class", "mrx-btop", "-e", "btop"]),
+            Toggle("mrx-btop", "kitty", &["--class", "mrx-btop", "-e", "btop"]),
         ),
         bind(letter('n'), SUPER | SHIFT, Shell("notifications")),
         bind(letter('i'), SUPER, Shell("settings")),
@@ -184,7 +186,7 @@ pub fn binding_id(action: &KeyAction) -> Option<String> {
         Screenshot { region: false } => "screenshot".into(),
         Shell(name) => format!("shell:{name}"),
         Run(name) => format!("run:{name}"),
-        RunArgs("kitty", args) if args.contains(&"mrx-btop") => "run:btop".into(),
+        Toggle(class, _, _) => format!("run:{}", class.trim_start_matches("mrx-")),
         ToggleFloating => "float".into(),
         CycleLayout => "layout".into(),
         _ => return None,
@@ -239,6 +241,33 @@ pub fn apply_overrides(list: &mut Vec<Binding>, text: &str) {
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("bind ") {
+            // bind Super+Shift+K exec some-program --with args
+            let mut words = rest.split_whitespace();
+            let (Some(combo), Some("exec"), Some(program)) =
+                (words.next(), words.next(), words.next())
+            else {
+                continue;
+            };
+            let Some((keysym, mods)) = parse_combo(combo) else {
+                continue;
+            };
+            if list.iter().any(|b| b.keysym == keysym && b.mods == mods) {
+                continue;
+            }
+            let args: Vec<&'static str> = words
+                .map(|w| &*Box::leak(w.to_string().into_boxed_str()))
+                .collect();
+            list.push(Binding {
+                keysym,
+                mods,
+                action: KeyAction::RunArgs(
+                    Box::leak(program.to_string().into_boxed_str()),
+                    Box::leak(args.into_boxed_slice()),
+                ),
+            });
             continue;
         }
         let Some((id, combo)) = line.split_once('=') else {
@@ -568,5 +597,21 @@ mod tests {
         assert_eq!((fox.keysym, fox.mods), (letter('w'), SUPER));
         assert_eq!(parse_combo("W"), None);
         assert_eq!(parse_combo("Super+F5"), Some((0xffc2, SUPER)));
+        apply_overrides(
+            &mut list,
+            "bind Super+Shift+Y exec mpv --fs\nbind Super+W exec nope\n",
+        );
+        let custom = list
+            .iter()
+            .find(|b| b.keysym == letter('y') && b.mods == SUPER | SHIFT)
+            .unwrap();
+        assert_eq!(custom.action, KeyAction::RunArgs("mpv", &["--fs"]));
+        // A custom bind never steals a combination that is already taken.
+        assert_eq!(
+            list.iter()
+                .filter(|b| b.keysym == letter('w') && b.mods == SUPER)
+                .count(),
+            1
+        );
     }
 }

@@ -11,6 +11,11 @@ export MRX_SESSION=1
 export GDK_BACKEND=x11
 export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+# Qt apps (KDE Connect dialogs and the like) take the MRX palette from qt6ct/qt5ct, else they are light.
+# MRX_QT_THEME=0 turns this off.
+if [[ "${MRX_QT_THEME:-1}" != 0 ]] && { command -v qt6ct >/dev/null 2>&1 || command -v qt5ct >/dev/null 2>&1; }; then
+  export QT_QPA_PLATFORMTHEME="qt6ct:qt5ct"
+fi
 export MOZ_USE_XINPUT2=1
 export MOZ_ENABLE_WAYLAND=0
 export MRX_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/mrx"
@@ -20,7 +25,7 @@ mkdir -p "$MRX_CONFIG_HOME" "$XDG_CACHE_HOME/mrx"
 # see the same session variables as programs started from the shell.
 if command -v dbus-update-activation-environment >/dev/null 2>&1; then
   dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
-    XDG_SESSION_TYPE GTK_THEME GDK_BACKEND XCURSOR_SIZE PATH 2>/dev/null || true
+    XDG_SESSION_TYPE GTK_THEME GDK_BACKEND XCURSOR_SIZE QT_QPA_PLATFORMTHEME PATH 2>/dev/null || true
 fi
 # A calm dark root at once, so the first frame after login is not the login manager's leftovers.
 command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#0b0b0b" 2>/dev/null || true

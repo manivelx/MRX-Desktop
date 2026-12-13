@@ -48,6 +48,34 @@ Item {
         if (current === "input" && tools) loadShortcuts()
         if (current === "network" && tools) tools.helper("mrx-network", ["rescan"])
     }
+    // A key combination drawn as separate key caps, always right-aligned.
+    component KeyCaps: Row {
+        id: caps
+        property string combo: ""
+        property bool active: false
+        spacing: 5
+        Repeater {
+            model: caps.active ? ["PRESS THE KEY"] : String(caps.combo).split("+").filter(x => x !== "")
+            delegate: Rectangle {
+                required property string modelData
+                height: 26
+                width: capText.implicitWidth + 18
+                radius: 8
+                color: caps.active ? DsTheme.accent : DsTheme.surface3
+                border.width: 1
+                border.color: caps.active ? DsTheme.accent : DsTheme.outline
+                Text {
+                    id: capText
+                    anchors.centerIn: parent
+                    text: modelData
+                    color: caps.active ? DsTheme.accentInk : DsTheme.ink
+                    font.family: DsTheme.monoFamily
+                    font.pixelSize: DsTheme.textSmall
+                }
+            }
+        }
+    }
+
     // ---- Shortcuts -------------------------------------------------------------------------
     property var shortcutMap: ({})
     property string capturingId: ""
@@ -84,7 +112,9 @@ Item {
         }
         const clash = rows.find(r => r.kind === "shortcut" && r.id !== row.id
                                      && normalCombo(comboOf(r)) === normalCombo(combo))
+                   || customList.map(c => ({ title: c.cmd, combo: c.combo })).find(c => normalCombo(c.combo) === normalCombo(combo))
         if (clash) { shortcutNote = combo + " is already used by " + clash.title; return }
+        if (row.id === "__new") { newCombo = combo; capturingId = ""; shortcutNote = ""; return }
         const next = Object.assign({}, shortcutMap)
         next[row.id] = combo
         shortcutMap = next
@@ -99,7 +129,30 @@ Item {
         tools.helper("mrx-shortcuts", ["reset", row.id])
         shortcutNote = row.title + " is back to " + row.dflt
     }
+    property var customList: []
+    property string newCmd: ""
+    property string newCombo: ""
+    readonly property var customRows: {
+        const out = [{ page: "input", kind: "addkey", id: "__new", title: "Add a shortcut", section: "YOUR OWN SHORTCUTS",
+                       note: "Open any app or run any command with your own keys." }]
+        for (const c of customList)
+            out.push({ page: "input", kind: "custom", id: "custom:" + c.combo, title: c.cmd, combo: c.combo, section: "YOUR OWN SHORTCUTS" })
+        return out
+    }
+    function addCustom() {
+        const cmd = newCmd.trim()
+        if (cmd === "" || newCombo === "") { shortcutNote = "Type a command and set its keys first"; return }
+        tools.helper("mrx-shortcuts", ["add", newCombo, cmd])
+        customList = customList.filter(c => c.combo !== newCombo).concat([{ combo: newCombo, cmd: cmd }])
+        newCmd = ""; newCombo = ""; shortcutNote = "Added"
+    }
+    function removeCustom(combo) {
+        tools.helper("mrx-shortcuts", ["remove", combo])
+        customList = customList.filter(c => c.combo !== combo)
+    }
     function loadShortcuts() {
+        customList = tools.helperText("mrx-shortcuts", ["apps"]).split("\n").filter(l => l.indexOf("|") > 0)
+            .map(l => ({ combo: l.substring(0, l.indexOf("|")), cmd: l.substring(l.indexOf("|") + 1) }))
         const map = {}
         for (const line of tools.helperText("mrx-shortcuts", ["all"]).split("\n")) {
             const i = line.indexOf("=")
@@ -440,6 +493,8 @@ Item {
         const all = rows.concat(extraRows, root.ratesNow.length > 1 ? [root.refreshRow] : [],
             root.sinkList.length > 1 ? [root.sinkRow] : [])
         let list = all.filter(r => q === "" ? r.page === current : r.title.toLowerCase().indexOf(q) >= 0)
+        if (q === "" && current === "input")
+            list = list.concat(customRows)
         if (q === "" && current === "network")
             list = netFront.concat(wifiList, wifiList.length === 0
                 ? [{ page: "network", kind: "info", title: "No networks found yet", value: "Scanning...", section: "WI-FI NETWORKS IN RANGE" }] : [],
@@ -964,7 +1019,8 @@ Item {
                         width: parent.width - 82 - (row.kind === "choice" ? choiceRow.width + 10
                                                     : row.kind === "stepper" ? 150
                                                     : row.kind === "wifi" ? 380
-                                                    : row.kind === "shortcut" ? 470 : 140)
+                                                    : row.kind === "shortcut" || row.kind === "custom" ? 470
+                                                    : row.kind === "addkey" ? 640 : 140)
                         spacing: 3
                         Text {
                             width: parent.width
@@ -1073,18 +1129,48 @@ Item {
                         width: 0
                         height: 0
                         focus: root.capturingId === row.modelData.id
-                        Keys.onPressed: event => { if (row.kind === "shortcut" && root.capturingId === row.modelData.id) { root.captureKey(row.modelData, event); event.accepted = true } }
+                        Keys.onPressed: event => { if ((row.kind === "shortcut" || row.kind === "addkey") && root.capturingId === row.modelData.id) { root.captureKey(row.modelData, event); event.accepted = true } }
                     }
                     Connections {
                         target: root
-                        function onCapturingIdChanged() { if (row.kind === "shortcut" && root.capturingId === row.modelData.id) keyCatcher.forceActiveFocus() }
+                        function onCapturingIdChanged() { if ((row.kind === "shortcut" || row.kind === "addkey") && root.capturingId === row.modelData.id) keyCatcher.forceActiveFocus() }
                     }
                     Row {
-                        visible: row.kind === "shortcut"
+                        visible: row.kind === "shortcut" || row.kind === "addkey"
                         anchors.right: parent.right
-                        anchors.rightMargin: 12
+                        anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                        spacing: 8
+                        Rectangle {
+                            visible: row.kind === "addkey"
+                            width: 250
+                            height: 30
+                            radius: 15
+                            color: DsTheme.surface3
+                            border.width: 1
+                            border.color: cmdInput.activeFocus ? DsTheme.accent : DsTheme.outline
+                            TextInput {
+                                id: cmdInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 14
+                                verticalAlignment: TextInput.AlignVCenter
+                                color: DsTheme.ink
+                                font.pixelSize: DsTheme.textSmall
+                                clip: true
+                                text: root.newCmd
+                                onTextChanged: root.newCmd = text
+                                onAccepted: root.addCustom()
+                            }
+                            Text {
+                                visible: cmdInput.text === ""
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: 14
+                                text: "app or command, e.g. firefox"
+                                color: DsTheme.inkFaint
+                                font.pixelSize: DsTheme.textSmall
+                            }
+                        }
                         Repeater {
                             model: root.capturingId === row.modelData.id ? ["Super", "Ctrl", "Alt", "Shift"] : []
                             delegate: DsChip {
@@ -1103,26 +1189,58 @@ Item {
                             }
                         }
                         DsChip {
-                            width: 190
-                            height: 28
-                            label: root.capturingId === row.modelData.id ? "PRESS THE KEY..." : root.pretty(root.comboOf(row.modelData))
-                            selected: root.capturingId === row.modelData.id
-                            onClicked: {
-                                root.shortcutNote = ""
-                                root.capMods = []
-                                root.capturingId = root.capturingId === row.modelData.id ? "" : row.modelData.id
-                            }
-                        }
-                        DsChip {
-                            visible: root.shortcutMap[row.modelData.id] !== undefined
+                            visible: row.kind === "shortcut" && root.shortcutMap[row.modelData.id] !== undefined
                             width: 66
                             height: 28
                             label: "RESET"
                             onClicked: root.resetShortcut(row.modelData)
                         }
+                        // The keys, as key caps; clicking them starts recording a new combination.
+                        Item {
+                            width: Math.max(caps.width, 40)
+                            height: 30
+                            KeyCaps {
+                                id: caps
+                                anchors.verticalCenter: parent.verticalCenter
+                                active: root.capturingId === row.modelData.id
+                                combo: row.kind === "addkey" ? (root.newCombo !== "" ? root.newCombo : "Set keys") : root.comboOf(row.modelData)
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.shortcutNote = ""
+                                    root.capMods = []
+                                    root.capturingId = root.capturingId === row.modelData.id ? "" : row.modelData.id
+                                }
+                            }
+                        }
+                        DsChip {
+                            visible: row.kind === "addkey"
+                            width: 70
+                            height: 28
+                            label: "ADD"
+                            selected: root.newCmd.trim() !== "" && root.newCombo !== ""
+                            onClicked: root.addCustom()
+                        }
+                    }
+                    Row {
+                        visible: row.kind === "custom"
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 10
+                        KeyCaps { anchors.verticalCenter: parent.verticalCenter; combo: row.kind === "custom" ? row.modelData.combo : "" }
+                        DsChip {
+                            width: 90
+                            height: 28
+                            label: "REMOVE"
+                            onClicked: root.removeCustom(row.modelData.combo)
+                        }
                     }
                     Text {
-                        visible: row.kind === "shortcut" && root.shortcutNote !== "" && root.capturingId === row.modelData.id
+                        visible: (row.kind === "shortcut" || row.kind === "addkey") && root.shortcutNote !== "" && (root.capturingId === row.modelData.id || row.kind === "addkey")
                         anchors.right: parent.right
                         anchors.rightMargin: 14
                         anchors.bottom: parent.bottom

@@ -13,6 +13,8 @@ Item {
     required property bool compositingAvailable
     required property string monitorName
     property string page: "system"
+    property bool settingsWarm: false
+    Timer { interval: 2500; running: true; onTriggered: root.settingsWarm = true }
     property string statKind: "cpu"
     property int controlTab: 0
     property string launcherMessage: ""
@@ -52,7 +54,7 @@ Item {
         target: DsTheme
         property: "accent"
         value: {
-            const hex = root.store ? root.store.pref("accent_hex", "") : ""
+            const hex = root.store ? String(root.store.prefs["accent_hex"] || "") : ""
             return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : "#d71921"
         }
     }
@@ -60,7 +62,7 @@ Item {
         target: DsTheme
         property: "scale"
         value: {
-            const size = root.store ? Number(root.store.pref("ui_scale", 100)) : 100
+            const size = root.store ? Number(root.store.prefs["ui_scale"] || 100) : 100
             return Math.max(0.8, Math.min(1.3, size / 100))
         }
     }
@@ -112,8 +114,13 @@ Item {
         Loader {
             id: settingsLoader
             anchors.fill: parent
-            // Built only while open, which keeps idle memory down.
-            active: root.page === "settings"
+            // Built in the background shortly after start and then kept, so opening Settings
+            // shows finished content instead of an empty card that fills in.
+            active: root.page === "settings" || root.settingsWarm
+            asynchronous: true
+            visible: root.page === "settings"
+            opacity: status === Loader.Ready && root.page === "settings" ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
             source: "DsSettingsApp.qml"
             onLoaded: {
                 const app = item as DsSettingsApp
@@ -122,6 +129,15 @@ Item {
                 app.tools = Qt.binding(() => root.tools)
                 app.popupController = Qt.binding(() => root.popupController)
                 app.monitorName = root.monitorName
+                if (root.page === "settings")
+                    app.refresh()
+            }
+        }
+        Connections {
+            target: root
+            function onPageChanged() {
+                if (root.page === "settings" && settingsLoader.item)
+                    settingsLoader.item.refresh()
             }
         }
         DsControl {

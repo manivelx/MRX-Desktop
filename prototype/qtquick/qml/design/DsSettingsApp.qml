@@ -43,7 +43,136 @@ Item {
         if (current === "sound")
             sinkList = tools.helperText("mrx-sound", ["sinks"]).split("\n").filter(x => x !== "")
     }
-    onCurrentChanged: loadHelpers()
+    onCurrentChanged: {
+        loadHelpers()
+        if (current === "input" && tools) loadShortcuts()
+        if (current === "network" && tools) tools.helper("mrx-network", ["rescan"])
+    }
+    // ---- Shortcuts -------------------------------------------------------------------------
+    property var shortcutMap: ({})
+    property string capturingId: ""
+    property var capMods: []
+    property string shortcutNote: ""
+    function comboOf(row) { return shortcutMap[row.id] || row.dflt }
+    function pretty(combo) { return String(combo).split("+").join("  +  ") }
+    function keyName(k) {
+        if (k >= Qt.Key_A && k <= Qt.Key_Z) return String.fromCharCode(k)
+        if (k >= Qt.Key_0 && k <= Qt.Key_9) return String.fromCharCode(k)
+        if (k >= Qt.Key_F1 && k <= Qt.Key_F12) return "F" + (k - Qt.Key_F1 + 1)
+        const names = {}
+        names[Qt.Key_Return] = "Return"; names[Qt.Key_Enter] = "Return"; names[Qt.Key_Space] = "Space"
+        names[Qt.Key_Tab] = "Tab"; names[Qt.Key_Left] = "Left"; names[Qt.Key_Right] = "Right"
+        names[Qt.Key_Up] = "Up"; names[Qt.Key_Down] = "Down"; names[Qt.Key_Print] = "Print"
+        names[Qt.Key_Slash] = "/"
+        return names[k] || ""
+    }
+    function normalCombo(c) { return String(c).split("+").map(x => x.toLowerCase()).sort().join("+") }
+    function captureKey(row, event) {
+        if (event.key === Qt.Key_Escape) { capturingId = ""; return }
+        const name = keyName(event.key)
+        if (name === "") return
+        const mods = capMods.slice()
+        if ((event.modifiers & Qt.ControlModifier) && mods.indexOf("Ctrl") < 0) mods.push("Ctrl")
+        if ((event.modifiers & Qt.AltModifier) && mods.indexOf("Alt") < 0) mods.push("Alt")
+        if ((event.modifiers & Qt.ShiftModifier) && mods.indexOf("Shift") < 0) mods.push("Shift")
+        if ((event.modifiers & Qt.MetaModifier) && mods.indexOf("Super") < 0) mods.push("Super")
+        const order = ["Super", "Ctrl", "Alt", "Shift"]
+        const combo = order.filter(m => mods.indexOf(m) >= 0).concat([name]).join("+")
+        if (mods.length === 0 && !/^F\d+$/.test(name) && name !== "Print") {
+            shortcutNote = "Choose at least one modifier (Super, Ctrl, Alt) so typing keeps working"
+            return
+        }
+        const clash = rows.find(r => r.kind === "shortcut" && r.id !== row.id
+                                     && normalCombo(comboOf(r)) === normalCombo(combo))
+        if (clash) { shortcutNote = combo + " is already used by " + clash.title; return }
+        const next = Object.assign({}, shortcutMap)
+        next[row.id] = combo
+        shortcutMap = next
+        tools.helper("mrx-shortcuts", ["set", row.id, combo])
+        shortcutNote = row.title + " is now " + combo
+        capturingId = ""
+    }
+    function resetShortcut(row) {
+        const next = Object.assign({}, shortcutMap)
+        delete next[row.id]
+        shortcutMap = next
+        tools.helper("mrx-shortcuts", ["reset", row.id])
+        shortcutNote = row.title + " is back to " + row.dflt
+    }
+    function loadShortcuts() {
+        const map = {}
+        for (const line of tools.helperText("mrx-shortcuts", ["all"]).split("\n")) {
+            const i = line.indexOf("=")
+            if (i > 0) map[line.substring(0, i)] = line.substring(i + 1)
+        }
+        shortcutMap = map
+    }
+
+    // ---- Wi-Fi -----------------------------------------------------------------------------
+    property string wifiRaw: ""
+    property var wifiList: []
+    property string wifiStatus: ""
+    property string pwFor: ""
+    property string pwText: ""
+    function refreshWifi() {
+        if (!tools) return
+        const raw = tools.helperText("mrx-network", ["list"])
+        if (raw !== wifiRaw) {
+            wifiRaw = raw
+            wifiList = raw.split("\n").filter(l => l !== "").map(l => {
+                const f = l.split("|")
+                return { page: "network", kind: "wifi", section: "WI-FI NETWORKS IN RANGE", title: f[0],
+                         ssid: f[0], signal: Number(f[1]) || 0, security: f[2] || "open",
+                         active: f[3] === "1", saved: f[4] === "1" }
+            })
+        }
+        wifiStatus = tools.helperText("mrx-network", ["status"]).trim()
+    }
+    function bars(sig) { return "▂▄▆█".substring(0, sig >= 75 ? 4 : sig >= 50 ? 3 : sig >= 25 ? 2 : 1) }
+    function joinWifi(w) {
+        if (w.security !== "open" && !w.saved && pwFor !== w.ssid) { pwFor = w.ssid; pwText = ""; return }
+        const args = ["connect", w.ssid]
+        if (pwFor === w.ssid && pwText !== "") args.push(pwText)
+        tools.helper("mrx-network", args)
+        wifiStatus = "Connecting to " + w.ssid + "..."
+        pwFor = ""; pwText = ""
+    }
+    Timer {
+        interval: 2500
+        repeat: true
+        running: root.current === "network" && root.visible
+        triggeredOnStart: true
+        onTriggered: root.refreshWifi()
+    }
+    Timer {
+        interval: 12000
+        repeat: true
+        running: root.current === "network" && root.visible
+        onTriggered: root.tools.helper("mrx-network", ["rescan"])
+    }
+    readonly property var netFront: [
+        { page: "network", kind: "info", title: "Wi-Fi status", srcInfo: "wifistatus", section: "WI-FI NETWORKS IN RANGE" },
+        { page: "network", kind: "action", title: "Scan for networks", label: "RESCAN", act: "wifi-rescan",
+          section: "WI-FI NETWORKS IN RANGE", note: "Networks update every few seconds while this page is open." }
+    ]
+
+    // ---- Updater ---------------------------------------------------------------------------
+    property var upd: ({ state: "idle", percent: 0, message: "" })
+    property string updLog: ""
+    function pollUpdate() {
+        if (!tools) return
+        try { upd = JSON.parse(tools.helperText("mrx-update", ["progress"]) || "{}") } catch (e) { }
+        updLog = upd.state === "running" || upd.state === "failed" ? tools.helperText("mrx-update", ["log", "5"]) : ""
+        if (upd.state === "done" || upd.state === "failed") tools.refreshUpdateInfo()
+    }
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.current === "system" && root.visible
+        triggeredOnStart: true
+        onTriggered: root.pollUpdate()
+    }
+
     function reloadDisplay() {
         if (!tools)
             return
@@ -214,27 +343,32 @@ Item {
         { page: "input", kind: "stepper", title: "Repeat rate", src: "pref", key: "repeat_rate",
           from: 10, to: 60, step: 5, scale: 1, unit: " /s", dflt: 30, apply: "repeat" },
 
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "App launcher", value: "Super" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Terminal", value: "Super + T  /  Super + Return" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Firefox", value: "Super + W" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Chromium", value: "Super + O" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Files", value: "Super + E" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "VS Code", value: "Super + C" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Kate", value: "Super + K" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Spotify", value: "Super + M" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "ChatGPT window", value: "Super + G" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "System monitor (btop)", value: "Super + B" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Control centre", value: "Super + N" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "KDE Connect", value: "Super + D" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Displays", value: "Super + P" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Close window", value: "Super + Q" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Lock", value: "Super + L" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Settings", value: "Super + I" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Clipboard", value: "Super + V" },
+        { page: "input", section: "SHORTCUTS", kind: "action", title: "Reset all shortcuts", label: "RESET", act: "reset-shortcuts", confirm: true,
+          note: "Pick a row's key, choose modifiers, then press the key. Changes apply at once." },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "App launcher", id: "launcher", dflt: "Super+Space" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Terminal", id: "terminal", dflt: "Super+Return" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Firefox", id: "run:firefox", dflt: "Super+W" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Chromium", id: "run:chromium", dflt: "Super+O" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Files", id: "run:thunar", dflt: "Super+E" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "VS Code", id: "run:code", dflt: "Super+C" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Kate", id: "run:kate", dflt: "Super+K" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Spotify", id: "run:spotify", dflt: "Super+M" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "ChatGPT window", id: "run:mrx-chatgpt", dflt: "Super+G" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "System monitor (btop)", id: "run:btop", dflt: "Super+B" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Control centre", id: "shell:control", dflt: "Super+N" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "KDE Connect", id: "run:kdeconnect-app", dflt: "Super+D" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Displays", id: "shell:displays", dflt: "Super+P" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Close window", id: "close", dflt: "Super+Q" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Lock", id: "lock", dflt: "Super+L" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Settings", id: "shell:settings", dflt: "Super+I" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Clipboard", id: "shell:clipboard", dflt: "Super+V" },
         { page: "input", section: "SHORTCUTS", kind: "info", title: "Workspace 1-9", value: "Super + 1-9" },
         { page: "input", section: "SHORTCUTS", kind: "info", title: "Move window to workspace", value: "Super + Ctrl + Shift + Arrow" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Cycle layout", value: "Super + Alt + Space" },
-        { page: "input", section: "SHORTCUTS", kind: "info", title: "Screenshot / region", value: "Print  /  Super + Shift + S" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Floating toggle", id: "float", dflt: "Super+Shift+Space" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Wallpaper picker", id: "shell:wallpaper", dflt: "Super+/" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Cycle layout", id: "layout", dflt: "Super+Alt+Space" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Screenshot (full screen)", id: "screenshot", dflt: "Print" },
+        { page: "input", section: "SHORTCUTS", kind: "shortcut", title: "Screenshot (region)", id: "screenshot-region", dflt: "Super+Shift+S" },
         { page: "input", section: "SHORTCUTS", kind: "info", title: "Volume", value: "Fn + Left/Right  or  Super + Alt + Left/Right" },
         { page: "input", section: "SHORTCUTS", kind: "info", title: "Brightness", value: "Fn + Up/Down  or  Super + Alt + Up/Down" },
 
@@ -293,9 +427,7 @@ Item {
         { page: "system", kind: "toggle", title: "KDE Connect", src: "startup", key: "org.kde.kdeconnect.app.desktop", dflt: false, section: "STARTUP APPS" },
 
         { page: "system", kind: "info", title: "Processor", srcInfo: "cpuModel" },
-        { page: "system", kind: "info", title: "Updates", srcInfo: "update" },
-        { page: "system", kind: "action", title: "Check for updates", label: "CHECK", act: "check" },
-        { page: "system", kind: "action", title: "Install updates", label: "UPDATE", act: "apply" },
+        { page: "system", kind: "updater", title: "Update MRX", section: "UPDATES" },
         { page: "system", kind: "action", title: "Back up settings", label: "BACK UP", act: "backup", confirm: true },
         { page: "system", kind: "info", title: "Latest manual backup", srcInfo: "backup" },
         { page: "system", kind: "action", title: "Restore latest manual backup", label: "RESTORE", act: "restore", confirm: true },
@@ -307,7 +439,11 @@ Item {
         const q = query.trim().toLowerCase()
         const all = rows.concat(extraRows, root.ratesNow.length > 1 ? [root.refreshRow] : [],
             root.sinkList.length > 1 ? [root.sinkRow] : [])
-        const list = all.filter(r => q === "" ? r.page === current : r.title.toLowerCase().indexOf(q) >= 0)
+        let list = all.filter(r => q === "" ? r.page === current : r.title.toLowerCase().indexOf(q) >= 0)
+        if (q === "" && current === "network")
+            list = netFront.concat(wifiList, wifiList.length === 0
+                ? [{ page: "network", kind: "info", title: "No networks found yet", value: "Scanning...", section: "WI-FI NETWORKS IN RANGE" }] : [],
+                list)
         // Section headings between the cards, as in the original.
         const out = []
         let last = ""
@@ -341,7 +477,7 @@ Item {
             return !store ? false : row.key === "dockEnabled" ? !store.dockDisabled : store.widgetsHidden
         if (row.src === "accent" || row.src === "scale") {
             const key = row.src === "accent" ? "accent_hex" : "ui_scale"
-            const stored = store ? store.pref(key, row.src === "accent" ? "#d71921" : 100) : null
+            const stored = prefs[key] !== undefined ? prefs[key] : (row.src === "accent" ? "#d71921" : 100)
             for (const name of row.options)
                 if (String(row.map[name]).toLowerCase() === String(stored).toLowerCase())
                     return name
@@ -440,6 +576,8 @@ Item {
     }
 
     function infoText(row) {
+        if (row.srcInfo === "wifistatus")
+            return wifiStatus !== "" ? wifiStatus : (wifiList.length + " networks in range")
         if (row.value !== undefined)
             return row.value
         if (row.srcInfo === "update") {
@@ -506,7 +644,9 @@ Item {
         confirming = ""
         confirmTimer.stop()
         if (name === "check") tools.checkUpdates()
-        else if (name === "apply") tools.applyUpdate()
+        else if (name === "apply") { upd = ({ state: "running", percent: 1, message: "Starting" }); tools.applyUpdate() }
+        else if (name === "wifi-rescan") { tools.helper("mrx-network", ["rescan"]); wifiStatus = "Scanning..." }
+        else if (name === "reset-shortcuts") { tools.helper("mrx-shortcuts", ["reset-all"]); shortcutMap = ({}); shortcutNote = "All shortcuts are back to the defaults" }
         else if (name === "backup") { tools.backupSettings(); tools.refreshBackups() }
         else if (name.indexOf("helper:") === 0) { const p = name.split(":"); tools.helper(p[1], [p[2]]) }
         else if (name.indexOf("popup:") === 0 && popupController) popupController.showRequested(name.substring(6), monitorName)
@@ -514,14 +654,16 @@ Item {
         else if (name === "restore-auto" && autoBackup()) tools.restoreBackup("auto-update")
     }
 
-    Component.onCompleted: Qt.callLater(function() {
+    function refresh() {
         if (!root.tools)
             return
         root.tools.refreshMachine()
         root.tools.refreshUpdateInfo()
         root.tools.refreshBackups()
         root.reloadDisplay()
-    })
+        root.loadHelpers()
+    }
+    Component.onCompleted: Qt.callLater(root.refresh)
 
     // Sidebar
     Rectangle {
@@ -776,7 +918,7 @@ Item {
                     readonly property bool isHeader: kind === "header"
                     readonly property string desc: modelData.note || root.descs[modelData.title] || ""
                     width: list.width
-                    height: isHeader ? 34 : 66
+                    height: isHeader ? 34 : (kind === "updater" ? 176 : 66)
                     radius: DsTheme.px(16)
                     color: isHeader ? "transparent" : DsTheme.surface2
 
@@ -816,11 +958,13 @@ Item {
                     }
 
                     Column {
-                        visible: !row.isHeader
+                        visible: !row.isHeader && row.kind !== "updater"
                         anchors.verticalCenter: parent.verticalCenter
                         x: 66
                         width: parent.width - 82 - (row.kind === "choice" ? choiceRow.width + 10
-                                                    : row.kind === "stepper" ? 150 : 140)
+                                                    : row.kind === "stepper" ? 150
+                                                    : row.kind === "wifi" ? 380
+                                                    : row.kind === "shortcut" ? 470 : 140)
                         spacing: 3
                         Text {
                             width: parent.width
@@ -922,6 +1066,227 @@ Item {
                         font.pixelSize: DsTheme.textSmall
                     }
 
+
+                    // ---- shortcut row ----
+                    Item {
+                        id: keyCatcher
+                        width: 0
+                        height: 0
+                        focus: root.capturingId === row.modelData.id
+                        Keys.onPressed: event => { if (row.kind === "shortcut" && root.capturingId === row.modelData.id) { root.captureKey(row.modelData, event); event.accepted = true } }
+                    }
+                    Connections {
+                        target: root
+                        function onCapturingIdChanged() { if (row.kind === "shortcut" && root.capturingId === row.modelData.id) keyCatcher.forceActiveFocus() }
+                    }
+                    Row {
+                        visible: row.kind === "shortcut"
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+                        Repeater {
+                            model: root.capturingId === row.modelData.id ? ["Super", "Ctrl", "Alt", "Shift"] : []
+                            delegate: DsChip {
+                                required property string modelData
+                                width: 62
+                                height: 28
+                                label: modelData
+                                selected: root.capMods.indexOf(modelData) >= 0
+                                onClicked: {
+                                    const m = root.capMods.slice()
+                                    const i = m.indexOf(modelData)
+                                    if (i >= 0) m.splice(i, 1); else m.push(modelData)
+                                    root.capMods = m
+                                    keyCatcher.forceActiveFocus()
+                                }
+                            }
+                        }
+                        DsChip {
+                            width: 190
+                            height: 28
+                            label: root.capturingId === row.modelData.id ? "PRESS THE KEY..." : root.pretty(root.comboOf(row.modelData))
+                            selected: root.capturingId === row.modelData.id
+                            onClicked: {
+                                root.shortcutNote = ""
+                                root.capMods = []
+                                root.capturingId = root.capturingId === row.modelData.id ? "" : row.modelData.id
+                            }
+                        }
+                        DsChip {
+                            visible: root.shortcutMap[row.modelData.id] !== undefined
+                            width: 66
+                            height: 28
+                            label: "RESET"
+                            onClicked: root.resetShortcut(row.modelData)
+                        }
+                    }
+                    Text {
+                        visible: row.kind === "shortcut" && root.shortcutNote !== "" && root.capturingId === row.modelData.id
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 4
+                        text: root.shortcutNote
+                        color: DsTheme.accent
+                        font.pixelSize: 10
+                    }
+
+                    // ---- Wi-Fi row ----
+                    Row {
+                        visible: row.kind === "wifi"
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.kind === "wifi" ? root.bars(row.modelData.signal) + "  " + row.modelData.signal + "%  " + row.modelData.security : ""
+                            color: row.kind === "wifi" && row.modelData.active ? DsTheme.accent : DsTheme.inkDim
+                            font.family: DsTheme.monoFamily
+                            font.pixelSize: DsTheme.textSmall
+                        }
+                        Rectangle {
+                            visible: row.kind === "wifi" && root.pwFor === row.modelData.ssid
+                            width: 150
+                            height: 28
+                            radius: 14
+                            color: DsTheme.surface3
+                            border.width: 1
+                            border.color: DsTheme.accent
+                            TextInput {
+                                id: pwInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                verticalAlignment: TextInput.AlignVCenter
+                                echoMode: TextInput.Password
+                                color: DsTheme.ink
+                                font.pixelSize: DsTheme.textSmall
+                                focus: visible
+                                onTextChanged: root.pwText = text
+                                onAccepted: root.joinWifi(row.modelData)
+                                Component.onCompleted: if (visible) forceActiveFocus()
+                                onVisibleChanged: if (visible) forceActiveFocus()
+                            }
+                            Text {
+                                visible: pwInput.text === ""
+                                anchors.centerIn: parent
+                                text: "password"
+                                color: DsTheme.inkFaint
+                                font.pixelSize: DsTheme.textSmall
+                            }
+                        }
+                        DsChip {
+                            visible: row.kind === "wifi" && !row.modelData.active
+                            width: 96
+                            height: 28
+                            label: root.pwFor === row.modelData.ssid ? "JOIN" : "CONNECT"
+                            onClicked: root.joinWifi(row.modelData)
+                        }
+                        DsChip {
+                            visible: row.kind === "wifi" && row.modelData.active
+                            width: 110
+                            height: 28
+                            label: "DISCONNECT"
+                            selected: true
+                            onClicked: tools.helper("mrx-network", ["disconnect"])
+                        }
+                        DsChip {
+                            visible: row.kind === "wifi" && row.modelData.saved
+                            width: 70
+                            height: 28
+                            label: "FORGET"
+                            onClicked: tools.helper("mrx-network", ["forget", row.modelData.ssid])
+                        }
+                    }
+
+                    // ---- updater ----
+                    Item {
+                        visible: row.kind === "updater"
+                        x: 66
+                        y: 12
+                        width: parent.width - 66 - 16
+                        height: parent.height - 24
+                        readonly property bool busy: root.upd.state === "running"
+                        Text {
+                            id: updTitle
+                            text: parent.busy ? "Updating MRX..." : root.upd.state === "done" ? "Update complete"
+                                  : root.upd.state === "failed" ? "Update failed"
+                                  : root.update.state === "available" ? root.update.behind + " update" + (root.update.behind === 1 ? "" : "s") + " available"
+                                  : root.update.state === "current" ? "MRX is up to date" : "Not checked yet"
+                            color: root.upd.state === "failed" ? DsTheme.accent : DsTheme.ink
+                            font.family: DsTheme.sansFamily
+                            font.pixelSize: DsTheme.textBig
+                        }
+                        Text {
+                            anchors.top: updTitle.bottom
+                            anchors.topMargin: 3
+                            width: parent.width * 0.6
+                            text: root.upd.message !== "" ? root.upd.message + (parent.busy ? "  -  " + root.upd.percent + "%" : "")
+                                  : "Checks the repository, builds and installs. Your settings are backed up first."
+                            color: DsTheme.inkDim
+                            font.pixelSize: DsTheme.textSmall
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            id: updBar
+                            y: 54
+                            width: parent.width
+                            height: 6
+                            radius: 3
+                            color: DsTheme.surface3
+                            visible: root.upd.state !== "idle"
+                            Rectangle {
+                                width: parent.width * Math.max(0.02, Math.min(1, root.upd.percent / 100))
+                                height: parent.height
+                                radius: 3
+                                color: root.upd.state === "failed" ? "#b00020" : DsTheme.accent
+                                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                            }
+                        }
+                        Text {
+                            y: 68
+                            width: parent.width
+                            height: 52
+                            visible: root.updLog !== ""
+                            text: root.updLog
+                            color: DsTheme.inkFaint
+                            font.family: DsTheme.monoFamily
+                            font.pixelSize: 10
+                            elide: Text.ElideLeft
+                            wrapMode: Text.NoWrap
+                            clip: true
+                        }
+                        Row {
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            spacing: 8
+                            DsChip {
+                                visible: !parent.parent.busy
+                                width: 90
+                                height: 30
+                                label: "CHECK"
+                                onClicked: { root.upd = ({ state: "idle", percent: 0, message: "" }); tools.checkUpdates() }
+                            }
+                            DsChip {
+                                visible: !parent.parent.busy && root.upd.state !== "done"
+                                width: 100
+                                height: 30
+                                label: "UPDATE"
+                                selected: root.update.state === "available"
+                                onClicked: { root.upd = ({ state: "running", percent: 1, message: "Starting" }); tools.applyUpdate() }
+                            }
+                            DsChip {
+                                visible: root.upd.state === "done"
+                                width: 130
+                                height: 30
+                                label: "LOG OUT NOW"
+                                selected: true
+                                onClicked: root.mrxIpc.logout()
+                            }
+                        }
+                    }
                     DsChip {
                         visible: row.kind === "action"
                         anchors.right: parent.right

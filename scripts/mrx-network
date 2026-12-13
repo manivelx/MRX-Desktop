@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# mrx-network: Wi-Fi scan and connect for the Settings network page (NetworkManager).
+#   mrx-network rescan             scan in the background, result cached
+#   mrx-network list               "SSID|signal|security|active|saved" per line, strongest first
+#   mrx-network connect SSID [PW]  join a network (saved ones need no password)
+#   mrx-network disconnect | forget SSID | status | wifi on|off
+set -uo pipefail
+RUN="${XDG_RUNTIME_DIR:-/tmp}"
+CACHE="$RUN/mrx-wifi.list"; STATUS="$RUN/mrx-wifi.status"
+have() { command -v "$1" >/dev/null 2>&1; }
+have nmcli || { echo "NetworkManager (nmcli) is not installed" >"$STATUS"; exit 1; }
+dev() { nmcli -t -f DEVICE,TYPE device | awk -F: '$2=="wifi"{print $1; exit}'; }
+case "${1:-list}" in
+  rescan)
+    nmcli device wifi rescan >/dev/null 2>&1 || true
+    saved="$(nmcli -t -f NAME connection show 2>/dev/null)"
+    nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list 2>/dev/null | awk -F: -v saved="$saved" '
+      BEGIN { n=split(saved, s, "\n"); for (i=1;i<=n;i++) known[s[i]]=1 }
+      $2 != "" && !($2 in seen) { seen[$2]=1; sec=$4; if (sec=="") sec="open"
+        printf "%s|%s|%s|%s|%s\n", $2, $3, sec, ($1=="*"?1:0), ($2 in known?1:0) }' \
+      | sort -t'|' -k4,4nr -k2,2nr >"$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE" ;;
+  list) cat "$CACHE" 2>/dev/null || true ;;
+  connect)
+    [[ -n "${2:-}" ]] || exit 2
+    echo "Connecting to $2..." >"$STATUS"
+    if nmcli connection show "$2" >/dev/null 2>&1 && [[ -z "${3:-}" ]]; then
+      out="$(nmcli connection up id "$2" 2>&1)"
+    elif [[ -n "${3:-}" ]]; then
+      out="$(nmcli device wifi connect "$2" password "$3" 2>&1)"
+    else
+      out="$(nmcli device wifi connect "$2" 2>&1)"
+    fi
+    if [[ $? -eq 0 ]]; then echo "Connected to $2" >"$STATUS"; else echo "Failed: ${out##*: }" >"$STATUS"; fi
+    "$0" rescan ;;
+  disconnect) d="$(dev)"; [[ -n "$d" ]] && nmcli device disconnect "$d" >/dev/null 2>&1; echo "Disconnected" >"$STATUS"; "$0" rescan ;;
+  forget) nmcli connection delete id "${2:-}" >/dev/null 2>&1; echo "Forgot ${2:-}" >"$STATUS"; "$0" rescan ;;
+  wifi) nmcli radio wifi "${2:-on}" ;;
+  status) cat "$STATUS" 2>/dev/null; true ;;
+  *) echo "usage: mrx-network rescan|list|connect|disconnect|forget|status|wifi" >&2; exit 2 ;;
+esac

@@ -171,6 +171,124 @@ pub fn default_bindings() -> Vec<Binding> {
     list
 }
 
+/// Stable names for the bindings the user may change. Media keys and the
+/// per-workspace digits are not customisable.
+pub fn binding_id(action: &KeyAction) -> Option<String> {
+    use KeyAction::*;
+    Some(match action {
+        Terminal => "terminal".into(),
+        Launcher => "launcher".into(),
+        Lock => "lock".into(),
+        CloseWindow => "close".into(),
+        Screenshot { region: true } => "screenshot-region".into(),
+        Screenshot { region: false } => "screenshot".into(),
+        Shell(name) => format!("shell:{name}"),
+        Run(name) => format!("run:{name}"),
+        RunArgs("kitty", args) if args.contains(&"mrx-btop") => "run:btop".into(),
+        ToggleFloating => "float".into(),
+        CycleLayout => "layout".into(),
+        _ => return None,
+    })
+}
+
+/// Parses "Super+Shift+K" into a keysym and modifier mask.
+pub fn parse_combo(text: &str) -> Option<(u32, u16)> {
+    let mut mods = 0u16;
+    let mut key: Option<u32> = None;
+    for part in text.split('+').map(str::trim).filter(|p| !p.is_empty()) {
+        match part.to_ascii_lowercase().as_str() {
+            "super" | "mod4" | "win" => mods |= SUPER,
+            "shift" => mods |= SHIFT,
+            "ctrl" | "control" => mods |= CONTROL,
+            "alt" => mods |= ALT,
+            "return" | "enter" => key = Some(KEYSYM_RETURN),
+            "space" => key = Some(KEYSYM_SPACE),
+            "tab" => key = Some(KEYSYM_TAB),
+            "escape" | "esc" => key = Some(KEYSYM_ESCAPE),
+            "left" => key = Some(KEYSYM_LEFT),
+            "right" => key = Some(KEYSYM_RIGHT),
+            "up" => key = Some(KEYSYM_UP),
+            "down" => key = Some(KEYSYM_DOWN),
+            "print" => key = Some(KEYSYM_PRINT),
+            other => {
+                if let Some(n) = other.strip_prefix('f').and_then(|n| n.parse::<u32>().ok()) {
+                    if (1..=12).contains(&n) {
+                        key = Some(0xffbe + n - 1);
+                        continue;
+                    }
+                }
+                let mut chars = other.chars();
+                match (chars.next(), chars.next()) {
+                    (Some(c), None) if c.is_ascii_graphic() => key = Some(c as u32),
+                    _ => return None,
+                }
+            }
+        }
+    }
+    // A bare letter would steal typing, so a combination needs a modifier unless it is a function key.
+    let key = key?;
+    if mods == 0 && !(0xffbe..=0xffc9).contains(&key) && key != KEYSYM_PRINT {
+        return None;
+    }
+    Some((key, mods))
+}
+
+/// Applies `id = combo` lines over the default bindings. A line that does not parse, or
+/// that would collide with another action, is ignored so a typo never breaks the keyboard.
+pub fn apply_overrides(list: &mut Vec<Binding>, text: &str) {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('#') {
+            continue;
+        }
+        let Some((id, combo)) = line.split_once('=') else {
+            continue;
+        };
+        let id = id.trim();
+        let Some((keysym, mods)) = parse_combo(combo) else {
+            continue;
+        };
+        let collides = list.iter().any(|b| {
+            b.keysym == keysym && b.mods == mods && binding_id(&b.action).as_deref() != Some(id)
+        });
+        if collides {
+            continue;
+        }
+        let mut first = true;
+        list.retain_mut(|b| {
+            if binding_id(&b.action).as_deref() != Some(id) {
+                return true;
+            }
+            if first {
+                first = false;
+                b.keysym = keysym;
+                b.mods = mods;
+                true
+            } else {
+                false
+            }
+        });
+    }
+}
+
+/// Where the user's shortcut overrides live.
+pub fn shortcuts_path() -> std::path::PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))
+        .unwrap_or_default();
+    base.join("mrx").join("shortcuts.conf")
+}
+
+/// Default bindings with the user's overrides applied.
+pub fn effective_bindings() -> Vec<Binding> {
+    let mut list = default_bindings();
+    if let Ok(text) = std::fs::read_to_string(shortcuts_path()) {
+        apply_overrides(&mut list, &text);
+    }
+    list
+}
+
 /// Every keycode that produces each wanted keysym. Several physical keys can
 /// share a keysym (a laptop media key and a Bluetooth headset's KEY_PLAYCD both
 /// give XF86AudioPlay), so all of them must be bound. The shifted column only
@@ -428,5 +546,27 @@ mod tests {
         tap.press(start);
         tap.press(start + Duration::from_millis(500));
         assert!(!tap.release(start + Duration::from_millis(700)));
+    }
+
+    #[test]
+    fn user_shortcuts_replace_a_default_and_bad_lines_are_ignored() {
+        let mut list = default_bindings();
+        apply_overrides(
+            &mut list,
+            "run:kate = Super+Shift+K\nrun:firefox = nonsense\nrun:code = Super+W\n",
+        );
+        let kate = list
+            .iter()
+            .find(|b| binding_id(&b.action).as_deref() == Some("run:kate"))
+            .unwrap();
+        assert_eq!((kate.keysym, kate.mods), (letter('k'), SUPER | SHIFT));
+        // The unparsable line and the collision with Super+W (Firefox) leave things alone.
+        let fox = list
+            .iter()
+            .find(|b| binding_id(&b.action).as_deref() == Some("run:firefox"))
+            .unwrap();
+        assert_eq!((fox.keysym, fox.mods), (letter('w'), SUPER));
+        assert_eq!(parse_combo("W"), None);
+        assert_eq!(parse_combo("Super+F5"), Some((0xffc2, SUPER)));
     }
 }

@@ -36,7 +36,6 @@ Item {
             visible: false
             layer.enabled: true
             layer.smooth: true
-            layer.textureSize: Qt.size(width * 3, height * 3)
             Rectangle { anchors.fill: parent; radius: DsTheme.radiusChip }
         }
         MultiEffect {
@@ -81,7 +80,6 @@ Item {
                 visible: false
                 layer.enabled: true
                 layer.smooth: true
-                layer.textureSize: Qt.size(width * 4, height * 4)
                 Rectangle { anchors.fill: parent; radius: cover.radius }
             }
             MultiEffect {

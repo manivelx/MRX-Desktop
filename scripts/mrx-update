@@ -26,6 +26,13 @@ REPO="" BRANCH="claude/ui-foundation" AUTO="off"
 mkdir -p "$STATE_DIR" "$BACKUPS"
 git_() { git -C "$REPO" "$@"; }
 
+# Settings shows the update itself: phases go to a small file it polls, output to a log.
+PROGRESS="$STATE_DIR/progress.json"
+LOG="$STATE_DIR/update.log"
+phase() { # percent message [state]
+  printf '{"state":"%s","percent":%s,"message":"%s"}\n' "${3:-running}" "$1" "$2" >"$PROGRESS.tmp" && mv "$PROGRESS.tmp" "$PROGRESS"
+}
+
 write_state() { # state behind
   printf '{"state":"%s","behind":%s,"checked":"%s","branch":"%s"}\n' \
     "$1" "$2" "$(date -Is)" "$BRANCH" >"$STATE.tmp" && mv "$STATE.tmp" "$STATE"
@@ -58,6 +65,11 @@ backup_binaries() {
 }
 
 cmd_apply() {
+  if [[ -n "${MRX_PROGRESS:-}" ]]; then
+    : >"$LOG"; exec >>"$LOG" 2>&1
+    trap 'rc=$?; [[ $rc -ne 0 ]] && phase 100 "Update failed - see the log" failed' EXIT
+  fi
+  phase 3 "Checking the repository"
   exec 9>"$STATE_DIR/update.lock"
   flock -n 9 || { echo "mrx-update: another update is running" >&2; exit 1; }
   if [[ -n "$(git_ status --porcelain --untracked-files=no)" ]]; then
@@ -66,15 +78,19 @@ cmd_apply() {
   fi
   [[ "$(git_ rev-parse --abbrev-ref HEAD)" == "$BRANCH" ]] || {
     echo "mrx-update: checkout is not on $BRANCH" >&2; exit 1; }
+  phase 8 "Downloading changes"
   git_ fetch --quiet origin "$BRANCH"
   local old; old="$(git_ rev-parse --short HEAD)"
   git_ merge --ff-only "origin/$BRANCH"
   # The one automatic backup: binaries and a settings profile, each replacing the previous one.
   # (Manual backups from Settings are kept separately and never replaced.)
+  phase 14 "Backing up settings and the current version"
   mrxctl profile export auto-update >/dev/null 2>&1 || true
   local backup; backup="$(backup_binaries)"
   echo "Previous binaries saved in $backup"
+  phase 20 "Building the window manager"
   if ! ( cd "$REPO" && cargo build --release --workspace \
+         && { phase 55 "Building the shell"; true; } \
          && cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null \
          && cmake --build build/qtquick-probe ); then
     echo "mrx-update: build failed; going back to $old. Installed files are unchanged." >&2
@@ -82,8 +98,10 @@ cmd_apply() {
     write_state unknown 0
     exit 1
   fi
-  ( cd "$REPO" && MRX_UPDATE=1 ./install.sh --update )
+  phase 85 "Installing and applying themes"
+  ( cd "$REPO" && MRX_UPDATE=1 MRX_SKIP_DEPS=1 ./install.sh --update )
   write_state current 0
+  phase 100 "Update complete - log out and back in to use it" done
   echo "Updated to $(git_ rev-parse --short HEAD). Log out and back in to run the new session."
 }
 
@@ -124,6 +142,8 @@ case "${1:-status}" in
   apply) cmd_apply ;;
   rollback) cmd_rollback ;;
   status) cmd_status ;;
+  progress) cat "$PROGRESS" 2>/dev/null || echo '{"state":"idle","percent":0,"message":""}' ;;
+  log) tail -n "${2:-6}" "$LOG" 2>/dev/null || true ;;
   auto) shift; cmd_auto "${1:-}" ;;
   timer) cmd_timer ;;
   *) echo "usage: mrx-update check|apply|status|auto on|off|rollback" >&2; exit 2 ;;

@@ -137,7 +137,13 @@ case "${1:-}" in
     ;;
   rate)
     [[ -n "${2:-}" && -n "${3:-}" ]] || exit 2
-    xrandr --output "$2" --rate "$3"
+    # Name the current mode too: some drivers ignore a bare --rate.
+    mode="$(xrandr --query | awk -v out="$2" '$1 == out {on=1; next} /^[^ ]/ {on=0} on && $1 ~ /^[0-9]+x[0-9]+/ {print $1; exit}')"
+    if [[ -n "$mode" ]]; then
+      xrandr --output "$2" --mode "$mode" --rate "$3" || xrandr --output "$2" --rate "$3"
+    else
+      xrandr --output "$2" --rate "$3"
+    fi
     ;;
   state)
     if have_backlight; then

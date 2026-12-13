@@ -68,4 +68,16 @@ infobar, infobar.info { background-color: #151515; color: #e6e6e6; } infobar.war
 .thunar .pathbar button, .path-bar button, pathbar button { background-color: #151515; border-color: #232323; }
 .thunar .pathbar button:checked, pathbar button:checked { background-color: #d71921; color: #ffffff; }
 statusbar, .statusbar { background-color: #0f0f0f; color: #8a8a8a; }
+/* Unfocused windows keep the red selection (Adwaita turns it pale grey) and rows get rounded. */
+treeview.view:selected:backdrop, iconview:selected:backdrop, row:selected:backdrop, .view:selected:backdrop,
+placessidebar row:selected:backdrop, *:selected:backdrop, treeview.view:selected:backdrop:focus { background-color: #8f1319; color: #ffffff; }
+treeview.view:selected, iconview:selected, placessidebar row:selected { border-radius: 8px; }
+placessidebar row, .sidebar row { border-radius: 8px; margin: 1px 6px; padding: 2px 4px; }
+.thunar toolbar button, toolbar button { border-radius: 14px; padding: 4px 8px; background-color: transparent; border-color: transparent; }
+toolbar button:hover { background-color: #242424; }
+.path-bar button, pathbar button, .pathbar button { border-radius: 14px; margin: 0 2px; padding: 3px 10px; background-color: #1a1a1a; }
+entry { border-radius: 14px; padding: 4px 10px; background-color: #141414; }
+iconview, iconview.view { background-color: #0b0b0b; }
+iconview:hover, iconview.view:hover { background-color: #161616; border-radius: 10px; }
+label:selected, iconview:selected label { color: #ffffff; }
 /* <<< MRX */

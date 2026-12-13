@@ -740,7 +740,8 @@ public:
     static bool helperAllowed(const QString &name) {
         static const QSet<QString> allowed{QStringLiteral("mrx-input"), QStringLiteral("mrx-sound"),
                                            QStringLiteral("mrx-startup"), QStringLiteral("mrx-display"),
-                                           QStringLiteral("mrx-defaults")};
+                                           QStringLiteral("mrx-defaults"), QStringLiteral("mrx-shortcuts"),
+                                           QStringLiteral("mrx-network"), QStringLiteral("mrx-update")};
         return allowed.contains(name);
     }
     Q_INVOKABLE void helper(const QString &name, const QStringList &args = {}) {
@@ -843,14 +844,10 @@ public:
         QProcess::startDetached(QStringLiteral("mrx-update"), {QStringLiteral("check")});
         QTimer::singleShot(8000, this, &SystemTools::refreshUpdateInfo);
     }
-    // Applying shows its progress, so it runs in a terminal window.
+    // Applying runs in the background; Settings shows its phases (mrx-update progress).
     Q_INVOKABLE void applyUpdate() {
-        for (const char *terminal : {"alacritty", "kitty", "xterm"})
-            if (!QStandardPaths::findExecutable(QString::fromLatin1(terminal)).isEmpty()) {
-                QProcess::startDetached(QString::fromLatin1(terminal),
-                                        {QStringLiteral("-e"), QStringLiteral("mrx-update"), QStringLiteral("apply")});
-                return;
-            }
+        QProcess::startDetached(QStringLiteral("env"),
+                                {QStringLiteral("MRX_PROGRESS=1"), QStringLiteral("mrx-update"), QStringLiteral("apply")});
     }
 
     Q_INVOKABLE void refreshProcesses() {

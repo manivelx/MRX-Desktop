@@ -2371,17 +2371,22 @@ fn main() -> Result<()> {
         }
     });
     // Bindings are resolved from the live keyboard map, so they follow the layout.
-    let keymap = {
+    let build_keymap = |conn: &RustConnection| -> Result<input::Keymap> {
         let setup = conn.setup();
         let (min, max) = (setup.min_keycode, setup.max_keycode);
         let mapping = conn.get_keyboard_mapping(min, max - min + 1)?.reply()?;
-        input::Keymap::from_mapping(
+        Ok(input::Keymap::from_mapping(
             min,
             mapping.keysyms_per_keycode as usize,
             &mapping.keysyms,
-            &input::default_bindings(),
-        )
+            &input::effective_bindings(),
+        ))
     };
+    let mut keymap = build_keymap(&conn)?;
+    let mut shortcuts_stamp = std::fs::metadata(input::shortcuts_path())
+        .and_then(|m| m.modified())
+        .ok();
+    let mut last_shortcut_check = Instant::now();
     for (code, mods) in keymap.grabs() {
         grab_key_with(&conn, root, ModMask::from(mods), code);
     }
@@ -4733,6 +4738,29 @@ fn main() -> Result<()> {
         // without delivering the expected notification to an already-running WM.
         // Reconcile at a low frequency as a safety net; only arrange when geometry
         // or monitor identity actually changes.
+        // Shortcuts edited in Settings take effect without logging out.
+        if last_shortcut_check.elapsed() >= Duration::from_secs(1) {
+            last_shortcut_check = Instant::now();
+            let stamp = std::fs::metadata(input::shortcuts_path())
+                .and_then(|m| m.modified())
+                .ok();
+            if stamp != shortcuts_stamp {
+                shortcuts_stamp = stamp;
+                if let Ok(next) = build_keymap(&conn) {
+                    for (code, mods) in keymap.grabs() {
+                        for locks in [0u16, 2, 16, 18] {
+                            let _ = conn.ungrab_key(code, root, ModMask::from(mods | locks));
+                        }
+                    }
+                    for (code, mods) in next.grabs() {
+                        grab_key_with(&conn, root, ModMask::from(mods), code);
+                    }
+                    keymap = next;
+                    let _ = conn.flush();
+                    info!("shortcuts reloaded");
+                }
+            }
+        }
         if last_monitor_refresh.elapsed() >= Duration::from_millis(250) {
             let mut s = state.lock().unwrap();
             let width = s.root_width.min(u16::MAX as u32) as u16;

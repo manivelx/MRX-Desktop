@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mpris_client.h"
+#include "process_table.h"
 
 #include "process_list.h"
 
@@ -33,6 +34,7 @@
 class SystemTools final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList processes READ processes NOTIFY processesChanged)
+    Q_PROPERTY(QVariantMap processTable READ processTable NOTIFY processTableChanged)
     // ram, zram, gpu (percent, -1 when unknown), cpuTemp and gpuTemp (degrees C, -1 when unknown).
     Q_PROPERTY(QVariantMap metrics READ metrics NOTIFY metricsChanged)
     Q_PROPERTY(QVariantList wifiNearby READ wifiNearby NOTIFY nearbyChanged)
@@ -59,6 +61,7 @@ class SystemTools final : public QObject {
 public:
     using QObject::QObject;
     QVariantList processes() const { return processes_; }
+    QVariantMap processTable() const { return processTable_; }
 
     QVariantMap metrics() const { return metrics_; }
     QVariantMap quick() const { return quick_; }
@@ -741,7 +744,7 @@ public:
         static const QSet<QString> allowed{QStringLiteral("mrx-input"), QStringLiteral("mrx-sound"),
                                            QStringLiteral("mrx-startup"), QStringLiteral("mrx-display"),
                                            QStringLiteral("mrx-defaults"), QStringLiteral("mrx-shortcuts"),
-                                           QStringLiteral("mrx-network"), QStringLiteral("mrx-update")};
+                                           QStringLiteral("mrx-network"), QStringLiteral("mrx-update"), QStringLiteral("mrx-phone")};
         return allowed.contains(name);
     }
     Q_INVOKABLE void helper(const QString &name, const QStringList &args = {}) {
@@ -865,6 +868,29 @@ public:
                          QStringLiteral("pid=,pcpu=,pmem=,comm=")});
     }
 
+    // Every process, grouped by name, for the Processes page.
+    Q_INVOKABLE void refreshProcessTable() {
+        if (tableRun_)
+            return;
+        tableRun_ = new QProcess(this);
+        connect(tableRun_, &QProcess::finished, this, [this] {
+            processTable_ = processTableBuilder_.build(tableRun_->readAllStandardOutput());
+            tableRun_->deleteLater();
+            tableRun_ = nullptr;
+            emit processTableChanged();
+        });
+        tableRun_->start(QStringLiteral("ps"), {QStringLiteral("-eo"), QStringLiteral("pid=,uid=,rss=,comm=")});
+    }
+    // End every process of one of the user's own programs.
+    Q_INVOKABLE void terminateAll(const QVariantList &pids) {
+        for (const QVariant &p : pids) {
+            const int pid = p.toInt();
+            if (pid > 1 && pid != getpid())
+                ::kill(static_cast<pid_t>(pid), SIGTERM);
+        }
+        QTimer::singleShot(500, this, &SystemTools::refreshProcessTable);
+    }
+
     // Politely ask one of the user's own processes to stop.
     Q_INVOKABLE void terminate(int pid) {
         if (pid > 1 && pid != getpid())
@@ -956,6 +982,7 @@ signals:
     void ocrFinished(const QString &text);
     void weatherChanged();
     void processesChanged();
+    void processTableChanged();
     void metricsChanged();
     void linksChanged();
     void nearbyChanged();
@@ -1049,6 +1076,9 @@ private:
     int lastNight_ = 4000;
     bool caffeineOn_ = false;
     QVariantList processes_;
+    QVariantMap processTable_;
+    ProcessTable processTableBuilder_;
+    QProcess *tableRun_ = nullptr;
     ProcessCpu processCpu_;
     QProcess *running_ = nullptr;
 };

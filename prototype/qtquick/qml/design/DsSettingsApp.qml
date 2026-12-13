@@ -973,7 +973,7 @@ Item {
                     readonly property bool isHeader: kind === "header"
                     readonly property string desc: modelData.note || root.descs[modelData.title] || ""
                     width: list.width
-                    height: isHeader ? 34 : (kind === "updater" ? 176 : 66)
+                    height: isHeader ? 34 : (kind === "updater" ? 156 : 66)
                     radius: DsTheme.px(16)
                     color: isHeader ? "transparent" : DsTheme.surface2
 
@@ -997,7 +997,7 @@ Item {
                         font.letterSpacing: 1
                     }
                     Rectangle {
-                        visible: !row.isHeader
+                        visible: !row.isHeader && row.kind !== "updater"
                         x: 16
                         anchors.verticalCenter: parent.verticalCenter
                         width: 36
@@ -1322,9 +1322,9 @@ Item {
                     // ---- updater ----
                     Item {
                         visible: row.kind === "updater"
-                        x: 66
-                        y: 12
-                        width: parent.width - 66 - 16
+                        x: 20
+                        y: 14
+                        width: parent.width - 20 - 20
                         height: parent.height - 24
                         readonly property bool busy: root.upd.state === "running"
                         Text {
@@ -1366,7 +1366,7 @@ Item {
                         Text {
                             y: 68
                             width: parent.width
-                            height: 52
+                            height: 30
                             visible: root.updLog !== ""
                             text: root.updLog
                             color: DsTheme.inkFaint
@@ -1385,7 +1385,7 @@ Item {
                                 width: 90
                                 height: 30
                                 label: "CHECK"
-                                onClicked: { root.upd = ({ state: "idle", percent: 0, message: "" }); tools.checkUpdates() }
+                                onClicked: { root.upd = ({ state: "idle", percent: 0, message: "" }); tools.helper("mrx-update", ["dismiss"]); tools.checkUpdates() }
                             }
                             DsChip {
                                 visible: !parent.parent.busy && root.upd.state !== "done"

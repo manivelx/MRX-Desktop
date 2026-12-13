@@ -157,6 +157,9 @@ private:
 
     void addPlayer(const QString &name) {
         if (players_.contains(name)) return;
+        // playerctld is a proxy that stays on the bus after the real player closes and keeps
+        // reporting the last track as playing; the shell must not treat it as a player.
+        if (name.endsWith(QLatin1String(".playerctld"))) return;
         players_.insert(name, {});
         // The unique bus name identifies the sender of later signals.
         const QDBusReply<QString> owner = bus_.interface()->serviceOwner(name);
@@ -212,6 +215,12 @@ private:
             const QVariantMap p = players_.value(active_);
             const QVariantMap meta = qdbus_cast<QVariantMap>(p.value(QStringLiteral("Metadata")));
             const QString status = p.value(QStringLiteral("PlaybackStatus")).toString();
+            const bool emptyTrack = meta.value(QStringLiteral("xesam:title")).toString().isEmpty();
+            if (emptyTrack && status != QLatin1String("Playing")) {
+                // A player with nothing loaded: show "Nothing is playing".
+                if (media_ != out) { media_ = out; emit mediaChanged(); }
+                return;
+            }
             QString artist;
             const QVariant a = meta.value(QStringLiteral("xesam:artist"));
             if (a.canConvert<QStringList>()) artist = a.toStringList().join(QStringLiteral(", "));

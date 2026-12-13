@@ -138,7 +138,7 @@ Item {
             onWheel: event => {
                 const current = root.sys.volume_percent
                 if (current === undefined || current === null) return
-                const next = Math.max(0, Math.min(100, Math.round(current / 5) * 5 + (event.angleDelta.y > 0 ? 5 : -5)))
+                const next = Math.max(0, Math.min(100, Math.round(current / 5) * 5 + (event.angleDelta.y > 0 ? -5 : 5)))
                 root.mrxIpc.control("volume", next)
             }
         }

@@ -1327,6 +1327,22 @@ fn read_wm_class(conn: &RustConnection, window: Window) -> String {
     }
 }
 
+/// True when either the instance or the class half of WM_CLASS is a floating class, so
+/// toolkits that only set one of the two (kitty --name/--class) still float.
+fn wm_class_floats(conn: &RustConnection, window: Window) -> bool {
+    let Ok(cookie) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
+    else {
+        return false;
+    };
+    match cookie.reply() {
+        Ok(reply) => reply
+            .value
+            .split(|byte| *byte == 0)
+            .any(|part| is_floating_class(&String::from_utf8_lossy(part))),
+        Err(_) => false,
+    }
+}
+
 fn parse_wm_class(raw: &[u8]) -> String {
     let mut parts = raw
         .split(|byte| *byte == 0)
@@ -2201,7 +2217,7 @@ fn main() -> Result<()> {
             let floating = dock
                 || transient_for != 0
                 || has_fixed_size(size_hints.as_ref())
-                || is_floating_class(&read_wm_class(&conn, window));
+                || wm_class_floats(&conn, window);
             let title = String::from_utf8_lossy(&title).into_owned();
             let existing_states = read_atom_list(&conn, window, net_wm_state);
             let existing_wm_state = read_cardinal(&conn, window, wm_state, wm_state).unwrap_or(1);
@@ -3444,7 +3460,7 @@ fn main() -> Result<()> {
                     || shell_window
                     || transient_for != 0
                     || has_fixed_size(size_hints.as_ref())
-                    || is_floating_class(&read_wm_class(&conn, e.window));
+                    || wm_class_floats(&conn, e.window);
                 let title = conn
                     .get_property(
                         false,
@@ -3500,8 +3516,7 @@ fn main() -> Result<()> {
                     set_focused_monitor(&mut s, &assigned_monitor);
                 }
                 let ws = active_workspace_for(&s, &assigned_monitor);
-                let class_floats =
-                    !dock && !shell_window && is_floating_class(&read_wm_class(&conn, e.window));
+                let class_floats = !dock && !shell_window && wm_class_floats(&conn, e.window);
                 let placed = if class_floats {
                     s.monitors
                         .iter()

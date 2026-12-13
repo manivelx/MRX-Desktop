@@ -48,8 +48,6 @@ Item {
             autoPaddingEnabled: false
             maskEnabled: true
             maskSource: cardMask
-            maskThresholdMin: 0.4
-            maskSpreadAtMin: 0.4
         }
         Rectangle { anchors.fill: parent; radius: DsTheme.radiusChip; color: DsTheme.surface; opacity: root.hasArt ? 0.5 : 0 }
     }
@@ -95,8 +93,6 @@ Item {
                 autoPaddingEnabled: false
                 maskEnabled: true
                 maskSource: coverMask
-                maskThresholdMin: 0.4
-                maskSpreadAtMin: 0.4
             }
         }
         Column {

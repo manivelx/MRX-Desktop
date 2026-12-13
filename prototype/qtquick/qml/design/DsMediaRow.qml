@@ -138,8 +138,6 @@ Item {
                     autoPaddingEnabled: false
                     maskEnabled: true
                     maskSource: coverMask
-                    maskThresholdMin: 0.4
-                    maskSpreadAtMin: 0.4
                 }
             }
             Column {

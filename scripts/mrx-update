@@ -142,7 +142,22 @@ case "${1:-status}" in
   apply) cmd_apply ;;
   rollback) cmd_rollback ;;
   status) cmd_status ;;
-  progress) cat "$PROGRESS" 2>/dev/null || echo '{"state":"idle","percent":0,"message":""}' ;;
+  progress)
+    # A finished or failed run is only news until the next login or boot; after that the
+    # panel goes back to normal instead of saying "update complete" for ever.
+    idle='{"state":"idle","percent":0,"message":""}'
+    if [[ -f "$PROGRESS" ]] && grep -q '"state":"running"' "$PROGRESS"; then
+      cat "$PROGRESS"
+    elif [[ -f "$PROGRESS" ]] && grep -q '"state":"\(done\|failed\)"' "$PROGRESS"; then
+      boot=$(( $(date +%s) - $(cut -d. -f1 /proc/uptime) ))
+      stamp="$(stat -c %Y "$PROGRESS")"
+      session="${MRX_SESSION_STAMP:-$STATE_DIR/session.stamp}"
+      sess=0; [[ -f "$session" ]] && sess="$(stat -c %Y "$session")"
+      if (( stamp > boot && stamp > sess )); then cat "$PROGRESS"; else echo "$idle"; fi
+    else
+      echo "$idle"
+    fi ;;
+  dismiss) rm -f "$PROGRESS" ;;
   log) tail -n "${2:-6}" "$LOG" 2>/dev/null || true ;;
   auto) shift; cmd_auto "${1:-}" ;;
   timer) cmd_timer ;;

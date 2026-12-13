@@ -149,8 +149,6 @@ FocusScope {
                             autoPaddingEnabled: false
                             maskEnabled: true
                             maskSource: cardMask
-                            maskThresholdMin: 0.4
-                            maskSpreadAtMin: 0.4
                         }
                         Image {
                             id: cardImage

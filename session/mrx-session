@@ -21,6 +21,8 @@ export MOZ_ENABLE_WAYLAND=0
 export MRX_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/mrx"
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 mkdir -p "$MRX_CONFIG_HOME" "$XDG_CACHE_HOME/mrx"
+# A new login ends any "update complete" notice from the last session.
+mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/mrx" && : > "${XDG_STATE_HOME:-$HOME/.local/state}/mrx/session.stamp" || true
 # Programs started through D-Bus or systemd (KDE Connect, portals, file manager helpers) must
 # see the same session variables as programs started from the shell.
 if command -v dbus-update-activation-environment >/dev/null 2>&1; then

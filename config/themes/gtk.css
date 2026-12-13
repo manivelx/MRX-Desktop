@@ -81,3 +81,5 @@ iconview, iconview.view { background-color: #0b0b0b; }
 iconview:hover, iconview.view:hover { background-color: #161616; border-radius: 10px; }
 label:selected, iconview:selected label { color: #ffffff; }
 /* <<< MRX */
+
+window, window.background, window.csd, decoration, dialog, messagedialog { border-radius: 0; }

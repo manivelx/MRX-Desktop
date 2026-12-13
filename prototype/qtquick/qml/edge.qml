@@ -14,6 +14,9 @@ Item {
     property string monitorName: ""
     property bool compositingAvailable: true
     property bool open: false
+    // How long the pointer must rest on the edge before the panel slides out, so a stray touch
+    // while reaching for something else does not open it.
+    property int openDelay: 700
     property var edgeHost: null
     property var clipboardHistory: null
     property var ai: null
@@ -99,7 +102,7 @@ Item {
             }
         }
     }
-    Timer { id: openTimer; interval: 90; onTriggered: if (hover.hovered) root.openNow() }
+    Timer { id: openTimer; interval: root.openDelay; onTriggered: if (hover.hovered) root.openNow() }
     Timer { id: closeTimer; interval: 380; onTriggered: { if (root.pointerInside() || root.railPinned) { if (root.open) closeTimer.restart() } else root.closeNow() } }
     Timer { id: settleTimer; interval: Math.round(DsTheme.motionMedium * 0.6) + 50; onTriggered: if (!root.open) root.widthRequested(false) }
 

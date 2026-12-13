@@ -21,6 +21,10 @@
 #include <QScreen>
 #include <QStandardPaths>
 #include <QThread>
+#include <QVariantAnimation>
+#include <QEasingCurve>
+#include <memory>
+#include <vector>
 #include <QTimer>
 
 #include <pwd.h>
@@ -88,13 +92,50 @@ private:
         // Remove the marker first: from here a clean exit must not be restarted.
         QFile::remove(marker_);
         emit unlocked();
-        QTimer::singleShot(420, qApp, &QCoreApplication::quit);
+        QTimer::singleShot(560, qApp, &QCoreApplication::quit);
     }
 
     QString marker_;
     QString user_;
     bool busy_ = false;
 };
+
+// Window-level opacity is handled by the MRX compositor (_NET_WM_WINDOW_OPACITY), so the
+// lock cross-fades with the desktop without Qt redrawing anything per frame.
+static void setWindowOpacity(QWindow *window, double value) {
+    auto *x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    if (!x11 || !window)
+        return;
+    xcb_connection_t *c = x11->connection();
+    static xcb_atom_t atom = XCB_ATOM_NONE;
+    if (atom == XCB_ATOM_NONE) {
+        const char name[] = "_NET_WM_WINDOW_OPACITY";
+        auto *reply = xcb_intern_atom_reply(c, xcb_intern_atom(c, 0, sizeof(name) - 1, name), nullptr);
+        if (reply) { atom = reply->atom; free(reply); }
+    }
+    if (atom == XCB_ATOM_NONE)
+        return;
+    const uint32_t v = static_cast<uint32_t>(qBound(0.0, value, 1.0) * 4294967295.0);
+    xcb_change_property(c, XCB_PROP_MODE_REPLACE, static_cast<xcb_window_t>(window->winId()),
+                        atom, XCB_ATOM_CARDINAL, 32, 1, &v);
+    xcb_flush(c);
+}
+
+// Eases every lock window from one opacity to another.
+static void fadeWindows(std::vector<std::unique_ptr<QQuickView>> &views, double from, double to,
+                        int ms, QObject *owner) {
+    auto *anim = new QVariantAnimation(owner);
+    anim->setStartValue(from);
+    anim->setEndValue(to);
+    anim->setDuration(ms);
+    anim->setEasingCurve(QEasingCurve::InOutCubic);
+    QObject::connect(anim, &QVariantAnimation::valueChanged, owner, [&views](const QVariant &v) {
+        for (auto &view : views)
+            setWindowOpacity(view.get(), v.toDouble());
+    });
+    QObject::connect(anim, &QVariantAnimation::finished, anim, &QObject::deleteLater);
+    anim->start();
+}
 
 // Grabs the keyboard and pointer for the window, retrying while another client
 // (a menu, a drag) still holds them.
@@ -196,7 +237,27 @@ int mrxLockMain(int argc, char *argv[]) {
         view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/lock.qml")));
         if (auto *root = view->rootObject())
             root->setProperty("primary", views.empty());
+        setWindowOpacity(view.get(), 0.0);
         view->show();
+        QWindow *raw = view.get();
+        // Start the fade once the first frame is on screen, so loading the wallpaper
+        // does not eat the start of the animation.
+        auto once = std::make_shared<bool>(false);
+        QObject::connect(view.get(), &QQuickWindow::frameSwapped, raw, [&views, raw, once, &app] {
+            if (*once) return;
+            *once = true;
+            QTimer::singleShot(60, raw, [&views, raw, &app] {
+                auto *anim = new QVariantAnimation(raw);
+                anim->setStartValue(0.0);
+                anim->setEndValue(1.0);
+                anim->setDuration(520);
+                anim->setEasingCurve(QEasingCurve::OutCubic);
+                QObject::connect(anim, &QVariantAnimation::valueChanged, raw,
+                                 [raw](const QVariant &v) { setWindowOpacity(raw, v.toDouble()); });
+                QObject::connect(anim, &QVariantAnimation::finished, anim, &QObject::deleteLater);
+                anim->start();
+            });
+        });
         views.push_back(std::move(view));
     };
     for (QScreen *screen : QGuiApplication::screens())
@@ -237,6 +298,9 @@ int mrxLockMain(int argc, char *argv[]) {
     QTimer::singleShot(150, [&] { views.front()->requestActivate(); });
     QObject::connect(&app, &QGuiApplication::screenAdded, [&](QScreen *screen) { cover(screen); });
 
+    QObject::connect(&controller, &LockController::unlocked, &app, [&] {
+        fadeWindows(views, 1.0, 0.0, 480, &app);
+    });
     const int code = app.exec();
     grab.reset();
     views.clear();

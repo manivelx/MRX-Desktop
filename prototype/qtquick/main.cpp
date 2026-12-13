@@ -1501,10 +1501,12 @@ int main(int argc, char **argv) {
         });
         if (QQuickItem *rootItem = panel->rootObject()) {
             // Chips are rebuilt and resized after the first layout; refresh the region then.
-            QObject::connect(rootItem, SIGNAL(controlsMoved()), &app,
-                             [panel, updatePanelInputRegion] {
-                updatePanelInputRegion(panel);
-            });
+            auto *regionTimer = new QTimer(panel);
+            regionTimer->setSingleShot(true);
+            regionTimer->setInterval(0);
+            QObject::connect(regionTimer, &QTimer::timeout, panel,
+                             [panel, updatePanelInputRegion] { updatePanelInputRegion(panel); });
+            QObject::connect(rootItem, SIGNAL(controlsMoved()), regionTimer, SLOT(start()));
         }
         qInfo() << "[MRX-STARTUP] panel shown monitor=" << monitorName << "@" << g_startupClock.elapsed() << "ms";
         return panel;

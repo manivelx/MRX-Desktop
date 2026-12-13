@@ -13,28 +13,30 @@ Rectangle {
     color: "#050505"
     focus: true
     // The lock eases in, and out again when the password is accepted.
-    opacity: 0
-    NumberAnimation on opacity { id: fadeIn; running: false; to: 1; duration: 380; easing.type: Easing.OutCubic }
-    NumberAnimation { id: fadeOut; target: root; property: "opacity"; to: 0; duration: 420; easing.type: Easing.InCubic }
+    // The window itself fades (compositor opacity, set in lock_main.cpp), so nothing here
+    // redraws the whole screen to fade it.
     // 0 to 1 as the lock arrives: the wallpaper settles from slightly large, the clock rises
     // into place and the password field follows a beat later. Unlocking runs it the other
     // way while the whole screen fades, with the content drifting up and away.
     property real reveal: 0
     property real leaving: 0
-    NumberAnimation { id: revealIn; target: root; property: "reveal"; to: 1; duration: 900; easing.type: Easing.OutQuart }
-    NumberAnimation { id: leaveOut; target: root; property: "leaving"; to: 1; duration: 420; easing.type: Easing.InCubic }
+    NumberAnimation { id: revealIn; target: root; property: "reveal"; to: 1; duration: 800; easing.type: Easing.OutCubic }
+    NumberAnimation { id: leaveOut; target: root; property: "leaving"; to: 1; duration: 480; easing.type: Easing.InOutCubic }
     readonly property real clockP: Math.min(1, reveal / 0.7)
     readonly property real entryP: Math.max(0, Math.min(1, (reveal - 0.3) / 0.7))
     Connections {
         target: locker
-        function onUnlocked() { fadeIn.stop(); fadeOut.start(); leaveOut.start() }
+        function onUnlocked() { leaveOut.start() }
     }
 
     Image {
         anchors.fill: parent
         source: "qrc:/mrx/wallpapers/manga-dark.png"
         fillMode: Image.PreserveAspectCrop
-        asynchronous: false
+        asynchronous: true
+        cache: true
+        sourceSize: Qt.size(root.width, root.height)
+        onStatusChanged: if (status === Image.Ready) root.begin()
         opacity: 0.35
         scale: 1.1 - 0.1 * root.reveal + 0.05 * root.leaving
     }
@@ -167,5 +169,9 @@ Rectangle {
             event.accepted = true
         }
     }
-    Component.onCompleted: { forceActiveFocus(); fadeIn.start(); revealIn.start() }
+    property bool started: false
+    function begin() { if (started) return; started = true; revealIn.start() }
+    Component.onCompleted: { forceActiveFocus(); startGuard.start() }
+    // If the wallpaper is slow, do not leave the lock empty.
+    Timer { id: startGuard; interval: 250; onTriggered: root.begin() }
 }

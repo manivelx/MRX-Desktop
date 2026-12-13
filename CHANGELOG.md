@@ -8,6 +8,7 @@
 - Settings > Screen: night light on/off and Warmth (K), monitor brightness and refresh rate rows.
 - `mrx-display`: brightness goes to the monitor itself over DDC/CI when it answers (`mrx-display ddc-setup` once), software dimming otherwise; night light uses gammastep (RandR) with an xrandr fallback; `mode` forces a method.
 - Themes: Thunar/GTK block is replaced on every run (it was never refreshed before) and covers the side pane, path bar, lists, menus and scrollbars; VLC gets the MRX palette through qt5ct; `Super+B` btop window gets an icon through a launcher entry.
+- Settings rebuilt to the Nought page layout: Appearance gets accent colour and interface size (applied live to the whole shell); Input gets mouse and touchpad settings (`mrx-input`, libinput, applied at login) and the full shortcut list; Sound gets output device, output and microphone levels and mutes (`mrx-sound`); Network shows the connection and Bluetooth devices; new Hub page (power profile, load, temperatures, network speed); System gets startup apps (`mrx-startup`, run by the session after a short wait). The shell calls these helpers only through an allow-listed `helper()` method.
 - kitty background opacity 0.95. Dock redrawn as the small near-black pill from the reference. Workspace chips react on press; wallpaper thumbnails are mipmapped.
 
 ## Unreleased (UI polish)

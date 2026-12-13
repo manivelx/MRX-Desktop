@@ -111,6 +111,10 @@ if command -v xss-lock >/dev/null 2>&1 && command -v mrx-lock >/dev/null 2>&1 &&
   xss-lock --transfer-sleep-lock -- mrx-lock &
 fi
 
+# Pointer settings from Settings > Input, and the apps chosen in Settings > System > Startup apps.
+if command -v mrx-input >/dev/null 2>&1; then mrx-input apply >/dev/null 2>&1 & fi
+if command -v mrx-startup >/dev/null 2>&1; then mrx-startup run >/dev/null 2>&1 & fi
+
 stamp "idle settings, compositor and locker done; starting the shell"
 
 # MRX's own shell is the default. MRX_SHELL=quickshell selects the older frontend.

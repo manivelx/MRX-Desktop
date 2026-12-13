@@ -25,6 +25,25 @@ Item {
     readonly property string activeOutput: mrxIpc ? (mrxIpc.activeMonitor || "") : ""
     // Manual backups and restores ask a second time; the question expires on its own.
     property string confirming: ""
+    // Values of rows backed by MRX helper scripts, read when their page opens.
+    property var helperVals: ({})
+    property var startupList: []
+    property var sinkList: []
+    function loadHelpers() {
+        if (!tools)
+            return
+        const vals = {}
+        for (const r of rows.concat(extraRows)) {
+            if (r.src === "helper" && r.page === current && r.getArgs)
+                vals[r.key] = tools.helperText(r.helper, r.getArgs)
+        }
+        helperVals = vals
+        if (current === "system")
+            startupList = tools.helperText("mrx-startup", ["list"]).split("\n").filter(x => x !== "")
+        if (current === "sound")
+            sinkList = tools.helperText("mrx-sound", ["sinks"]).split("\n").filter(x => x !== "")
+    }
+    onCurrentChanged: loadHelpers()
     function reloadDisplay() {
         if (!tools)
             return
@@ -39,6 +58,9 @@ Item {
         function onDisplayChanged() { displayRefresh.restart() }
     }
     Timer { id: displayRefresh; interval: 900; onTriggered: root.reloadDisplay() }
+    readonly property var sinkRow: ({
+        page: "sound", kind: "choice", title: "Output device", src: "tool", key: "output", section: "OUTPUT",
+        options: root.sinkList.map(n => String(n).replace(/\*$/, "")) })
     readonly property var refreshRow: ({
         page: "screen", kind: "choice", title: "Refresh rate", src: "tool", key: "rate",
         options: root.ratesNow.map(r => parseInt(r) + " Hz") })
@@ -54,14 +76,14 @@ Item {
         { id: "windows", title: "Windows", group: "", icon: "focus", desc: "Tiling, gaps and focus" },
         { id: "screen", title: "Screen", group: "", icon: "lock", desc: "Lock and screen off" },
         { id: "dock", title: "Dock", group: "", icon: "essential", desc: "The dock and desktop widgets" },
-        { id: "input", title: "Input", group: "DEVICES", icon: "keyboard", desc: "Key repeat" },
-        { id: "keys", title: "Shortcuts", group: "", icon: "keyboard", desc: "Every key the desktop answers to" },
-        { id: "sound", title: "Sound", group: "", icon: "speaker", desc: "Output volume" },
-        { id: "network", title: "Network", group: "", icon: "wifi", desc: "Wi-Fi and Bluetooth" },
+        { id: "input", title: "Input", group: "DEVICES", icon: "keyboard", desc: "Keyboard, mouse, touchpad and shortcuts" },
+        { id: "sound", title: "Sound", group: "", icon: "speaker", desc: "Output, input and volume" },
+        { id: "network", title: "Network", group: "", icon: "wifi", desc: "Wi-Fi, Bluetooth and your phone" },
         { id: "essential", title: "Essential", group: "MRX", icon: "glyph", desc: "Essential Space and its apps" },
         { id: "game", title: "Game", group: "", icon: "bolt", desc: "Fewer effects while you play" },
+        { id: "hub", title: "Hub", group: "", icon: "chart", desc: "Power, temperatures and load" },
         { id: "processes", title: "Processes", group: "SYSTEM", icon: "chart", desc: "What is running" },
-        { id: "system", title: "System", group: "", icon: "gear", desc: "Versions, updates and backups" }
+        { id: "system", title: "System", group: "", icon: "gear", desc: "Startup, updates and backups" }
     ]
     // Section headings and one-line descriptions for the rows below.
     readonly property var sections: ({
@@ -100,6 +122,13 @@ Item {
         "Network panel": "Join networks and pair devices in the control centre",
         "Check for updates": "Looks at the repository, changes nothing",
         "Install updates": "Pulls the latest version and rebuilds",
+        "Accent colour": "Highlights, active window border and buttons",
+        "Interface size": "Scales the bar, panels and this app",
+        "Mouse speed": "Pointer speed of external mice",
+        "Touchpad speed": "Pointer speed of the touchpad",
+        "Ignore touchpad while typing": "Stops palm touches while you type",
+        "Wait after login": "Seconds before the startup apps open, so the desktop is ready first",
+        "Power profile": "Needs power-profiles-daemon",
         "Night light": "Warms the colours of every screen",
         "Warmth": "Lower is warmer and more yellow; 6500 K is no tint",
         "Monitor brightness": "Changes the monitor itself over DDC/CI (set up once with: mrx-display ddc-setup); software dimming otherwise",
@@ -183,20 +212,83 @@ Item {
         { page: "input", kind: "stepper", title: "Repeat rate", src: "pref", key: "repeat_rate",
           from: 10, to: 60, step: 5, scale: 1, unit: " /s", dflt: 30, apply: "repeat" },
 
-        { page: "keys", kind: "info", title: "App launcher", value: "Super" },
-        { page: "keys", kind: "info", title: "Terminal", value: "Super + Return" },
-        { page: "keys", kind: "info", title: "Firefox", value: "Super + W" },
-        { page: "keys", kind: "info", title: "Chromium", value: "Super + O" },
-        { page: "keys", kind: "info", title: "Files", value: "Super + E" },
-        { page: "keys", kind: "info", title: "Close window", value: "Super + Q" },
-        { page: "keys", kind: "info", title: "Lock", value: "Super + L" },
-        { page: "keys", kind: "info", title: "Settings", value: "Super + I" },
-        { page: "keys", kind: "info", title: "Clipboard", value: "Super + V" },
-        { page: "keys", kind: "info", title: "Workspace 1-9", value: "Super + 1-9" },
-        { page: "keys", kind: "info", title: "Cycle layout", value: "Super + Alt + Space" },
-        { page: "keys", kind: "info", title: "Screenshot / region", value: "Print / Super + Shift + S" },
-        { page: "keys", kind: "info", title: "Volume", value: "Fn + Left/Right  or  Super + Alt + Left/Right" },
-        { page: "keys", kind: "info", title: "Brightness", value: "Fn + Up/Down  or  Super + Alt + Up/Down" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "App launcher", value: "Super" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Terminal", value: "Super + T  /  Super + Return" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Firefox", value: "Super + W" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Chromium", value: "Super + O" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Files", value: "Super + E" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "VS Code", value: "Super + C" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Kate", value: "Super + K" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Spotify", value: "Super + M" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "ChatGPT window", value: "Super + G" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "System monitor (btop)", value: "Super + B" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Control centre", value: "Super + N" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "KDE Connect", value: "Super + D" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Displays", value: "Super + P" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Close window", value: "Super + Q" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Lock", value: "Super + L" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Settings", value: "Super + I" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Clipboard", value: "Super + V" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Workspace 1-9", value: "Super + 1-9" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Move window to workspace", value: "Super + Ctrl + Shift + Arrow" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Cycle layout", value: "Super + Alt + Space" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Screenshot / region", value: "Print  /  Super + Shift + S" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Volume", value: "Fn + Left/Right  or  Super + Alt + Left/Right" },
+        { page: "input", section: "SHORTCUTS", kind: "info", title: "Brightness", value: "Fn + Up/Down  or  Super + Alt + Up/Down" },
+
+        { page: "appearance", kind: "choice", title: "Accent colour", src: "accent",
+          options: ["red", "white", "orange", "yellow", "green", "teal", "purple", "pink"],
+          map: { red: "#d71921", white: "#f2f2f2", orange: "#f26b1d", yellow: "#d6a84b", green: "#3fae6a",
+                 teal: "#2aa6a0", purple: "#9b5de5", pink: "#e0568f" } },
+        { page: "appearance", kind: "choice", title: "Interface size", src: "scale",
+          options: ["compact", "normal", "comfortable", "large"],
+          map: { compact: 85, normal: 100, comfortable: 110, large: 120 } },
+
+        { page: "input", kind: "stepper", title: "Mouse speed", src: "helper", helper: "mrx-input", key: "mouse_speed",
+          getArgs: ["get", "mouse_speed", "0"], setArgs: ["set", "mouse_speed"], from: -100, to: 100, step: 10, scale: 100, unit: "%", dflt: 0 },
+        { page: "input", kind: "choice", title: "Mouse acceleration", src: "helper", helper: "mrx-input", key: "mouse_accel",
+          getArgs: ["get", "mouse_accel", "adaptive"], setArgs: ["set", "mouse_accel"], options: ["adaptive", "flat"], dflt: "adaptive" },
+        { page: "input", kind: "toggle", title: "Mouse natural scrolling", src: "helper", helper: "mrx-input", key: "mouse_natural",
+          getArgs: ["get", "mouse_natural", "0"], setArgs: ["set", "mouse_natural"], dflt: false },
+        { page: "input", kind: "stepper", title: "Touchpad speed", src: "helper", helper: "mrx-input", key: "pad_speed",
+          getArgs: ["get", "pad_speed", "0"], setArgs: ["set", "pad_speed"], from: -100, to: 100, step: 10, scale: 100, unit: "%", dflt: 0 },
+        { page: "input", kind: "toggle", title: "Touchpad natural scrolling", src: "helper", helper: "mrx-input", key: "pad_natural",
+          getArgs: ["get", "pad_natural", "1"], setArgs: ["set", "pad_natural"], dflt: true },
+        { page: "input", kind: "toggle", title: "Tap to click", src: "helper", helper: "mrx-input", key: "pad_tap",
+          getArgs: ["get", "pad_tap", "1"], setArgs: ["set", "pad_tap"], dflt: true },
+        { page: "input", kind: "toggle", title: "Ignore touchpad while typing", src: "helper", helper: "mrx-input", key: "pad_typing",
+          getArgs: ["get", "pad_typing", "1"], setArgs: ["set", "pad_typing"], dflt: true },
+
+        { page: "sound", kind: "stepper", title: "Output level", src: "helper", helper: "mrx-sound", key: "volume",
+          getArgs: ["volume"], setArgs: ["volume"], from: 0, to: 100, step: 5, scale: 1, unit: "%", dflt: 50, section: "OUTPUT" },
+        { page: "sound", kind: "action", title: "Mute output", label: "TOGGLE", act: "helper:mrx-sound:mute", section: "OUTPUT" },
+        { page: "sound", kind: "stepper", title: "Microphone level", src: "helper", helper: "mrx-sound", key: "mic",
+          getArgs: ["mic"], setArgs: ["mic"], from: 0, to: 100, step: 5, scale: 1, unit: "%", dflt: 50, section: "INPUT" },
+        { page: "sound", kind: "action", title: "Mute microphone", label: "TOGGLE", act: "helper:mrx-sound:micmute", section: "INPUT" },
+
+        { page: "network", kind: "info", title: "Connected to", srcInfo: "ssid", section: "CONNECTION" },
+        { page: "network", kind: "info", title: "Bluetooth devices", srcInfo: "btdevices", section: "CONNECTION" },
+        { page: "network", kind: "info", title: "Your phone", value: "MRX Connect is being built separately and will appear here", section: "PHONE" },
+
+        { page: "hub", kind: "choice", title: "Power profile", src: "profile", options: ["power-saver", "balanced", "performance"], section: "POWER" },
+        { page: "hub", kind: "info", title: "Battery", srcInfo: "battery", section: "POWER" },
+        { page: "hub", kind: "info", title: "Processor load", srcInfo: "m:cpu:%", section: "LOAD" },
+        { page: "hub", kind: "info", title: "Memory", srcInfo: "m:ram:%", section: "LOAD" },
+        { page: "hub", kind: "info", title: "Graphics load", srcInfo: "m:gpu:%", section: "LOAD" },
+        { page: "hub", kind: "info", title: "Video memory", srcInfo: "m:vram:%", section: "LOAD" },
+        { page: "hub", kind: "info", title: "Disk used", srcInfo: "m:disk:%", section: "LOAD" },
+        { page: "hub", kind: "info", title: "Processor temperature", srcInfo: "m:cpuTemp:\u00b0C", section: "TEMPERATURE" },
+        { page: "hub", kind: "info", title: "Graphics temperature", srcInfo: "m:gpuTemp:\u00b0C", section: "TEMPERATURE" },
+        { page: "hub", kind: "info", title: "Download", srcInfo: "net:down", section: "NETWORK" },
+        { page: "hub", kind: "info", title: "Upload", srcInfo: "net:up", section: "NETWORK" },
+
+        { page: "system", kind: "stepper", title: "Wait after login", src: "helper", helper: "mrx-startup", key: "delay",
+          getArgs: ["delay"], setArgs: ["delay"], from: 0, to: 30, step: 1, scale: 1, unit: " s", dflt: 3, section: "STARTUP APPS" },
+        { page: "system", kind: "toggle", title: "Firefox", src: "startup", key: "firefox.desktop", dflt: false, section: "STARTUP APPS" },
+        { page: "system", kind: "toggle", title: "Spotify", src: "startup", key: "spotify.desktop", dflt: false, section: "STARTUP APPS" },
+        { page: "system", kind: "toggle", title: "Kate", src: "startup", key: "org.kde.kate.desktop", dflt: false, section: "STARTUP APPS" },
+        { page: "system", kind: "toggle", title: "VS Code", src: "startup", key: "code.desktop", dflt: false, section: "STARTUP APPS" },
+        { page: "system", kind: "toggle", title: "KDE Connect", src: "startup", key: "org.kde.kdeconnect.app.desktop", dflt: false, section: "STARTUP APPS" },
 
         { page: "system", kind: "info", title: "Processor", srcInfo: "cpuModel" },
         { page: "system", kind: "info", title: "Updates", srcInfo: "update" },
@@ -211,13 +303,14 @@ Item {
 
     readonly property var visibleRows: {
         const q = query.trim().toLowerCase()
-        const all = rows.concat(extraRows, root.ratesNow.length > 1 ? [root.refreshRow] : [])
+        const all = rows.concat(extraRows, root.ratesNow.length > 1 ? [root.refreshRow] : [],
+            root.sinkList.length > 1 ? [root.sinkRow] : [])
         const list = all.filter(r => q === "" ? r.page === current : r.title.toLowerCase().indexOf(q) >= 0)
         // Section headings between the cards, as in the original.
         const out = []
         let last = ""
         for (const r of list) {
-            const sec = sections[r.title] || (pages.find(p => p.id === r.page) || {}).title.toUpperCase()
+            const sec = r.section || sections[r.title] || (pages.find(p => p.id === r.page) || {}).title.toUpperCase()
             if (sec !== last) {
                 out.push({ kind: "header", title: sec })
                 last = sec
@@ -244,7 +337,33 @@ Item {
         }
         if (row.src === "dock")
             return !store ? false : row.key === "dockEnabled" ? !store.dockDisabled : store.widgetsHidden
+        if (row.src === "accent" || row.src === "scale") {
+            const key = row.src === "accent" ? "accent_hex" : "ui_scale"
+            const stored = store ? store.pref(key, row.src === "accent" ? "#d71921" : 100) : null
+            for (const name of row.options)
+                if (String(row.map[name]).toLowerCase() === String(stored).toLowerCase())
+                    return name
+            return row.options[row.src === "accent" ? 0 : 1]
+        }
+        if (row.src === "profile")
+            return tools && tools.quick.profile ? tools.quick.profile : "balanced"
+        if (row.src === "startup")
+            return startupList.indexOf(row.key) >= 0
+        if (row.src === "helper") {
+            const text = helperVals[row.key]
+            if (text === undefined || text === "")
+                return row.dflt
+            if (row.kind === "toggle")
+                return text === "1"
+            if (row.kind === "stepper")
+                return Math.round(Number(text) * row.scale)
+            return text
+        }
         if (row.src === "tool") {
+            if (row.key === "output") {
+                const current = sinkList.find(n => String(n).endsWith("*"))
+                return current !== undefined ? String(current) : ""
+            }
             if (row.key === "brightness") return brightnessNow
             if (row.key === "nightOn") return kelvinNow < 6500
             if (row.key === "kelvin") return kelvinNow < 6500 ? kelvinNow : row.dflt
@@ -285,9 +404,31 @@ Item {
                 if (value !== (kelvinNow < 6500))
                     tools.toggleNightLight()
                 kelvinNow = value ? tools.nightTemperature() : 6500
+            } else if (row.key === "output") {
+                tools.helper("mrx-sound", ["default", "sink", String(value)])
+                sinkList = sinkList.map(n => String(n).replace(/\*$/, "") === value ? value + "*" : String(n).replace(/\*$/, ""))
             } else if (row.key === "rate" && activeOutput !== "") {
                 tools.setRefreshRate(activeOutput, parseInt(value))
             }
+        } else if (row.src === "accent") {
+            const hex = row.map[value]
+            store.setPref("accent_hex", hex)
+            mrxIpc.setSetting("appearance.accent", hex)
+        } else if (row.src === "scale") {
+            store.setPref("ui_scale", row.map[value])
+        } else if (row.src === "profile") {
+            tools.setPowerProfile(value)
+        } else if (row.src === "startup") {
+            tools.helper("mrx-startup", [value ? "add" : "remove", row.key])
+            const list = startupList.filter(x => x !== row.key)
+            startupList = value ? list.concat([row.key]) : list
+        } else if (row.src === "helper") {
+            const text = row.kind === "toggle" ? (value ? "1" : "0")
+                       : row.kind === "stepper" ? String(value / row.scale) : String(value)
+            tools.helper(row.helper, row.setArgs.concat([text]))
+            const next = Object.assign({}, helperVals)
+            next[row.key] = text
+            helperVals = next
         } else if (row.src === "dock") {
             if (row.key === "dockEnabled")
                 store.dockDisabled = !value
@@ -311,6 +452,25 @@ Item {
         if (row.srcInfo === "autobackup") {
             const auto = autoBackup()
             return auto ? auto.when : "None yet (made on the next update)"
+        }
+        if (row.srcInfo && row.srcInfo.indexOf("m:") === 0) {
+            const part = row.srcInfo.split(":")
+            const v = tools ? tools.metrics[part[1]] : undefined
+            return v === undefined || v < 0 ? "-" : v + (part[2] === "%" ? "%" : part[2])
+        }
+        if (row.srcInfo === "net:down" || row.srcInfo === "net:up") {
+            const bytes = machine[row.srcInfo.substring(4)]
+            return bytes === undefined ? "-" : bytes > 1048576 ? (bytes / 1048576).toFixed(1) + " MB/s" : Math.round(bytes / 1024) + " KB/s"
+        }
+        if (row.srcInfo === "ssid")
+            return tools && tools.quick.ssid ? tools.quick.ssid : "-"
+        if (row.srcInfo === "btdevices") {
+            const list = tools ? tools.bluetoothDevices : []
+            return list.length === 0 ? "None" : list.map(d => d.name + (d.battery >= 0 ? " " + d.battery + "%" : "")).join(", ")
+        }
+        if (row.srcInfo === "battery") {
+            const b = mrxIpc && mrxIpc.system ? mrxIpc.system.battery_percent : undefined
+            return b === undefined || b === null ? "No battery" : Math.round(b) + "%"
         }
         const sys = mrxIpc ? mrxIpc.system || ({}) : ({})
         if (row.srcInfo === "volume")
@@ -346,6 +506,7 @@ Item {
         if (name === "check") tools.checkUpdates()
         else if (name === "apply") tools.applyUpdate()
         else if (name === "backup") { tools.backupSettings(); tools.refreshBackups() }
+        else if (name.indexOf("helper:") === 0) { const p = name.split(":"); tools.helper(p[1], [p[2]]) }
         else if (name.indexOf("popup:") === 0 && popupController) popupController.showRequested(name.substring(6), monitorName)
         else if (name === "restore" && manualBackups().length > 0) tools.restoreBackup(manualBackups()[0].name)
         else if (name === "restore-auto" && autoBackup()) tools.restoreBackup("auto-update")

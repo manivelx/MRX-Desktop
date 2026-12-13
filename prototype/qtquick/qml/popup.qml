@@ -47,6 +47,23 @@ Item {
             return theme === "light" || theme === "manga" ? theme : "dark"
         }
     }
+    // Accent colour and interface size are chosen in Settings and stored as shell preferences.
+    Binding {
+        target: DsTheme
+        property: "accent"
+        value: {
+            const hex = root.store ? root.store.pref("accent_hex", "") : ""
+            return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : "#d71921"
+        }
+    }
+    Binding {
+        target: DsTheme
+        property: "scale"
+        value: {
+            const size = root.store ? Number(root.store.pref("ui_scale", 100)) : 100
+            return Math.max(0.8, Math.min(1.3, size / 100))
+        }
+    }
     Binding {
         target: DsTheme
         property: "animate"

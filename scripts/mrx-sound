@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# mrx-sound: output/input devices and levels through PipeWire (wpctl, pactl).
+#   mrx-sound volume [N]      print or set the output volume (0-100)
+#   mrx-sound mic [N]         print or set the microphone level
+#   mrx-sound mute | micmute  toggle output / microphone mute
+#   mrx-sound sinks           output devices, default marked with *
+#   mrx-sound sources         input devices, default marked with *
+#   mrx-sound default sink|source <name>
+set -u
+pct() { awk '{printf "%d\n", $2*100}'; }
+case "${1:-}" in
+  volume)
+    if [[ -n "${2:-}" ]]; then wpctl set-volume @DEFAULT_AUDIO_SINK@ "$2%"; else wpctl get-volume @DEFAULT_AUDIO_SINK@ | pct; fi ;;
+  mic)
+    if [[ -n "${2:-}" ]]; then wpctl set-volume @DEFAULT_AUDIO_SOURCE@ "$2%"; else wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | pct; fi ;;
+  mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+  micmute) wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle ;;
+  sinks|sources)
+    kind="${1%s}"
+    def="$(pactl "get-default-$kind" 2>/dev/null)"
+    pactl list short "${1}" 2>/dev/null | awk -v d="$def" '$2 !~ /\.monitor$/ { print $2 (($2==d) ? "*" : "") }' ;;
+  default)
+    [[ "${2:-}" == sink || "${2:-}" == source ]] && [[ -n "${3:-}" ]] && pactl "set-default-$2" "$3" ;;
+  *) echo "usage: mrx-sound volume [N] | mic [N] | mute | micmute | sinks | sources | default sink|source NAME" >&2; exit 2 ;;
+esac

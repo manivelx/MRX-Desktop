@@ -728,6 +728,37 @@ public:
         QProcess::startDetached(QStringLiteral("powerprofilesctl"), {QStringLiteral("set"), next});
         setQuick(QStringLiteral("profile"), next);
     }
+    Q_INVOKABLE void setPowerProfile(const QString &name) {
+        if (name != QLatin1String("power-saver") && name != QLatin1String("balanced") && name != QLatin1String("performance"))
+            return;
+        QProcess::startDetached(QStringLiteral("powerprofilesctl"), {QStringLiteral("set"), name});
+        setQuick(QStringLiteral("profile"), name);
+    }
+
+    // Settings pages call MRX's own helper scripts through these two methods. Only the names
+    // below run, never a path or an arbitrary command.
+    static bool helperAllowed(const QString &name) {
+        static const QSet<QString> allowed{QStringLiteral("mrx-input"), QStringLiteral("mrx-sound"),
+                                           QStringLiteral("mrx-startup"), QStringLiteral("mrx-display"),
+                                           QStringLiteral("mrx-defaults")};
+        return allowed.contains(name);
+    }
+    Q_INVOKABLE void helper(const QString &name, const QStringList &args = {}) {
+        if (helperAllowed(name))
+            QProcess::startDetached(name, args);
+    }
+    // Waits at most two seconds; for short read-only queries (device lists, startup list).
+    Q_INVOKABLE QString helperText(const QString &name, const QStringList &args = {}) {
+        if (!helperAllowed(name))
+            return QString();
+        QProcess process;
+        process.start(name, args);
+        if (!process.waitForFinished(2000)) {
+            process.kill();
+            return QString();
+        }
+        return QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+    }
     Q_INVOKABLE void toggleWarp() {
         const bool on = quick_.value(QStringLiteral("warp")).toString() == QLatin1String("on");
         QProcess::startDetached(QStringLiteral("warp-cli"),

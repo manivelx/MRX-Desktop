@@ -53,6 +53,7 @@ install -m755 "$ROOT/scripts/hardware-check.sh" "$STAGE/scripts/hardware-check.s
 install -m755 "$ROOT/scripts/mrx-update" "$STAGE/scripts/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$STAGE/scripts/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-display" "$STAGE/scripts/mrx-display"
+for helper in mrx-input mrx-sound mrx-startup; do install -m755 "$ROOT/scripts/$helper" "$STAGE/scripts/$helper"; done
 install -m755 "$ROOT/scripts/mrx-media" "$STAGE/scripts/mrx-media"
 install -m755 "$ROOT/scripts/mrx-themes" "$STAGE/scripts/mrx-themes"
 mkdir -p "$STAGE/scripts/lib"

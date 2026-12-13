@@ -1276,6 +1276,30 @@ fn maximized_rect(
 
 /// The window class from WM_CLASS ("instance\0class\0"). The class is used
 /// to find the application's icon; the instance is the fallback.
+/// Windows of these classes always float, centred at a comfortable size: the Super+B system
+/// monitor behaves like a utility window instead of taking a tile.
+const FLOATING_CLASSES: &[&str] = &["mrx-btop"];
+
+fn is_floating_class(class: &str) -> bool {
+    FLOATING_CLASSES
+        .iter()
+        .any(|c| c.eq_ignore_ascii_case(class))
+}
+
+/// 70% x 75% of the work area, centred.
+fn centered_float_rect(area: mrx_core::layout::Rect) -> mrx_core::layout::Rect {
+    let width = (area.width as u64 * 70 / 100).max(480) as u32;
+    let height = (area.height as u64 * 75 / 100).max(320) as u32;
+    let width = width.min(area.width.max(1));
+    let height = height.min(area.height.max(1));
+    mrx_core::layout::Rect {
+        x: area.x + ((area.width - width) / 2) as i32,
+        y: area.y + ((area.height - height) / 2) as i32,
+        width,
+        height,
+    }
+}
+
 fn read_wm_class(conn: &RustConnection, window: Window) -> String {
     let Ok(cookie) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
     else {
@@ -2158,7 +2182,10 @@ fn main() -> Result<()> {
             let size_hints = read_size_hints(&conn, window);
             let dock = is_dock_window(&conn, window, net_wm_window_type, net_wm_window_type_dock);
             let transient_for = read_transient_for(&conn, window).unwrap_or(0);
-            let floating = dock || transient_for != 0 || has_fixed_size(size_hints.as_ref());
+            let floating = dock
+                || transient_for != 0
+                || has_fixed_size(size_hints.as_ref())
+                || is_floating_class(&read_wm_class(&conn, window));
             let title = String::from_utf8_lossy(&title).into_owned();
             let existing_states = read_atom_list(&conn, window, net_wm_state);
             let existing_wm_state = read_cardinal(&conn, window, wm_state, wm_state).unwrap_or(1);
@@ -3395,7 +3422,8 @@ fn main() -> Result<()> {
                 let floating = dock
                     || shell_window
                     || transient_for != 0
-                    || has_fixed_size(size_hints.as_ref());
+                    || has_fixed_size(size_hints.as_ref())
+                    || is_floating_class(&read_wm_class(&conn, e.window));
                 let title = conn
                     .get_property(
                         false,
@@ -3451,6 +3479,33 @@ fn main() -> Result<()> {
                     set_focused_monitor(&mut s, &assigned_monitor);
                 }
                 let ws = active_workspace_for(&s, &assigned_monitor);
+                let class_floats =
+                    !dock && !shell_window && is_floating_class(&read_wm_class(&conn, e.window));
+                let placed = if class_floats {
+                    s.monitors
+                        .iter()
+                        .find(|m| m.name == assigned_monitor)
+                        .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
+                        .map(centered_float_rect)
+                } else {
+                    None
+                };
+                if let Some(rect) = placed {
+                    let _ = conn.configure_window(
+                        e.window,
+                        &ConfigureWindowAux::new()
+                            .x(rect.x)
+                            .y(rect.y)
+                            .width(rect.width)
+                            .height(rect.height),
+                    );
+                }
+                let initial = placed.unwrap_or(mrx_core::layout::Rect {
+                    x: g.x as i32,
+                    y: g.y as i32,
+                    width: g.width as u32,
+                    height: g.height as u32,
+                });
                 s.clients.insert(
                     e.window,
                     WindowInfo {
@@ -3459,10 +3514,10 @@ fn main() -> Result<()> {
                         class: read_wm_class(&conn, e.window),
                         workspace: ws,
                         monitor: assigned_monitor,
-                        x: g.x as i32,
-                        y: g.y as i32,
-                        width: g.width as u32,
-                        height: g.height as u32,
+                        x: initial.x,
+                        y: initial.y,
+                        width: initial.width,
+                        height: initial.height,
                         focused: !dock,
                         floating,
                         urgent: read_urgent_hint(&conn, e.window),
@@ -5371,6 +5426,21 @@ mod monitor_tests {
             Some(&hints),
         );
         assert_eq!((rect.width, rect.height), (900, 700));
+    }
+
+    #[test]
+    fn the_system_monitor_class_floats_and_is_centred() {
+        assert!(is_floating_class("mrx-btop"));
+        assert!(!is_floating_class("kitty"));
+        let area = mrx_core::layout::Rect {
+            x: 0,
+            y: 42,
+            width: 1920,
+            height: 1038,
+        };
+        let rect = centered_float_rect(area);
+        assert!(rect.width < area.width && rect.height < area.height);
+        assert_eq!(rect.x as u32 * 2 + rect.width, area.width);
     }
 
     #[test]

@@ -52,6 +52,8 @@ if have thunar || have gtk4-demo || [[ -d "$CONF/gtk-3.0" ]]; then
     { cat "$SRC/gtk.css"; [[ -n "$existing" ]] && printf '\n%s\n' "$existing"; } > "$target.tmp" && mv "$target.tmp" "$target"
   done
   have gsettings && gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null || true
+  # A Thunar daemon started before the theme existed keeps the old (white) look until it restarts.
+  have thunar && pgrep -x thunar >/dev/null 2>&1 && { thunar -q 2>/dev/null || true; }
   have xfconf-query && xfconf-query -c thunar -p /misc-small-toolbar-icons -n -t bool -s false 2>/dev/null || true
   note "GTK 3/4 (Thunar)"
 fi

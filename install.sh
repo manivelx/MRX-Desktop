@@ -115,7 +115,7 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$USER_BIN/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-display" "$USER_BIN/mrx-display"
-for helper in mrx-input mrx-sound mrx-startup; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
+for helper in mrx-input mrx-sound mrx-startup mrx-btop; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
 install -m755 "$ROOT/scripts/mrx-media" "$USER_BIN/mrx-media"
 install -m755 "$ROOT/scripts/mrx-themes" "$USER_BIN/mrx-themes"
 install -m755 "$ROOT/scripts/mrx-defaults" "$USER_BIN/mrx-defaults"

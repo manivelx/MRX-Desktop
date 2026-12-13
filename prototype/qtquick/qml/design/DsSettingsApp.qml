@@ -177,6 +177,8 @@ Item {
         { page: "bar", kind: "toggle", title: "Bluetooth", src: "pref", key: "bar_bluetooth", dflt: true },
         { page: "bar", kind: "toggle", title: "CPU", src: "pref", key: "bar_cpu", dflt: true },
         { page: "bar", kind: "toggle", title: "Memory", src: "pref", key: "bar_memory", dflt: true },
+        { page: "bar", kind: "toggle", title: "GPU", src: "pref", key: "bar_gpu", dflt: true },
+        { page: "bar", kind: "toggle", title: "Storage (SSD)", src: "pref", key: "bar_disk", dflt: true },
         { page: "bar", kind: "toggle", title: "Volume", src: "pref", key: "bar_volume", dflt: true },
         { page: "bar", kind: "toggle", title: "Battery", src: "pref", key: "bar_battery", dflt: true },
         { page: "bar", kind: "toggle", title: "Notifications", src: "pref", key: "bar_notifications", dflt: true },

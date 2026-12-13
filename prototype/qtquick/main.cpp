@@ -1499,6 +1499,13 @@ int main(int argc, char **argv) {
         QTimer::singleShot(0, panel, [panel, updatePanelInputRegion] {
             updatePanelInputRegion(panel);
         });
+        if (QQuickItem *rootItem = panel->rootObject()) {
+            // Chips are rebuilt and resized after the first layout; refresh the region then.
+            QObject::connect(rootItem, SIGNAL(controlsMoved()), &app,
+                             [panel, updatePanelInputRegion] {
+                updatePanelInputRegion(panel);
+            });
+        }
         qInfo() << "[MRX-STARTUP] panel shown monitor=" << monitorName << "@" << g_startupClock.elapsed() << "ms";
         return panel;
     };

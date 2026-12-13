@@ -2,7 +2,7 @@
 Type=Application
 Name=System Monitor (btop)
 Comment=Resource monitor opened by Super+B
-Exec=kitty --class mrx-btop -e btop
+Exec=mrx-btop
 Icon=btop
 Terminal=false
 Categories=System;Monitor;

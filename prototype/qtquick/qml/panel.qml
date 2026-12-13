@@ -58,8 +58,18 @@ Item {
         if (signature !== wsSignature) {
             wsSignature = signature
             wsModel = list
+            controlsMoved()
         }
     }
+    // The shell narrows the panel's input region to the visible controls. It must be
+    // told whenever the chips move or resize, or clicks land outside the region.
+    signal controlsMoved()
+    Timer {
+        id: regionTimer
+        interval: 80
+        onTriggered: root.controlsMoved()
+    }
+    function scheduleRegion() { regionTimer.restart() }
     Connections {
         target: root.mrxIpc
         function onSnapshotChanged() { root.rebuildWorkspaces() }
@@ -205,6 +215,8 @@ Item {
                     width: iconMode ? Math.max(24, chip.modelData.icons.length * 18 + 8)
                                     : Math.max(24, chipLabel.implicitWidth + 10)
                     height: workspaces.height
+                    onWidthChanged: root.scheduleRegion()
+                    Component.onCompleted: root.scheduleRegion()
                     Accessible.role: Accessible.Button
                     Accessible.name: "Workspace " + modelData.name
 

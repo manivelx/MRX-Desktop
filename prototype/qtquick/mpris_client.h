@@ -18,7 +18,7 @@
 // The active player is the one playing, else the one that changed last.
 // `media` is {} when no player exists, otherwise
 //   {player, playing, title, artist, album, artUrl, length, position,
-//    canNext, canPrevious, canSeek}
+//    canNext, canPrevious, canSeek, track}
 // with length and position in seconds. Position is a snapshot; the UI
 // advances it with its own timer while playing and calls refreshPosition().
 class MprisClient final : public QObject, protected QDBusContext {
@@ -92,6 +92,7 @@ public:
     // Jump to an absolute second.
     Q_INVOKABLE void seekTo(double seconds) {
         if (active_.isEmpty() || trackId_.path().isEmpty()) return;
+        position_ = seconds;
         QDBusMessage m = QDBusMessage::createMethodCall(active_, kPath, kPlayer, QStringLiteral("SetPosition"));
         m << QVariant::fromValue(trackId_) << qlonglong(seconds * 1000000.0);
         bus_.asyncCall(m);
@@ -109,11 +110,7 @@ public:
             QDBusPendingReply<QDBusVariant> r = *w;
             w->deleteLater();
             if (r.isError() || asked != active_) return;
-            const double pos = double(r.value().variant().toLongLong()) / 1e6;
-            if (qAbs(media_.value(QStringLiteral("position")).toDouble() - pos) > 0.4) {
-                media_.insert(QStringLiteral("position"), pos);
-                emit mediaChanged();
-            }
+            setPosition(double(r.value().variant().toLongLong()) / 1e6);
         });
     }
 
@@ -135,8 +132,12 @@ private slots:
         const QString name = owners_.key(sender);
         if (name.isEmpty()) return;
         QVariantMap &state = players_[name];
+        // The stored position belongs to the old track; never carry it into the new one.
+        if (changed.contains(QStringLiteral("Metadata")))
+            state.remove(QStringLiteral("Position"));
         for (auto it = changed.begin(); it != changed.end(); ++it)
             state.insert(it.key(), it.value());
+        unpack(state);
         if (changed.contains(QStringLiteral("PlaybackStatus")) || active_.isEmpty() ||
             changed.contains(QStringLiteral("Metadata")))
             choose(name);
@@ -146,8 +147,7 @@ private slots:
     void onSeeked(qlonglong micro) {
         const QString name = owners_.key(message().service());
         if (name.isEmpty() || name != active_) return;
-        media_.insert(QStringLiteral("position"), double(micro) / 1e6);
-        emit mediaChanged();
+        setPosition(double(micro) / 1e6);
     }
 
 private:
@@ -181,11 +181,28 @@ private:
                 return;
             }
             if (!players_.contains(name)) return;
-            const QVariantMap fresh = r.value();
-            if (fresh == players_.value(name)) return;
+            QVariantMap fresh = r.value();
+            unpack(fresh);
+            const QVariantMap before = players_.value(name);
+            if (fresh == before) return;
             players_[name] = fresh;
-            choose(name);
+            // Position moves all the time while playing: that alone must not make this
+            // player the active one (two playing players would take turns).
+            QVariantMap a = fresh, b = before;
+            a.remove(QStringLiteral("Position"));
+            b.remove(QStringLiteral("Position"));
+            if (a != b)
+                choose(name);
+            else if (name == active_ && fresh.contains(QStringLiteral("Position")))
+                setPosition(double(fresh.value(QStringLiteral("Position")).toLongLong()) / 1e6);
         });
+    }
+    // Metadata arrives as a raw D-Bus argument, which never compares equal to
+    // itself; keep it as a plain map so an unchanged player reads as unchanged.
+    static void unpack(QVariantMap &state) {
+        const auto it = state.find(QStringLiteral("Metadata"));
+        if (it != state.end())
+            *it = qdbus_cast<QVariantMap>(*it);
     }
     void dropPlayer(const QString &name) {
         players_.remove(name);
@@ -209,6 +226,13 @@ private:
         publish();
         refreshPosition();
     }
+    void setPosition(double seconds) {
+        position_ = seconds;
+        if (media_.isEmpty() || qAbs(media_.value(QStringLiteral("position")).toDouble() - seconds) <= 0.4)
+            return;
+        media_.insert(QStringLiteral("position"), seconds);
+        emit mediaChanged();
+    }
     void publish() {
         QVariantMap out;
         if (!active_.isEmpty()) {
@@ -226,6 +250,13 @@ private:
             if (a.canConvert<QStringList>()) artist = a.toStringList().join(QStringLiteral(", "));
             if (meta.contains(QStringLiteral("mpris:trackid")))
                 trackId_ = QDBusObjectPath(meta.value(QStringLiteral("mpris:trackid")).value<QDBusObjectPath>());
+            // A new track (or another player) starts from that player's own position.
+            const QString track = active_ + QLatin1Char('\n') + trackId_.path() + QLatin1Char('\n') +
+                                  meta.value(QStringLiteral("xesam:title")).toString() + QLatin1Char('\n') + artist;
+            if (track != track_) {
+                track_ = track;
+                position_ = double(p.value(QStringLiteral("Position")).toLongLong()) / 1e6;
+            }
             out = QVariantMap{
                 {QStringLiteral("player"), active_.mid(int(qstrlen(kPrefix))).section(QLatin1Char('.'), 0, 0)},
                 {QStringLiteral("playing"), status == QLatin1String("Playing")},
@@ -235,7 +266,8 @@ private:
                 {QStringLiteral("album"), meta.value(QStringLiteral("xesam:album")).toString()},
                 {QStringLiteral("artUrl"), meta.value(QStringLiteral("mpris:artUrl")).toString()},
                 {QStringLiteral("length"), double(meta.value(QStringLiteral("mpris:length")).toLongLong()) / 1e6},
-                {QStringLiteral("position"), media_.value(QStringLiteral("position"), 0.0)},
+                {QStringLiteral("position"), position_},
+                {QStringLiteral("track"), track},
                 {QStringLiteral("canNext"), p.value(QStringLiteral("CanGoNext"), true).toBool()},
                 {QStringLiteral("canPrevious"), p.value(QStringLiteral("CanGoPrevious"), true).toBool()},
                 {QStringLiteral("canSeek"), p.value(QStringLiteral("CanSeek"), false).toBool()}};
@@ -255,5 +287,7 @@ private:
     QMap<QString, QString> owners_;
     QString active_;
     QDBusObjectPath trackId_;
+    QString track_;
+    double position_ = 0;
     QVariantMap media_;
 };

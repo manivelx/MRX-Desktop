@@ -159,6 +159,7 @@ Item {
             monitorName: root.monitorName
             tools: root.tools
             clipboardHistory: root.clipboardHistory
+            open: root.open
         }
     }
 }

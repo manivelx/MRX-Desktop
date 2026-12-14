@@ -442,6 +442,7 @@ Item {
             // The player takes what the tiles and the compact usage card leave.
             wantedHeight: Math.max(80, root.pageHeight - tileGrid.height - 16 - liveCard.height - 56)
             mpris: root.tools ? root.tools.mpris : null
+            audio: root.tools ? root.tools.audio : null
         }
 
         // Live usage: four readings side by side, each with its own bar. Fixed-width

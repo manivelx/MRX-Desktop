@@ -23,6 +23,7 @@ qt_add_executable(mrx-qtquick-probe
     clipboard_history.h
     ai_client.h
     mpris_client.h
+    audio_levels.h
     app_icons.h
     window_icons.h
     essential_store.h
@@ -233,6 +234,9 @@ enable_testing()
 qt_add_executable(mrx-window-icons-test window_icons_test.cpp window_icons.h)
 target_link_libraries(mrx-window-icons-test PRIVATE Qt6::Core)
 add_test(NAME window-icons COMMAND mrx-window-icons-test)
+qt_add_executable(mrx-audio-levels-test audio_levels_test.cpp audio_levels.h)
+target_link_libraries(mrx-audio-levels-test PRIVATE Qt6::Core)
+add_test(NAME audio-levels COMMAND mrx-audio-levels-test)
 qt_add_executable(mrx-essential-store-test essential_store_test.cpp essential_store.h)
 target_link_libraries(mrx-essential-store-test PRIVATE Qt6::Core)
 add_test(NAME essential-store COMMAND mrx-essential-store-test)

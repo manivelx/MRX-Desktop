@@ -12,6 +12,8 @@ Item {
     property color inkOff: DsTheme.inkFaint
     property color inkText: DsTheme.inkDim
     property real tickHeight: 6
+    // Loudness from 0 to 1: the played ticks and the playhead swell and redden with it.
+    property real level: 0
 
     readonly property var m: mpris ? mpris.media : ({})
     readonly property real len: m.length > 0 ? m.length : 0
@@ -23,8 +25,13 @@ Item {
     readonly property bool seekable: m.canSeek === true && len > 0
     implicitHeight: 14
 
-    onMChanged: if (!dragging) shown = m.position || 0
-    Component.onCompleted: shown = m.position || 0
+    // Follow the player only when what it reports changes, so an unrelated update
+    // never pulls the playhead back to an older position.
+    readonly property real reported: m.position || 0
+    readonly property string track: m.track || ""
+    onReportedChanged: if (!dragging) shown = reported
+    onTrackChanged: shown = reported
+    Component.onCompleted: shown = reported
 
     function clock(seconds) {
         const s = Math.max(0, Math.floor(seconds))
@@ -78,18 +85,23 @@ Item {
             model: band.count
             delegate: Rectangle {
                 required property int index
+                readonly property bool played: index < band.lit
+                readonly property real swell: played ? root.level : 0
                 width: 1
-                height: band.height
-                y: 0
+                height: band.height * (1 + swell * 1.1)
+                y: (band.height - height) / 2
                 x: index * (band.width / band.count)
-                color: index < band.lit ? root.inkOn : root.inkOff
+                color: !played ? root.inkOff
+                     : Qt.rgba(root.inkOn.r + (DsTheme.accent.r - root.inkOn.r) * swell,
+                               root.inkOn.g + (DsTheme.accent.g - root.inkOn.g) * swell,
+                               root.inkOn.b + (DsTheme.accent.b - root.inkOn.b) * swell, 1)
             }
         }
         Rectangle {
             visible: root.len > 0
-            width: 2
-            height: band.height + 4
-            radius: 1
+            width: 2 + root.level * 3
+            height: band.height + 4 + root.level * 7
+            radius: width / 2
             color: DsTheme.accent
             anchors.verticalCenter: parent.verticalCenter
             x: Math.min(band.width - width, Math.max(0, band.width * root.fraction - width / 2))

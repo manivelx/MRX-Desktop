@@ -13,6 +13,8 @@ Item {
     required property string monitorName
     property var tools: null
     property var clipboardHistory: null
+    // False while the whole panel is slid off the screen edge.
+    property bool open: true
 
     readonly property int railW: 56
     property int current: 0
@@ -81,6 +83,8 @@ Item {
             width: area.width - 24
             height: area.height - 38 - 12
             mpris: root.tools ? root.tools.mpris : null
+            audio: root.tools ? root.tools.audio : null
+            shown: root.open && root.expanded
         }
 
         // WEATHER

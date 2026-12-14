@@ -2,6 +2,7 @@
 
 ## Unreleased (Nought parity pass)
 
+- Media cards: covers have four rounded corners; the control-centre card shows the cover behind it and its ruler moves with the music; the edge rail shows a blurred cover and real audio dots (needs `cava`, which runs only while a playing card is on screen). Track changes no longer carry the old time over, and two playing players no longer take turns.
 - Window manager: a tile always wins over a client's minimum size. Firefox and other toolkit windows (450 px or more) no longer spill over their neighbours when many windows are open; covered by a new test.
 - Installer: terminal UI (banner, steps, spinner). Missing packages are listed per group and installed after one question (`--yes` answers yes). `--update` (used by `mrx-update`) never asks about optional parts; app themes, default apps, Spotify/Spicetify and the ChatGPT/Chromium extras are offered once at first install and any time later with `mrx-integrations`.
 - Backups: one automatic backup (binaries plus a settings profile named `auto-update`) that each update replaces; theme backups keep one `*.mrx-backup`; manual settings backups stay until removed, and Settings asks to confirm before making or restoring one.

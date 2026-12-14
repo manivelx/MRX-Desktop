@@ -16,6 +16,9 @@ UI_STEP_NOW=0; UI_STEP_ALL=0
 ui_banner() { # title [subtitle]
   local title="$1" sub="${2:-}" w=58
   local line="" i
+  # The box grows with its text, so a long subtitle stays inside it.
+  (( ${#title} + 4 > w )) && w=$(( ${#title} + 4 ))
+  (( ${#sub} + 4 > w )) && w=$(( ${#sub} + 4 ))
   for ((i = 0; i < w; i++)); do line+="─"; done
   printf '\n%s╭%s╮%s\n' "$C_RED" "$line" "$C_OFF"
   printf '%s│%s  %s%-*s%s%s│%s\n' "$C_RED" "$C_OFF" "$C_BOLD" $((w-2)) "$title" "$C_OFF" "$C_RED" "$C_OFF"

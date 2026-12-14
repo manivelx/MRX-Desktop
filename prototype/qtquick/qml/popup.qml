@@ -136,8 +136,9 @@ Item {
         Connections {
             target: root
             function onPageChanged() {
-                if (root.page === "settings" && settingsLoader.item)
-                    settingsLoader.item.refresh()
+                const app = settingsLoader.item
+                if (root.page === "settings" && app)
+                    app.refresh()
             }
         }
         DsControl {

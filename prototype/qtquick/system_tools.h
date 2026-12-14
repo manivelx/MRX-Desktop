@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFileInfo>
+#include <QPointer>
 #include <QProcess>
 #include <QSaveFile>
 #include "window_icons.h"
@@ -333,7 +334,9 @@ public:
     QVariantMap connection() const { return connection_; }
 
     // Look for networks or Bluetooth devices; results appear in `nearby`.
-    Q_INVOKABLE void scan(const QString &kind) {
+    // `quiet`: opening a page must not start discovery while a device is connected -
+    // an inquiry makes connected audio stutter. The Rescan button still does.
+    Q_INVOKABLE void scan(const QString &kind, bool quiet = false) {
         const bool wifi = kind == QLatin1String("wifi");
         // A newer scan of the same kind makes older results stale; the two kinds
         // keep separate lists so one page never shows the other's devices.
@@ -397,8 +400,11 @@ public:
                 }
                 emit nearbyChanged();
             });
-            capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("4"),
-                    QStringLiteral("scan"), QStringLiteral("on")}, [this, finish, stale](const QString &) {
+            const bool discover = !quiet || btConnectedAddresses_.isEmpty();
+            auto *inquiry = new QProcess(this);
+            btInquiry_ = inquiry;
+            connect(inquiry, &QProcess::finished, this, [this, inquiry, finish, stale] {
+                inquiry->deleteLater();
                 if (stale()) return;
                 capture(QStringLiteral("bluetoothctl"), {QStringLiteral("devices")},
                         [this, finish, stale](const QString &out) {
@@ -427,6 +433,11 @@ public:
                     });
                 });
             });
+            if (discover)
+                inquiry->start(QStringLiteral("bluetoothctl"),
+                               {QStringLiteral("--timeout"), QStringLiteral("4"), QStringLiteral("scan"), QStringLiteral("on")});
+            else
+                inquiry->start(QStringLiteral("true"), {});
         }
     }
 
@@ -564,49 +575,33 @@ public:
             return;
         }
         setConnection(QStringLiteral("bluetooth"), name, QStringLiteral("connecting"));
-        // A powered-off or rfkill-blocked adapter answers "not ready" to everything else.
-        capture(QStringLiteral("sh"), {QStringLiteral("-c"),
-                QStringLiteral("rfkill unblock bluetooth 2>/dev/null; bluetoothctl power on; bluetoothctl agent on; bluetoothctl default-agent")},
-                [this, address, name](const QString &) {
-        QTimer::singleShot(500, this, [this, address, name] {
-        capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("15"),
-                QStringLiteral("connect"), address}, [this, address, name](const QString &out) {
-            if (out.contains(QLatin1String("Connection successful")) || out.contains(QLatin1String("AlreadyConnected"))) {
-                setConnection(QStringLiteral("bluetooth"), name, QStringLiteral("connected"));
-                QTimer::singleShot(600, this, [this] { scan(QStringLiteral("bluetooth")); });
-                return;
-            }
-            // A stale pairing key (br-connection-key-missing: the device was reset or paired
-            // with another computer): forget it so it can be paired again. The device has to
-            // be in pairing mode for that.
-            if (out.contains(QLatin1String("key-missing"))) {
-                capture(QStringLiteral("sh"), {QStringLiteral("-c"),
-                        QStringLiteral("bluetoothctl remove \"$1\"; bluetoothctl --timeout 10 scan on >/dev/null; "
-                                       "bluetoothctl --timeout 20 pair \"$1\"; bluetoothctl trust \"$1\"; "
-                                       "bluetoothctl --timeout 15 connect \"$1\""),
-                        QStringLiteral("sh"), address}, [this, name](const QString &result) {
-                    setConnection(QStringLiteral("bluetooth"), name,
-                                  result.contains(QLatin1String("Connection successful"))
-                                      ? QStringLiteral("connected") : QStringLiteral("failed"));
-                    QTimer::singleShot(600, this, [this] { scan(QStringLiteral("bluetooth")); });
-                });
-                return;
-            }
-            // Not paired yet: pair, trust, then connect.
-            capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("20"),
-                    QStringLiteral("pair"), address}, [this, address, name](const QString &) {
-                capture(QStringLiteral("bluetoothctl"), {QStringLiteral("trust"), address},
-                        [this, address, name](const QString &) {
-                    capture(QStringLiteral("bluetoothctl"), {QStringLiteral("--timeout"), QStringLiteral("15"),
-                            QStringLiteral("connect"), address}, [this, name](const QString &result) {
-                        setConnection(QStringLiteral("bluetooth"), name,
-                                      result.contains(QLatin1String("Connection successful"))
-                                          ? QStringLiteral("connected") : QStringLiteral("failed"));
-                    });
-                });
-            });
-        });
-        });
+        // A running discovery slows connecting down; ending our scan process stops it.
+        if (btInquiry_)
+            btInquiry_->kill();
+        // Plain bluetoothctl returns as soon as BlueZ answers. Its --timeout option
+        // keeps it running for the whole time even after success, so `timeout` is used
+        // only as the upper limit. The adapter is powered on only when it is off.
+        const QString script = QStringLiteral(
+            "rfkill unblock bluetooth 2>/dev/null\n"
+            "bluetoothctl show | grep -q 'Powered: yes' || { bluetoothctl power on; sleep 1; }\n"
+            "try() { out=$(timeout 15 bluetoothctl connect \"$1\" 2>&1); echo \"$out\"; "
+            "case $out in *'Connection successful'*|*AlreadyConnected*) exit 0;; esac; }\n"
+            "try \"$1\"\n"
+            "case $out in\n"
+            // A stale pairing key: the device was reset or paired elsewhere. Pair it
+            // again (it has to be in pairing mode).
+            "*key-missing*) bluetoothctl remove \"$1\"; timeout 10 bluetoothctl --timeout 8 scan on >/dev/null;;\n"
+            // Already paired: a second try is enough for a device that was still waking up.
+            "*) if bluetoothctl info \"$1\" | grep -q 'Paired: yes'; then sleep 1; try \"$1\"; exit 1; fi;;\n"
+            "esac\n"
+            "timeout 30 bluetoothctl pair \"$1\"; bluetoothctl trust \"$1\"; try \"$1\"; exit 1");
+        capture(QStringLiteral("sh"), {QStringLiteral("-c"), script, QStringLiteral("sh"), address},
+                [this, name](const QString &out) {
+            const bool ok = out.contains(QLatin1String("Connection successful")) ||
+                            out.contains(QLatin1String("AlreadyConnected"));
+            setConnection(QStringLiteral("bluetooth"), name,
+                          ok ? QStringLiteral("connected") : QStringLiteral("failed"));
+            refreshLinks();
         });
     }
 
@@ -1031,6 +1026,7 @@ private:
     QVariantMap metrics_{{QStringLiteral("ram"), -1}, {QStringLiteral("zram"), -1}, {QStringLiteral("gpu"), -1}, {QStringLiteral("disk"), -1},
                          {QStringLiteral("cpuTemp"), -1}, {QStringLiteral("gpuTemp"), -1}};
     QVariantMap quick_;
+    QPointer<QProcess> btInquiry_;
     QVariantMap machine_;
     QVariantMap weather_;
     bool weatherBusy_ = false;

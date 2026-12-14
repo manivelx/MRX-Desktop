@@ -1386,6 +1386,7 @@ int main(int argc, char **argv) {
                  name == QStringLiteral("mrxSystemInput") ||
                  name == QStringLiteral("mrxControlInput") ||
                  name == QStringLiteral("mrxLauncherInput") ||
+                 name == QStringLiteral("mrxScreenshotInput") ||
                  name == QStringLiteral("mrxDashboardInput")) && parentItem->isVisible()) {
                 const QRectF sceneRect = parentItem->mapRectToScene(parentItem->boundingRect());
                 const int left = qFloor(sceneRect.left() * scale);

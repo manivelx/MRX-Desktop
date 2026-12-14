@@ -810,7 +810,7 @@ Item {
         y: root.pageTop
         width: root.contentWidth
         height: 400
-        onVisibleChanged: if (visible && root.info.bluetooth_enabled === true) root.tools.scan("bluetooth")
+        onVisibleChanged: if (visible && root.info.bluetooth_enabled === true) root.tools.scan("bluetooth", true)
         Row {
             width: parent.width
             height: 28

@@ -248,20 +248,20 @@ Item {
         triggeredOnStart: true
         onTriggered: { root.tools.helper("mrx-phone", ["refresh"]); root.readPhone() }
     }
-    readonly property int desiredHeight: pageTop + pageHeight + 12 + 50
+    readonly property int desiredHeight: pageTop + pageHeight + 8 + 40 + 12
 
     // Header: the time (no seconds) and the date.
     DsDotText {
         id: clockDots
         x: 16
-        y: 14
+        y: 16
         pitch: 3
         text: Qt.formatTime(root.now, "HH:mm")
     }
     Column {
         anchors.right: parent.right
         anchors.rightMargin: 16
-        y: 16
+        anchors.verticalCenter: clockDots.verticalCenter
         spacing: 2
         Text { anchors.right: parent.right; text: Qt.formatDate(root.now, "dddd d MMMM"); color: DsTheme.ink; font.pixelSize: 11 }
         Mono { anchors.right: parent.right; text: "CALENDAR" }
@@ -701,6 +701,9 @@ Item {
             y: 66
             width: 300
             height: 290
+            kind: "wifi"
+            upRate: root.machine.up || 0
+            downRate: root.machine.down || 0
             centerIcon: "wifi"
             running: netPage.visible && root.info.wifi_enabled !== false
             dim: root.info.wifi_enabled === false
@@ -834,6 +837,7 @@ Item {
             y: 60
             width: 300
             height: 290
+            kind: "bluetooth"
             centerIcon: "bluetooth"
             readonly property var joinedDevice: root.tools.bluetoothDevices.length > 0 ? root.tools.bluetoothDevices[0] : null
             joined: joinedDevice !== null && root.info.bluetooth_enabled === true
@@ -919,7 +923,7 @@ Item {
     // -------------------------------------------------------------- footer
     Rectangle {
         x: 12
-        y: parent.height - 50
+        y: parent.height - 52
         width: parent.width - 24
         height: 40
         radius: 14

@@ -1,68 +1,79 @@
 import QtQuick
 
-// A picture with smooth rounded corners and no GPU mask: the image is painted by a Canvas
-// into a 3x CPU surface and the corners are cut with an antialiased "destination-in" fill, so the
-// edge is built from many samples and is shown scaled down (no stair steps, no flicker).
+// A cover picture with smooth rounded corners. The Image is plain and square; four
+// antialiased corner pieces in the colour of whatever sits behind it (`corner`) cut the corners,
+// so no mask texture is involved and the edge is drawn by the vector rasteriser.
 Item {
     id: root
     property url source: ""
     property real radius: 10
-    property color fallback: "transparent"
+    property color corner: DsTheme.surface2     // the solid colour behind the picture
+    property color fallback: DsTheme.surface3
     readonly property bool ready: img.status === Image.Ready
-    readonly property int ss: 3
 
-    Image {
-        id: img
-        visible: false
-        source: root.source
-        asynchronous: true
-        cache: true
-        fillMode: Image.PreserveAspectCrop
-        sourceSize: Qt.size(Math.max(2, Math.ceil(root.width * root.ss)), Math.max(2, Math.ceil(root.height * root.ss)))
-        onStatusChanged: if (status === Image.Ready) canvas.requestPaint()
-    }
     Rectangle {
         anchors.fill: parent
         radius: root.radius
         color: root.fallback
         visible: !root.ready
     }
-    Canvas {
-        id: canvas
+    Image {
+        id: img
         anchors.fill: parent
+        source: root.source
         visible: root.ready
+        asynchronous: true
+        cache: true
+        smooth: true
+        mipmap: true
+        fillMode: Image.PreserveAspectCrop
+        sourceSize: Qt.size(Math.max(2, Math.ceil(root.width * 2)), Math.max(2, Math.ceil(root.height * 2)))
+    }
+    Canvas {
+        id: wedges
+        // One pixel wider on every side so the corner pieces overlap the picture's edge.
+        x: -1; y: -1
+        width: root.width + 2
+        height: root.height + 2
         smooth: true
         renderTarget: Canvas.Image
-        renderStrategy: Canvas.Cooperative
-        canvasSize: Qt.size(Math.max(1, root.width * root.ss), Math.max(1, root.height * root.ss))
+        canvasSize: Qt.size(width * 4, height * 4)
+        property color tint: root.corner
+        property real r: root.radius
+        onTintChanged: requestPaint()
+        onRChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
+        Component.onCompleted: requestPaint()
         onPaint: {
             const ctx = getContext("2d")
+            const k = 4
             const W = canvasSize.width, H = canvasSize.height
+            const rr = Math.max(0, r) * k
+            const o = k            // the one-pixel overlap, in canvas units
             ctx.reset()
             ctx.clearRect(0, 0, W, H)
-            if (img.status !== Image.Ready) return
-            ctx.globalCompositeOperation = "source-over"
-            // The image was loaded at canvas size with a centred crop, so it fills the surface.
-            ctx.drawImage(img, 0, 0, W, H)
-            const r = Math.min(root.radius * root.ss, W / 2, H / 2)
-            ctx.globalCompositeOperation = "destination-in"
-            ctx.fillStyle = "#ffffff"
-            ctx.beginPath()
-            ctx.moveTo(r, 0)
-            ctx.lineTo(W - r, 0)
-            ctx.arcTo(W, 0, W, r, r)
-            ctx.lineTo(W, H - r)
-            ctx.arcTo(W, H, W - r, H, r)
-            ctx.lineTo(r, H)
-            ctx.arcTo(0, H, 0, H - r, r)
-            ctx.lineTo(0, r)
-            ctx.arcTo(0, 0, r, 0, r)
-            ctx.closePath()
-            ctx.fill()
+            if (rr <= 0) return
+            ctx.fillStyle = tint
+            const x0 = o, y0 = o, x1 = W - o, y1 = H - o
+            const PI = Math.PI
+            // Each piece: the square corner area minus the quarter circle, drawn as one path.
+            ctx.beginPath()                                  // top left
+            ctx.moveTo(0, 0); ctx.lineTo(x0 + rr, 0); ctx.lineTo(x0 + rr, y0)
+            ctx.arc(x0 + rr, y0 + rr, rr, -PI / 2, PI, true)
+            ctx.lineTo(0, y0 + rr); ctx.closePath(); ctx.fill()
+            ctx.beginPath()                                  // top right
+            ctx.moveTo(W, 0); ctx.lineTo(W, y0 + rr); ctx.lineTo(x1, y0 + rr)
+            ctx.arc(x1 - rr, y0 + rr, rr, 0, -PI / 2, true)
+            ctx.lineTo(x1 - rr, 0); ctx.closePath(); ctx.fill()
+            ctx.beginPath()                                  // bottom right
+            ctx.moveTo(W, H); ctx.lineTo(x1 - rr, H); ctx.lineTo(x1 - rr, y1)
+            ctx.arc(x1 - rr, y1 - rr, rr, PI / 2, 0, true)
+            ctx.lineTo(W, y1 - rr); ctx.closePath(); ctx.fill()
+            ctx.beginPath()                                  // bottom left
+            ctx.moveTo(0, H); ctx.lineTo(0, y1 - rr); ctx.lineTo(x0, y1 - rr)
+            ctx.arc(x0 + rr, y1 - rr, rr, PI, PI / 2, true)
+            ctx.lineTo(x0 + rr, H); ctx.closePath(); ctx.fill()
         }
     }
-    onWidthChanged: canvas.requestPaint()
-    onHeightChanged: canvas.requestPaint()
 }

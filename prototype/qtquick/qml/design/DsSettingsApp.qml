@@ -44,9 +44,10 @@ Item {
             sinkList = tools.helperText("mrx-sound", ["sinks"]).split("\n").filter(x => x !== "")
     }
     onCurrentChanged: {
+        netView = "main"
         loadHelpers()
         if (current === "input" && tools) loadShortcuts()
-        if (current === "network" && tools) { tools.helper("mrx-network", ["rescan"]); tools.helper("mrx-bluetooth", ["scan"]); refreshNet() }
+        if (current === "network" && tools) { tools.helper("mrx-network", ["rescan"]); refreshNet() }
     }
     // A key combination drawn as separate key caps, always right-aligned.
     component KeyCaps: Row {
@@ -174,7 +175,7 @@ Item {
             wifiRaw = raw
             wifiList = raw.split("\n").filter(l => l !== "").map(l => {
                 const f = l.split("|")
-                return { page: "network", kind: "wifi", section: "WI-FI NETWORKS IN RANGE", title: f[0],
+                return { page: "network", kind: "wifi", section: "WI-FI NETWORKS", title: f[0],
                          ssid: f[0], signal: Number(f[1]) || 0, security: f[2] || "open",
                          active: f[3] === "1", saved: f[4] === "1" }
             })
@@ -199,7 +200,7 @@ Item {
             btRaw = raw
             btList = raw.split("\n").filter(l => l !== "").map(l => {
                 const f = l.split("|")
-                return { page: "network", kind: "bt", section: "BLUETOOTH DEVICES", title: f[1] || f[0],
+                return { page: "network", kind: "bt", section: "BLUETOOTH", title: f[1] || f[0],
                          mac: f[0], connected: f[2] === "1", paired: f[3] === "1",
                          note: f[2] === "1" ? "Connected" : f[3] === "1" ? "Paired, not connected" : "Not paired - " + f[0] }
             })
@@ -217,7 +218,7 @@ Item {
         pwFor = ""; pwText = ""
     }
     Timer {
-        interval: 2500
+        interval: 4000
         repeat: true
         running: root.current === "network" && root.visible
         triggeredOnStart: true
@@ -230,10 +231,9 @@ Item {
         running: root.current === "network" && root.visible
         onTriggered: root.tools.helper("mrx-network", ["rescan"])
     }
-    readonly property var netFront: [
-        { page: "network", kind: "info", title: "Wi-Fi status", srcInfo: "wifistatus", section: "WI-FI NETWORKS IN RANGE" },
-        { page: "network", kind: "action", title: "Scan for networks", label: "RESCAN", act: "wifi-rescan",
-          section: "WI-FI NETWORKS IN RANGE", note: "Networks update every few seconds while this page is open." }
+    property string netView: "main"
+    readonly property var wifiHead: [
+        { page: "network", kind: "action", title: "Scan for networks", label: "RESCAN", act: "wifi-rescan", section: "WI-FI NETWORKS" }
     ]
 
     // ---- Updater ---------------------------------------------------------------------------
@@ -353,9 +353,6 @@ Item {
         { page: "sound", kind: "info", title: "Output volume", srcInfo: "volume" },
         { page: "sound", kind: "info", title: "Muted", srcInfo: "muted" },
         { page: "sound", kind: "action", title: "Volume controls", label: "OPEN", act: "popup:control" },
-        { page: "network", kind: "info", title: "Wi-Fi", srcInfo: "wifi" },
-        { page: "network", kind: "info", title: "Bluetooth", srcInfo: "bluetooth" },
-        { page: "network", kind: "action", title: "Network panel", label: "OPEN", act: "popup:control" },
         { page: "essential", kind: "toggle", title: "Hide desktop widgets", src: "dock", key: "widgetsHidden", dflt: false },
         { page: "essential", kind: "info", title: "Notes saved", srcInfo: "notes" },
         { page: "essential", kind: "info", title: "Apps built", srcInfo: "apps" }
@@ -487,20 +484,22 @@ Item {
         { page: "network", kind: "toggle", title: "Airplane mode", src: "helper", helper: "mrx-network", key: "airplane",
           getArgs: ["get", "airplane", "0"], setArgs: ["set", "airplane"], dflt: false, section: "CONNECTION" },
         { page: "network", kind: "info", title: "Connected to", srcInfo: "ssid", section: "CONNECTION" },
-        { page: "network", kind: "info", title: "IP address", srcInfo: "ni:ip", section: "CONNECTION" },
-        { page: "network", kind: "info", title: "Gateway", srcInfo: "ni:gateway", section: "CONNECTION" },
-        { page: "network", kind: "info", title: "DNS", srcInfo: "ni:dns", section: "CONNECTION" },
-        { page: "network", kind: "info", title: "Hardware address", srcInfo: "ni:mac", section: "CONNECTION" },
-        { page: "network", kind: "info", title: "Link speed", srcInfo: "ni:rate", section: "CONNECTION" },
-        { page: "network", kind: "info", title: "VPN", srcInfo: "ni:vpn", section: "CONNECTION" },
-        { page: "network", kind: "action", title: "Advanced network editor", label: "OPEN", act: "helper:mrx-network:editor", section: "CONNECTION",
-          note: "Static addresses, VPN profiles and hidden networks." },
+        { page: "network", kind: "action", title: "Advanced settings", label: "OPEN", act: "netview:advanced", section: "CONNECTION",
+          note: "Addresses, DNS servers and connection details." },
 
         { page: "network", kind: "info", title: "Your phone", srcInfo: "phone", section: "MRX CONNECT" },
-        { page: "network", kind: "action", title: "Open MRX Connect", label: "OPEN", act: "helper:mrx-phone:open", section: "MRX CONNECT",
-          note: "Share files, notifications, media and remote input with your phone." },
-        { page: "network", kind: "action", title: "Send clipboard to phone", label: "SEND", act: "helper:mrx-phone:clipboard", section: "MRX CONNECT" },
-        { page: "network", kind: "action", title: "Ring my phone", label: "RING", act: "helper:mrx-phone:ring", section: "MRX CONNECT" },
+        { page: "network", kind: "action", title: "Open MRX Connect", label: "OPEN", act: "helper:mrx-phone:open", section: "MRX CONNECT" },
+
+        { page: "network", adv: true, kind: "info", title: "IP address", srcInfo: "ni:ip", section: "DETAILS" },
+        { page: "network", adv: true, kind: "info", title: "Gateway", srcInfo: "ni:gateway", section: "DETAILS" },
+        { page: "network", adv: true, kind: "info", title: "Hardware address", srcInfo: "ni:mac", section: "DETAILS" },
+        { page: "network", adv: true, kind: "info", title: "Link speed", srcInfo: "ni:rate", section: "DETAILS" },
+        { page: "network", adv: true, kind: "info", title: "VPN", srcInfo: "ni:vpn", section: "DETAILS" },
+        { page: "network", adv: true, kind: "info", title: "DNS in use", srcInfo: "ni:dns", section: "DNS" },
+        { page: "network", adv: true, kind: "choice", title: "DNS provider", src: "helper", helper: "mrx-network", key: "dns",
+          getArgs: ["dns", "get"], setArgs: ["dns", "set"], options: ["automatic", "cloudflare", "google", "quad9"], dflt: "automatic", section: "DNS" },
+        { page: "network", adv: true, kind: "action", title: "Renew connection", label: "RENEW", act: "helper:mrx-network:renew", section: "DETAILS",
+          note: "Reconnects and asks the router for a fresh address." },
 
         { page: "hub", kind: "choice", title: "Power profile", src: "profile", options: ["power-saver", "balanced", "performance"], section: "POWER" },
         { page: "hub", kind: "info", title: "Battery", srcInfo: "battery", section: "POWER" },
@@ -539,21 +538,23 @@ Item {
         if (q === "" && current === "input")
             list = list.concat(customRows)
         if (q === "" && current === "network") {
-            const conn = list.filter(r => r.section === "CONNECTION")
-            const phone = list.filter(r => r.section === "MRX CONNECT")
-            const btHead = [{ page: "network", kind: "toggle", title: "Bluetooth", src: "helper", helper: "mrx-bluetooth", key: "bt_power",
-                              getArgs: ["get", "power", "0"], setArgs: ["set", "power"], dflt: false, section: "BLUETOOTH DEVICES" },
-                            { page: "network", kind: "action", title: "Look for devices", label: "SCAN", act: "helper:mrx-bluetooth:scan", section: "BLUETOOTH DEVICES" }]
-            list = conn.concat(netFront, wifiList, wifiList.length === 0
-                ? [{ page: "network", kind: "info", title: "No networks found yet", value: "Scanning...", section: "WI-FI NETWORKS IN RANGE" }] : [],
-                btHead, btList, btList.length === 0
-                ? [{ page: "network", kind: "info", title: "No devices yet", value: "Press SCAN to find devices", section: "BLUETOOTH DEVICES" }] : [],
-                phone)
+            if (netView === "advanced") {
+                list = [{ page: "network", kind: "action", title: "Back to network", label: "BACK", act: "netview:main", section: "ADVANCED" }]
+                    .concat(all.filter(r => r.page === "network" && r.adv))
+            } else {
+                const main = list.filter(r => !r.adv)
+                const conn = main.filter(r => r.section === "CONNECTION")
+                const phone = main.filter(r => r.section === "MRX CONNECT")
+                const btHead = [{ page: "network", kind: "toggle", title: "Bluetooth", src: "helper", helper: "mrx-bluetooth", key: "bt_power",
+                                  getArgs: ["get", "power", "0"], setArgs: ["set", "power"], dflt: false, section: "BLUETOOTH" },
+                                { page: "network", kind: "action", title: "Look for devices", label: "SCAN", act: "helper:mrx-bluetooth:scan", section: "BLUETOOTH" }]
+                list = conn.concat(wifiHead, wifiList, wifiList.length === 0
+                    ? [{ page: "network", kind: "info", title: "No networks found yet", value: "Scanning...", section: "WI-FI NETWORKS" }] : [],
+                    btHead, btList, btList.length === 0
+                    ? [{ page: "network", kind: "info", title: "No devices yet", value: "Press SCAN to find devices", section: "BLUETOOTH" }] : [],
+                    phone)
+            }
         }
-        if (false)
-            list = netFront.concat(wifiList, wifiList.length === 0
-                ? [{ page: "network", kind: "info", title: "No networks found yet", value: "Scanning...", section: "WI-FI NETWORKS IN RANGE" }] : [],
-                list)
         // Section headings between the cards, as in the original.
         const out = []
         let last = ""
@@ -752,6 +753,8 @@ Item {
         return !tools ? null : (tools.backups.find(b => b.name === "auto-update") || null)
     }
     function act(name, confirm) {
+        if (name === "netview:advanced") { netView = "advanced"; return }
+        if (name === "netview:main") { netView = "main"; return }
         if (confirm && confirming !== name) {
             confirming = name
             confirmTimer.restart()

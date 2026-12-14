@@ -53,7 +53,7 @@ install -m755 "$ROOT/scripts/hardware-check.sh" "$STAGE/scripts/hardware-check.s
 install -m755 "$ROOT/scripts/mrx-update" "$STAGE/scripts/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$STAGE/scripts/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-display" "$STAGE/scripts/mrx-display"
-for helper in mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar; do install -m755 "$ROOT/scripts/$helper" "$STAGE/scripts/$helper"; done
+for helper in mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-connect-setup; do install -m755 "$ROOT/scripts/$helper" "$STAGE/scripts/$helper"; done
 install -m755 "$ROOT/scripts/mrx-media" "$STAGE/scripts/mrx-media"
 install -m755 "$ROOT/scripts/mrx-themes" "$STAGE/scripts/mrx-themes"
 mkdir -p "$STAGE/scripts/lib"
@@ -72,6 +72,7 @@ install -m755 "$ROOT/install.sh" "$STAGE/install.sh"
 install -m755 "$ROOT/uninstall.sh" "$STAGE/uninstall.sh"
 cp -a "$ROOT/shell" "$STAGE/shell"
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/CHANGELOG.md" "$ROOT/ROADMAP.md" "$STAGE/"
+mkdir -p "$STAGE/apps" && cp -a "$ROOT/apps/mrx-connect" "$STAGE/apps/mrx-connect"
 cp -a "$ROOT/docs" "$STAGE/docs"
 
 cat > "$STAGE/INSTALL.txt" <<'EOF'

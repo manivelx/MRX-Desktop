@@ -73,9 +73,9 @@ void mrxQtMessageHandler(QtMsgType type, const QMessageLogContext &context, cons
 namespace {
 
 constexpr int kPanelHeight = 42;
-constexpr int kDockHeight = 46;
+constexpr int kDockHeight = 40;
 constexpr int kDockGap = 8;
-constexpr int kDockCell = 46;
+constexpr int kDockCell = 38;
 constexpr int kToastWidth = 360;
 constexpr int kToastHeight = 76;
 constexpr int kToastGap = 8;
@@ -563,7 +563,32 @@ public:
     }
 
 protected:
+    // While a popup holds the keyboard the window manager never sees the Super key, so a tap
+    // of Super closes the popup from here (the same tap opened it).
+    void keyReleaseEvent(QKeyEvent *event) override {
+        const bool isSuper = event->key() == Qt::Key_Super_L || event->key() == Qt::Key_Super_R ||
+                             event->key() == Qt::Key_Meta;
+        if (isSuper && !event->isAutoRepeat()) {
+            const bool tap = superClean_;
+            superClean_ = false;
+            if (tap) {
+                dismiss("super-tap");
+                event->accept();
+                return;
+            }
+        }
+        QQuickView::keyReleaseEvent(event);
+    }
+
     void keyPressEvent(QKeyEvent *event) override {
+        const bool isSuper = event->key() == Qt::Key_Super_L || event->key() == Qt::Key_Super_R ||
+                             event->key() == Qt::Key_Meta;
+        if (isSuper) {
+            if (!event->isAutoRepeat())
+                superClean_ = true;
+        } else {
+            superClean_ = false;
+        }
         if (event->key() == Qt::Key_Escape) {
             dismiss("escape");
             event->accept();
@@ -597,6 +622,7 @@ private:
     bool busy_ = false;
     std::function<void(const char *)> dismissHandler_;
     bool outsideDismissEnabled_ = false;
+    bool superClean_ = false;
 };
 
 } // namespace
@@ -1666,7 +1692,9 @@ int main(int argc, char **argv) {
                 : fullGeometry;
             const QRect geometry = revealed ? revealedGeometry : stripGeometry;
             // The launcher dock of an empty desktop floats over windows like an auto-hidden one.
-            const QRect strutGeometry = (autoHide || pinnedOnly.contains(it.key())) ? stripGeometry : fullGeometry;
+            // The dock never reserves screen space beyond its thin edge strip, so switching it on or
+            // off does not resize the windows.
+            const QRect strutGeometry = stripGeometry;
             QQuickView *view = docks.value(it.key(), nullptr);
             const bool created = !view;
             if (created) {

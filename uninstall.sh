@@ -23,8 +23,11 @@ restore_latest_backup() {
   echo "Restored pre-existing file: $destination"
 }
 
-rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-compositor" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$USER_BIN/mrx-brightness" "$USER_BIN/mrx-display" "$USER_BIN/mrx-media" "$USER_BIN/mrx-themes" "$USER_BIN/mrx-defaults" "$USER_BIN/mrx-extras" "$USER_BIN/mrx-chatgpt" "$SESSION_DIR/mrx.desktop"
+rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-compositor" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$USER_BIN/mrx-brightness" "$USER_BIN/mrx-display" "$USER_BIN/mrx-media" "$USER_BIN/mrx-themes" "$USER_BIN/mrx-defaults" "$USER_BIN/mrx-extras" "$USER_BIN/mrx-chatgpt" "$USER_BIN/mrx-connect-setup" "$SESSION_DIR/mrx.desktop"
 restore_latest_backup "$USER_BIN/mrx-shell"
+rm -f "$USER_BIN/mrx-connect" "$HOME/.local/share/applications/mrx-connect.desktop"
+rm -rf "$HOME/.local/share/licenses/mrx-connect"
+find "$HOME/.local/share/icons/hicolor" -name 'mrx-connect*' -delete 2>/dev/null || true
 restore_latest_backup "$USER_BIN/mrx-wm"
 restore_latest_backup "$USER_BIN/mrxctl"
 restore_latest_backup "$USER_BIN/mrx-compositor"

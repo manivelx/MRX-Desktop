@@ -61,6 +61,26 @@ case "${1:-list}" in
     [[ -n "$d" ]] && echo "rate|$(nmcli -t -f IN-USE,RATE device wifi list 2>/dev/null | awk -F: '$1=="*"{print $2; exit}')"
     echo "ethernet|${e:-}"
     echo "vpn|$(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | awk -F: '$2=="vpn"||$2=="wireguard"{print $1}' | paste -sd, -)" ;;
+  dns) # dns get | dns set automatic|cloudflare|google|quad9
+    con="$(nmcli -t -f NAME,TYPE,DEVICE connection show --active 2>/dev/null | awk -F: '$2~/wireless|ethernet/{print $1; exit}')"
+    case "${2:-get}" in
+      get)
+        [[ -n "$con" ]] || { echo automatic; exit 0; }
+        v="$(nmcli -g ipv4.dns connection show "$con" 2>/dev/null)"
+        case "$v" in
+          "") echo automatic ;; *1.1.1.1*) echo cloudflare ;; *8.8.8.8*) echo google ;; *9.9.9.9*) echo quad9 ;; *) echo automatic ;;
+        esac ;;
+      set)
+        [[ -n "$con" ]] || exit 0
+        case "${3:-automatic}" in
+          cloudflare) servers="1.1.1.1,1.0.0.1" ;; google) servers="8.8.8.8,8.8.4.4" ;; quad9) servers="9.9.9.9,149.112.112.112" ;; *) servers="" ;;
+        esac
+        if [[ -z "$servers" ]]; then nmcli connection modify "$con" ipv4.dns "" ipv4.ignore-auto-dns no
+        else nmcli connection modify "$con" ipv4.dns "$servers" ipv4.ignore-auto-dns yes; fi
+        (nmcli connection up "$con" >/dev/null 2>&1 &) ;;
+    esac ;;
+  renew) con="$(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | awk -F: '$2~/wireless|ethernet/{print $1; exit}')"
+    [[ -n "$con" ]] && (nmcli connection up "$con" >/dev/null 2>&1 &) ;;
   editor) have nm-connection-editor && exec nm-connection-editor; echo "nm-connection-editor is not installed" >"$STATUS" ;;
   status) cat "$STATUS" 2>/dev/null; true ;;
   *) echo "usage: mrx-network rescan|list|connect|disconnect|forget|status|wifi" >&2; exit 2 ;;

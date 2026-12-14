@@ -58,19 +58,23 @@ Item {
         x: 12; y: 12
         width: parent.width - 24
         spacing: 12
+        // The cover sits on a solid plate, so its rounded corners are cut against a flat colour.
         Rectangle {
             id: cover
-            width: 76; height: 76
-            radius: 8
+            width: 82; height: 82
+            radius: 13
             color: DsTheme.surface2
             border.width: 1
             border.color: DsTheme.outline
             DsIcon { anchors.centerIn: parent; size: 26; name: "speaker"; color: DsTheme.inkFaint; visible: !art.ready }
             DsRoundArt {
                 id: art
-                anchors.fill: parent
+                x: 4; y: 4
+                width: parent.width - 8
+                height: parent.height - 8
                 source: root.present && root.m.artUrl ? root.m.artUrl : ""
-                radius: cover.radius
+                radius: 9
+                corner: DsTheme.surface2
             }
         }
         Column {

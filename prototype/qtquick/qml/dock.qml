@@ -24,8 +24,7 @@ Item {
         // The reference dock: a small, fully rounded near-black pill, no outline, bare icons.
         radius: height / 2
         color: Qt.rgba(0.04, 0.04, 0.04, root.compositingAvailable ? 0.96 : 1.0)
-        border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.07)
+        border.width: 0
 
         ListView {
             anchors.fill: parent
@@ -41,7 +40,7 @@ Item {
             delegate: Item {
                 id: cell
                 required property var modelData
-                width: 46
+                width: 38
                 height: ListView.view.height
 
                 Accessible.role: Accessible.Button
@@ -52,8 +51,8 @@ Item {
                     id: tile
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: -1
-                    width: 26
-                    height: 26
+                    width: 22
+                    height: 22
                     opacity: cell.modelData.minimized ? 0.45 : 1
                     scale: area.containsMouse && !cell.modelData.minimized ? 1.25 : 1
                     // The shell resolves the window class through desktop entries.

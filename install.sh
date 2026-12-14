@@ -55,13 +55,20 @@ need_build=0
   [[ -x "$ROOT/target/release/mrx-wm" && -x "$ROOT/target/release/mrxctl" && -x "$ROOT/target/release/mrx-compositor" ]] || need_build=1
   [[ -x "$ROOT/build/qtquick-probe/mrx-qtquick-probe" ]] || need_build=1
 }
-if [[ "${MRX_NO_BUILD:-0}" == 1 || "$need_build" == 0 ]]; then
+need_connect=0
+[[ -z "${MRX_BIN_DIR:-}" && -d "$ROOT/apps/mrx-connect" && ! -x "$ROOT/build/mrx-connect/mrx-connect" ]] && need_connect=1
+if [[ "${MRX_NO_BUILD:-0}" == 1 || "$need_build$need_connect" == 00 ]]; then
   ui_info "Binaries are present; nothing to build."
 else
+ if [[ "$need_build" == 1 ]]; then
   ui_ask "MRX is not built yet. Build it now (a few minutes)?" y || { ui_err "MRX needs to be built; run ./build.sh and then ./install.sh."; exit 1; }
   ui_run "Building the window manager, compositor and mrxctl" bash -c "cd '$ROOT' && cargo build --release --workspace" || exit 1
   ui_run "Configuring the shell" bash -c "cd '$ROOT' && cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release" || exit 1
   ui_run "Building the shell" bash -c "cd '$ROOT' && cmake --build build/qtquick-probe" || exit 1
+ fi
+ if [[ "$need_connect" == 1 ]]; then
+  ui_run "Building MRX Connect" "$ROOT/scripts/mrx-connect-setup" build || ui_warn "MRX Connect could not be built; the phone features fall back to KDE Connect."
+ fi
 fi
 
 ui_step "Installing MRX files"
@@ -133,7 +140,11 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$USER_BIN/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-display" "$USER_BIN/mrx-display"
-for helper in mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
+for helper in mrx-connect-setup mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
+# MRX Connect (built above) goes into ~/.local with its launcher entry and icons.
+if [[ "${MRX_NO_BUILD:-0}" != 1 && -z "${MRX_BIN_DIR:-}" && -x "$ROOT/build/mrx-connect/mrx-connect" ]]; then
+  "$ROOT/scripts/mrx-connect-setup" install >/dev/null 2>&1 && ui_ok "MRX Connect installed" || ui_warn "MRX Connect could not be installed (non-fatal)."
+fi
 install -m755 "$ROOT/scripts/mrx-media" "$USER_BIN/mrx-media"
 install -m755 "$ROOT/scripts/mrx-themes" "$USER_BIN/mrx-themes"
 install -m755 "$ROOT/scripts/mrx-defaults" "$USER_BIN/mrx-defaults"

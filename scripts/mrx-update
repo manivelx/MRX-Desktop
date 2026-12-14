@@ -98,6 +98,11 @@ cmd_apply() {
     write_state unknown 0
     exit 1
   fi
+  # MRX Connect is optional: a failed build keeps the previous copy and never blocks the update.
+  if [[ -f "$REPO/apps/mrx-connect/CMakeLists.txt" ]]; then
+    phase 75 "Building MRX Connect"
+    ( cd "$REPO" && ./scripts/mrx-connect-setup all >/dev/null 2>&1 ) || echo "mrx-connect: build skipped (see ./scripts/mrx-connect-setup all)"
+  fi
   phase 85 "Installing and applying themes"
   ( cd "$REPO" && MRX_UPDATE=1 MRX_SKIP_DEPS=1 ./install.sh --update )
   write_state current 0

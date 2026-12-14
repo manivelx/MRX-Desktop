@@ -19,3 +19,10 @@ Before adding fonts, icons, wallpapers, screenshots, translations or other media
 The kitty, starship, fastfetch and fish settings are adapted from the Nought
 project (https://github.com/0xbbuddha/nought), MIT License, Copyright (c) 2026
 the Nothing rice contributors. Its kitty search kitten (GPL-3.0) is not included.
+
+## MRX Connect (apps/mrx-connect)
+
+MRX Connect is original MRX code (MIT, see `apps/mrx-connect/LICENSE`). It bundles
+noVNC in `apps/mrx-connect/third_party/novnc` under that project's own licences
+(see `LICENSE.txt` there); it is installed to `share/licenses/mrx-connect/LICENSE-noVNC.txt`.
+It talks to KDE Connect (`kdeconnectd`) over D-Bus and does not include its code.

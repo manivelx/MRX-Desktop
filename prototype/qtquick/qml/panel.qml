@@ -355,7 +355,7 @@ Item {
             radius: width / 2
             color: shotArea.containsMouse ? Qt.rgba(1, 0.2, 0.2, 0.18) : "transparent"
             border.width: 1.5
-            border.color: DsTheme.accent
+            border.color: shotArea.containsMouse || shotArea.pressed ? DsTheme.accent : DsTheme.ink
             Behavior on border.color { ColorAnimation { duration: DsTheme.motionFast } }
             scale: shotArea.pressed ? 1.2 : 1
             Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }

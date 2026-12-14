@@ -1338,16 +1338,36 @@ fn read_wm_class(conn: &RustConnection, window: Window) -> String {
 
 /// True when either the instance or the class half of WM_CLASS is a floating class, so
 /// toolkits that only set one of the two (kitty --name/--class) still float.
+static PENDING_FLOAT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+/// A floating app was just started by a toggle key (Super+B): for a few seconds the terminal that
+/// maps next floats too, even when the terminal did not honour --class (single-instance kitty).
+fn expect_floating_window() {
+    *PENDING_FLOAT.lock().unwrap() = Some(Instant::now());
+}
+
+fn float_expected_for(class_parts: &[String]) -> bool {
+    let pending = *PENDING_FLOAT.lock().unwrap();
+    pending.is_some_and(|at| at.elapsed() < Duration::from_secs(4))
+        && class_parts
+            .iter()
+            .any(|part| part.eq_ignore_ascii_case("kitty"))
+}
+
 fn wm_class_floats(conn: &RustConnection, window: Window) -> bool {
     let Ok(cookie) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
     else {
         return false;
     };
     match cookie.reply() {
-        Ok(reply) => reply
-            .value
-            .split(|byte| *byte == 0)
-            .any(|part| is_floating_class(&String::from_utf8_lossy(part))),
+        Ok(reply) => {
+            let parts: Vec<String> = reply
+                .value
+                .split(|byte| *byte == 0)
+                .map(|part| String::from_utf8_lossy(part).into_owned())
+                .collect();
+            parts.iter().any(|part| is_floating_class(part)) || float_expected_for(&parts)
+        }
         Err(_) => false,
     }
 }
@@ -3889,7 +3909,12 @@ fn main() -> Result<()> {
                                             warn!(error=%e,"polite close failed")
                                         }
                                     }
-                                    None => shortcuts::run_args(program, args),
+                                    None => {
+                                        if is_floating_class(class) {
+                                            expect_floating_window();
+                                        }
+                                        shortcuts::run_args(program, args)
+                                    }
                                 }
                             }
                             KeyAction::Screenshot { region } => {
@@ -3988,6 +4013,7 @@ fn main() -> Result<()> {
                     let _ = conn.ungrab_keyboard(CURRENT_TIME);
                     let _ = conn.flush();
                     request_shell(&state, "launcher");
+                    wait::wake();
                 }
             }
             Some(Event::ButtonPress(e)) => {

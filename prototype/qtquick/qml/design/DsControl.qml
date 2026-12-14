@@ -237,7 +237,7 @@ Item {
     // The paired phone (through KDE Connect, the same daemon MRX Connect uses).
     property var phone: ({})
     readonly property bool hasPhone: phone.name !== undefined && phone.name !== ""
-    readonly property int pageHeight: 384 + (hasPhone ? 52 : 0)
+    readonly property int pageHeight: 384
     function readPhone() {
         try { phone = JSON.parse(tools.helperText("mrx-phone", ["state"]) || "{}") } catch (e) { phone = ({}) }
     }
@@ -440,7 +440,7 @@ Item {
             id: mediaRow
             width: parent.width
             // The player takes what the tiles and the compact usage card leave.
-            wantedHeight: root.hasPhone ? 84 : Math.max(76, Math.min(160, root.pageHeight - tileGrid.height - 16 - liveCard.height))
+            wantedHeight: Math.max(80, root.pageHeight - tileGrid.height - 16 - liveCard.height - 56)
             mpris: root.tools ? root.tools.mpris : null
         }
 
@@ -511,85 +511,43 @@ Item {
             }
         }
 
-        // MRX Connect: the paired phone as a card of its own - name, battery bar, and the quick
-        // actions. The media player above shrinks to make room for it.
+        // MRX Connect, as in the original: one row under the usage readings with the phone's name,
+        // battery and the quick actions. Always the same size; without a phone it says so.
         Rectangle {
             id: phoneRow
-            visible: root.hasPhone
             width: parent.width
-            height: visible ? 92 : 0
-            radius: 16
+            height: 48
+            radius: 14
             color: DsTheme.surface2
             border.width: 1
             border.color: DsTheme.outline
-            Rectangle {
-                x: 12; y: 12
-                width: 34; height: 34; radius: 17
-                color: DsTheme.surface3
-                DsIcon { anchors.centerIn: parent; size: 16; name: "phone"; color: DsTheme.ink }
-            }
-            Column {
-                x: 56; y: 11
-                width: parent.width - 56 - 96
-                spacing: 3
-                Text {
-                    width: parent.width
-                    text: root.phone.name || ""
-                    color: DsTheme.ink
-                    font.pixelSize: DsTheme.textBody
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-                Text {
-                    text: "MRX CONNECT"
-                    color: DsTheme.inkFaint
-                    font.family: DsTheme.monoFamily
-                    font.pixelSize: 9
-                    font.letterSpacing: 2
-                }
+            DsIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; size: 15; name: "phone"; color: root.hasPhone ? DsTheme.ink : DsTheme.inkFaint }
+            Text {
+                x: 38
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - 38 - (root.hasPhone ? 160 : 84)
+                text: root.hasPhone
+                      ? root.phone.name + (root.phone.battery >= 0 ? "  \u00b7  " + root.phone.battery + " %" + (root.phone.charging === true ? "  \u26a1" : "") : "")
+                      : "No device connected"
+                color: root.hasPhone ? DsTheme.ink : DsTheme.inkDim
+                font.pixelSize: DsTheme.textSmall
+                elide: Text.ElideRight
             }
             MouseArea {
                 x: 0; y: 0
-                width: parent.width - 96
-                height: 52
+                width: parent.width - (root.hasPhone ? 160 : 84)
+                height: parent.height
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.tools.helper("mrx-phone", ["open"])
             }
             Row {
                 anchors.right: parent.right
-                anchors.rightMargin: 14
-                y: 18
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
-                Text {
-                    text: root.phone.battery >= 0 ? root.phone.battery + " %" : ""
-                    color: DsTheme.ink
-                    font.family: DsTheme.monoFamily
-                    font.pixelSize: DsTheme.textBody
-                }
-                Text {
-                    visible: root.phone.charging === true
-                    text: "⚡"
-                    color: DsTheme.accent
-                    font.pixelSize: DsTheme.textBody
-                }
-            }
-            Rectangle {      // battery bar
-                x: 14; y: 54
-                width: parent.width - 28; height: 3; radius: 2
-                color: DsTheme.surface3
-                Rectangle {
-                    width: parent.width * Math.max(0, Math.min(100, root.phone.battery)) / 100
-                    height: parent.height; radius: 2
-                    color: root.phone.battery <= 15 && root.phone.charging !== true ? DsTheme.accent : DsTheme.ink
-                }
-            }
-            Row {
-                x: 12
-                y: 62
-                spacing: 6
-                DsChip { width: 86; height: 24; label: "Clipboard"; onClicked: root.tools.helper("mrx-phone", ["clipboard"]) }
-                DsChip { width: 56; height: 24; label: "Ring"; onClicked: root.tools.helper("mrx-phone", ["ring"]) }
-                DsChip { width: 64; height: 24; label: "Open"; selected: true; onClicked: root.tools.helper("mrx-phone", ["open"]) }
+                DsChip { visible: root.hasPhone; width: 76; height: 30; label: "Clipboard"; onClicked: root.tools.helper("mrx-phone", ["clipboard"]) }
+                DsChip { visible: root.hasPhone; width: 56; height: 30; label: "Ring"; onClicked: root.tools.helper("mrx-phone", ["ring"]) }
+                DsChip { visible: !root.hasPhone; width: 70; height: 30; label: "Open"; selected: true; onClicked: root.tools.helper("mrx-phone", ["open"]) }
             }
         }
     }

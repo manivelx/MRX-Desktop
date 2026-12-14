@@ -9,22 +9,30 @@ have() { command -v "$1" >/dev/null 2>&1; }
 have bluetoothctl || exit 0
 case "${1:-list}" in
   list)
-    {
-      bluetoothctl devices 2>/dev/null
-    } | while read -r _ mac name; do
+    # Three cheap calls instead of one "info" per device.
+    all="$(bluetoothctl devices 2>/dev/null)"
+    paired="$(bluetoothctl devices Paired 2>/dev/null)"
+    conn="$(bluetoothctl devices Connected 2>/dev/null)"
+    if grep -qi 'invalid\|unknown' <<<"$paired"; then paired=""; conn=""; slow=1; fi
+    while read -r _ mac name; do
       [[ -n "$mac" ]] || continue
-      info="$(bluetoothctl info "$mac" 2>/dev/null)"
       c=0; p=0
-      grep -q 'Connected: yes' <<<"$info" && c=1
-      grep -q 'Paired: yes' <<<"$info" && p=1
+      if [[ -n "${slow:-}" ]]; then
+        info="$(bluetoothctl info "$mac" 2>/dev/null)"
+        grep -q 'Connected: yes' <<<"$info" && c=1
+        grep -q 'Paired: yes' <<<"$info" && p=1
+      else
+        grep -q "$mac" <<<"$conn" && c=1
+        grep -q "$mac" <<<"$paired" && p=1
+      fi
       echo "$mac|$name|$c|$p"
-    done | sort -t'|' -k3,3nr -k4,4nr ;;
+    done <<<"$all" | sort -t'|' -k3,3nr -k4,4nr ;;
   scan) (timeout 8 bluetoothctl --timeout 8 scan on >/dev/null 2>&1 &) ;;
   get) [[ "$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2}')" == yes ]] && echo 1 || echo "${3:-0}" ;;
   set) [[ "${3:-1}" == 1 ]] && bluetoothctl power on >/dev/null 2>&1 || bluetoothctl power off >/dev/null 2>&1 ;;
-  connect) timeout 15 bluetoothctl connect "${2:-}" >/dev/null 2>&1 ;;
+  connect) bluetoothctl scan off >/dev/null 2>&1; timeout 15 bluetoothctl connect "${2:-}" >/dev/null 2>&1 ;;
   disconnect) bluetoothctl disconnect "${2:-}" >/dev/null 2>&1 ;;
-  pair) timeout 25 bash -c "bluetoothctl pair '${2:-}' && bluetoothctl trust '${2:-}' && bluetoothctl connect '${2:-}'" >/dev/null 2>&1 ;;
+  pair) timeout 25 bash -c "bluetoothctl scan off; bluetoothctl pair '${2:-}' && bluetoothctl trust '${2:-}' && bluetoothctl connect '${2:-}'" >/dev/null 2>&1 ;;
   forget) bluetoothctl remove "${2:-}" >/dev/null 2>&1 ;;
   *) echo "usage: mrx-bluetooth list|scan|get power|set power|connect|disconnect|pair|forget" >&2; exit 2 ;;
 esac

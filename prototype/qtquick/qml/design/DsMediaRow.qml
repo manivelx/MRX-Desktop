@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import MRX.Probe 1.0
 
 // Control-centre player, after the original's PlayerRow: one compact card with
@@ -13,7 +12,7 @@ Item {
     readonly property bool present: m.title !== undefined
     // The cover also fills the card behind a dark scrim. It is masked with a rounded shape
     // (a clipped Rectangle would keep square corners).
-    readonly property bool hasArt: present && bgArt.status === Image.Ready
+    readonly property bool hasArt: present && art.ready
     readonly property bool seekable: present && m.length > 0
     // The control centre decides the height (the page has no spare room), so the
     // card is the same size whether or not something plays.
@@ -21,72 +20,25 @@ Item {
     height: wantedHeight
     readonly property int coverSize: Math.min(height - 24, 76)
 
+    // A flat, solid card: native antialiased rounded edges, a hairline outline, and a faint red
+    // wash on the right while something plays. The cover is drawn on top without any masking.
     Rectangle {
         anchors.fill: parent
         radius: 14
-        color: DsTheme.surface3
-        clip: true
+        color: DsTheme.surface2
+        border.width: 1
+        border.color: DsTheme.outline
 
         Rectangle {
             anchors.fill: parent
-            radius: parent.radius
-            visible: !root.hasArt
+            anchors.margins: 1
+            radius: 13
+            visible: root.present
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: DsTheme.surface3 }
-                GradientStop { position: 0.55; color: DsTheme.surface2 }
-                GradientStop { position: 1.0; color: Qt.rgba(DsTheme.accent.r, DsTheme.accent.g, DsTheme.accent.b, 0.32) }
+                GradientStop { position: 0.45; color: "transparent" }
+                GradientStop { position: 1.0; color: Qt.rgba(DsTheme.accent.r, DsTheme.accent.g, DsTheme.accent.b, root.m.playing ? 0.16 : 0.06) }
             }
-        }
-
-        // The cover fills the card, softened and dimmed toward every side. It is inset by the
-        // corner radius and fades into the card colour, so nothing ever has to be clipped
-        // along the rounded edge (that clip is what showed as broken pixels).
-        Image {
-            id: bgArt
-            x: 14; y: 14
-            width: parent.width - 28
-            height: parent.height - 28
-            visible: false
-            source: root.present && root.m.artUrl ? root.m.artUrl : ""
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            sourceSize: Qt.size(320, 320)
-        }
-        MultiEffect {
-            x: bgArt.x; y: bgArt.y
-            width: bgArt.width; height: bgArt.height
-            source: bgArt
-            visible: root.hasArt
-            opacity: root.hasArt ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-            autoPaddingEnabled: false
-            blurEnabled: true
-            blurMax: 24
-            blur: 0.55
-            brightness: -0.1
-        }
-        Repeater {
-            model: root.hasArt ? 4 : 0
-            delegate: Rectangle {
-                required property int index
-                readonly property bool horiz: index < 2
-                x: index === 3 ? parent.width - 26 : 0
-                y: index === 1 ? parent.height - 26 : 0
-                width: horiz ? parent.width : 26
-                height: horiz ? 26 : parent.height
-                gradient: Gradient {
-                    orientation: horiz ? Gradient.Vertical : Gradient.Horizontal
-                    GradientStop { position: 0.0; color: (index === 1 || index === 3) ? "transparent" : DsTheme.surface3 }
-                    GradientStop { position: 1.0; color: (index === 1 || index === 3) ? DsTheme.surface3 : "transparent" }
-                }
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            radius: 14
-            visible: root.hasArt
-            color: Qt.rgba(0, 0, 0, 0.5)
         }
 
         // Nothing playing: one quiet line.
@@ -116,14 +68,17 @@ Item {
                 id: cover
                 anchors.verticalCenter: parent.verticalCenter
                 width: root.coverSize; height: root.coverSize
-                radius: 10
-                color: Qt.rgba(0, 0, 0, 0.35)
+                radius: 11
+                color: DsTheme.surface3
                 DsIcon { anchors.centerIn: parent; size: 22; name: "speaker"; color: DsTheme.inkFaint; visible: !art.ready }
                 DsRoundArt {
                     id: art
-                    anchors.fill: parent
+                    x: 3; y: 3
+                    width: parent.width - 6
+                    height: parent.height - 6
                     source: root.present && root.m.artUrl ? root.m.artUrl : ""
-                    radius: cover.radius
+                    radius: 8
+                    corner: DsTheme.surface3
                 }
             }
             Column {
@@ -135,7 +90,7 @@ Item {
                     width: parent.width
                     text: root.m.title || root.m.player || "Player"
                     textFormat: Text.PlainText
-                    color: root.hasArt ? "#f2f2f2" : DsTheme.ink
+                    color: DsTheme.ink
                     font.pixelSize: DsTheme.textBody
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
@@ -144,7 +99,7 @@ Item {
                     width: parent.width
                     text: root.m.artist ? root.m.player + " · " + root.m.artist : (root.m.player || "")
                     textFormat: Text.PlainText
-                    color: root.hasArt ? "#c8c8c8" : DsTheme.inkDim
+                    color: DsTheme.inkDim
                     font.pixelSize: DsTheme.textSmall
                     elide: Text.ElideRight
                 }
@@ -153,9 +108,9 @@ Item {
                     visible: root.seekable
                     mpris: root.mpris
                     tickHeight: 5
-                    inkOn: root.hasArt ? "#f2f2f2" : DsTheme.ink
-                    inkOff: root.hasArt ? Qt.rgba(1, 1, 1, 0.28) : DsTheme.inkFaint
-                    inkText: root.hasArt ? "#c8c8c8" : DsTheme.inkDim
+                    inkOn: DsTheme.ink
+                    inkOff: DsTheme.inkFaint
+                    inkText: DsTheme.inkDim
                 }
             }
             Row {
@@ -167,8 +122,8 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 28; height: 28; radius: 14
                     opacity: root.m.canPrevious === false ? 0.35 : 1
-                    color: prevArea.containsMouse ? DsTheme.surface3 : Qt.rgba(0, 0, 0, 0.35)
-                    DsIcon { anchors.centerIn: parent; size: 12; name: "prev"; color: "#f2f2f2" }
+                    color: prevArea.containsMouse ? DsTheme.surface3 : DsTheme.surface
+                    DsIcon { anchors.centerIn: parent; size: 12; name: "prev"; color: DsTheme.ink }
                     MouseArea { id: prevArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         enabled: root.m.canPrevious !== false; onClicked: root.mpris.previous() }
                 }
@@ -176,7 +131,7 @@ Item {
                     id: play
                     anchors.verticalCenter: parent.verticalCenter
                     width: 38; height: 38; radius: 19
-                    color: root.m.playing ? DsTheme.accent : (playArea.containsMouse ? DsTheme.surface3 : Qt.rgba(0, 0, 0, 0.35))
+                    color: root.m.playing ? DsTheme.accent : (playArea.containsMouse ? DsTheme.surface3 : DsTheme.surface)
                     scale: playArea.pressed ? 0.92 : 1
                     Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
                     Behavior on scale { NumberAnimation { duration: DsTheme.motionFast; easing.type: Easing.OutCubic } }
@@ -198,8 +153,8 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 28; height: 28; radius: 14
                     opacity: root.m.canNext === false ? 0.35 : 1
-                    color: nextArea.containsMouse ? DsTheme.surface3 : Qt.rgba(0, 0, 0, 0.35)
-                    DsIcon { anchors.centerIn: parent; size: 12; name: "next"; color: "#f2f2f2" }
+                    color: nextArea.containsMouse ? DsTheme.surface3 : DsTheme.surface
+                    DsIcon { anchors.centerIn: parent; size: 12; name: "next"; color: DsTheme.ink }
                     MouseArea { id: nextArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         enabled: root.m.canNext !== false; onClicked: root.mpris.next() }
                 }

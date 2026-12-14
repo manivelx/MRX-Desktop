@@ -41,6 +41,8 @@ pub struct Effects {
     pub shadows: bool,
     /// Blur what is behind translucent windows.
     pub blur: bool,
+    /// Open, close and glide animations.
+    pub animations: bool,
 }
 
 /// How far a shadow reaches, and how far it drops.
@@ -539,6 +541,7 @@ impl Renderer {
                 shadows: effects.shadows && a8_format != NONE,
                 radius: if a8_format == NONE { 0 } else { effects.radius },
                 blur: effects.blur,
+                animations: effects.animations,
             },
             paint_region: Area::default(),
             blur_cache: RefCell::new(HashMap::new()),
@@ -568,6 +571,7 @@ impl Renderer {
                 effects.radius
             },
             blur: effects.blur,
+            animations: effects.animations,
         };
         let mut all: Vec<(u32, u32)> = self.corners.drain().map(|(_, v)| v).collect();
         all.extend(self.shadows.drain().map(|(_, v)| v));
@@ -614,14 +618,15 @@ impl Renderer {
             return false;
         }
         let wide = tracked.width * 10 >= screen.width * 9;
-        let tall = tracked.height * 10 >= screen.height * 9;
-        !(wide && (tall || tracked.height < 140))
+        let full = tracked.width >= screen.width && tracked.height >= screen.height;
+        // A single tile is nearly as large as the screen and still animates.
+        !(full || (wide && tracked.height < 140))
     }
 
     fn animates_area(area: Area, screen: Area) -> bool {
         area.width >= 120
             && area.height >= 80
-            && !(area.width * 10 >= screen.width * 9 && area.height * 10 >= screen.height * 9)
+            && !(area.width >= screen.width && area.height >= screen.height)
     }
 
     /// Where a window is drawn right now. A new window grows from 95.5% around its centre while
@@ -899,7 +904,7 @@ impl Renderer {
         self.damaged = self.damaged.union(Self::zone(tracked.area()));
         let (popup, area, opacity) = (tracked.popup, tracked.area(), tracked.opacity);
         if let Some(surface) = tracked.surface.take() {
-            if popup && was_mapped && self.running.is_none() {
+            if popup && was_mapped && self.effects.animations && self.running.is_none() {
                 // A closing panel lifts away and fades instead of vanishing.
                 self.ghosts.push(Ghost {
                     surface,
@@ -995,7 +1000,7 @@ impl Renderer {
                 if let Some(tracked) = self.windows.get_mut(&e.window) {
                     let first = !tracked.seen_map;
                     tracked.seen_map = true;
-                    if !sliding && Self::animates(tracked, screen) {
+                    if !sliding && self.effects.animations && Self::animates(tracked, screen) {
                         if first && !tracked.shell && !tracked.popup && !tracked.override_redirect {
                             tracked.unpainted = Some(Instant::now());
                         } else {
@@ -1046,6 +1051,7 @@ impl Renderer {
                             // Tiles glide to their new rectangle (a new window opening
                             // makes the others shrink) instead of jumping.
                             if !dragged
+                                && self.effects.animations
                                 && self.running.is_none()
                                 && tracked.appeared.is_none()
                                 && Self::animates(tracked, self.screen)
@@ -2157,7 +2163,10 @@ impl Renderer {
         for _ in 0..2 {
             for window in &self.order {
                 if let Some(t) = self.windows.get(window) {
-                    let covered = t.area().union(Self::bounds(Self::pose(t)));
+                    let mut covered = t.area().union(Self::bounds(Self::pose(t)));
+                    if self.effects.shadows && self.managed(t) {
+                        covered = covered.union(Self::zone(t.area()));
+                    }
                     let cached = t.surface.as_ref().is_some_and(|s| {
                         self.blur_cache
                             .borrow()

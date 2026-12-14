@@ -1287,12 +1287,30 @@ fn maximized_rect(
 /// to find the application's icon; the instance is the fallback.
 /// Windows of these classes always float, centred at a comfortable size: the Super+B system
 /// monitor behaves like a utility window instead of taking a tile.
-const FLOATING_CLASSES: &[&str] = &["mrx-btop"];
+const FLOATING_CLASSES: &[&str] = &["mrx-btop", "mrx-connect"];
 
 fn is_floating_class(class: &str) -> bool {
     FLOATING_CLASSES
         .iter()
         .any(|c| c.eq_ignore_ascii_case(class))
+}
+
+/// Windows that float for a reason their X properties do not show (their class, a shell
+/// window, or the user's float toggle). Later property changes must not tile them again.
+static FORCED_FLOAT: std::sync::Mutex<std::collections::BTreeSet<u32>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+fn force_float(window: u32, on: bool) {
+    let mut set = FORCED_FLOAT.lock().unwrap();
+    if on {
+        set.insert(window);
+    } else {
+        set.remove(&window);
+    }
+}
+
+fn float_forced(window: u32) -> bool {
+    FORCED_FLOAT.lock().unwrap().contains(&window)
 }
 
 /// 58% x 64% of the work area, centred: a compact floating window.
@@ -2243,10 +2261,9 @@ fn main() -> Result<()> {
             let size_hints = read_size_hints(&conn, window);
             let dock = is_dock_window(&conn, window, net_wm_window_type, net_wm_window_type_dock);
             let transient_for = read_transient_for(&conn, window).unwrap_or(0);
-            let floating = dock
-                || transient_for != 0
-                || has_fixed_size(size_hints.as_ref())
-                || wm_class_floats(&conn, window);
+            let class_floats = wm_class_floats(&conn, window);
+            let floating =
+                dock || transient_for != 0 || has_fixed_size(size_hints.as_ref()) || class_floats;
             let title = String::from_utf8_lossy(&title).into_owned();
             let existing_states = read_atom_list(&conn, window, net_wm_state);
             let existing_wm_state = read_cardinal(&conn, window, wm_state, wm_state).unwrap_or(1);
@@ -2297,6 +2314,7 @@ fn main() -> Result<()> {
             let shell_window = read_wm_class(&conn, window).contains("mrx-qtquick-probe");
             let above = existing_states.contains(&net_wm_state_above) || shell_window;
             let floating = floating || shell_window;
+            force_float(window, class_floats || shell_window);
             let below = existing_states.contains(&net_wm_state_below) && !above;
             let modal = existing_states.contains(&net_wm_state_modal);
             s.clients.insert(
@@ -2904,7 +2922,9 @@ fn main() -> Result<()> {
                     } else {
                         push_settings_history(&mut s, previous);
                         sync_effects(&s);
-                        for window in s.clients.values() {
+                        for window in s.clients.values().filter(|w| {
+                            !w.dock && !w.fullscreen && !w.class.contains("mrx-qtquick-probe")
+                        }) {
                             let _ = conn.configure_window(
                                 window.id,
                                 &ConfigureWindowAux::new()
@@ -2975,6 +2995,7 @@ fn main() -> Result<()> {
                             let previous = s.settings.clone();
                             push_settings_history(&mut s, previous);
                             s.settings = imported;
+                            sync_effects(&s);
                             arrange(&conn, root, &s);
                         }
                         Err(error) => {
@@ -2996,6 +3017,7 @@ fn main() -> Result<()> {
                 Action::Reload => match Settings::load() {
                     Ok(settings) => {
                         s.settings = settings;
+                        sync_effects(&s);
                         arrange(&conn, root, &s);
                     }
                     Err(error) => {
@@ -3132,6 +3154,7 @@ fn main() -> Result<()> {
                             if let Some(w) = s.clients.get_mut(&id) {
                                 w.floating = !was_floating;
                             }
+                            force_float(id, !was_floating);
                             if !was_floating {
                                 // Floating windows start centred at about two thirds of the work area.
                                 let area = s
@@ -3311,7 +3334,13 @@ fn main() -> Result<()> {
                             .get(&e.window)
                             .is_some_and(|w| w.transient_for != 0);
                         if let Some(window) = s.clients.get_mut(&e.window) {
-                            window.floating = window.dock || parent || fixed;
+                            window.floating = window.dock
+                                || parent
+                                || fixed
+                                || float_forced(window.id)
+                                || window.fullscreen
+                                || window.maximized_horz
+                                || window.maximized_vert;
                         }
                     }
                     if modal == Some(true) {
@@ -3368,7 +3397,13 @@ fn main() -> Result<()> {
                             .is_some_and(|window| window.focused);
                         if let Some(window) = s.clients.get_mut(&e.window) {
                             window.dock = dock;
-                            window.floating = dock || transient || fixed;
+                            window.floating = dock
+                                || transient
+                                || fixed
+                                || float_forced(window.id)
+                                || window.fullscreen
+                                || window.maximized_horz
+                                || window.maximized_vert;
                             if dock {
                                 window.focused = false;
                             }
@@ -3485,11 +3520,13 @@ fn main() -> Result<()> {
                 let initial_states = read_atom_list(&conn, e.window, net_wm_state);
                 let modal = initial_states.contains(&net_wm_state_modal);
                 let shell_window = read_wm_class(&conn, e.window).contains("mrx-qtquick-probe");
+                let class_floats = wm_class_floats(&conn, e.window);
+                force_float(e.window, class_floats || shell_window);
                 let floating = dock
                     || shell_window
                     || transient_for != 0
                     || has_fixed_size(size_hints.as_ref())
-                    || wm_class_floats(&conn, e.window);
+                    || class_floats;
                 let title = conn
                     .get_property(
                         false,
@@ -3770,13 +3807,19 @@ fn main() -> Result<()> {
                     .ok()
                     .and_then(|c| c.reply().ok())
                     .is_some_and(|a| a.map_state == xproto::MapState::VIEWABLE);
+                // An application hiding its own window also sends a synthetic UnmapNotify
+                // (ICCCM 4.1.4). That is a withdrawal on any workspace, so a window closed to
+                // the tray does not come back when its workspace is shown again.
+                let withdrawn = e.response_type & 0x80 != 0;
                 let removed = !still_mapped
                     && s.clients.get(&e.window).is_some_and(|w| {
-                        !w.minimized
-                            && (w.dock || w.workspace == active_workspace_for(&s, &w.monitor))
+                        withdrawn
+                            || (!w.minimized
+                                && (w.dock || w.workspace == active_workspace_for(&s, &w.monitor)))
                     });
                 if removed {
                     s.clients.remove(&e.window);
+                    force_float(e.window, false);
                     s.slots.remove(&e.window);
                     s.size_hints.remove(&e.window);
                     s.restore_geometry.remove(&e.window);
@@ -5111,6 +5154,7 @@ fn start_compositor(settings: &Settings) -> Option<compositor::Handle> {
         return None;
     }
     let effects = compositor::Effects {
+        animations: settings.animation.enabled,
         radius: settings.compositor.corner_radius.min(32) as i32,
         shadows: settings.compositor.shadows,
         blur: settings.compositor.blur,
@@ -5322,6 +5366,7 @@ fn restack_managed_clients(conn: &RustConnection, state: &State) {
 fn sync_effects(s: &State) {
     if let Some(handle) = &s.compositor {
         handle.set_effects(compositor::Effects {
+            animations: s.settings.animation.enabled,
             radius: s.settings.compositor.corner_radius.min(32) as i32,
             shadows: s.settings.compositor.shadows,
             blur: s.settings.compositor.blur,

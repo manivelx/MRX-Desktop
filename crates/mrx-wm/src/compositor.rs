@@ -1255,10 +1255,6 @@ impl Renderer {
         )
     }
 
-    fn dialog_sized(area: Area) -> bool {
-        area.width < 640 && area.height < 420
-    }
-
     /// An ordinary application window: the shell's own panels draw their own corners.
     fn managed(&self, t: &Tracked) -> bool {
         !t.override_redirect
@@ -1332,9 +1328,9 @@ impl Renderer {
         }
         let pose = Self::pose(tracked);
         let managed = self.managed(tracked);
-        // Dialog-sized windows keep square corners: the toolkit draws a 1 px frame that a
-        // rounded clip would cut, leaving visibly broken corners.
-        let rounds = managed && !Self::dialog_sized(tracked.area());
+        // Dialogs are rounded like every other window; the MRX themes give them no frame of
+        // their own that the clip could cut.
+        let rounds = managed;
         let at_rest = pose.fade >= 1.0
             && pose.x.fract() == 0.0
             && pose.y.fract() == 0.0

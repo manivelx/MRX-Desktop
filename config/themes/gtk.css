@@ -86,3 +86,4 @@ label:selected, iconview:selected label { color: #ffffff; }
 /* <<< MRX */
 
 window, window.background, window.csd, decoration, dialog, messagedialog { border-radius: 0; }
+dialog, messagedialog, window.background:not(.popup), decoration { border: none; box-shadow: none; }

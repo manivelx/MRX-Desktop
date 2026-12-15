@@ -11,3 +11,12 @@
 #nav-bar, #TabsToolbar, #PersonalToolbar, #titlebar { background: #0b0b0b !important; }
 .tab-background[selected] { background: #1a1a1a !important; box-shadow: inset 0 -2px 0 #d71921 !important; }
 #urlbar[focused] > #urlbar-background { border-color: #d71921 !important; }
+
+/* The window manager draws the window's shape: Firefox adds no frame, outline or gap of its own. */
+:root, #main-window, body { border: 0 !important; outline: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
+#navigator-toolbox { border: 0 !important; }
+#browser, #appcontent, #tabbrowser-tabbox, #tabbrowser-tabpanels, .browserSidebarContainer, .browserContainer, .browserStack {
+  margin: 0 !important; padding: 0 !important; border: 0 !important; outline: 0 !important;
+  border-radius: 0 !important; box-shadow: none !important;
+}
+.titlebar-buttonbox-container { display: none !important; }

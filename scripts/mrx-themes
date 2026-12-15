@@ -82,7 +82,7 @@ for qt in qt5ct qt6ct; do
   qss="$CONF/$qt/qss/mrx.qss"
   mkdir -p "$CONF/$qt/qss"
   cat > "$qss" <<'QSS'
-QDialog, QProgressDialog, QMessageBox, QInputDialog { background-color: #0b0b0b; color: #e6e6e6; border: 1px solid #232323; }
+QDialog, QProgressDialog, QMessageBox, QInputDialog { background-color: #0b0b0b; color: #e6e6e6; border: none; }
 QLabel { color: #e6e6e6; background: transparent; }
 QProgressBar { background-color: #1a1a1a; border: none; border-radius: 5px; min-height: 10px; max-height: 10px; text-align: center; color: #e6e6e6; }
 QProgressBar::chunk { background-color: #d71921; border-radius: 5px; }
@@ -139,6 +139,10 @@ for base in "$HOME/.mozilla/firefox" "$HOME/.config/mozilla/firefox"; do
     put "$SRC/firefox-userChrome.css" "$profile/chrome/userChrome.css"
     grep -q legacyUserProfileCustomizations "$profile/user.js" 2>/dev/null ||
       echo 'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);' >> "$profile/user.js"
+    # MRX has no title bars: Firefox then needs none of its own either, which is where its
+    # extra outer border comes from.
+    grep -q 'browser.tabs.inTitlebar' "$profile/user.js" 2>/dev/null ||
+      echo 'user_pref("browser.tabs.inTitlebar", 0);' >> "$profile/user.js"
     note "Firefox profile $(basename "$profile") (restart Firefox)"
   done
 done

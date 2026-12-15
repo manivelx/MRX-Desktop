@@ -64,7 +64,7 @@ Window {
         function onShowRequested() { win.show(); win.raise(); win.requestActivate() }
         function onHideRequested() { win.hide() }
         function onToggleRequested() {
-            if (win.visible) win.hide()
+            if (win.visible && win.active) win.hide()
             else { win.show(); win.raise(); win.requestActivate() }
         }
     }

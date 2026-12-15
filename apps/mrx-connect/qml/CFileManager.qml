@@ -21,6 +21,8 @@ Item {
 
     implicitHeight: DsTheme.px(560)
     onRootPathChanged: openStart()
+    // The phone reports its storages after the mount: move off the bare mount point then.
+    onStoragesChanged: if (currentPath === rootPath && storages.length > 0) go(storages[0].path)
     Component.onCompleted: openStart()
 
     Binding { target: Fm; property: "root"; value: root.rootPath }

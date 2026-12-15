@@ -191,7 +191,7 @@ class AdbFiles : public QObject {
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
 public:
     explicit AdbFiles(QObject *parent = nullptr) : QObject(parent) {}
-    bool busy() const { return m_busy; }
+    bool busy() const { return m_listing || m_transfer; }
     QString status() const { return m_status; }
     QString path() const { return m_path; }
     QVariantList entries() const { return m_entries; }
@@ -212,7 +212,8 @@ private:
     QList<Job> m_queue;
     int m_total = 0, m_okCount = 0;
     QStringList m_speeds;
-    QString m_status, m_path = QStringLiteral("/sdcard");
+    QString m_status, m_path = QStringLiteral("/sdcard"), m_failure;
     QVariantList m_entries;
-    bool m_busy = false;
+    // Browsing while a transfer runs must not mark the transfer finished.
+    bool m_listing = false, m_transfer = false;
 };

@@ -21,23 +21,32 @@ void FileOps::setRoot(const QString &r)
     emit changed();
 }
 
+// ".." as a whole path part climbs out of a folder; "notes..old.txt" does not.
+static bool climbs(const QString &path)
+{
+    return path.split(QLatin1Char('/')).contains(QStringLiteral(".."));
+}
+
 // True when the path is the root or below it, with no way to climb out through "..".
 bool FileOps::inside(const QString &path) const
 {
-    if (m_root.isEmpty() || path.contains(QStringLiteral(".."))) return false;
+    if (m_root.isEmpty() || climbs(path)) return false;
     const QString p = QDir::cleanPath(path);
     return p == m_root || p.startsWith(m_root + QLatin1Char('/'));
 }
 
-QString FileOps::uniqueName(const QString &dir, const QString &name)
+// `taken` holds names already promised to earlier files of the same batch, so two sources with
+// one name do not land on top of each other.
+QString FileOps::uniqueName(const QString &dir, const QString &name, const QStringList &taken)
 {
-    if (!QFileInfo::exists(dir + QLatin1Char('/') + name)) return dir + QLatin1Char('/') + name;
+    const auto free = [&taken](const QString &path) { return !taken.contains(path) && !QFileInfo::exists(path); };
+    if (free(dir + QLatin1Char('/') + name)) return dir + QLatin1Char('/') + name;
     const QFileInfo fi(name);
     const QString base = fi.completeBaseName().isEmpty() ? name : fi.completeBaseName();
     const QString ext = fi.suffix().isEmpty() ? QString() : QLatin1Char('.') + fi.suffix();
     for (int i = 1; i < 1000; ++i) {
         const QString cand = QStringLiteral("%1/%2 (%3)%4").arg(dir, base).arg(i).arg(ext);
-        if (!QFileInfo::exists(cand)) return cand;
+        if (free(cand)) return cand;
     }
     return dir + QLatin1Char('/') + name;
 }
@@ -57,9 +66,10 @@ void FileOps::finish(bool ok, const QString &message)
 void FileOps::copy(const QVariantList &sources, const QString &destDir)
 {
     if (m_busy) return;
-    if (destDir.isEmpty() || destDir.contains(QStringLiteral(".."))) { finish(false, QStringLiteral("Bad destination folder.")); return; }
+    if (destDir.isEmpty() || climbs(destDir)) { finish(false, QStringLiteral("Bad destination folder.")); return; }
     QDir().mkpath(destDir);
     m_jobs.clear();
+    QStringList taken;
     for (const QVariant &v : sources) {
         const QString s = v.typeId() == QMetaType::QUrl ? v.toUrl().toLocalFile()
                           : (v.toString().startsWith(QLatin1String("file:")) ? QUrl(v.toString()).toLocalFile() : v.toString());
@@ -69,8 +79,9 @@ void FileOps::copy(const QVariantList &sources, const QString &destDir)
         j.src = fi.absoluteFilePath();
         j.dir = fi.isDir();
         j.size = j.dir ? -1 : fi.size();
-        j.dst = uniqueName(destDir, fi.fileName());
+        j.dst = uniqueName(destDir, fi.fileName(), taken);
         if (j.dir && (destDir == j.src || destDir.startsWith(j.src + QLatin1Char('/')))) continue;   // never copy a folder into itself
+        taken << j.dst;
         m_jobs.append(j);
     }
     if (m_jobs.isEmpty()) { finish(false, QStringLiteral("Nothing to copy.")); return; }
@@ -145,7 +156,7 @@ void FileOps::pollProgress()
 void FileOps::mkdir(const QString &parent, const QString &name)
 {
     const QString n = name.trimmed();
-    if (m_busy || n.isEmpty() || n.contains(QLatin1Char('/')) || n.contains(QStringLiteral(".."))) { finish(false, QStringLiteral("That folder name is not allowed.")); return; }
+    if (m_busy || n.isEmpty() || n.contains(QLatin1Char('/')) || climbs(n) || n == QLatin1String(".")) { finish(false, QStringLiteral("That folder name is not allowed.")); return; }
     const QString p = QDir::cleanPath(parent + QLatin1Char('/') + n);
     if (!inside(p)) { finish(false, QStringLiteral("Refused: outside the phone folder.")); return; }
     if (QFileInfo::exists(p)) { finish(false, QStringLiteral("\"%1\" already exists.").arg(n)); return; }
@@ -155,7 +166,7 @@ void FileOps::mkdir(const QString &parent, const QString &name)
 void FileOps::rename(const QString &path, const QString &newName)
 {
     const QString n = newName.trimmed();
-    if (m_busy || n.isEmpty() || n.contains(QLatin1Char('/')) || n.contains(QStringLiteral(".."))) { finish(false, QStringLiteral("That name is not allowed.")); return; }
+    if (m_busy || n.isEmpty() || n.contains(QLatin1Char('/')) || climbs(n) || n == QLatin1String(".")) { finish(false, QStringLiteral("That name is not allowed.")); return; }
     if (!inside(path)) { finish(false, QStringLiteral("Refused: outside the phone folder.")); return; }
     const QFileInfo fi(path);
     const QString target = fi.absolutePath() + QLatin1Char('/') + n;

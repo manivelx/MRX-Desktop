@@ -268,7 +268,7 @@ void RemoteDesktop::onConnection()
         connect(tls, &QSslSocket::disconnected, this, [this, c]() { drop(c); });
         connect(tls, &QSslSocket::bytesWritten, this, [this, c]() { if (c->websocket) pump(c); });
         // A connection that never says anything useful is not worth keeping.
-        QTimer::singleShot(15000, tls, [this, c, tls]() { if (m_clients.contains(tls) && !c->websocket && c->in.isEmpty()) tls->abort(); });
+        QTimer::singleShot(15000, tls, [this, c, tls]() { if (m_clients.contains(tls) && !c->websocket) tls->abort(); });
     }
 }
 

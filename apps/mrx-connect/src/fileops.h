@@ -32,6 +32,9 @@ public:
     Q_INVOKABLE void rename(const QString &path, const QString &newName);
     Q_INVOKABLE bool inside(const QString &path) const;
 
+    /// A free path for `name` in `dir` (also used for files pulled over adb).
+    static QString uniqueName(const QString &dir, const QString &name, const QStringList &taken = {});
+
 signals:
     void changed();
     void finished(bool ok);       // lets the view reload
@@ -42,7 +45,6 @@ private:
     void measureNext();
     void runNext();
     void pollProgress();
-    static QString uniqueName(const QString &dir, const QString &name);
     static QString fmt(qint64 bytes);
 
     QList<Job> m_jobs;

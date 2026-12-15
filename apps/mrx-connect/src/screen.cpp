@@ -1,4 +1,5 @@
 #include "screen.h"
+#include "fileops.h"
 
 static QString shq(const QString &s) { QString q = s; q.replace(QLatin1Char('\''), QLatin1String("'\\''")); return QLatin1Char('\'') + q + QLatin1Char('\''); }
 #ifdef MRX_HAVE_XCB
@@ -831,7 +832,7 @@ void AdbFiles::list(const QString &serial, const QString &path)
     if (serial.isEmpty()) return;
     QString p = path.isEmpty() ? QStringLiteral("/sdcard") : path;
     while (p.size() > 1 && p.endsWith('/')) p.chop(1);
-    m_busy = true; emit changed();
+    m_listing = true; emit changed();
     // -L follows symlinks, so a linked folder (common on Android) is listed as a folder and can be opened. A broken
     // link prints an "ls:" error line; those lines are skipped instead of failing the whole listing.
     auto parse = [this, p](const QString &out, bool lastTry, const std::function<void()> &retry) {
@@ -844,7 +845,7 @@ void AdbFiles::list(const QString &serial, const QString &path)
         }
         const bool unknownOpt = out.contains(QLatin1String("Unknown option")) || out.contains(QLatin1String("Usage:"));
         if (unknownOpt && !lastTry) { retry(); return; }
-        m_busy = false;
+        m_listing = false;
         if (dirs.isEmpty() && files.isEmpty() && (out.contains(QLatin1String("No such file")) || out.contains(QLatin1String("Permission denied")) || out.contains(QLatin1String("Not a directory")))) {
             m_status = QStringLiteral("Cannot open %1: %2").arg(p, out.trimmed().left(120));
             emit changed();
@@ -852,7 +853,7 @@ void AdbFiles::list(const QString &serial, const QString &path)
         }
         m_entries = dirs + files;
         m_path = p;
-        m_status.clear();
+        if (!m_transfer) m_status.clear();
         emit changed();
     };
     run({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("ls -1ApL ") + shq(p + QLatin1Char('/'))},
@@ -873,8 +874,8 @@ QString AdbFiles::speedOf(const QString &out)
 
 void AdbFiles::push(const QString &serial, const QVariantList &localFiles, const QString &remoteDir)
 {
-    if (m_busy || serial.isEmpty()) return;
-    m_queue.clear(); m_speeds.clear(); m_okCount = 0;
+    if (m_transfer || serial.isEmpty()) return;
+    m_queue.clear(); m_speeds.clear(); m_failure.clear(); m_okCount = 0;
     for (const QVariant &v : localFiles) {
         const QString local = v.typeId() == QMetaType::QUrl ? v.toUrl().toLocalFile() : (v.toString().startsWith("file:") ? QUrl(v.toString()).toLocalFile() : v.toString());
         if (local.isEmpty()) continue;
@@ -882,28 +883,34 @@ void AdbFiles::push(const QString &serial, const QVariantList &localFiles, const
     }
     m_total = m_queue.size();
     if (m_total == 0) return;
-    m_busy = true;
+    m_transfer = true;
     next();
 }
 
 void AdbFiles::pull(const QString &serial, const QStringList &remotePaths, const QString &localDir)
 {
-    if (m_busy || serial.isEmpty()) return;
+    if (m_transfer || serial.isEmpty()) return;
     QDir().mkpath(localDir);
-    m_queue.clear(); m_speeds.clear(); m_okCount = 0;
-    for (const QString &r : remotePaths)
-        m_queue.append({{QStringLiteral("-s"), serial, QStringLiteral("pull"), r, localDir}, r.section('/', -1)});
+    m_queue.clear(); m_speeds.clear(); m_failure.clear(); m_okCount = 0;
+    // adb overwrites without asking, so every file gets a name that is still free.
+    QStringList taken;
+    for (const QString &r : remotePaths) {
+        const QString target = FileOps::uniqueName(localDir, r.section('/', -1), taken);
+        taken << target;
+        m_queue.append({{QStringLiteral("-s"), serial, QStringLiteral("pull"), r, target}, r.section('/', -1)});
+    }
     m_total = m_queue.size();
     if (m_total == 0) return;
-    m_busy = true;
+    m_transfer = true;
     next();
 }
 
 void AdbFiles::next()
 {
     if (m_queue.isEmpty()) {
-        m_busy = false;
+        m_transfer = false;
         m_status = QStringLiteral("%1 of %2 done").arg(m_okCount).arg(m_total) + (m_speeds.isEmpty() ? QString() : QStringLiteral("  ·  ") + m_speeds.last());
+        if (!m_failure.isEmpty()) m_status += QStringLiteral("  ·  ") + m_failure;
         emit changed();
         return;
     }
@@ -912,7 +919,7 @@ void AdbFiles::next()
     emit changed();
     run(job.args, [this, job](int code, const QString &out) {
         if (code == 0) { ++m_okCount; const QString s = speedOf(out); if (!s.isEmpty()) m_speeds << s; }
-        else m_status = QStringLiteral("Failed: ") + job.label + QStringLiteral(" - ") + out.trimmed().left(120);
+        else m_failure = QStringLiteral("Failed: ") + job.label + QStringLiteral(" - ") + out.trimmed().left(120);
         next();
     }, 3600 * 1000);
 }

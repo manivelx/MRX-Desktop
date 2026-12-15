@@ -80,6 +80,7 @@ signals:
     void sftpChanged();
     void announcedNameChanged();
     void toast(const QString &message, bool error);
+    void smsSent();         // the message field may be cleared now
 
 private slots:
     void onSignal(const QDBusMessage &msg);

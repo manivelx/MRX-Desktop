@@ -123,7 +123,7 @@ void Backend::subscribe()
     const QString p = QStringLiteral("org.kde.kdeconnect.device.");
     sub(QString(), p + "battery", "refreshed");
     sub(QString(), p + "connectivity_report", "refreshed");
-    for (const char *n : {"notificationPosted", "notificationRemoved", "allNotificationsRemoved"})
+    for (const char *n : {"notificationPosted", "notificationUpdated", "notificationRemoved", "allNotificationsRemoved"})
         sub(QString(), p + "notifications", n);
     for (const char *n : {"propertiesChanged", "playerListChanged"})
         sub(QString(), p + "mprisremote", n);
@@ -714,7 +714,7 @@ void Backend::pressKey(int specialKey) { if (ready() && !m_demo) inputCommand(th
 void Backend::sendSms(const QString &number, const QString &text)
 {
     if (number.trimmed().isEmpty() || text.trimmed().isEmpty() || !ready()) return;
-    if (m_demo) { emit toast(QStringLiteral("Demo: message handed to the phone"), false); return; }
+    if (m_demo) { emit toast(QStringLiteral("Demo: message handed to the phone"), false); emit smsSent(); return; }
     const QString n = number.trimmed(), id = m_selected;
     QDBusArgument addr;
     addr.beginStructure();
@@ -724,10 +724,10 @@ void Backend::sendSms(const QString &number, const QString &text)
     call(this, pluginPath(id, "sms"), pluginIface("sms"), QStringLiteral("sendSms"),
          {QVariant(addresses), text, QVariant(QVariantList()), QVariant::fromValue(qlonglong(-1))},
          [this, id, n, text](bool ok, const QVariantList &, const QString &e) {
-             if (ok) { emit toast(QStringLiteral("Message handed to the phone"), false); return; }
+             if (ok) { emit toast(QStringLiteral("Message handed to the phone"), false); emit smsSent(); return; }
              call(this, pluginPath(id, "sms"), pluginIface("sms"), QStringLiteral("sendSms"), {n, text},
                   [this, e](bool ok2, const QVariantList &, const QString &e2) {
-                      if (ok2) emit toast(QStringLiteral("Message handed to the phone"), false);
+                      if (ok2) { emit toast(QStringLiteral("Message handed to the phone"), false); emit smsSent(); }
                       else fail(QStringLiteral("SMS"), e.isEmpty() ? e2 : e);
                   });
          });
@@ -767,7 +767,7 @@ void Backend::onSignal(const QDBusMessage &msg)
         loadConnectivity(id);
     } else if (id == m_selected) {
         if (iface == p + "notifications") {
-            if (member == "notificationPosted") loadOneNotification(msg.arguments().value(0).toString());
+            if (member == "notificationPosted" || member == "notificationUpdated") loadOneNotification(msg.arguments().value(0).toString());
             else if (member == "notificationRemoved") m_notifications.remove(msg.arguments().value(0).toString());
             else if (member == "allNotificationsRemoved") m_notifications.clear();
         } else if (iface == p + "mprisremote") {

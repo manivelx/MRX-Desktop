@@ -70,3 +70,26 @@ nvidia-smi
 The Xvfb and Xephyr tests must be reported separately from real-GPU tests.
 MRX's workspace-slide renderer is not considered hardware-validated until
 frame-time measurements are collected on the GT 740 with the 470 driver.
+
+## Tearing, frame statistics and scheduling
+
+These are opt-in settings and checks. MRX never applies them for you and never edits
+`xorg.conf`.
+
+- **Tearing on NVIDIA 470.** The compositor presents with the X server's Present copy,
+  which nothing synchronises to the monitor's scan-out. If you see a broken line (often near
+  the middle of the screen) in video or while scrolling, enable the driver's own full
+  composition, which syncs to vblank:
+  `env DISPLAY=:0 nvidia-settings --assign CurrentMetaMode='DPY-2: nvidia-auto-select @1920x1080 +0+0 {ViewPortIn=1920x1080, ViewPortOut=1920x1080+0+0, ForceFullCompositionPipeline=On}'`
+  (use `=Off` to undo; adjust `DPY-2` and the mode to your output from
+  `nvidia-settings -q CurrentMetaMode`). It resets at logout unless you make it permanent
+  yourself.
+- **Judge tearing.** `mrx-graphics-probe tear 20` shows a fullscreen black window with a fast
+  white bar for 20 seconds. A tear shows as a bar broken into two offset pieces.
+- **Frame statistics.** Start the WM with `MRX_COMPOSITOR_STATS=1` to log, every two seconds,
+  p50/p95/p99 gaps between presented frames, paint cost, Present timeouts and synchronous
+  X replies during animations. Nothing is logged without the variable.
+- **Priority.** At start the compositor thread checks its nice value, tries to set it back to
+  normal if something lowered it, and warns if that fails. If `ananicy-cpp` runs on your
+  system and the warning appears, install `config/ananicy/mrx.rules` (the install and
+  remove commands are in the file's header).

@@ -569,24 +569,53 @@ impl Renderer {
         for window in children {
             renderer.add(window)?;
         }
-        renderer.log_startup_stats();
+        let (nice, policy) = renderer.check_priority();
+        renderer.log_startup_stats(nice, policy);
         info!(present, "MRX compositor ready (XRender)");
         Ok(renderer)
     }
 
-    /// With statistics on, log what the compositor thread runs with (priority, policy, refresh).
-    fn log_startup_stats(&self) {
-        if !self.stats.enabled() {
-            return;
-        }
-        // SAFETY: plain syscalls with no pointers; pid/tid 0 and gettid are valid for this thread.
-        let (nice, policy) = unsafe {
-            let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+    /// The compositor thread must not run at a lowered priority: a game, a build or the shell
+    /// would then delay its frames. If something (often ananicy) started MRX niced, try to set
+    /// this thread back to normal, which only works where RLIMIT_NICE allows it, and say what
+    /// happened. Returns the nice value the thread ends up with.
+    fn check_priority(&self) -> (i32, i32) {
+        // SAFETY: plain syscalls with no pointers; the tid is this thread's own.
+        let (tid, policy) = unsafe {
             (
-                libc::getpriority(libc::PRIO_PROCESS, tid),
+                libc::syscall(libc::SYS_gettid) as libc::id_t,
                 libc::sched_getscheduler(0),
             )
         };
+        let read = || unsafe { libc::getpriority(libc::PRIO_PROCESS, tid) };
+        let before = read();
+        if before <= 0 {
+            return (before, policy);
+        }
+        // SAFETY: as above.
+        let raised = unsafe { libc::setpriority(libc::PRIO_PROCESS, tid, 0) } == 0;
+        let after = read();
+        if raised && after <= 0 {
+            info!(
+                before,
+                after, "compositor thread priority set back to normal"
+            );
+        } else {
+            warn!(
+                nice = after,
+                "compositor thread runs at a lowered priority and could not be raised; \
+                 frames may stutter under load. See docs/NVIDIA-KEPLER-X11.md \
+                 (config/ananicy/mrx.rules)"
+            );
+        }
+        (after, policy)
+    }
+
+    /// With statistics on, log what the compositor thread runs with.
+    fn log_startup_stats(&self, nice: i32, policy: i32) {
+        if !self.stats.enabled() {
+            return;
+        }
         let refresh = self
             .conn
             .randr_get_screen_info(self.root)

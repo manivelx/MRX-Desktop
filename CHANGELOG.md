@@ -10,6 +10,18 @@
 - gThumb is the image viewer (crop, rotate, colours); no duplicate Desktop bookmark.
 - Dialogs are rounded; the workspace slide keeps corners, shadows and blur.
 - Firefox draws no window frame of its own.
+- MRX Connect and the phone mirror are now rounded and shadowed like other windows (their "MRX ..."
+  titles were mistaken for shell surfaces). MRX Connect fills an empty workspace and floats when the
+  workspace already has windows.
+- Super + wheel switches workspaces; image viewers float; Super + right-drag resize is throttled.
+- Closing no longer blinks; a new window waits a moment for its neighbours to make room; the
+  screenshot flash no longer rebuilds blurred backdrops.
+- Pop-up notifications: icon centred, app name line; MRX notifications carry the MRX logo.
+- Thunar menu, Kate and Qt dialogs restyled (rounded menus, tabs, toolbars, combo boxes).
+- Top-bar screenshot button: left click takes the whole screen, right click selects an area.
+- Control centre reopens on the tab it was left on; MRX Connect overview cards share one height.
+- VLC starts with software decoding; mpv is the default video player when installed;
+  `mrx-chromium-theme` installs the Chromium accent policy (needs sudo once).
 - btop from the launcher floats like Super+B; the installer rebuilds stale binaries.
 
 ## Unreleased (Nought parity pass)

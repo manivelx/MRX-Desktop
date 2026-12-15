@@ -180,7 +180,7 @@ enum Command {
 }
 
 /// The screenshot flash: a white veil that fades out.
-const FLASH_TIME: Duration = Duration::from_millis(280);
+const FLASH_TIME: Duration = Duration::from_millis(200);
 
 impl Handle {
     pub fn slide(&self, slide: Slide) {
@@ -301,7 +301,15 @@ struct Ghost {
     popup: bool,
     opacity: u32,
     started: Instant,
+    /// The window this picture belongs to, for a window that unmapped but may still be
+    /// destroyed (a close); until then the picture stays exactly as it was.
+    window: Window,
+    hold: bool,
 }
+
+/// How long an unmapped window's picture is kept in place waiting for its destroy, so a close
+/// does not blink between the unmap and the fade.
+const HOLD_TIME: Duration = Duration::from_millis(60);
 
 impl Tracked {
     fn area(&self) -> Area {
@@ -623,6 +631,23 @@ impl Renderer {
         !(full || (wide && tracked.height < 140))
     }
 
+    /// When a new window starts to appear: a moment after the tiles that make room for it have
+    /// begun to glide, so it never pops up on top of a neighbour that has not moved away yet.
+    fn open_start(&self, window: Window) -> Instant {
+        let now = Instant::now();
+        let making_room = self.windows.iter().any(|(id, t)| {
+            *id != window
+                && t.mapped
+                && !t.popup
+                && t.glide.is_some_and(|(_, at)| at.elapsed() < GLIDE_TIME / 2)
+        });
+        if making_room {
+            now + Duration::from_millis(90)
+        } else {
+            now
+        }
+    }
+
     fn animates_area(area: Area, screen: Area) -> bool {
         area.width >= 120
             && area.height >= 80
@@ -794,8 +819,11 @@ impl Renderer {
             .and_then(|cookie| cookie.reply().ok())
             .map(|reply| reply.value)
             .unwrap_or_default();
+        // The shell's own surfaces are titled "MRX ..."; the apps MRX Connect and its phone
+        // mirror are ordinary windows (rounded, shadowed) even though their titles match.
+        let app = name.starts_with(b"MRX Connect") || name.starts_with(b"MRX Mirror");
         (
-            name.starts_with(b"MRX "),
+            name.starts_with(b"MRX ") && !app,
             name.starts_with(b"MRX Qt Quick Prototype Popup"),
         )
     }
@@ -885,6 +913,17 @@ impl Renderer {
         };
         tracked.mapped = true;
         tracked.recapture = None;
+        let (held, rest): (Vec<Ghost>, Vec<Ghost>) = std::mem::take(&mut self.ghosts)
+            .into_iter()
+            .partition(|g| g.window == window && g.hold);
+        self.ghosts = rest;
+        for g in held {
+            self.damaged = self.damaged.union(Self::zone(g.area));
+            self.free(g.surface);
+        }
+        let Some(tracked) = self.windows.get_mut(&window) else {
+            return Ok(());
+        };
         let old = std::mem::replace(&mut tracked.surface, surface);
         self.damaged = self.damaged.union(Self::zone(tracked.area()));
         if let Some(old) = old {
@@ -903,6 +942,11 @@ impl Renderer {
         tracked.hidden_at = Some(Instant::now());
         self.damaged = self.damaged.union(Self::zone(tracked.area()));
         let (popup, area, opacity) = (tracked.popup, tracked.area(), tracked.opacity);
+        let holds = !popup
+            && was_mapped
+            && self.effects.animations
+            && self.running.is_none()
+            && Self::animates(tracked, self.screen);
         if let Some(surface) = tracked.surface.take() {
             if popup && was_mapped && self.effects.animations && self.running.is_none() {
                 // A closing panel lifts away and fades instead of vanishing.
@@ -912,6 +956,18 @@ impl Renderer {
                     popup: true,
                     opacity,
                     started: Instant::now(),
+                    window,
+                    hold: false,
+                });
+            } else if holds {
+                self.ghosts.push(Ghost {
+                    surface,
+                    area,
+                    popup: false,
+                    opacity,
+                    started: Instant::now(),
+                    window,
+                    hold: true,
                 });
             } else if let Some(old) = self.retained.insert(window, surface) {
                 self.free(old);
@@ -937,14 +993,27 @@ impl Renderer {
                         .is_some_and(|at| at.elapsed() < Duration::from_millis(150)));
             let area = tracked.area();
             let opacity = tracked.opacity;
+            // The picture held since the unmap simply starts its fade, with no gap or restart.
+            let mut resumed = false;
+            for ghost in self
+                .ghosts
+                .iter_mut()
+                .filter(|g| g.window == window && g.hold)
+            {
+                ghost.hold = false;
+                ghost.started = Instant::now();
+                resumed = true;
+            }
             let picture = tracked.surface.or_else(|| self.retained.remove(&window));
             match picture {
-                Some(surface) if closing => self.ghosts.push(Ghost {
+                Some(surface) if closing && !resumed => self.ghosts.push(Ghost {
                     surface,
                     area,
                     popup: tracked.popup,
                     opacity,
                     started: Instant::now(),
+                    window,
+                    hold: false,
                 }),
                 Some(surface) => self.free(surface),
                 None => {}
@@ -997,6 +1066,7 @@ impl Renderer {
                 self.map(e.window)?;
                 let screen = self.screen;
                 let sliding = self.running.is_some();
+                let start = self.open_start(e.window);
                 if let Some(tracked) = self.windows.get_mut(&e.window) {
                     let first = !tracked.seen_map;
                     tracked.seen_map = true;
@@ -1004,7 +1074,7 @@ impl Renderer {
                         if first && !tracked.shell && !tracked.popup && !tracked.override_redirect {
                             tracked.unpainted = Some(Instant::now());
                         } else {
-                            tracked.appeared = Some(Instant::now());
+                            tracked.appeared = Some(start);
                         }
                     }
                 }
@@ -1107,9 +1177,10 @@ impl Renderer {
                     self.windows.get_mut(&e.drawable).unwrap().recapture = None;
                     self.map(e.drawable)?;
                 }
+                let start = self.open_start(e.drawable);
                 if let Some(tracked) = self.windows.get_mut(&e.drawable) {
                     if tracked.unpainted.take().is_some() {
-                        tracked.appeared = Some(Instant::now());
+                        tracked.appeared = Some(start);
                         self.damaged = self.damaged.union(Self::zone(tracked.area()));
                     }
                 }
@@ -2150,12 +2221,17 @@ impl Renderer {
         }
         let mut keep = Vec::new();
         for ghost in std::mem::take(&mut self.ghosts) {
-            let done = ghost.started.elapsed()
-                >= if ghost.popup {
-                    POPUP_CLOSE_TIME
-                } else {
-                    CLOSE_TIME
-                };
+            let done = if ghost.hold {
+                // Never destroyed (the window only hid): drop the held picture quietly.
+                ghost.started.elapsed() >= HOLD_TIME || self.running.is_some()
+            } else {
+                ghost.started.elapsed()
+                    >= if ghost.popup {
+                        POPUP_CLOSE_TIME
+                    } else {
+                        CLOSE_TIME
+                    }
+            };
             dirty = dirty.union(Self::zone(ghost.area));
             if done {
                 self.free(ghost.surface);
@@ -2266,7 +2342,11 @@ impl Renderer {
             } else {
                 CLOSE_TIME
             };
-            let p = (ghost.started.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0);
+            let p = if ghost.hold {
+                0.0
+            } else {
+                (ghost.started.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0)
+            };
             let e = ease_out_cubic(p);
             let scale = if ghost.popup {
                 1.0 - 0.05 * e
@@ -2327,7 +2407,7 @@ impl Renderer {
 
         if let Some(at) = self.flash {
             let p = (at.elapsed().as_secs_f64() / FLASH_TIME.as_secs_f64()).min(1.0);
-            let veil = 0.6 * (1.0 - p) * (1.0 - p);
+            let veil = 0.4 * (1.0 - p) * (1.0 - p);
             let ink = self.conn.generate_id()?;
             self.conn.render_create_solid_fill(
                 ink,
@@ -2423,7 +2503,8 @@ impl Renderer {
                         self.set_effects(effects)
                     }
                     Ok(Command::Flash) => {
-                        self.backdrop_dirty = self.screen;
+                        // The veil sits on top: the blurred backdrops underneath are unchanged,
+                        // so they are not rebuilt (that rebuild was the heavy, ghosting part).
                         self.flash = Some(Instant::now());
                         self.damaged = self.screen;
                     }

@@ -22,7 +22,7 @@ Item {
                 required property var modelData
                 objectName: "mrxSurface"
                 width: root.width
-                height: 76
+                height: 88
                 radius: DsTheme.radiusCard
                 color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.93 : 1.0)
                 border.width: 1
@@ -39,10 +39,11 @@ Item {
                     return out
                 }
                 DsAppIcon {
-                    x: 14
-                    y: 14
-                    width: 28
-                    height: 28
+                    id: toastIcon
+                    x: 16
+                    y: card.actionList.length > 0 ? 14 : (card.height - height) / 2
+                    width: 36
+                    height: 36
                     icon: String(card.modelData.icon || card.modelData.app || "").toLowerCase()
                     fallback: String(card.modelData.app || "?")
                     ink: DsTheme.ink
@@ -57,13 +58,25 @@ Item {
                     color: DsTheme.accent
                 }
                 Column {
+                    id: textCol
                     anchors.left: parent.left
-                    anchors.leftMargin: 54
+                    anchors.leftMargin: 66
                     anchors.right: parent.right
-                    anchors.rightMargin: 14
-                    y: card.actionList.length > 0 ? 8 : (parent.height - height) / 2
-                    spacing: 2
+                    anchors.rightMargin: 16
+                    y: card.actionList.length > 0 ? 10 : Math.round((card.height - height) / 2)
+                    spacing: 3
 
+                    Text {
+                        width: parent.width
+                        text: String(card.modelData.app || "")
+                        textFormat: Text.PlainText
+                        color: DsTheme.inkDim
+                        font.family: DsTheme.monoFamily
+                        font.pixelSize: DsTheme.textMicro
+                        font.letterSpacing: 1.2
+                        font.capitalization: Font.AllUppercase
+                        elide: Text.ElideRight
+                    }
                     Text {
                         width: parent.width
                         text: card.modelData.summary || card.modelData.app

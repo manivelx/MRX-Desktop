@@ -1290,7 +1290,6 @@ fn maximized_rect(
 /// Image viewers float too: a tile would resize every photo to a sliver or a strip.
 const FLOATING_CLASSES: &[&str] = &[
     "mrx-btop",
-    "mrx-connect",
     "mrx-mirror",
     "gthumb",
     "eog",
@@ -2608,6 +2607,9 @@ fn main() -> Result<()> {
             );
         }
     }
+    // Resizing follows the pointer at about 70 updates a second: more only makes the client
+    // repaint half-finished frames, which shows as flicker.
+    let mut last_resize = Instant::now() - Duration::from_secs(1);
     let mut last_wheel = Instant::now() - Duration::from_secs(1);
     let mut super_tap = input::SuperTap::default();
     // Edge rail windows ("MRX Edge left/right"): while the pointer is over an open
@@ -3659,7 +3661,7 @@ fn main() -> Result<()> {
                 let mirror = !dock && !shell_window && is_mirror_window(&conn, e.window);
                 let class_floats = mirror || wm_class_floats(&conn, e.window);
                 force_float(e.window, class_floats || shell_window);
-                let floating = dock
+                let mut floating = dock
                     || shell_window
                     || transient_for != 0
                     || has_fixed_size(size_hints.as_ref())
@@ -3719,7 +3721,25 @@ fn main() -> Result<()> {
                     set_focused_monitor(&mut s, &assigned_monitor);
                 }
                 let ws = active_workspace_for(&s, &assigned_monitor);
-                let class_floats = !dock && !shell_window && wm_class_floats(&conn, e.window);
+                // MRX Connect fills an empty workspace like a full-screen app; on a workspace that
+                // already has windows it opens as a floating window instead.
+                let connect_floats = !dock
+                    && !shell_window
+                    && has_class(&conn, e.window, "mrx-connect")
+                    && s.clients.values().any(|c| {
+                        c.id != e.window
+                            && !c.dock
+                            && !c.above
+                            && !c.minimized
+                            && c.workspace == ws
+                            && c.monitor == assigned_monitor
+                    });
+                if connect_floats {
+                    force_float(e.window, true);
+                    floating = true;
+                }
+                let class_floats =
+                    connect_floats || (!dock && !shell_window && wm_class_floats(&conn, e.window));
                 let placed = if mirror {
                     let area = s
                         .monitors
@@ -4300,7 +4320,14 @@ fn main() -> Result<()> {
                             w.focused = false;
                         }
                         let delta = if e.detail == 4 { -1 } else { 1 };
-                        switch_focused_workspace(&conn, root, &mut s, 0, Some(delta), workspace_atoms);
+                        switch_focused_workspace(
+                            &conn,
+                            root,
+                            &mut s,
+                            0,
+                            Some(delta),
+                            workspace_atoms,
+                        );
                     }
                     let _ = conn.allow_events(xproto::Allow::ASYNC_POINTER, CURRENT_TIME);
                     let _ = conn.flush();
@@ -4419,7 +4446,12 @@ fn main() -> Result<()> {
             }
             Some(Event::MotionNotify(e)) if drag.is_some() => {
                 let (px, py) = (e.root_x, e.root_y);
-                if let Some(d) = drag.as_ref() {
+                let throttled = drag.as_ref().is_some_and(|d| d.button != 1)
+                    && last_resize.elapsed() < Duration::from_millis(14);
+                if !throttled {
+                    last_resize = Instant::now();
+                }
+                if let Some(d) = drag.as_ref().filter(|_| !throttled) {
                     let (dx, dy) = (
                         i32::from(px) - i32::from(d.start_x),
                         i32::from(py) - i32::from(d.start_y),
@@ -4473,6 +4505,22 @@ fn main() -> Result<()> {
                 let _ = conn.ungrab_pointer(CURRENT_TIME);
                 if let Some(d) = drag.take() {
                     let mut s = state.lock().unwrap();
+                    if d.button != 1 && !d.tiled {
+                        // The last pointer position always lands, even if it was throttled.
+                        let (_, _, ow, oh) = d.origin;
+                        let _ = conn.configure_window(
+                            d.window,
+                            &ConfigureWindowAux::new()
+                                .width(
+                                    (i32::from(ow) + i32::from(e.root_x) - i32::from(d.start_x))
+                                        .max(80) as u32,
+                                )
+                                .height(
+                                    (i32::from(oh) + i32::from(e.root_y) - i32::from(d.start_y))
+                                        .max(60) as u32,
+                                ),
+                        );
+                    }
                     if d.button == 1 && d.tiled {
                         // The tile under the pointer, other than the dragged one.
                         let target = s

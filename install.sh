@@ -161,6 +161,22 @@ install -m755 "$ROOT/scripts/mrx-chatgpt" "$USER_BIN/mrx-chatgpt"
 THEME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes"
 mkdir -p "$THEME_DIR"
 for f in "$ROOT"/config/themes/*; do [[ -f "$f" ]] && install -m644 "$f" "$THEME_DIR/$(basename "$f")"; done
+# The MRX logo as an app icon, so notifications from MRX itself carry it.
+ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
+if [[ -f "$ROOT/config/terminal/fastfetch/mrx.png" ]]; then
+  mkdir -p "$ICON_DIR"
+  python3 - "$ROOT/config/terminal/fastfetch/mrx.png" "$ICON_DIR/mrx.png" <<'PY' 2>/dev/null || install -m644 "$ROOT/config/terminal/fastfetch/mrx.png" "$ICON_DIR/mrx.png"
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGBA")
+im.thumbnail((256, 256), Image.LANCZOS)
+c = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+c.paste(im, ((256 - im.width) // 2, (256 - im.height) // 2), im)
+c.save(sys.argv[2])
+PY
+  cp -f "$ICON_DIR/mrx.png" "$ICON_DIR/mrx-desktop.png"
+  command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" 2>/dev/null || true
+fi
 # Wallpapers for the Super+/ carousel (the two built-in ones are inside the shell).
 WALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/wallpapers"
 mkdir -p "$WALL_DIR"

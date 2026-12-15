@@ -77,7 +77,7 @@ constexpr int kDockHeight = 40;
 constexpr int kDockGap = 8;
 constexpr int kDockCell = 38;
 constexpr int kToastWidth = 360;
-constexpr int kToastHeight = 76;
+constexpr int kToastHeight = 88;
 constexpr int kToastGap = 8;
 
 struct Surface {

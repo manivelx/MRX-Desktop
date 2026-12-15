@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for a scrcpy/SDL build that ignores SDL_VIDEO_X11_WMCLASS: wrong class, but the requested title.
+echo "scrcpy $*" >> "${FAKE_LOG:-/dev/null}"
+exec xeyes -name some-other-class -title "MRX Mirror - Fake"

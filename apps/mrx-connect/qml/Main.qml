@@ -72,6 +72,21 @@ Window {
         target: Backend
         function onToast(message, error) { toast.show(message, error) }
     }
+    Connections {
+        target: NetWatch
+        function onGenerationChanged(from, to, text) { toast.show(text, to < from) }
+    }
+    Connections {
+        target: Mirror
+        function onHotspotConnected(address) { toast.show("Phone connected over your hotspot (" + address + ")", false) }
+        function onInputError(message) { toast.show(message, true) }
+        function onUrlOpened(ok, url, message) {
+            if (ok) { toast.show("Opened on the phone", false); return }
+            // No adb: send it through KDE Connect. Android may show that as a notification to tap.
+            Backend.shareUrl(url)
+        }
+    }
+    readonly property bool netLive: NetWatch.live && ["phone", "smartphone"].indexOf(win.dev.type || "phone") >= 0
     onVisibleChanged: Backend.setActive(visible)
     onActiveChanged: if (active) Backend.refresh()
     Component.onCompleted: Backend.setActive(visible)
@@ -240,7 +255,7 @@ Window {
                     spacing: DsTheme.px(4)
                     Text { text: win.dev.name || ""; color: DsTheme.ink; font.pixelSize: DsTheme.px(24); font.weight: Font.DemiBold }
                     Text {
-                        text: win.stateLabel(win.dev.state || "") + (win.dev.cellType ? "  ·  " + win.dev.cellType : "")
+                        text: win.stateLabel(win.dev.state || "") + (win.netLive ? "  ·  " + NetWatch.generation : (win.dev.cellType ? "  ·  " + win.dev.cellType : ""))
                         color: win.usable ? DsTheme.ink : DsTheme.inkDim
                         font.family: DsTheme.monoFamily
                         font.pixelSize: DsTheme.textSmall
@@ -250,12 +265,13 @@ Window {
                 }
             }
             Row {
-                visible: win.usable && win.dev.battery >= 0
+                visible: win.usable && (win.dev.battery >= 0 || win.netLive)
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: DsTheme.px(10)
-                DsIcon { visible: win.dev.charging === true; name: "bolt"; size: DsTheme.px(18); color: DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
-                DsDotText { text: win.dev.battery + "%"; pitch: DsTheme.px(4); color: DsTheme.ink; anchors.verticalCenter: parent.verticalCenter }
+                DsDotText { visible: win.netLive; text: NetWatch.generation; pitch: DsTheme.px(4); color: DsTheme.ink; anchors.verticalCenter: parent.verticalCenter }
+                DsIcon { visible: win.dev.charging === true && win.dev.battery >= 0; name: "bolt"; size: DsTheme.px(18); color: DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
+                DsDotText { visible: win.dev.battery >= 0; text: win.dev.battery + "%"; pitch: DsTheme.px(4); color: DsTheme.ink; anchors.verticalCenter: parent.verticalCenter }
             }
         }
 

@@ -1,0 +1,3 @@
+Phone Id=0
+  mServiceState={mOperatorAlphaLong=Jio True5G, mNetworkRegistrationInfos=[NetworkRegistrationInfo{ domain=PS transportType=WWAN registrationState=HOME accessNetworkTechnology=NR nrState=NONE}]}
+  mDataConnectionState=2

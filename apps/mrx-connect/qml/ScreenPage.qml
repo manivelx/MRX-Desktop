@@ -118,6 +118,15 @@ Flickable {
                       Text { text: "Always on top"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
                 Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.borderless; label: "No window frame"; onToggled: (v) => Mirror.borderless = v }
                       Text { text: "No window frame"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.lockShape; label: "Lock window shape"; onToggled: (v) => Mirror.lockShape = v }
+                      Text { text: "Lock window shape"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+            }
+            Text {
+                visible: Mirror.fitState !== ""
+                width: parent.width; wrapMode: Text.WordWrap
+                text: Mirror.fitState
+                color: Mirror.fitState.indexOf("Could not") === 0 ? DsTheme.accent : DsTheme.inkDim
+                font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
             }
 
             CSection { text: "Wireless" }
@@ -132,6 +141,29 @@ Flickable {
                 CField { id: pc; width: (parent.width - pbtn.width - DsTheme.px(16)) * 0.38; placeholder: "Pairing code" }
                 CButton { id: pbtn; label: "Pair"; enabled: !Mirror.busy && pp.text.length > 0 && pc.text.length > 0; onClicked: Mirror.pairWireless(pp.text, pc.text) }
             }
+            CSection { text: "Trusted hotspot" }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                text: "Connect your phone's hotspot on this PC once, press Trust this network, and turn Auto-connect on. After one USB \"Go wireless\", the app then reconnects adb by itself whenever the PC is on that hotspot, and never on any other network."
+                color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
+            }
+            Row {
+                width: parent.width; spacing: DsTheme.px(8)
+                CField { id: ssidField; width: parent.width - trustBtn.width - DsTheme.px(8); placeholder: "Hotspot name (Wi-Fi network)"; text: Mirror.trustedSsid; onAccepted: Mirror.trustedSsid = text }
+                CButton { id: trustBtn; label: "Trust this network"; icon: "wifi"; onClicked: Mirror.trustCurrentNetwork() }
+            }
+            Row {
+                spacing: DsTheme.px(22)
+                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.autoHotspot; label: "Auto-connect on the trusted hotspot"; onToggled: (v) => { if (ssidField.text.trim() !== Mirror.trustedSsid) Mirror.trustedSsid = ssidField.text; Mirror.autoHotspot = v } }
+                      Text { text: "Auto-connect on the trusted hotspot"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                CButton { visible: Mirror.autoHotspot; label: "Check now"; icon: "refresh"; onClicked: Mirror.checkHotspotNow() }
+            }
+            Text {
+                visible: Mirror.hotspotStatus !== ""
+                width: parent.width; wrapMode: Text.WordWrap
+                text: Mirror.hotspotStatus
+                color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
+            }
             Text {
                 visible: Mirror.status !== ""
                 width: parent.width; wrapMode: Text.WordWrap
@@ -140,12 +172,12 @@ Flickable {
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "The mirror window opens in the phone's own shape with the window class mrx-mirror, so a window rule can float it. On the phone: Settings, About phone, tap Build number seven times, then Developer options, and turn on USB debugging."
+                text: "The mirror window opens in the phone's own shape, titled MRX Mirror - (model), with the window class mrx-mirror, so a window rule can float it (see docs/WM-MIRROR-RULE.md). With a window rule, turn Lock window shape off so the window can follow the phone when it rotates. On the phone: Settings, About phone, tap Build number seven times, then Developer options, and turn on USB debugging."
                 color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Security: Go wireless uses plain adb over your network, so the screen is not encrypted on the way; use it on a network you trust and press Back to USB only when done. Android's own Wireless debugging (Android 11 and later) is encrypted, but its switch stays greyed out unless the phone is connected to Wi-Fi (not mobile data or a hotspot). USB is always safe."
+                text: "Security: Go wireless uses adb over your network. Your PC's key still has to be approved once on the phone, but the screen is not encrypted on the way, and the phone keeps listening on port 5555 until it restarts or you press Back to USB only. Use it on a network you trust (that is why auto-connect only acts on the one hotspot you pick). Android's own Wireless debugging (Android 11 and later) is encrypted, but its switch stays greyed out unless the phone is connected to Wi-Fi (not mobile data or a hotspot). USB is always safe."
                 color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
             }
         }
@@ -209,7 +241,7 @@ Flickable {
                 }
                 Flow {
                     width: parent.width; spacing: DsTheme.px(8)
-                    CButton { enabled: root.canSendLink; label: "Send link to " + (Backend.selected.name || "phone"); icon: "send"; primary: true; onClicked: Backend.shareUrl(Share.url) }
+                    CButton { enabled: root.canSendLink; label: "Send link to " + (Backend.selected.name || "phone"); icon: "send"; primary: true; onClicked: Mirror.openUrlOnPhone(Share.url) }
                     CButton { label: "Copy link"; icon: "clipboard"; onClicked: { Tools.copyText(Share.url); Backend.toast("Link copied", false) } }
                     CButton { label: "Stop sharing"; icon: "close"; danger: true; onClicked: Share.stop() }
                 }

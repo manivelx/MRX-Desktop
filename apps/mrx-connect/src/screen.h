@@ -2,6 +2,7 @@
 #include <QHash>
 #include <QObject>
 #include <QProcess>
+#include <QSettings>
 #include <QTimer>
 #include <QVariantList>
 #include <functional>
@@ -22,9 +23,16 @@ class PhoneMirror : public QObject {
     Q_PROPERTY(bool audio READ audio WRITE setAudio NOTIFY changed)
     Q_PROPERTY(bool onTop READ onTop WRITE setOnTop NOTIFY changed)
     Q_PROPERTY(bool borderless READ borderless WRITE setBorderless NOTIFY changed)
+    Q_PROPERTY(bool lockShape READ lockShape WRITE setLockShape NOTIFY changed)         // fixed phone-shaped size hints
+    Q_PROPERTY(QString fitState READ fitState NOTIFY changed)                          // what the window fitting did
+    Q_PROPERTY(QString trustedSsid READ trustedSsid WRITE setTrustedSsid NOTIFY changed)
+    Q_PROPERTY(bool autoHotspot READ autoHotspot WRITE setAutoHotspot NOTIFY changed)
+    Q_PROPERTY(QString currentSsid READ currentSsid NOTIFY changed)
+    Q_PROPERTY(QString hotspotStatus READ hotspotStatus NOTIFY changed)
+    Q_PROPERTY(QString keyMethod READ keyMethod WRITE setKeyMethod NOTIFY changed)      // how the Remote page types: auto | kde | adb
 public:
     explicit PhoneMirror(QObject *parent = nullptr);
-    ~PhoneMirror() override { stop(); }
+    ~PhoneMirror() override;
 
     bool adbFound() const { return m_adb; }
     bool scrcpyFound() const { return m_scrcpy; }
@@ -47,6 +55,27 @@ public:
     bool borderless() const { return m_borderless; }
     void setBorderless(bool v) { if (v != m_borderless) { m_borderless = v; emit changed(); } }
 
+    bool lockShape() const { return m_lockShape; }
+    void setLockShape(bool v);
+    QString fitState() const { return m_fitState; }
+    QString trustedSsid() const { return m_trustedSsid; }
+    void setTrustedSsid(const QString &v);
+    bool autoHotspot() const { return m_autoHotspot; }
+    void setAutoHotspot(bool v);
+    QString currentSsid() const { return m_currentSsid; }
+    QString hotspotStatus() const { return m_hotspotStatus; }
+
+    QString keyMethod() const { return m_keyMethod; }
+    void setKeyMethod(const QString &v);
+
+    // Typing and keys over adb: works with any phone keyboard, plain ASCII only.
+    Q_INVOKABLE void adbType(const QString &text);
+    Q_INVOKABLE void adbKey(int androidKeyCode);
+    // Opens a link in the phone's browser over adb; reports through urlOpened (the caller falls back to KDE Connect).
+    Q_INVOKABLE void openUrlOnPhone(const QString &url);
+
+    Q_INVOKABLE void trustCurrentNetwork();                  // remember the Wi-Fi the PC is on as the trusted hotspot
+    Q_INVOKABLE void checkHotspotNow();                      // look now instead of waiting for the next check
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void start(const QString &serial);
     Q_INVOKABLE void stop();
@@ -58,9 +87,23 @@ public:
 
 signals:
     void changed();
+    void hotspotConnected(const QString &address);
+    void inputError(const QString &message);
+    void urlOpened(bool ok, const QString &url, const QString &message);
+
+public:
+    // Pure helpers, public so --selftest style checks can reach them.
+    static QString pickPhoneAddress(const QString &ipAddrOutput);   // from "ip -4 -o addr show" on the phone
+    static QString parseSsid(const QString &nmcliOutput);
 
 private:
+    static void runTool(QObject *owner, const QString &program, const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs);
     void adb(const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs = 15000);
+    void readSsid(std::function<void(const QString &)> done);
+    void withDevice(std::function<void(const QString &)> fn);   // serial of the first adb device in state "device", or empty
+    void hotspotStep();
+    void setHotspotStatus(const QString &s) { if (s != m_hotspotStatus) { m_hotspotStatus = s; emit changed(); } }
+    void updateHotspotTimer();
     void setStatus(const QString &s) { m_status = s; emit changed(); }
     void setBusy(bool b) { m_busy = b; emit changed(); }
     void probeTools();
@@ -68,13 +111,73 @@ private:
     void fitStep();
 
     QProcess *m_proc = nullptr;
-    QTimer m_fitTimer;
+    QTimer m_fitTimer, m_hotspotTimer;
+    QSettings m_set{QStringLiteral("mrx"), QStringLiteral("mrx-connect")};
     int m_fitTries = 0, m_fitX = 0, m_fitY = 0, m_fitW = 0, m_fitH = 0;
+    bool m_lockShape = true, m_autoHotspot = false, m_hotspotBusy = false;
+    QString m_fitState, m_trustedSsid, m_currentSsid, m_hotspotStatus, m_keyMethod = QStringLiteral("auto");
     QVariantList m_devices;
     QString m_status, m_log;
     bool m_adb = false, m_scrcpy = false, m_busy = false, m_stopping = false;
     int m_maxSize = 0;
     bool m_viewOnly = false, m_screenOff = false, m_stayAwake = true, m_audio = true, m_onTop = false, m_borderless = false;
+};
+
+// Watches the phone's real mobile-network generation over adb. KDE Connect reports 5G in non-standalone mode
+// as LTE; the phone's telephony registry knows better (display info, NR state, access technology).
+class NetWatch : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY changed)
+    Q_PROPERTY(bool notify READ notify WRITE setNotify NOTIFY changed)       // desktop notification on a change
+    Q_PROPERTY(bool live READ live NOTIFY changed)                           // a recent reading exists
+    Q_PROPERTY(bool adbReady READ adbReady NOTIFY changed)                   // a phone is on adb right now
+    Q_PROPERTY(QString generation READ generation NOTIFY changed)            // "5G", "4G", "3G", "2G" or ""
+    Q_PROPERTY(QString detail READ detail NOTIFY changed)                    // e.g. "5G non-standalone"
+    Q_PROPERTY(QString operatorName READ operatorName NOTIFY changed)
+    Q_PROPERTY(QString via READ via NOTIFY changed)                          // which field decided it
+    Q_PROPERTY(QString note READ note NOTIFY changed)
+    Q_PROPERTY(QVariantList simSlots READ simSlots NOTIFY changed)                 // every SIM slot that was read
+public:
+    explicit NetWatch(bool demo = false, QObject *parent = nullptr);
+
+    struct Info { QString gen, detail, op, via; bool dataSim = false; int slot = -1; bool valid = false; };
+    // Reads the text of "dumpsys telephony.registry". Returns one Info per SIM slot found.
+    static QList<Info> parse(const QString &dump);
+    static Info chooseData(const QList<Info> &all);
+
+    bool enabled() const { return m_enabled; }
+    void setEnabled(bool v);
+    bool notify() const { return m_notify; }
+    void setNotify(bool v);
+    bool live() const { return m_live; }
+    bool adbReady() const { return m_adbReady; }
+    QString generation() const { return m_gen; }
+    QString detail() const { return m_detail; }
+    QString operatorName() const { return m_op; }
+    QString via() const { return m_via; }
+    QString note() const { return m_note; }
+    QVariantList simSlots() const { return m_slots; }
+
+    Q_INVOKABLE void pollNow();
+
+signals:
+    void changed();
+    void generationChanged(const QString &from, const QString &to, const QString &text);
+
+private:
+    void poll();
+    void commit(const QList<Info> &all);
+    void fail(const QString &why);
+    void sendDesktopNotification(const QString &summary, const QString &body);
+    void run(const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs);
+
+    QSettings m_set{QStringLiteral("mrx"), QStringLiteral("mrx-connect")};
+    QTimer m_timer;
+    bool m_enabled = true, m_notify = true, m_live = false, m_busy = false, m_demo = false, m_adbReady = false;
+    int m_misses = 0, m_agree = 0;
+    QString m_gen, m_detail, m_op, m_via, m_note, m_pendingGen, m_stableGen, m_serial;
+    void setAdbReady(bool v) { if (v != m_adbReady) { m_adbReady = v; emit changed(); } }
+    QVariantList m_slots;
 };
 
 

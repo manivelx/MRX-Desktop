@@ -7,6 +7,23 @@ Flickable {
     readonly property var dev: Backend.selected
     readonly property var plugins: dev.plugins || []
     readonly property var sims: dev.sims || []
+
+    // The type KDE Connect gives a SIM, replaced by the live one when the phone is on adb.
+    function simType(sim) {
+        if (!(NetWatch.live && ["phone", "smartphone"].indexOf(root.dev.type || "phone") >= 0)) return sim.type
+        var slots = NetWatch.simSlots, k
+        if (!slots || slots.length === 0) return sim.type
+        if (root.sims.length === 1) {
+            for (k = 0; k < slots.length; ++k) if (slots[k].data) return slots[k].gen
+            return slots[0].gen
+        }
+        var nm = (sim.name || "").toLowerCase()
+        if (nm !== "") for (k = 0; k < slots.length; ++k) {
+            var op = (slots[k].op || "").toLowerCase()
+            if (op !== "" && (op.indexOf(nm) >= 0 || nm.indexOf(op) >= 0)) return slots[k].gen
+        }
+        return sim.type
+    }
     function has(p) { return plugins.indexOf(p) >= 0 }
     readonly property int battery: dev.battery === undefined ? -1 : dev.battery
     readonly property int columns: width > DsTheme.px(640) ? 2 : 1
@@ -51,9 +68,19 @@ Flickable {
             }
 
             CCard {
+                id: netCard
                 width: root.cardW
                 title: "Mobile network"; icon: "signal"
-                DsDotText { text: root.sims.length > 0 ? (root.sims[0].type || "--") : "WIFI"; pitch: DsTheme.px(7); color: DsTheme.ink }
+                // The live reading belongs to the phone on adb; only use it for a phone.
+                readonly property bool live: NetWatch.live && ["phone", "smartphone"].indexOf(root.dev.type || "phone") >= 0
+
+                // Same four parts in the same order whether or not the live reading is there, so the card never changes shape.
+                DsDotText { text: netCard.live ? NetWatch.generation : (root.sims.length > 0 ? (root.sims[0].type || "--") : "WIFI"); pitch: DsTheme.px(7); color: DsTheme.ink }
+                Text {
+                    width: parent.width; height: DsTheme.px(18); elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
+                    text: netCard.live ? NetWatch.detail + (NetWatch.operatorName !== "" ? "  ·  " + NetWatch.operatorName : "") : "From KDE Connect"
+                    color: netCard.live ? DsTheme.ink : DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
+                }
                 Repeater {
                     model: root.sims
                     delegate: Row {
@@ -61,7 +88,7 @@ Flickable {
                         required property int index
                         spacing: DsTheme.px(10)
                         Text { width: DsTheme.px(96); text: modelData.name !== "" ? modelData.name : "SIM " + (index + 1); elide: Text.ElideRight; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter }
-                        Text { width: DsTheme.px(44); text: modelData.type; color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                        Text { width: DsTheme.px(44); text: root.simType(modelData); color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
                         Row {
                             spacing: DsTheme.px(5); anchors.verticalCenter: parent.verticalCenter
                             Repeater {
@@ -71,12 +98,14 @@ Flickable {
                         }
                     }
                 }
-                Text {
-                    width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.15
-                    text: root.sims.length > 1 ? "KDE Connect lists every SIM but does not say which one carries mobile data; your phone's status bar does. A 5G network in non-standalone mode is reported as LTE."
-                                                 : root.sims.length === 1 ? "A 5G network in non-standalone mode is reported by Android as LTE."
-                                                                           : "Linked over the local network"
-                    color: DsTheme.inkFaint; font.pixelSize: DsTheme.textMicro
+                Item {   // fixed height for three lines, so a longer or shorter note moves nothing
+                    width: parent.width; height: DsTheme.px(46); clip: true
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.15
+                        text: netCard.live ? "Live from the phone over adb (read from " + NetWatch.via + "). " + NetWatch.note
+                                           : "Not live. KDE Connect shows 5G in non-standalone mode as LTE. Connect the phone with adb (USB, or Go wireless on the Screen page) for the real state. " + NetWatch.note
+                        color: DsTheme.inkFaint; font.pixelSize: DsTheme.textMicro
+                    }
                 }
             }
         }

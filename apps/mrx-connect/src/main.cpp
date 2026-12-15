@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <csignal>
 #include <QDir>
+#include <QFile>
 #include <functional>
 #include <memory>
 #include <unistd.h>
@@ -65,9 +66,24 @@ int main(int argc, char *argv[])
     QCommandLineOption oShare("share-screen", "Start the remote desktop at launch and print its link and password.");
     QCommandLineOption oFiles("fileops-test", "Run the file-operation checks inside DIR and print the results (test aid).", "dir");
     QCommandLineOption oMirror("mirror", "Start mirroring the first phone that adb sees.");
+    QCommandLineOption oNetParse("netparse", "Parse a saved 'adb shell dumpsys telephony.registry' file, print what the network watcher reads, and exit (test aid).", "file");
+    QCommandLineOption oIpParse("ipparse", "Parse a saved 'ip -4 -o addr show' file, print the address 'Go wireless' would use, and exit (test aid).", "file");
     QCommandLineOption oSelf("selftest", "Fire every action once at the selected device, then exit (test aid).");
-    cli.addOptions({oFiles, oSnap, oSnapDelay, oMirror, oShare, oSelf, oDemo, oBg, oShow, oToggle, oPopup, oTheme, oAccent, oScale, oShots, oPage});
+    cli.addOptions({oNetParse, oIpParse, oFiles, oSnap, oSnapDelay, oMirror, oShare, oSelf, oDemo, oBg, oShow, oToggle, oPopup, oTheme, oAccent, oScale, oShots, oPage});
     cli.process(app);
+
+    if (cli.isSet(oNetParse) || cli.isSet(oIpParse)) {
+        QFile f(cli.isSet(oNetParse) ? cli.value(oNetParse) : cli.value(oIpParse));
+        if (!f.open(QIODevice::ReadOnly)) { fprintf(stderr, "cannot read %s\n", qPrintable(f.fileName())); return 2; }
+        const QString text = QString::fromUtf8(f.readAll());
+        if (cli.isSet(oIpParse)) { printf("ADDRESS=%s\n", qPrintable(PhoneMirror::pickPhoneAddress(text))); return 0; }
+        const QList<NetWatch::Info> all = NetWatch::parse(text);
+        for (const NetWatch::Info &i : all)
+            printf("SLOT=%d GEN=%s DETAIL=%s OP=%s VIA=%s DATA=%d\n", i.slot, qPrintable(i.gen), qPrintable(i.detail), qPrintable(i.op), qPrintable(i.via), int(i.dataSim));
+        const NetWatch::Info d = NetWatch::chooseData(all);
+        printf("CHOSEN=%s (%s)\n", qPrintable(d.gen), qPrintable(d.detail));
+        return 0;
+    }
 
     const bool shots = cli.isSet(oShots);
     const bool demo = cli.isSet(oDemo);
@@ -93,6 +109,7 @@ int main(int argc, char *argv[])
     Backend backend(demo);
     RemoteDesktop share;
     PhoneMirror mirror;
+    NetWatch netwatch(demo);
     AdbFiles adbFiles;
     FileOps fileOps;
 
@@ -104,6 +121,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Tools"), &tools);
     ctx->setContextProperty(QStringLiteral("Share"), &share);
     ctx->setContextProperty(QStringLiteral("Mirror"), &mirror);
+    ctx->setContextProperty(QStringLiteral("NetWatch"), &netwatch);
     ctx->setContextProperty(QStringLiteral("AdbFiles"), &adbFiles);
     ctx->setContextProperty(QStringLiteral("Fm"), &fileOps);
     ctx->setContextProperty(QStringLiteral("Service"), &service);
@@ -184,14 +202,15 @@ int main(int argc, char *argv[])
         });
         QTimer::singleShot(3600, &mirror, [&mirror]() { mirror.stop(); });
         QTimer::singleShot(3000, &backend, [&backend]() { printf("ART=%s\nSIMS=%d TYPES=%s\n", qPrintable(backend.media().value(QStringLiteral("art")).toString()), int(backend.selected().value(QStringLiteral("sims")).toList().size()), qPrintable(backend.selected().value(QStringLiteral("cellType")).toString())); fflush(stdout); });
+        QTimer::singleShot(4500, &netwatch, [&netwatch]() { printf("NETWATCH live=%d gen=%s detail=%s\n", int(netwatch.live()), qPrintable(netwatch.generation()), qPrintable(netwatch.detail())); fflush(stdout); });
         // Exercise every write path once; tests/run_tests.sh checks what the daemon received.
-        QTimer::singleShot(1800, &backend, [&backend]() {
+        QTimer::singleShot(1800, &backend, [&backend, &mirror]() {
             backend.ping(); backend.ring(); backend.sendClipboard(); backend.shareText(QStringLiteral("hello"));
             backend.shareUrl(QStringLiteral("https://example.org")); backend.shareFiles({QUrl::fromLocalFile(QStringLiteral("/tmp/x.txt"))});
             backend.dismissNotification(QStringLiteral("n1")); backend.replyNotification(QStringLiteral("r1"), QStringLiteral("ok"));
             backend.mediaAction(QStringLiteral("PlayPause")); backend.setMediaVolume(40); backend.runCommand(QStringLiteral("c1"));
             backend.mountSftp(); backend.pointerMove(3, 4); backend.pointerClick(QStringLiteral("right")); backend.pointerScroll(2);
-            backend.typeText(QStringLiteral("a")); backend.pressKey(12); backend.sendSms(QStringLiteral("+911234567890"), QStringLiteral("hi"));
+            backend.typeText(QStringLiteral("a")); backend.pressKey(12); mirror.adbType(QStringLiteral("hi there")); mirror.adbKey(66); mirror.openUrlOnPhone(QStringLiteral("https://example.org/a?b=1&c=2#password=x")); backend.sendSms(QStringLiteral("+911234567890"), QStringLiteral("hi"));
             backend.rename(QStringLiteral("MRX-Test"));
         });
         QTimer::singleShot(5500, &app, &QCoreApplication::quit);

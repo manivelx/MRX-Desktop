@@ -38,6 +38,7 @@ if grep -qE "sms.sendSms.*911234567890.*hi" "'"$LOG"'"; then echo "PASS  sms.sen
 if grep -q "^ART=file:///tmp/mockart.png" "'"$LOG"'".out; then echo "PASS  album art read from the MPRIS player"; else echo "FAIL  album art read from the MPRIS player ($(grep ART= "'"$LOG"'".out))"; fail=1; fi
 check "GetAll /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player"
 if grep -q "^SIMS=2 TYPES=5G · LTE" "'"$LOG"'".out; then echo "PASS  both SIMs listed, 5G first (single-value property said LTE)"; else echo "FAIL  both SIMs listed ($(grep SIMS= "'"$LOG"'".out))"; fail=1; fi
+if grep -q "^NETWATCH live=1 gen=5G detail=5G non-standalone" "'"$LOG"'".out; then echo "PASS  NetWatch reads real 5G from the phone over adb (KDE Connect alone says LTE)"; else echo "FAIL  NetWatch ($(grep NETWATCH "'"$LOG"'".out))"; fail=1; fi
 check "setAnnouncedName MRX-Test"
 check "sftp.getDirectories"
 fcheck() { if grep -qF -- "$1" "$FAKE_LOG"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
@@ -48,6 +49,9 @@ fcheck "scrcpy-env SDL_VIDEO_X11_WMCLASS=mrx-mirror"
 fcheck "adb -s FAKE123 shell ls -1Ap"
 fcheck "adb -s FAKE123 push /tmp/x.txt /sdcard/Download/"
 fcheck "adb -s FAKE123 pull /sdcard/Download/x.txt /tmp/pulled"
+fcheck "adb -s FAKE123 shell input text '"'"'hi%sthere'"'"'"
+fcheck "adb -s FAKE123 shell input keyevent 66"
+fcheck "-d '"'"'https://example.org/a?b=1&c=2#password=x'"'"'"
 if awk "/emit reachableChanged/{f=1;next} f&&/^GetAll .*mockphone_1 org.kde.kdeconnect.device\$/{ok=1} END{exit !ok}" "'"$LOG"'"; then echo "PASS  live update after reachableChanged"; else echo "FAIL  live update after reachableChanged"; fail=1; fi
 # A signal from the daemon must make the app re-read the device list without a manual rescan.
 if awk "/emit deviceListChanged/{f=1;next} f&&/^devices/{ok=1} END{exit !ok}" "'"$LOG"'"; then echo "PASS  live update after deviceListChanged"; else echo "FAIL  live update after deviceListChanged"; fail=1; fi

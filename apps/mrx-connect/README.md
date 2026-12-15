@@ -70,11 +70,31 @@ Tested here (Ubuntu sandbox, Qt 6.4.2, KDE Connect 23.08):
 - `tests/test_fm_reload.sh`: files that appear after a folder was listed show up after Reload (a folder model does not notice them by itself).
 - `tests/test_art.sh`: cover art whose file appears 2.5 s late still fills in (regression for "only after restarting").
 - `tests/test_mirror_fit.sh`: under a real window manager (openbox), with a stand-in window, the mirror window gets min size = max size = phone shape.
+- `tests/test_mirror_fit_noclass.sh`: the same when the window ignores the class request (found by title instead).
+- `tests/test_netparse.sh`: the 5G/4G reading and the hotspot address pick, against saved phone output.
 - `tests/browser_check.py` (optional, needs `pip install PyQt6 PyQt6-WebEngine`) loads the link in a Chromium engine and confirms noVNC reports "Connected (encrypted)" and draws the screen; it passed.
 - The phone mirror is exercised against fake `adb` and `scrcpy` (`tests/fakebin`): device listing and the exact scrcpy command line.
 - The window carries the logo (`_NET_WM_ICON`) and class `mrx-connect`.
 
 Not tested (no phone available here): real pairing, real file transfer, notification reading from an actual phone, media from a real player, SFTP mount, SMS, remote input on a real PC. The code calls the documented D-Bus interfaces, but your first real session is the real test. Newer KDE Connect on CachyOS may differ in small ways; if a feature misbehaves, `busctl --user tree org.kde.kdeconnect` shows the real object layout.
+
+## Changes in 0.5.1
+
+- Network card and header no longer change shape, and no longer use red. The big label, the detail line and the SIM rows now all come from the same latest reading (before, the big label waited ten seconds for confirmation while the detail line updated at once, so you could see "5G" above "4G (LTE)"). Only the desktop notification waits for the change to hold. The card has the same four parts live or not live, with a fixed-height note. The live reading is used only for a phone, and each SIM row takes the live type when it can be matched.
+- Remote keyboard: new **adb (any keyboard)** way of typing. KDE Connect's own typing only arrives while its Remote Keyboard is the phone's active keyboard (that is how KDE Connect works, not a bug in this app), and the app gets no error when it is not. With the phone on adb, `Auto` (default) types with `adb shell input text` into the focused field whatever keyboard is showing, and the Enter, Backspace, Tab, Esc, Delete and arrow buttons use adb key events. Plain English letters, digits and symbols only; other scripts need the KDE Connect keyboard. The choice (Auto, adb, KDE Connect keyboard) is saved.
+- Send link to phone (remote desktop): the PC side was working (the "Link sent" message appears only after KDE Connect accepted it). Since Android 10 an app in the background may not open a page, so the link often arrives only as a notification. The button now opens the link on the phone through adb when the phone is on adb, and falls back to KDE Connect when it is not (then tap the KDE Connect notification, or give KDE Connect "Display over other apps").
+- New checks in `tests/run_tests.sh` for adb typing, keys and link opening.
+
+## Changes in 0.5.0
+
+- Mirror window: found by scrcpy's process id, class or title, not only by class. In 0.4.0 the fit silently did nothing whenever the scrcpy/SDL build ignored the requested class (the likely reason the window still tiled); `tests/test_mirror_fit_noclass.sh` reproduces that case, and 0.4.0 fails it while 0.5.0 passes. The Screen page now says what happened ("Window fitted ..." or "Could not find the mirror window ..."). New option **Lock window shape**: on (default) writes fixed-size hints so a window manager that floats fixed-size windows floats it; off writes only the wanted size and position, so the window can follow the phone when it rotates. Use off together with the window-manager rule in `docs/WM-MIRROR-RULE.md`, which is the dependable fix and is written to be handed to the agent that edits MRX-Desktop.
+- Real 5G / 4G indicator (`NetWatch`): KDE Connect reports 5G in non-standalone mode as LTE, so the app now asks the phone over adb (`dumpsys telephony.registry`) every 5 seconds. It reads the packet-data registration (NR means standalone 5G), the display info's `overrideNetwork` and `nrState` (non-standalone 5G, what the status bar's 5G icon follows), and, only when those do not say, a carrier name containing "5G" (for example "Jio True5G"). The data SIM is chosen on a dual-SIM phone. The result shows in the header (`5G` in the accent colour), the Overview "Mobile network" card and Settings. A change is announced (in-app toast and desktop notification) only after it has held for about 10 seconds. Needs the phone on adb (USB or Go wireless). Settings has the two switches.
+- Trusted hotspot: set a hotspot name (or press Trust this network while the PC is on it), turn on Auto-connect, and the app runs `adb connect <gateway>:5555` by itself whenever the PC is on that network (the phone is the gateway on its own hotspot), and does nothing on any other network. One USB "Go wireless" is still needed after each phone restart.
+- Go wireless now finds the phone's address on any interface (Wi-Fi client, hotspot `swlan0`/`ap0`, ...) and skips mobile-data and tunnel interfaces. It used to read only `wlan0`, which fails exactly when the phone is the hotspot.
+- Fast transfer: folders that are symbolic links on the phone (common on Android) now list and open as folders; a broken link no longer fails the whole listing.
+- The app waits briefly for scrcpy to exit when it closes.
+- New tests: `tests/test_netparse.sh` (against saved phone output in `tests/samples`), `tests/test_mirror_fit_noclass.sh`. New test aids: `--netparse FILE`, `--ipparse FILE`.
+- Not verified on a real phone: the exact field names in your phone's `dumpsys telephony.registry` vary by Android version and maker. The reader is written for the AOSP layout and checked against samples built from the output you pasted. If your phone shows the wrong generation, run `adb shell dumpsys telephony.registry > dump.txt` and `mrx-connect --netparse dump.txt` to see what it reads.
 
 ## Changes in 0.4.0
 

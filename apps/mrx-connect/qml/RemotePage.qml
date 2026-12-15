@@ -100,31 +100,57 @@ Flickable {
         }
 
         CCard {
+            id: kbCard
             width: parent.width
             title: "Keyboard"; icon: "keyboard"
+
+            // Auto uses adb whenever a phone is on adb (works with any keyboard), else the KDE Connect keyboard.
+            readonly property bool viaAdb: Mirror.keyMethod === "adb" || (Mirror.keyMethod === "auto" && NetWatch.adbReady)
+            function isAscii(t) { return /^[\x09\x0a\x0d\x20-\x7e]*$/.test(t) }
+            function typeNow(t) {
+                if (t.length === 0) return
+                if (viaAdb && isAscii(t)) Mirror.adbType(t)
+                else if (viaAdb && Mirror.keyMethod === "adb") Backend.toast("adb types plain English letters, digits and symbols only. Choose Auto or KDE Connect keyboard for other scripts.", true)
+                else Backend.typeText(t)
+            }
+            function keyNow(kdeKey, androidKey) { if (viaAdb) Mirror.adbKey(androidKey); else Backend.pressKey(kdeKey) }
+
             Row {
                 width: parent.width
                 spacing: DsTheme.px(8)
-                CField { id: kb; width: parent.width - typeBtn.width - DsTheme.px(8); placeholder: "Type here, press Enter to send"; onAccepted: { Backend.typeText(text); clear() } }
-                CButton { id: typeBtn; label: "Type"; icon: "send"; primary: true; onClicked: { Backend.typeText(kb.text); kb.clear() } }
+                CField { id: kb; width: parent.width - typeBtn.width - DsTheme.px(8); placeholder: "Type here, press Enter to send"; onAccepted: { kbCard.typeNow(text); clear() } }
+                CButton { id: typeBtn; label: "Type"; icon: "send"; primary: true; onClicked: { kbCard.typeNow(kb.text); kb.clear() } }
+            }
+            Flow {
+                width: parent.width; spacing: DsTheme.px(8)
+                Repeater {
+                    model: [{ l: "Auto", v: "auto", w: 80 }, { l: "adb (any keyboard)", v: "adb", w: 170 }, { l: "KDE Connect keyboard", v: "kde", w: 190 }]
+                    delegate: DsChip {
+                        required property var modelData
+                        height: DsTheme.px(30); width: DsTheme.px(modelData.w)
+                        label: modelData.l; selected: Mirror.keyMethod === modelData.v
+                        onClicked: Mirror.keyMethod = modelData.v
+                    }
+                }
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Typing only reaches the phone while KDE Connect Remote Keyboard is the active keyboard and a text field is focused. On the phone: Settings, System, Keyboard, On-screen keyboard, turn on KDE Connect Remote Keyboard; then tap a text field and pick it from the keyboard switcher."
+                text: kbCard.viaAdb ? "Typing goes over adb into the field that is focused on the phone, whatever keyboard it shows. Plain English letters, digits and symbols only."
+                                    : "Typing goes through KDE Connect and only arrives while KDE Connect Remote Keyboard is the active keyboard and a text field is focused (phone: Settings, System, Keyboard, On-screen keyboard, turn on KDE Connect Remote Keyboard; tap a field and pick it from the keyboard switcher). With the phone on adb, Auto types without that."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textSmall
             }
             Flow {
                 width: parent.width
                 spacing: DsTheme.px(8)
-                CButton { label: "Enter"; onClicked: Backend.pressKey(12) }
-                CButton { label: "Backspace"; onClicked: Backend.pressKey(1) }
-                CButton { label: "Tab"; onClicked: Backend.pressKey(2) }
-                CButton { label: "Esc"; onClicked: Backend.pressKey(14) }
-                CButton { label: "Delete"; onClicked: Backend.pressKey(13) }
-                CButton { label: "Left"; onClicked: Backend.pressKey(4) }
-                CButton { label: "Up"; onClicked: Backend.pressKey(5) }
-                CButton { label: "Down"; onClicked: Backend.pressKey(7) }
-                CButton { label: "Right"; onClicked: Backend.pressKey(6) }
+                CButton { label: "Enter"; onClicked: kbCard.keyNow(12, 66) }
+                CButton { label: "Backspace"; onClicked: kbCard.keyNow(1, 67) }
+                CButton { label: "Tab"; onClicked: kbCard.keyNow(2, 61) }
+                CButton { label: "Esc"; onClicked: kbCard.keyNow(14, 111) }
+                CButton { label: "Delete"; onClicked: kbCard.keyNow(13, 112) }
+                CButton { label: "Left"; onClicked: kbCard.keyNow(4, 21) }
+                CButton { label: "Up"; onClicked: kbCard.keyNow(5, 19) }
+                CButton { label: "Down"; onClicked: kbCard.keyNow(7, 20) }
+                CButton { label: "Right"; onClicked: kbCard.keyNow(6, 22) }
             }
         }
     }

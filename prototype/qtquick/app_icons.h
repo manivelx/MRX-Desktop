@@ -18,10 +18,12 @@ public:
             QIcon::setThemeName(chosen);
         } else if (QIcon::themeName().isEmpty() ||
                    QIcon::themeName() == QStringLiteral("hicolor")) {
-            bool found = false;
+            bool found = QDir(QDir::homePath() + QStringLiteral("/.local/share/icons/MRX")).exists();
+            if (found)
+                QIcon::setThemeName(QStringLiteral("MRX"));
             for (const char *name : {"Papirus-Dark", "Papirus", "breeze-dark", "breeze", "Adwaita", "Numix-Circle",
                                      "Tela-circle-dark", "Colloid-dark", "elementary", "gnome"}) {
-                if (QDir(QStringLiteral("/usr/share/icons/") + QLatin1String(name)).exists()) {
+                if (!found && QDir(QStringLiteral("/usr/share/icons/") + QLatin1String(name)).exists()) {
                     QIcon::setThemeName(QLatin1String(name));
                     found = true;
                     break;

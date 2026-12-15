@@ -36,7 +36,7 @@ groups=(
   "Tools|screenshots, OCR, images, shells and prompt|jq imagemagick ffmpeg matugen feh maim xclip slop tesseract tesseract-data-eng translate-shell libqalculate eza fish alacritty kitty starship fastfetch coreutils curl wget ripgrep rsync btop"
   "Core apps|file manager, editor, Firefox, VS Code, VLC, phone link (MRX Connect uses KDE Connect underneath)|thunar kate kdeconnect firefox code vlc python-pillow shared-mime-info qt5ct qt6ct papirus-icon-theme"
   "MRX Connect|phone link, file sharing, screen mirroring and remote desktop|kdeconnect sshfs scrcpy android-tools x11vnc openssl qt6-base qt6-declarative"
-  "Files|Thunar extras: archives, thumbnails, phone and USB drives, network shares|thunar-archive-plugin thunar-volman thunar-media-tags-plugin tumbler ffmpegthumbnailer gvfs gvfs-mtp gvfs-smb gvfs-afc file-roller udisks2 zip unzip p7zip libarchive"
+  "Files|Thunar extras: archives, thumbnails, phone and USB drives, network shares|thunar-archive-plugin thunar-volman thunar-media-tags-plugin tumbler ffmpegthumbnailer gvfs gvfs-mtp gvfs-smb gvfs-afc file-roller gthumb udisks2 zip unzip p7zip libarchive"
   "Fonts|icons and text|fontconfig ttf-jetbrains-mono-nerd inter-font"
   "Diagnostics|hardware and rendering checks|pciutils kmod mesa-utils"
 )

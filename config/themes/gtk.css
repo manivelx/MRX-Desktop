@@ -53,7 +53,10 @@ treeview.view header button, treeview header button { background-color: #151515;
 placessidebar row:hover { background-color: #1a1a1a; }
 placessidebar row:selected, placessidebar row:selected:hover { background-color: #d71921; color: #ffffff; }
 scrolledwindow, scrolledwindow viewport, paned, paned > separator { background-color: #0b0b0b; }
-separator, paned > separator { background-color: #232323; }
+separator, paned > separator { background-color: #232323; background-image: none; color: #232323; }
+frame > border, scrolledwindow.frame, .frame { border-color: #232323; }
+infobar > revealer > box, infobar box { background-color: #151515; background-image: none; color: #e6e6e6; border-color: #232323; }
+infobar label { color: #e6e6e6; }
 scrollbar, scrollbar trough { background-color: transparent; border: none; }
 scrollbar slider { background-color: #3a3a3a; border-radius: 6px; min-width: 6px; min-height: 6px; }
 scrollbar slider:hover { background-color: #d71921; }

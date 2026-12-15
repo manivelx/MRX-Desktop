@@ -105,6 +105,12 @@ cmd_apply() {
   fi
   phase 85 "Installing and applying themes"
   ( cd "$REPO" && MRX_UPDATE=1 MRX_SKIP_DEPS=1 ./install.sh --update )
+  # Updates never run sudo, so say which packages a newer MRX wants and how to get them.
+  if command -v pacman >/dev/null 2>&1; then
+    local need
+    need="$("$REPO/scripts/install-deps-arch.sh" --check 2>/dev/null | sed -n 's/.*missing [0-9]*: //p' | tr '\n' ' ')" || true
+    [[ -z "${need// /}" ]] || echo "New packages are needed. Run: sudo pacman -S --needed $need"
+  fi
   write_state current 0
   phase 100 "Update complete - log out and back in to use it" done
   echo "Updated to $(git_ rev-parse --short HEAD). Log out and back in to run the new session."

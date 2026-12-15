@@ -49,7 +49,8 @@ if have thunar || have gtk4-demo || [[ -d "$CONF/gtk-3.0" ]]; then
       # Remove an earlier MRX block (marked, or the first release's unmarked header lines).
       existing="$(awk '/^\/\* >>> MRX/{skip=1} !skip{print} /^\/\* <<< MRX/{skip=0}' "$target" | grep -v "MRX red-and-black accents" | grep -v '^@define-color \(accent\|window\|view\|headerbar\|sidebar\|card\|popover\|theme\)_' || true)"
     fi
-    { cat "$SRC/gtk.css"; [[ -n "$existing" ]] && printf '\n%s\n' "$existing"; } > "$target.tmp" && mv "$target.tmp" "$target"
+    # `if`, not `&&`: an empty "$existing" must not make the group fail and skip the mv.
+    { cat "$SRC/gtk.css"; if [[ -n "$existing" ]]; then printf '\n%s\n' "$existing"; fi; } > "$target.tmp" && mv "$target.tmp" "$target"
   done
   have gsettings && gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null || true
   # A Thunar daemon started before the theme existed keeps the old (white) look until it restarts.
@@ -159,18 +160,13 @@ for dir in "$CONF/Code/User" "$CONF/Code - OSS/User"; do
   fi
 done
 
-# GTK settings: dark, with the Adwaita icons and the default cursor, for Thunar and friends.
+# GTK settings: dark with the default cursor, for Thunar and friends.
 for v in gtk-3.0 gtk-4.0; do
   ini="$CONF/$v/settings.ini"
   mkdir -p "$CONF/$v"
   if ! grep -q "gtk-application-prefer-dark-theme" "$ini" 2>/dev/null; then
     [[ -e "$ini" && ! -e "$ini.mrx-backup" ]] && cp -p "$ini" "$ini.mrx-backup"
     printf '[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-theme-name=Adwaita-dark\ngtk-font-name=Inter 10\ngtk-cursor-theme-size=24\n' >> "$ini"
-  fi
-  # Papirus (if installed) gives Thunar flat, consistent icons instead of the yellow Adwaita folders.
-  if [[ -d /usr/share/icons/Papirus-Dark ]] && ! grep -q "gtk-icon-theme-name" "$ini" 2>/dev/null; then
-    sed -i '/^\[Settings\]/a gtk-icon-theme-name=Papirus-Dark' "$ini"
-    have gsettings && gsettings set org.gnome.desktop.interface icon-theme Papirus-Dark 2>/dev/null || true
   fi
   # A blinking text cursor repaints its window every half second; a steady one costs nothing.
   if ! grep -q "gtk-cursor-blink" "$ini" 2>/dev/null; then
@@ -182,6 +178,11 @@ for v in gtk-3.0 gtk-4.0; do
   fi
 done
 note "GTK settings (dark)"
+
+# Icons: MRX's own folders over Papirus, selected for GTK, KDE and Qt apps.
+icons="$ROOT/scripts/mrx-icons"
+[[ -x "$icons" ]] || icons="$(command -v mrx-icons || true)"
+[[ -n "$icons" ]] && "$icons" >/dev/null && note "MRX icon theme (folders, Desktop, Trash)"
 
 # Spicetify: only when it is installed. Spotify's folder must be writable for it to patch
 # the client; that needs root once, so MRX prints the line instead of running sudo itself.

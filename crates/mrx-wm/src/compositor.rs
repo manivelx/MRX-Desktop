@@ -1255,6 +1255,37 @@ impl Renderer {
         )
     }
 
+    /// A window during a workspace switch: the same corners, shadow and frosted glass it has at
+    /// rest, moved sideways, so nothing pops in when the slide ends.
+    fn draw_sliding(
+        &self,
+        tracked: &Tracked,
+        surface: &Surface,
+        dx: i32,
+        clip: Area,
+    ) -> Result<()> {
+        if !self.managed(tracked) {
+            return self.draw(tracked, surface, dx);
+        }
+        let rest = tracked.area();
+        let area = Area::new(rest.x + dx, rest.y, rest.width, rest.height);
+        if Self::zone(area).intersect(clip).is_empty() {
+            return Ok(());
+        }
+        if self.effects.shadows {
+            self.draw_shadow(area, 1.0)?;
+        }
+        if self.effects.blur && (tracked.alpha || tracked.opacity != u32::MAX) {
+            self.blur_behind(area, 1.0, None)?;
+        }
+        // Shadow and blur drawing leave their own clip behind.
+        self.clip(clip)?;
+        if self.effects.radius > 0 && tracked.opacity == u32::MAX {
+            return self.draw_rounded(surface, tracked.alpha, area);
+        }
+        self.draw(tracked, surface, dx)
+    }
+
     /// An ordinary application window: the shell's own panels draw their own corners.
     fn managed(&self, t: &Tracked) -> bool {
         !t.override_redirect
@@ -1445,7 +1476,12 @@ impl Renderer {
             let Some(t) = self.windows.get(window) else {
                 continue;
             };
-            if !t.mapped || !self.managed(t) || Self::zone(t.area()).intersect(region).is_empty() {
+            let sliding = self.running.as_ref().is_some_and(|r| {
+                r.slide.incoming.contains(window) || r.slide.outgoing.contains(window)
+            });
+            if !sliding && (!t.mapped || Self::zone(t.area()).intersect(region).is_empty())
+                || !self.managed(t)
+            {
                 continue;
             }
             let (w, h) = (t.width, t.height);
@@ -2281,7 +2317,7 @@ impl Renderer {
                         .get(window)
                         .filter(|s| s.width == tracked.width && s.height == tracked.height);
                     if let Some(surface) = held.or(tracked.surface.as_ref()) {
-                        self.draw(tracked, surface, dx)?;
+                        self.draw_sliding(tracked, surface, dx, region.intersect(slide.area))?;
                     }
                 }
             }

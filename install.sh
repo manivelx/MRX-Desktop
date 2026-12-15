@@ -55,10 +55,18 @@ need_build=0
   [[ -x "$ROOT/target/release/mrx-wm" && -x "$ROOT/target/release/mrxctl" && -x "$ROOT/target/release/mrx-compositor" ]] || need_build=1
   [[ -x "$ROOT/build/qtquick-probe/mrx-qtquick-probe" ]] || need_build=1
 }
+# Binaries from before the last `git pull` would otherwise be installed again. Rebuilding is
+# incremental, so it costs seconds when nothing changed.
+rebuild=0
+[[ -z "${MRX_BIN_DIR:-}" && ! -x "$ROOT/bin/mrx-wm" && "$need_build" == 0 && -d "$ROOT/.git" ]] && command -v cargo >/dev/null 2>&1 && rebuild=1
 need_connect=0
 [[ -z "${MRX_BIN_DIR:-}" && -d "$ROOT/apps/mrx-connect" && ! -x "$ROOT/build/mrx-connect/mrx-connect" ]] && need_connect=1
+if [[ "${MRX_NO_BUILD:-0}" != 1 && "$rebuild" == 1 ]]; then
+  ui_run "Bringing the build up to date" bash -c "cd '$ROOT' && cargo build --release --workspace && cmake --build build/qtquick-probe" || exit 1
+  [[ -d "$ROOT/apps/mrx-connect" ]] && { ui_run "Building MRX Connect" "$ROOT/scripts/mrx-connect-setup" build || ui_warn "MRX Connect could not be built; the previous copy stays."; }
+fi
 if [[ "${MRX_NO_BUILD:-0}" == 1 || "$need_build$need_connect" == 00 ]]; then
-  ui_info "Binaries are present; nothing to build."
+  [[ "$rebuild" == 1 ]] || ui_info "Binaries are present; nothing to build."
 else
  if [[ "$need_build" == 1 ]]; then
   ui_ask "MRX is not built yet. Build it now (a few minutes)?" y || { ui_err "MRX needs to be built; run ./build.sh and then ./install.sh."; exit 1; }

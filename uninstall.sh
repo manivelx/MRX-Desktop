@@ -24,6 +24,18 @@ restore_latest_backup() {
 }
 
 rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-compositor" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$USER_BIN/mrx-brightness" "$USER_BIN/mrx-display" "$USER_BIN/mrx-media" "$USER_BIN/mrx-themes" "$USER_BIN/mrx-defaults" "$USER_BIN/mrx-extras" "$USER_BIN/mrx-chatgpt" "$USER_BIN/mrx-connect-setup" "$SESSION_DIR/mrx.desktop"
+for helper in mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons mrx-integrations mrx-terminal-setup; do
+  rm -f "$USER_BIN/$helper"
+done
+rm -rf "$HOME/.local/lib/mrx" "${XDG_DATA_HOME:-$HOME/.local/share}/icons/MRX"
+apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+rm -f "$apps_dir/mrx-btop.desktop"
+# Launcher entries MRX overrode are marked; removing them brings the system ones back.
+grep -ls '^X-MRX=true' "$apps_dir"/*.desktop 2>/dev/null | while IFS= read -r entry; do rm -f "$entry"; done || true
+conf="${XDG_CONFIG_HOME:-$HOME/.config}"
+for ini in "$conf/gtk-3.0/settings.ini" "$conf/gtk-4.0/settings.ini" "$conf/qt5ct/qt5ct.conf" "$conf/qt6ct/qt6ct.conf" "$conf/kdeglobals"; do
+  [[ -f "$ini" ]] && sed -i -E '/^(gtk-icon-theme-name|icon_theme|Theme)=MRX$/d' "$ini"
+done
 restore_latest_backup "$USER_BIN/mrx-shell"
 rm -f "$USER_BIN/mrx-connect" "$HOME/.local/share/applications/mrx-connect.desktop"
 rm -rf "$HOME/.local/share/licenses/mrx-connect"

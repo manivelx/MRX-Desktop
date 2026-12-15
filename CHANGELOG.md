@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased (mirror window, one phone app, desktop theme)
+
+- The phone mirror floats at its own shape beside MRX Connect and follows rotation.
+- MRX Connect 0.5.1, plus fixes: copy and pull no longer overwrite same-named files, browsing no
+  longer drops a running transfer, SMS text is kept until it is sent.
+- KDE Connect notifications appear as MRX Connect; notification headers show app logos.
+- MRX icon theme (folders, Desktop, Trash); the GTK theme now applies when you have no custom CSS.
+- gThumb is the image viewer (crop, rotate, colours); no duplicate Desktop bookmark.
+- Dialogs are rounded; the workspace slide keeps corners, shadows and blur.
+- Firefox draws no window frame of its own.
+- btop from the launcher floats like Super+B; the installer rebuilds stale binaries.
+
 ## Unreleased (Nought parity pass)
 
 - Media cards: covers have four rounded corners; the control-centre card shows the cover behind it and its ruler moves with the music; the edge rail shows a blurred cover and real audio dots (needs `cava`, which runs only while a playing card is on screen). Track changes no longer carry the old time over, and two playing players no longer take turns.

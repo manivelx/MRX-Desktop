@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Give Chromium / Chrome / Brave the MRX red accent and a dark frame. Browsers only read
+# these policies from root-owned folders, so run this once: mrx-chromium-theme
+set -uo pipefail
+src=""
+for d in "${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes" /usr/share/mrx-desktop/themes "$(dirname "$(readlink -f "$0")")/../config/themes" /opt/mrx-desktop/config/themes; do
+  [[ -f "$d/chromium-policy.json" ]] && { src="$d/chromium-policy.json"; break; }
+done
+[[ -n "$src" ]] || { echo "chromium-policy.json not found"; exit 1; }
+for dir in /etc/chromium/policies/managed /etc/opt/chrome/policies/managed /etc/brave/policies/managed; do
+  sudo install -Dm644 "$src" "$dir/mrx.json" && echo "installed: $dir/mrx.json"
+done
+echo "Restart Chromium and open chrome://policy to check the theme policy is listed."

@@ -148,7 +148,7 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$USER_BIN/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-display" "$USER_BIN/mrx-display"
-for helper in mrx-connect-setup mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
+for helper in mrx-connect-setup mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons mrx-chromium-theme; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
 # MRX Connect (built above) goes into ~/.local with its launcher entry and icons.
 if [[ "${MRX_NO_BUILD:-0}" != 1 && -z "${MRX_BIN_DIR:-}" && -x "$ROOT/build/mrx-connect/mrx-connect" ]]; then
   "$ROOT/scripts/mrx-connect-setup" install >/dev/null 2>&1 && ui_ok "MRX Connect installed" || ui_warn "MRX Connect could not be installed (non-fatal)."

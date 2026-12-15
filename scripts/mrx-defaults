@@ -19,6 +19,10 @@ images=(image/png image/jpeg image/gif image/webp image/bmp image/tiff)
 for viewer in org.gnome.gThumb.desktop gthumb.desktop; do
   if desktop_exists "$viewer"; then set_default "$viewer" "${images[@]}"; break; fi
 done
+# Video: mpv plays reliably on the old NVIDIA driver where VLC can show a black picture.
+if desktop_exists mpv.desktop; then
+  set_default mpv.desktop video/mp4 video/x-matroska video/webm video/x-msvideo video/quicktime video/mpeg video/ogg video/x-flv video/3gpp video/mp2t
+fi
 set_default org.kde.kate.desktop text/plain text/markdown text/x-python text/x-shellscript text/x-csrc text/x-c++src text/x-rust application/json application/xml application/x-shellscript text/css text/javascript
 set_default firefox.desktop text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https x-scheme-handler/about x-scheme-handler/unknown
 desktop_exists firefox.desktop && have xdg-settings && xdg-settings set default-web-browser firefox.desktop 2>/dev/null || true

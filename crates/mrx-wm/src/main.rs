@@ -1287,7 +1287,25 @@ fn maximized_rect(
 /// to find the application's icon; the instance is the fallback.
 /// Windows of these classes always float, centred at a comfortable size: the Super+B system
 /// monitor behaves like a utility window instead of taking a tile.
-const FLOATING_CLASSES: &[&str] = &["mrx-btop", "mrx-connect", "mrx-mirror"];
+/// Image viewers float too: a tile would resize every photo to a sliver or a strip.
+const FLOATING_CLASSES: &[&str] = &[
+    "mrx-btop",
+    "mrx-connect",
+    "mrx-mirror",
+    "gthumb",
+    "eog",
+    "ristretto",
+    "viewnior",
+    "feh",
+    "imv",
+    "gwenview",
+    "nomacs",
+    "org.gnome.loupe",
+    "loupe",
+    "shotwell-viewer",
+    "sxiv",
+    "nsxiv",
+];
 /// The phone mirror (scrcpy started by MRX Connect). It keeps its own phone-shaped size and is
 /// placed beside MRX Connect. scrcpy builds that ignore the window class still set this title.
 const MIRROR_CLASS: &str = "mrx-mirror";
@@ -2569,6 +2587,28 @@ fn main() -> Result<()> {
     for code in keymap.super_codes() {
         grab_key_with(&conn, root, ModMask::from(0u16), *code);
     }
+    // Super + wheel steps through the workspaces, also over empty desktop.
+    for button in [xproto::ButtonIndex::M4, xproto::ButtonIndex::M5] {
+        for locks in [
+            ModMask::from(0u16),
+            ModMask::LOCK,
+            ModMask::M2,
+            ModMask::LOCK | ModMask::M2,
+        ] {
+            let _ = conn.grab_button(
+                false,
+                root,
+                EventMask::BUTTON_PRESS,
+                GrabMode::ASYNC,
+                GrabMode::ASYNC,
+                x11rb::NONE,
+                x11rb::NONE,
+                button,
+                ModMask::from(input::SUPER) | locks,
+            );
+        }
+    }
+    let mut last_wheel = Instant::now() - Duration::from_secs(1);
     let mut super_tap = input::SuperTap::default();
     // Edge rail windows ("MRX Edge left/right"): while the pointer is over an open
     // one, plain Space is grabbed and toggles the music.
@@ -4251,6 +4291,21 @@ fn main() -> Result<()> {
             Some(Event::ButtonPress(e)) => {
                 // Click to focus: raise and focus the client, then replay the click.
                 super_tap.other_input();
+                if u16::from(e.state) & input::SUPER != 0 && (e.detail == 4 || e.detail == 5) {
+                    // Throttled so one burst of wheel notches moves one workspace.
+                    if last_wheel.elapsed() >= Duration::from_millis(220) {
+                        last_wheel = Instant::now();
+                        let mut s = state.lock().unwrap();
+                        for w in s.clients.values_mut() {
+                            w.focused = false;
+                        }
+                        let delta = if e.detail == 4 { -1 } else { 1 };
+                        switch_focused_workspace(&conn, root, &mut s, 0, Some(delta), workspace_atoms);
+                    }
+                    let _ = conn.allow_events(xproto::Allow::ASYNC_POINTER, CURRENT_TIME);
+                    let _ = conn.flush();
+                    continue;
+                }
                 // Super + left button moves (a tile swaps places when dropped on another
                 // tile); Super + right button resizes (a tile changes the split).
                 if u16::from(e.state) & input::SUPER != 0 && (e.detail == 1 || e.detail == 3) {

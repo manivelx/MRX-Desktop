@@ -846,7 +846,7 @@ public:
     Q_INVOKABLE void showRequested(const QString &action, const QString &monitorName) {
         // The same request while that page is open closes it (Super opens and
         // closes the launcher; the bar buttons toggle their panels).
-        int tab = 0;
+        int tab = -1; // -1: no tab asked for, so the control centre opens where it was left
         QString page = action == QStringLiteral("dashboard") ? QStringLiteral("control") : action;
         if (action.startsWith(QStringLiteral("control:"))) {
             page = QStringLiteral("control");
@@ -855,7 +855,7 @@ public:
         if (popup_->isVisible() && popup_->rootObject() &&
             popup_->rootObject()->property("page").toString() == page &&
             popup_->rootObject()->property("monitorName").toString() == monitorName) {
-            if (page == QStringLiteral("control") && action.startsWith(QStringLiteral("control:")) &&
+            if (page == QStringLiteral("control") && action.startsWith(QStringLiteral("control:")) && tab >= 0 &&
                 popup_->rootObject()->property("controlTab").toInt() != tab) {
                 popup_->rootObject()->setProperty("controlTab", tab); // switch tab in place
                 QMetaObject::invokeMethod(popup_->rootObject(), "applyControlTab");
@@ -869,7 +869,7 @@ public:
             popup_->dismiss("toggle");
             return;
         }
-        if (popup_->rootObject())
+        if (popup_->rootObject() && tab >= 0)
             popup_->rootObject()->setProperty("controlTab", tab);
         if (page == QStringLiteral("control")) {
             showPage(monitorName, page, QSize(460, lastControlHeight_));

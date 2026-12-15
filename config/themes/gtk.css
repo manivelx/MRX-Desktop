@@ -38,6 +38,17 @@ window, .background, dialog, messagedialog { background-color: #0b0b0b; color: #
 headerbar, .titlebar, toolbar, .toolbar, .primary-toolbar { background-image: none; background-color: #151515; color: #e6e6e6; border-color: #232323; box-shadow: none; }
 menubar, menu, .menu, popover, popover.background, .popup, tooltip { background-color: #151515; color: #e6e6e6; border: 1px solid #232323; }
 menuitem:hover, modelbutton:hover, row:hover { background-color: #222222; }
+/* Context menus: a floating rounded card with roomy, rounded items. */
+menu, .menu, .context-menu { border-radius: 14px; padding: 6px; border: 1px solid #2a2a2a; box-shadow: 0 8px 24px rgba(0,0,0,0.55); }
+menu > arrow { min-height: 12px; }
+menuitem { min-height: 30px; padding: 2px 12px; margin: 1px 0; border-radius: 9px; color: #e6e6e6; }
+menuitem:hover, menuitem:active, menu menuitem:focus { background-color: #d71921; color: #ffffff; }
+menuitem:hover label, menuitem:hover image, menuitem:hover accelerator { color: #ffffff; }
+menuitem:disabled { color: #5c5c5c; background-color: transparent; }
+menuitem accelerator { color: #8a8a8a; margin-left: 24px; }
+menuitem image { margin-right: 8px; }
+menu separator, .menu separator { background-color: #262626; min-height: 1px; margin: 5px 8px; }
+menuitem check, menuitem radio { min-height: 16px; min-width: 16px; }
 menuitem:disabled label, label:disabled { color: #5c5c5c; }
 button, button.flat { background-image: none; background-color: #1a1a1a; color: #e6e6e6; border: 1px solid #262626; box-shadow: none; text-shadow: none; }
 button:hover { background-color: #242424; }

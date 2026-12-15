@@ -75,6 +75,11 @@ Item {
     // Content reveal on each show and page change. The surface itself does not
     // move, because its geometry defines the X11 shape.
     function applyControlTab() { controlPage.tab = controlTab }
+    // The tab the person leaves the control centre on is the one it opens on next time.
+    Connections {
+        target: controlPage
+        function onTabChanged() { root.controlTab = controlPage.tab }
+    }
 
     function reveal() {
         armedPower = ""

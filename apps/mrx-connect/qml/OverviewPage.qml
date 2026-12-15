@@ -40,11 +40,16 @@ Flickable {
         spacing: DsTheme.px(14)
 
         Flow {
+            id: topCards
             width: parent.width
             spacing: DsTheme.px(14)
+            // Side by side the two cards share the taller height, so no empty gap is left.
+            readonly property real rowH: Math.max(battCard.implicitHeight, netCard.implicitHeight)
 
             CCard {
+                id: battCard
                 width: root.cardW
+                height: root.columns === 2 ? topCards.rowH : implicitHeight
                 title: "Battery"; icon: "batt"
                 DsDotText { text: root.battery >= 0 ? root.battery + "%" : "--"; pitch: DsTheme.px(7); color: DsTheme.ink }
                 Row {
@@ -70,6 +75,7 @@ Flickable {
             CCard {
                 id: netCard
                 width: root.cardW
+                height: root.columns === 2 ? topCards.rowH : implicitHeight
                 title: "Mobile network"; icon: "signal"
                 // The live reading belongs to the phone on adb; only use it for a phone.
                 readonly property bool live: NetWatch.live && ["phone", "smartphone"].indexOf(root.dev.type || "phone") >= 0

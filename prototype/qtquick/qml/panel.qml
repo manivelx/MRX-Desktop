@@ -376,8 +376,8 @@ Item {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
-            // Left: pick an area. Right: the whole screen.
-            onClicked: mouse => root.popupController.takeScreenshot(mouse.button === Qt.LeftButton)
+            // Left: the whole screen. Right: pick an area.
+            onClicked: mouse => root.popupController.takeScreenshot(mouse.button === Qt.RightButton)
         }
     }
 

@@ -130,7 +130,7 @@ Item {
                 app.popupController = Qt.binding(() => root.popupController)
                 app.monitorName = root.monitorName
                 if (root.page === "settings")
-                    app.refresh()
+                    app["refresh"]()
             }
         }
         Connections {
@@ -138,7 +138,7 @@ Item {
             function onPageChanged() {
                 const app = settingsLoader.item
                 if (root.page === "settings" && app)
-                    app.refresh()
+                    app["refresh"]()
             }
         }
         DsControl {

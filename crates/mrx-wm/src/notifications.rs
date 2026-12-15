@@ -40,6 +40,7 @@ impl Server {
             .get("urgency")
             .and_then(|value| u8::try_from(value).ok())
             .unwrap_or(1);
+        let (app_name, app_icon) = present_as(app_name, app_icon);
         let mut store = self.store.lock().unwrap();
         let id = store.notify(
             replaces_id,
@@ -66,6 +67,22 @@ impl Server {
             "1.2".into(),
         )
     }
+}
+
+/// MRX Connect is the phone app of this desktop and KDE Connect is its engine, so the engine's
+/// notifications are shown under the app's name and logo. A picture sent with a phone
+/// notification (a file path) is kept.
+fn present_as(app: String, icon: String) -> (String, String) {
+    let key = app.to_ascii_lowercase().replace([' ', '-', '_'], "");
+    if key != "kdeconnect" && key != "kdeconnectd" && key != "orgkdekdeconnect" {
+        return (app, icon);
+    }
+    let icon = if icon.starts_with('/') || icon.starts_with("file:") {
+        icon.trim_start_matches("file://").to_string()
+    } else {
+        "mrx-connect".to_string()
+    };
+    ("MRX Connect".to_string(), icon)
 }
 
 fn run(store: Arc<Mutex<NotificationStore>>) -> zbus::Result<()> {
@@ -117,4 +134,23 @@ pub fn start(store: Arc<Mutex<NotificationStore>>) {
             warn!(%error, "MRX notifications are inactive (no session bus, or another daemon owns the name)");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::present_as;
+
+    #[test]
+    fn kde_connect_is_presented_as_mrx_connect() {
+        let (app, icon) = present_as("KDE Connect".into(), "kdeconnect".into());
+        assert_eq!(
+            (app.as_str(), icon.as_str()),
+            ("MRX Connect", "mrx-connect")
+        );
+        assert_eq!(
+            present_as("KDE Connect".into(), "/tmp/a.png".into()).1,
+            "/tmp/a.png"
+        );
+        assert_eq!(present_as("Firefox".into(), "x".into()).0, "Firefox");
+    }
 }

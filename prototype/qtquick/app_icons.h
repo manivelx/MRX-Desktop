@@ -55,9 +55,17 @@ public:
             if (pixmap.load(name))
                 pixmap = pixmap.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         } else if (!name.isEmpty()) {
-            QIcon icon = QIcon::fromTheme(name);
-            if (icon.isNull())
-                icon = QIcon::fromTheme(name.toLower());
+            // Notifications name the sender ("MRX Connect"), icons are named "mrx-connect".
+            const QString lower = name.toLower();
+            QString dashed = lower, joined = lower;
+            dashed.replace(QLatin1Char(' '), QLatin1Char('-'));
+            joined.remove(QLatin1Char(' '));
+            QIcon icon;
+            for (const QString &candidate : {name, lower, dashed, joined}) {
+                icon = QIcon::fromTheme(candidate);
+                if (!icon.isNull())
+                    break;
+            }
             pixmap = icon.pixmap(target);
         }
         if (pixmap.isNull()) {

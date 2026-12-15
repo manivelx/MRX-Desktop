@@ -232,6 +232,16 @@ install -m644 "$ROOT/scripts/lib/mrx-ui.sh" "$HOME/.local/lib/mrx/mrx-ui.sh"
 install -m755 "$ROOT/scripts/mrx-integrations" "$USER_BIN/mrx-integrations"
 install -m755 "$ROOT/scripts/mrx-terminal-setup" "$USER_BIN/mrx-terminal-setup" 2>/dev/null || true
 install -m644 "$ROOT/config/applications/mrx-btop.desktop" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/mrx-btop.desktop"
+# MRX Connect is the one phone app: KDE Connect stays as its engine (daemon and file handlers),
+# but its own windows are kept out of the app list.
+if command -v mrx-connect >/dev/null 2>&1 || [[ -x "$USER_BIN/mrx-connect" || -x "$HOME/.local/bin/mrx-connect" ]]; then
+  apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  for entry in org.kde.kdeconnect.app org.kde.kdeconnect.sms org.kde.kdeconnect.nonplasma org.kde.kdeconnect-settings; do
+    system="/usr/share/applications/$entry.desktop"
+    [[ -f "$system" && ! -e "$apps_dir/$entry.desktop" ]] || continue
+    { sed -e '/^NoDisplay=/d' -e '/^\[Desktop Entry\]/a NoDisplay=true\nX-MRX=true' "$system"; } >"$apps_dir/$entry.desktop"
+  done
+fi
 # btop started from the launcher would open a plain terminal that gets tiled. This override of
 # btop's own entry starts it the same way Super+B does; a user's own btop.desktop is left alone.
 btop_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/btop.desktop"

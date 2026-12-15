@@ -16,6 +16,7 @@
 - Super + wheel switches workspaces; image viewers float; Super + right-drag resize is throttled.
 - Closing no longer blinks; a new window waits a moment for its neighbours to make room; the
   screenshot flash no longer rebuilds blurred backdrops.
+- Chromium theme colour is black (a red seed painted the whole window red).
 - Pop-up notifications: icon centred, app name line; MRX notifications carry the MRX logo.
 - Thunar menu, Kate and Qt dialogs restyled (rounded menus, tabs, toolbars, combo boxes).
 - Top-bar screenshot button: left click takes the whole screen, right click selects an area.

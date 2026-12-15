@@ -10,14 +10,94 @@ use x11rb::{
         damage::{ConnectionExt as DamageExt, ReportLevel},
         render::{Color, ConnectionExt as RenderExt, CreatePictureAux, PictOp},
         xproto::{
-            ConnectionExt as XprotoExt, CreateWindowAux, ImageFormat, Rectangle, WindowClass,
+            ChangeGCAux, ConnectionExt as XprotoExt, CreateGCAux, CreateWindowAux, ImageFormat,
+            Rectangle, WindowClass,
         },
         Event,
     },
     COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, NONE,
 };
 
+/// `mrx-graphics-probe tear [seconds]`: a fullscreen black window with a fast white bar.
+/// Tearing shows as a bar broken into two offset pieces. It paints on a fixed 60 Hz timer and
+/// never waits for vblank, so it shows what the whole display path does, not one program.
+fn tear_test(seconds: u64) -> Result<()> {
+    let (conn, screen_num) = x11rb::connect(None).context("connect to X11 display")?;
+    let screen = &conn.setup().roots[screen_num];
+    let (width, height) = (screen.width_in_pixels, screen.height_in_pixels);
+    let window = conn.generate_id()?;
+    conn.create_window(
+        COPY_DEPTH_FROM_PARENT,
+        window,
+        screen.root,
+        0,
+        0,
+        width,
+        height,
+        0,
+        WindowClass::INPUT_OUTPUT,
+        COPY_FROM_PARENT,
+        &CreateWindowAux::new()
+            .background_pixel(screen.black_pixel)
+            .override_redirect(1),
+    )?
+    .check()
+    .context("create tearing test window")?;
+    conn.map_window(window)?;
+    let back = conn.generate_id()?;
+    conn.create_pixmap(screen.root_depth, back, window, width, height)?;
+    let gc = conn.generate_id()?;
+    conn.create_gc(gc, window, &CreateGCAux::new())?;
+    println!("tear test: watch for a broken bar, {seconds} s; it stops by itself");
+    let start = Instant::now();
+    let bar: u16 = 48;
+    // One screen width in a third of a second: fast enough to show any tear.
+    let speed = f64::from(width) * 3.0;
+    while start.elapsed() < Duration::from_secs(seconds) {
+        let frame = Instant::now();
+        let x = ((start.elapsed().as_secs_f64() * speed) % f64::from(width)) as i16;
+        conn.change_gc(gc, &ChangeGCAux::new().foreground(screen.black_pixel))?;
+        conn.poly_fill_rectangle(
+            back,
+            gc,
+            &[Rectangle {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            }],
+        )?;
+        conn.change_gc(gc, &ChangeGCAux::new().foreground(screen.white_pixel))?;
+        conn.poly_fill_rectangle(
+            back,
+            gc,
+            &[Rectangle {
+                x,
+                y: 0,
+                width: bar,
+                height,
+            }],
+        )?;
+        conn.copy_area(back, window, gc, 0, 0, 0, 0, width, height)?;
+        conn.flush()?;
+        if let Some(left) = Duration::from_micros(16_667).checked_sub(frame.elapsed()) {
+            thread::sleep(left);
+        }
+    }
+    conn.destroy_window(window)?;
+    conn.free_pixmap(back)?;
+    conn.free_gc(gc)?;
+    conn.flush()?;
+    println!("tear test finished");
+    Ok(())
+}
+
 fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("tear") {
+        let seconds = args.next().and_then(|a| a.parse().ok()).unwrap_or(20);
+        return tear_test(seconds);
+    }
     let (conn, screen_num) = x11rb::connect(None).context("connect to X11 display")?;
     let screen = &conn.setup().roots[screen_num];
 

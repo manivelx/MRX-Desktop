@@ -1,0 +1,193 @@
+//! Opt-in frame statistics for the compositor (`MRX_COMPOSITOR_STATS=1`).
+//!
+//! Nothing here changes behaviour: with the variable unset every method returns at once and
+//! nothing is allocated or logged. Counters are `Cell`s so `&self` methods can record too.
+use std::{
+    cell::{Cell, RefCell},
+    time::{Duration, Instant},
+};
+use tracing::info;
+
+const REPORT_EVERY: Duration = Duration::from_secs(2);
+
+#[derive(Default)]
+pub struct Stats {
+    on: bool,
+    window_start: Cell<Option<Instant>>,
+    last_present: Cell<Option<Instant>>,
+    last_ust: Cell<u64>,
+    last_msc: Cell<u64>,
+    /// Gaps between presented frames (ms) in the current window.
+    intervals: RefCell<Vec<f64>>,
+    /// Differences between consecutive ust values (ms): jitter here means real vblank events.
+    ust_steps: RefCell<Vec<f64>>,
+    msc_jumps: Cell<u64>,
+    paints: Cell<u64>,
+    paint_cost_max: Cell<Duration>,
+    paint_cost_total: Cell<Duration>,
+    painted_pixels: Cell<u64>,
+    windows_drawn: Cell<u64>,
+    timeouts: Cell<u64>,
+    sync_replies_animating: Cell<u64>,
+    sync_replies_idle: Cell<u64>,
+    blur_hits: Cell<u64>,
+    blur_misses: Cell<u64>,
+    shell_repaints: Cell<u64>,
+}
+
+fn bump(cell: &Cell<u64>) {
+    cell.set(cell.get() + 1);
+}
+
+fn percentile(sorted: &[f64], p: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    let index = ((sorted.len() - 1) as f64 * p).round() as usize;
+    sorted[index]
+}
+
+impl Stats {
+    pub fn from_env() -> Self {
+        Self {
+            on: std::env::var_os("MRX_COMPOSITOR_STATS").is_some_and(|v| v != "0" && !v.is_empty()),
+            ..Self::default()
+        }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.on
+    }
+
+    /// One paint: CPU time from the start of `paint()` to the flush, area, windows drawn.
+    pub fn paint(&self, cost: Duration, pixels: i64, windows: usize) {
+        if !self.on {
+            return;
+        }
+        bump(&self.paints);
+        self.paint_cost_total
+            .set(self.paint_cost_total.get() + cost);
+        if cost > self.paint_cost_max.get() {
+            self.paint_cost_max.set(cost);
+        }
+        self.painted_pixels
+            .set(self.painted_pixels.get() + pixels.max(0) as u64);
+        self.windows_drawn
+            .set(self.windows_drawn.get() + windows as u64);
+    }
+
+    /// One `PresentCompleteNotify`: gap since the previous one, and the server's ust/msc.
+    pub fn presented(&self, ust: u64, msc: u64) {
+        if !self.on {
+            return;
+        }
+        let now = Instant::now();
+        // A gap this long is idle time between animations, not a stutter: leave it out.
+        let idle = Duration::from_millis(250);
+        if let Some(last) = self.last_present.get() {
+            let gap = now.duration_since(last);
+            if gap < idle {
+                self.intervals.borrow_mut().push(gap.as_secs_f64() * 1000.0);
+            }
+        }
+        self.last_present.set(Some(now));
+        let (last_ust, last_msc) = (self.last_ust.get(), self.last_msc.get());
+        let step = ust.saturating_sub(last_ust);
+        if last_ust != 0 && step < idle.as_micros() as u64 {
+            self.ust_steps.borrow_mut().push(step as f64 / 1000.0);
+            if msc.saturating_sub(last_msc) > 1 {
+                bump(&self.msc_jumps);
+            }
+        }
+        self.last_ust.set(ust);
+        self.last_msc.set(msc);
+    }
+
+    /// A frame was painted because the 50 ms wait for `PresentCompleteNotify` ran out.
+    pub fn timeout(&self) {
+        if self.on {
+            bump(&self.timeouts);
+        }
+    }
+
+    /// A synchronous X reply was waited for.
+    pub fn sync_reply(&self, animating: bool) {
+        if !self.on {
+            return;
+        }
+        bump(if animating {
+            &self.sync_replies_animating
+        } else {
+            &self.sync_replies_idle
+        });
+    }
+
+    pub fn blur(&self, hit: bool) {
+        if self.on {
+            bump(if hit {
+                &self.blur_hits
+            } else {
+                &self.blur_misses
+            });
+        }
+    }
+
+    /// A repaint was queued by damage from one of the shell's own windows.
+    pub fn shell_repaint(&self) {
+        if self.on {
+            bump(&self.shell_repaints);
+        }
+    }
+
+    /// Log one summary line every two seconds while there was activity.
+    pub fn report_if_due(&self) {
+        if !self.on {
+            return;
+        }
+        let now = Instant::now();
+        let start = match self.window_start.get() {
+            Some(start) => start,
+            None => {
+                self.window_start.set(Some(now));
+                return;
+            }
+        };
+        if now.duration_since(start) < REPORT_EVERY {
+            return;
+        }
+        self.window_start.set(Some(now));
+        let mut intervals = std::mem::take(&mut *self.intervals.borrow_mut());
+        let mut steps = std::mem::take(&mut *self.ust_steps.borrow_mut());
+        let paints = self.paints.take();
+        if paints == 0 && intervals.is_empty() {
+            return;
+        }
+        intervals.sort_by(f64::total_cmp);
+        steps.sort_by(f64::total_cmp);
+        let total = self.paint_cost_total.take();
+        let max = self.paint_cost_max.take();
+        let pixels = self.painted_pixels.take();
+        let windows = self.windows_drawn.take();
+        info!(
+            frames = intervals.len(),
+            p50_ms = format!("{:.1}", percentile(&intervals, 0.50)),
+            p95_ms = format!("{:.1}", percentile(&intervals, 0.95)),
+            p99_ms = format!("{:.1}", percentile(&intervals, 0.99)),
+            ust_step_min_ms = format!("{:.2}", steps.first().copied().unwrap_or(0.0)),
+            ust_step_max_ms = format!("{:.2}", steps.last().copied().unwrap_or(0.0)),
+            msc_jumps = self.msc_jumps.take(),
+            paints,
+            paint_avg_ms = format!("{:.2}", total.as_secs_f64() * 1000.0 / paints.max(1) as f64),
+            paint_max_ms = format!("{:.2}", max.as_secs_f64() * 1000.0),
+            avg_pixels = pixels / paints.max(1),
+            avg_windows = windows / paints.max(1),
+            present_timeouts = self.timeouts.take(),
+            sync_replies_animating = self.sync_replies_animating.take(),
+            sync_replies_idle = self.sync_replies_idle.take(),
+            blur_hits = self.blur_hits.take(),
+            blur_misses = self.blur_misses.take(),
+            shell_repaints = self.shell_repaints.take(),
+            "compositor stats"
+        );
+    }
+}

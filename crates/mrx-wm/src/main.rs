@@ -4,6 +4,7 @@ mod fx;
 mod input;
 mod notifications;
 mod shortcuts;
+mod stats;
 mod wait;
 use mrx_core::{
     HealthReport, MonitorInfo, OperationError, OperationResult, OperationStatus, Request,

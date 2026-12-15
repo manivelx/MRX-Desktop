@@ -6,7 +6,7 @@
 //!
 //! Named window pixmaps outlive an unmap. That is what the slide uses: the windows
 //! leaving and arriving are drawn from pixmaps this thread already holds.
-use crate::wait;
+use crate::{stats::Stats, wait};
 use anyhow::{bail, Context, Result};
 use std::{
     cell::RefCell,
@@ -23,6 +23,7 @@ use x11rb::{
         composite::{ConnectionExt as _, Redirect},
         damage::{ConnectionExt as _, ReportLevel},
         present::{self, ConnectionExt as _},
+        randr::ConnectionExt as _,
         render::{self, ConnectionExt as _, CreatePictureAux, PictOp, PictType},
         shape::{self, ConnectionExt as _},
         xfixes::ConnectionExt as _,
@@ -344,6 +345,8 @@ struct Renderer {
     present_serial: u32,
     /// Set while a presented frame has not been shown yet.
     waiting_since: Option<Instant>,
+    /// Opt-in frame statistics (`MRX_COMPOSITOR_STATS=1`).
+    stats: Stats,
     /// A full-screen opaque window is drawn by the server directly.
     unredirected: bool,
     stopped: bool,
@@ -543,6 +546,7 @@ impl Renderer {
             present,
             present_serial: 0,
             waiting_since: None,
+            stats: Stats::from_env(),
             unredirected: false,
             stopped: false,
             effects: Effects {
@@ -565,8 +569,37 @@ impl Renderer {
         for window in children {
             renderer.add(window)?;
         }
+        renderer.log_startup_stats();
         info!(present, "MRX compositor ready (XRender)");
         Ok(renderer)
+    }
+
+    /// With statistics on, log what the compositor thread runs with (priority, policy, refresh).
+    fn log_startup_stats(&self) {
+        if !self.stats.enabled() {
+            return;
+        }
+        // SAFETY: plain syscalls with no pointers; pid/tid 0 and gettid are valid for this thread.
+        let (nice, policy) = unsafe {
+            let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+            (
+                libc::getpriority(libc::PRIO_PROCESS, tid),
+                libc::sched_getscheduler(0),
+            )
+        };
+        let refresh = self
+            .conn
+            .randr_get_screen_info(self.root)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .map(|info| info.rate);
+        info!(
+            nice,
+            sched_policy = policy,
+            refresh_hz = ?refresh,
+            present = self.present,
+            "compositor stats enabled"
+        );
     }
 
     /// Switch effects on or off. Cached masks and shadows depend on them, so drop them.
@@ -744,6 +777,7 @@ impl Renderer {
         if window == self.overlay || window == self.owner || self.windows.contains_key(&window) {
             return Ok(());
         }
+        self.stats.sync_reply(self.animating());
         let Ok(attributes) = self.conn.get_window_attributes(window)?.reply() else {
             return Ok(());
         };
@@ -857,6 +891,7 @@ impl Renderer {
         if tracked.input_only || tracked.format == NONE || self.unredirected {
             return Ok(None);
         }
+        self.stats.sync_reply(self.animating());
         let pixmap = self.conn.generate_id()?;
         if self
             .conn
@@ -1214,6 +1249,7 @@ impl Renderer {
             }
             Event::Expose(e) if e.window == self.overlay => self.damaged = self.screen,
             Event::PresentCompleteNotify(e) if e.serial == self.present_serial => {
+                self.stats.presented(e.ust, e.msc);
                 self.waiting_since = None;
             }
             Event::SelectionClear(e) if e.selection == self.selection => self.stopped = true,
@@ -1753,9 +1789,11 @@ impl Renderer {
                 .filter(|entry| entry.2 == a)
                 .map(|entry| entry.0);
             if let Some(one) = cached {
+                self.stats.blur(true);
                 return self.finish_blur(one, a, fade);
             }
         }
+        self.stats.blur(false);
         let (half_w, half_h) = ((a.width + 1) / 2, (a.height + 1) / 2);
         let (qw, qh) = ((a.width + 3) / 4, (a.height + 3) / 4);
         let make = |w: i32, h: i32| -> Result<(u32, u32)> {
@@ -2250,6 +2288,7 @@ impl Renderer {
     }
 
     fn paint(&mut self) -> Result<()> {
+        let started = Instant::now();
         self.step_effects();
         let finished = self.running.as_ref().is_some_and(|r| r.progress() >= 1.0);
         if finished {
@@ -2479,6 +2518,11 @@ impl Renderer {
             self.waiting_since = Some(Instant::now());
         }
         self.conn.flush()?;
+        if self.stats.enabled() {
+            let drawn = self.windows.values().filter(|t| t.mapped).count();
+            let pixels = i64::from(region.width) * i64::from(region.height);
+            self.stats.paint(started.elapsed(), pixels, drawn);
+        }
         Ok(())
     }
 
@@ -2541,6 +2585,9 @@ impl Renderer {
                 self.handle(event)?;
                 let new = self.damaged;
                 self.damaged = saved.union(new);
+                if shell_origin && !new.is_empty() {
+                    self.stats.shell_repaint();
+                }
                 let overlaps_glass = own
                     && self.windows.iter().any(|(w, t)| {
                         Some(*w) != origin
@@ -2598,13 +2645,25 @@ impl Renderer {
                 .filter(|left| !left.is_zero());
             let pending = !self.damaged.is_empty() || self.running.is_some() || self.animating();
             if pending && busy.is_none() && !self.unredirected {
+                if self.present
+                    && self
+                        .waiting_since
+                        .is_some_and(|since| since.elapsed() >= PRESENT_TIMEOUT)
+                {
+                    self.stats.timeout();
+                }
                 self.paint()?;
                 continue;
             }
             self.conn.flush()?;
+            self.stats.report_if_due();
             // Replies read while painting may have queued events already.
             if idle {
-                wait::readable(&fds, busy.filter(|_| pending));
+                let wait = busy.filter(|_| pending).or_else(|| {
+                    // Wake now and then so the statistics are logged even when nothing happens.
+                    self.stats.enabled().then_some(Duration::from_secs(2))
+                });
+                wait::readable(&fds, wait);
             }
         }
         Ok(())

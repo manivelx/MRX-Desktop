@@ -1287,7 +1287,11 @@ fn maximized_rect(
 /// to find the application's icon; the instance is the fallback.
 /// Windows of these classes always float, centred at a comfortable size: the Super+B system
 /// monitor behaves like a utility window instead of taking a tile.
-const FLOATING_CLASSES: &[&str] = &["mrx-btop", "mrx-connect"];
+const FLOATING_CLASSES: &[&str] = &["mrx-btop", "mrx-connect", "mrx-mirror"];
+/// The phone mirror (scrcpy started by MRX Connect). It keeps its own phone-shaped size and is
+/// placed beside MRX Connect. scrcpy builds that ignore the window class still set this title.
+const MIRROR_CLASS: &str = "mrx-mirror";
+const MIRROR_TITLE_PREFIX: &str = "MRX Mirror - ";
 
 fn is_floating_class(class: &str) -> bool {
     FLOATING_CLASSES
@@ -1343,6 +1347,85 @@ fn centered_rect_of(
     }
 }
 
+fn is_mirror(class: &str, title: &str) -> bool {
+    class.eq_ignore_ascii_case(MIRROR_CLASS) || title.starts_with(MIRROR_TITLE_PREFIX)
+}
+
+fn is_mirror_window(conn: &RustConnection, window: Window) -> bool {
+    let read = |property: u32, kind: u32| -> Option<String> {
+        let reply = conn
+            .get_property(false, window, property, kind, 0, 256)
+            .ok()?
+            .reply()
+            .ok()?;
+        (!reply.value.is_empty()).then(|| String::from_utf8_lossy(&reply.value).into_owned())
+    };
+    let atom = |name: &[u8]| Some(conn.intern_atom(false, name).ok()?.reply().ok()?.atom);
+    let title = atom(b"_NET_WM_NAME")
+        .zip(atom(b"UTF8_STRING"))
+        .and_then(|(name, utf8)| read(name, utf8))
+        .or_else(|| read(AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
+        .unwrap_or_default();
+    is_mirror(&read_wm_class(conn, window), &title)
+}
+
+/// Where the mirror opens: at its own size (shrunk, keeping its shape, when taller or wider
+/// than 95% of the work area) and, when MRX Connect is on screen, right beside it. The second
+/// value is where MRX Connect has to move so that the two sit side by side.
+fn mirror_placement(
+    area: mrx_core::layout::Rect,
+    width: u32,
+    height: u32,
+    beside: Option<mrx_core::layout::Rect>,
+    gap: u32,
+) -> (mrx_core::layout::Rect, Option<mrx_core::layout::Rect>) {
+    let (mut w, mut h) = (u64::from(width.max(1)), u64::from(height.max(1)));
+    let max_h = (u64::from(area.height) * 95 / 100).max(1);
+    let max_w = (u64::from(area.width) * 95 / 100).max(1);
+    if h > max_h {
+        w = (w * max_h / h).max(1);
+        h = max_h;
+    }
+    if w > max_w {
+        h = (h * max_w / w).max(1);
+        w = max_w;
+    }
+    let mut mirror = centered_rect_of(area, w as u32, h as u32);
+    let Some(mut other) = beside else {
+        return (mirror, None);
+    };
+    let right = area.x + area.width as i32 - gap as i32;
+    let pair = other.width.saturating_add(gap).saturating_add(mirror.width);
+    if pair.saturating_add(gap * 2) <= area.width {
+        other.x = area.x + ((area.width - pair) / 2) as i32;
+        mirror.x = other.x + (other.width + gap) as i32;
+        (mirror, Some(other))
+    } else {
+        // Not enough room for both: MRX Connect goes to the left edge, the mirror to the right.
+        other.x = area.x + gap as i32;
+        mirror.x = right - mirror.width as i32;
+        (mirror, Some(other))
+    }
+}
+
+/// A size change asked for by the mirror itself (the phone rotated) keeps its centre. Its
+/// position requests are ignored: the window manager has already placed it.
+fn mirror_resized(
+    area: mrx_core::layout::Rect,
+    old: mrx_core::layout::Rect,
+    width: u32,
+    height: u32,
+) -> mrx_core::layout::Rect {
+    let (mut new, _) = mirror_placement(area, width, height, None, 0);
+    let centre_x = old.x + old.width as i32 / 2;
+    let centre_y = old.y + old.height as i32 / 2;
+    let max_x = (area.x + area.width as i32 - new.width as i32).max(area.x);
+    let max_y = (area.y + area.height as i32 - new.height as i32).max(area.y);
+    new.x = (centre_x - new.width as i32 / 2).clamp(area.x, max_x);
+    new.y = (centre_y - new.height as i32 / 2).clamp(area.y, max_y);
+    new
+}
+
 fn read_wm_class(conn: &RustConnection, window: Window) -> String {
     let Ok(cookie) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
     else {
@@ -1388,6 +1471,19 @@ fn wm_class_floats(conn: &RustConnection, window: Window) -> bool {
         }
         Err(_) => false,
     }
+}
+
+/// Either half of WM_CLASS equals `name`.
+fn has_class(conn: &RustConnection, window: Window, name: &str) -> bool {
+    conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .is_some_and(|reply| {
+            reply
+                .value
+                .split(|byte| *byte == 0)
+                .any(|part| part.eq_ignore_ascii_case(name.as_bytes()))
+        })
 }
 
 fn parse_wm_class(raw: &[u8]) -> String {
@@ -2261,7 +2357,7 @@ fn main() -> Result<()> {
             let size_hints = read_size_hints(&conn, window);
             let dock = is_dock_window(&conn, window, net_wm_window_type, net_wm_window_type_dock);
             let transient_for = read_transient_for(&conn, window).unwrap_or(0);
-            let class_floats = wm_class_floats(&conn, window);
+            let class_floats = wm_class_floats(&conn, window) || is_mirror_window(&conn, window);
             let floating =
                 dock || transient_for != 0 || has_fixed_size(size_hints.as_ref()) || class_floats;
             let title = String::from_utf8_lossy(&title).into_owned();
@@ -3520,7 +3616,8 @@ fn main() -> Result<()> {
                 let initial_states = read_atom_list(&conn, e.window, net_wm_state);
                 let modal = initial_states.contains(&net_wm_state_modal);
                 let shell_window = read_wm_class(&conn, e.window).contains("mrx-qtquick-probe");
-                let class_floats = wm_class_floats(&conn, e.window);
+                let mirror = !dock && !shell_window && is_mirror_window(&conn, e.window);
+                let class_floats = mirror || wm_class_floats(&conn, e.window);
                 force_float(e.window, class_floats || shell_window);
                 let floating = dock
                     || shell_window
@@ -3583,7 +3680,49 @@ fn main() -> Result<()> {
                 }
                 let ws = active_workspace_for(&s, &assigned_monitor);
                 let class_floats = !dock && !shell_window && wm_class_floats(&conn, e.window);
-                let placed = if class_floats {
+                let placed = if mirror {
+                    let area = s
+                        .monitors
+                        .iter()
+                        .find(|m| m.name == assigned_monitor)
+                        .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height));
+                    let connect = s
+                        .clients
+                        .values()
+                        .find(|c| {
+                            has_class(&conn, c.id, "mrx-connect")
+                                && c.floating
+                                && !c.minimized
+                                && !c.fullscreen
+                                && c.workspace == ws
+                                && c.monitor == assigned_monitor
+                        })
+                        .map(|c| {
+                            let rect = mrx_core::layout::Rect {
+                                x: c.x,
+                                y: c.y,
+                                width: c.width,
+                                height: c.height,
+                            };
+                            (c.id, rect)
+                        });
+                    area.map(|area| {
+                        let (rect, moved) = mirror_placement(
+                            area,
+                            u32::from(g.width),
+                            u32::from(g.height),
+                            connect.map(|(_, rect)| rect),
+                            s.settings.appearance.gaps,
+                        );
+                        if let (Some((id, _)), Some(to)) = (connect, moved) {
+                            let _ = conn.configure_window(id, &ConfigureWindowAux::new().x(to.x));
+                            if let Some(client) = s.clients.get_mut(&id) {
+                                client.x = to.x;
+                            }
+                        }
+                        rect
+                    })
+                } else if class_floats {
                     s.monitors
                         .iter()
                         .find(|m| m.name == assigned_monitor)
@@ -3874,7 +4013,57 @@ fn main() -> Result<()> {
             Some(Event::ConfigureRequest(e)) => {
                 let managed = state.lock().unwrap().clients.get(&e.window).cloned();
                 if let Some(window) = managed {
-                    if window.floating && !window.fullscreen {
+                    if window.floating
+                        && !window.fullscreen
+                        && is_mirror(&window.class, &window.title)
+                    {
+                        let mut s = state.lock().unwrap();
+                        let area = s
+                            .monitors
+                            .iter()
+                            .find(|m| m.name == window.monitor)
+                            .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height));
+                        let old = mrx_core::layout::Rect {
+                            x: window.x,
+                            y: window.y,
+                            width: window.width,
+                            height: window.height,
+                        };
+                        let width = if e.value_mask.contains(xproto::ConfigWindow::WIDTH) {
+                            u32::from(e.width)
+                        } else {
+                            window.width
+                        };
+                        let height = if e.value_mask.contains(xproto::ConfigWindow::HEIGHT) {
+                            u32::from(e.height)
+                        } else {
+                            window.height
+                        };
+                        let rect = match area {
+                            Some(area) if (width, height) != (old.width, old.height) => {
+                                mirror_resized(area, old, width, height)
+                            }
+                            _ => old,
+                        };
+                        let _ = conn.configure_window(
+                            e.window,
+                            &ConfigureWindowAux::new()
+                                .x(rect.x)
+                                .y(rect.y)
+                                .width(rect.width)
+                                .height(rect.height),
+                        );
+                        if rect == old {
+                            send_configure_notify(&conn, e.window);
+                        }
+                        if let Some(client) = s.clients.get_mut(&e.window) {
+                            client.x = rect.x;
+                            client.y = rect.y;
+                            client.width = rect.width;
+                            client.height = rect.height;
+                        }
+                        restack_managed_clients(&conn, &s);
+                    } else if window.floating && !window.fullscreen {
                         let aux = ConfigureWindowAux::from_configure_request(&e);
                         let _ = conn.configure_window(e.window, &aux);
                         let mut s = state.lock().unwrap();
@@ -5602,6 +5791,23 @@ mod monitor_tests {
     #[test]
     fn the_system_monitor_class_floats_and_is_centred() {
         assert!(is_floating_class("mrx-btop"));
+        assert!(is_floating_class("mrx-mirror"));
+        assert!(is_mirror("SDL_App", "MRX Mirror - Moto"));
+        assert!(!is_mirror("plain", "Mirror"));
+        let screen = mrx_core::layout::Rect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1040,
+        };
+        let connect = centered_float_rect(screen);
+        let (mirror, moved) = mirror_placement(screen, 450, 1000, Some(connect), 10);
+        let moved = moved.unwrap();
+        assert_eq!(mirror.x, moved.x + moved.width as i32 + 10);
+        assert_eq!(mirror.height, 988);
+        assert!(mirror.x + mirror.width as i32 <= 1920);
+        let turned = mirror_resized(screen, mirror, 1000, 450);
+        assert_eq!((turned.width, turned.height), (1000, 450));
         assert!(!is_floating_class("kitty"));
         let area = mrx_core::layout::Rect {
             x: 0,

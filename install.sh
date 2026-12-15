@@ -232,6 +232,12 @@ install -m644 "$ROOT/scripts/lib/mrx-ui.sh" "$HOME/.local/lib/mrx/mrx-ui.sh"
 install -m755 "$ROOT/scripts/mrx-integrations" "$USER_BIN/mrx-integrations"
 install -m755 "$ROOT/scripts/mrx-terminal-setup" "$USER_BIN/mrx-terminal-setup" 2>/dev/null || true
 install -m644 "$ROOT/config/applications/mrx-btop.desktop" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/mrx-btop.desktop"
+# btop started from the launcher would open a plain terminal that gets tiled. This override of
+# btop's own entry starts it the same way Super+B does; a user's own btop.desktop is left alone.
+btop_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/btop.desktop"
+if [[ ! -e "$btop_entry" ]] || grep -q '^X-MRX=true' "$btop_entry"; then
+  printf '[Desktop Entry]\nType=Application\nName=btop\nComment=Resource monitor\nExec=mrx-btop\nIcon=btop\nTerminal=false\nCategories=System;Monitor;\nStartupWMClass=mrx-btop\nX-MRX=true\n' >"$btop_entry"
+fi
 ui_ok "files installed in $USER_BIN"
 
 # Themes and the terminal look are part of MRX and are re-applied quietly on every run. Existing

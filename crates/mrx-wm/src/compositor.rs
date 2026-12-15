@@ -367,8 +367,9 @@ struct Renderer {
     shapes: HashMap<(i32, i32, i32), (u32, u32)>,
 }
 
-/// Longest wait for the server to report a presented frame.
-const PRESENT_TIMEOUT: Duration = Duration::from_millis(50);
+/// Longest wait for the server to report a presented frame. A missed event costs this long,
+/// so it is kept to about two frames at 60 Hz (50 ms made each miss a visible 20 fps hitch).
+const PRESENT_TIMEOUT: Duration = Duration::from_millis(34);
 /// Frame interval when the Present extension is not available.
 const TIMER_FRAME: Duration = Duration::from_millis(16);
 /// Open and close animations of ordinary windows.

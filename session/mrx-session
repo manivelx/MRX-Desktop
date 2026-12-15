@@ -120,6 +120,8 @@ fi
 
 # Pointer settings from Settings > Input, and the apps chosen in Settings > System > Startup apps.
 if command -v mrx-input >/dev/null 2>&1; then mrx-input apply >/dev/null 2>&1 & fi
+# Read the monitor's real brightness (DDC) so the slider does not start at 100.
+if command -v mrx-display >/dev/null 2>&1; then mrx-display sync >/dev/null 2>&1 & fi
 if command -v mrx-startup >/dev/null 2>&1; then mrx-startup run >/dev/null 2>&1 & fi
 
 stamp "idle settings, compositor and locker done; starting the shell"

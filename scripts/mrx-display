@@ -43,6 +43,28 @@ ddc_ok() {
   [[ "$(cat "$ddc_state")" == ok ]]
 }
 
+# A "no" is only believed for a minute: right after login the monitor or the i2c module may not
+# be ready yet, and one early miss used to switch DDC off for the whole session.
+ddc_forget_stale_no() {
+  [[ "$(cat "$ddc_state" 2>/dev/null)" == no ]] || return 0
+  local age
+  age=$(( $(date +%s) - $(stat -c %Y "$ddc_state" 2>/dev/null || echo 0) ))
+  (( age > 60 )) && rm -f "$ddc_state"
+  return 0
+}
+ddc_forget_stale_no
+
+# The monitor's real brightness (the number its own menu shows), a few tries.
+ddc_read() {
+  local i v
+  for i in 1 2 3; do
+    v="$(timeout 6 ddcutil getvcp 10 --brief 2>/dev/null | awk '$1=="VCP" && $2=="10" {print $4+0; exit}')"
+    [[ -n "$v" ]] && { echo "$v"; return 0; }
+    sleep 1
+  done
+  return 1
+}
+
 method() {
   if have_backlight; then echo backlight
   elif ddc_ok; then echo ddc
@@ -145,13 +167,21 @@ case "${1:-}" in
       xrandr --output "$2" --rate "$3"
     fi
     ;;
+  sync)
+    # At login: remember what the monitor is really set to, so the slider starts there instead
+    # of at 100. Waits for the monitor to answer.
+    if [[ "$(method)" == ddc ]] || { rm -f "$ddc_state"; [[ "$(method)" == ddc ]]; }; then
+      v="$(ddc_read)" && echo "$v" >"$bfile"
+    fi
+    ;;
   state)
     if have_backlight; then
       b="$(brightnessctl -c backlight -m | awk -F, '{gsub(/%/,"",$4); print $4; exit}')"
     else
       b="$(cat "$bfile" 2>/dev/null || true)"
       if [[ -z "$b" ]] && [[ "$(method)" == ddc ]]; then
-        b="$(timeout 5 ddcutil getvcp 10 --brief 2>/dev/null | awk '$1=="VCP" && $2=="10" {print $4+0; exit}')"
+        b="$(ddc_read || true)"
+        [[ -n "$b" ]] && echo "$b" >"$bfile"
       fi
       b="${b:-100}"
     fi

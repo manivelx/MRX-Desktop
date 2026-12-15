@@ -82,7 +82,7 @@ Item {
     property string capturingId: ""
     property var capMods: []
     property string shortcutNote: ""
-    function comboOf(row) { return shortcutMap[row.id] || row.dflt }
+    function comboOf(row) { return shortcutMap[row.id] || row.dflt || "" }
     function pretty(combo) { return String(combo).split("+").join("  +  ") }
     function keyName(k) {
         if (k >= Qt.Key_A && k <= Qt.Key_Z) return String.fromCharCode(k)

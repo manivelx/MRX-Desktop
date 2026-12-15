@@ -402,7 +402,8 @@ Item {
                 alert: root.sys.wifi_enabled === false
             }
             Stat {
-                icon: "bluetooth"
+                icon: root.sys.bluetooth_enabled === false ? "bluetooth-off"
+                    : (root.tools && root.tools.bluetoothConnected !== "" ? "bluetooth-connected" : "bluetooth")
                 target: "bluetooth"; tab: 4
                 value: root.sys.bluetooth_enabled === false ? "OFF" : ""
                 visible: root.barOn("bluetooth") && root.sys.bluetooth_enabled !== undefined

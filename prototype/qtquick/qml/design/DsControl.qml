@@ -354,7 +354,8 @@ Item {
             }
             Tile {
                 width: mainPage.cell
-                icon: "bluetooth"
+                icon: root.info.bluetooth_enabled === false ? "bluetooth-off"
+                    : (root.tools && root.tools.bluetoothConnected !== "" ? "bluetooth-connected" : "bluetooth")
                 title: "Bluetooth"
                 sub: root.known("bluetooth_enabled") ? (root.info.bluetooth_enabled ? "ON" : "OFF") : "UNAVAILABLE"
                 on: root.info.bluetooth_enabled === true

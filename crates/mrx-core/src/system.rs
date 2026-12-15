@@ -113,7 +113,7 @@ fn software_brightness() -> Option<u8> {
         .ok()
         .and_then(|t| t.trim().parse::<u8>().ok())
         .unwrap_or(100);
-    Some(level.clamp(10, 100))
+    Some(level.clamp(1, 100))
 }
 
 /// `brightnessctl -m`: `device,class,current,50%,maximum`.

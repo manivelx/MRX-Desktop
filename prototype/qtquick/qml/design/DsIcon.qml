@@ -2,7 +2,7 @@ import QtQuick
 import MRX.Probe 1.0
 
 // Line icons drawn in code, so they need no icon font or image files.
-// Names: wifi, bluetooth, speaker, mute, sun, bell, bell-off, moon, bolt,
+// Names: wifi, bluetooth (also -off, -connected), speaker, mute, sun, bell, bell-off, moon, bolt,
 // focus, update, check, cup, gear, refresh, keyboard, lock, power, cloud, panel.
 Item {
     id: root
@@ -46,8 +46,12 @@ Item {
             case "wifi":
                 arc(12, 19, 14, -2.45, -0.69); arc(12, 19, 9.5, -2.45, -0.69)
                 arc(12, 19, 5, -2.45, -0.69); dot(12, 19, 1.4); break
-            case "bluetooth":
-                line([7, 7, 17, 16, 12, 21, 12, 3, 17, 8, 7, 17]); break
+            case "bluetooth": case "bluetooth-off": case "bluetooth-connected":
+                line([7, 7, 17, 16, 12, 21, 12, 3, 17, 8, 7, 17])
+                // Three states: plain (on), crossed out (off), a dot each side (connected).
+                if (root.name === "bluetooth-off") line([4, 4, 20, 20])
+                if (root.name === "bluetooth-connected") { dot(3.2, 12, 1.5); dot(20.8, 12, 1.5) }
+                break
             case "speaker":
                 line([4, 9.5, 8, 9.5, 13, 5, 13, 19, 8, 14.5, 4, 14.5, 4, 9.5])
                 arc(13, 12, 4.5, -0.9, 0.9); arc(13, 12, 8, -0.9, 0.9); break

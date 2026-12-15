@@ -694,8 +694,20 @@ void NetWatch::poll()
             serial = ok.contains(m_serial) ? m_serial : (ok.isEmpty() ? QString() : ok.first());
         }
         setAdbReady(!serial.isEmpty());
-        if (serial.isEmpty()) { fail(QStringLiteral("No phone on adb. Connect with USB, or press Go wireless, to see the real 5G/4G state.")); return; }
+        if (serial.isEmpty()) {
+            // Wireless adb drops when the phone sleeps or changes network. Ask for the same address
+            // again (at most every 20 s) instead of waiting for someone to press Go wireless.
+            const QString last = m_set.value(QStringLiteral("netwatch/lastWireless")).toString();
+            if (!last.isEmpty() && (!m_retry.isValid() || m_retry.elapsed() > 20000)) {
+                m_retry.restart();
+                run({QStringLiteral("connect"), last}, [this](int, const QString &) { m_busy = false; QTimer::singleShot(500, this, &NetWatch::poll); }, 4000);
+                return;
+            }
+            fail(QStringLiteral("No phone on adb. Connect with USB, or press Go wireless, to see the real 5G/4G state."));
+            return;
+        }
         m_serial = serial;
+        if (serial.contains(QLatin1Char(':'))) m_set.setValue(QStringLiteral("netwatch/lastWireless"), serial);
         run({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("dumpsys"), QStringLiteral("telephony.registry")}, [this](int c2, const QString &dump) {
             const QList<Info> all = parse(dump);
             if (c2 != 0 || all.isEmpty()) { fail(QStringLiteral("The phone did not report its mobile network over adb.")); return; }

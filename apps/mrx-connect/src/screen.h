@@ -4,6 +4,7 @@
 #include <QProcess>
 #include <QSettings>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QVariantList>
 #include <functional>
 
@@ -175,6 +176,7 @@ private:
     QTimer m_timer;
     bool m_enabled = true, m_notify = true, m_live = false, m_busy = false, m_demo = false, m_adbReady = false;
     int m_misses = 0, m_agree = 0;
+    QElapsedTimer m_retry;
     QString m_gen, m_detail, m_op, m_via, m_note, m_pendingGen, m_stableGen, m_serial;
     void setAdbReady(bool v) { if (v != m_adbReady) { m_adbReady = v; emit changed(); } }
     QVariantList m_slots;

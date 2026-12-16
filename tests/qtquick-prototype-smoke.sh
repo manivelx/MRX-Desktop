@@ -985,13 +985,12 @@ fi
 echo "PASS: removing a monitor dismisses its popup and removes only its panel"
 
 # Re-add the right monitor; the panel and popup controller must register again.
-right_geometry_updates_before_readd="$(grep -F -c '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT"' "$qt_log" 2>/dev/null || true)"
 right_input_regions_before_readd="$(grep -F -c "[MRX-X11] panel input region snapshot-ready monitor= MRX-RIGHT" "$qt_log" 2>/dev/null || true)"
 xrandr --setmonitor MRX-RIGHT 960/254x720/190+960+180 none
 wait_for_regex 'monitorCount=[[:space:]]+2'
 wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 3
-wait_for_log_count '[MRX-SCREEN] panel geometry updated monitor= "MRX-RIGHT"' "$((right_geometry_updates_before_readd + 1))"
-# Two input-region snapshots can precede the native geometry correction; require a third after it.
+# Where the panel ends up is checked on the window itself below. It may be created in place,
+# so no geometry correction is logged.
 wait_for_log_count "[MRX-X11] panel input region snapshot-ready monitor= MRX-RIGHT" "$((right_input_regions_before_readd + 3))"
 restored_panel_count=0
 for _ in $(seq 1 50); do
@@ -1005,9 +1004,13 @@ done
     exit 1
 }
 restored_right_panel_id=""
-for candidate in "${restored_panel_ids[@]}"; do
-    panel_x="$(xwininfo -id "$candidate" | awk '/Absolute upper-left X:/ { print $4; exit }')"
-    if [[ "$panel_x" == "960" ]]; then restored_right_panel_id="$candidate"; fi
+for _ in $(seq 1 50); do
+    for candidate in "${restored_panel_ids[@]}"; do
+        panel_at="$(xwininfo -id "$candidate" | awk '/Absolute upper-left X:/ { x=$4 } /Absolute upper-left Y:/ { print x "," $4; exit }')"
+        if [[ "$panel_at" == "960,180" ]]; then restored_right_panel_id="$candidate"; fi
+    done
+    [[ -n "$restored_right_panel_id" ]] && break
+    sleep 0.1
 done
 [[ -n "$restored_right_panel_id" ]] || { echo "Right panel was not recreated at x=960" >&2; exit 1; }
 right_panel_y="$(xwininfo -id "$restored_right_panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"

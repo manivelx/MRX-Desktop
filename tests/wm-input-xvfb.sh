@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Window manager behaviour test on an isolated X server: tiling, click and
+# hover focus, raising, moves between workspaces, window class and key bindings.
+set -euo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+WM="$ROOT/target/debug/mrx-wm"
+CTL="$ROOT/target/debug/mrxctl"
+for c in Xvfb xdotool xprop xwininfo python3 cc; do
+  command -v "$c" >/dev/null 2>&1 || { echo "Missing test dependency: $c" >&2; exit 2; }
+done
+RUNTIME="$(mktemp -d "${TMPDIR:-/tmp}/mrx-input.XXXXXX")"
+export XDG_RUNTIME_DIR="$RUNTIME/runtime" MRX_CONFIG_HOME="$RUNTIME/config"
+mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"; chmod 700 "$XDG_RUNTIME_DIR"
+cc "$ROOT/tests/x11-test-client.c" -o "$RUNTIME/client" -lX11
+PIDS=()
+cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$RUNTIME"; }
+trap cleanup EXIT INT TERM
+Xvfb -displayfd 3 -screen 0 1920x1080x24 -nolisten tcp -ac >"$RUNTIME/xvfb.log" 2>&1 3>"$RUNTIME/display" &
+PIDS+=($!)
+for _ in $(seq 1 50); do [[ -s "$RUNTIME/display" ]] && break; sleep 0.1; done
+export DISPLAY=":$(cat "$RUNTIME/display")"
+"$WM" >"$RUNTIME/wm.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 1 50); do "$CTL" ping >/dev/null 2>&1 && break; sleep 0.1; done
+"$CTL" ping >/dev/null || { cat "$RUNTIME/wm.log" >&2; exit 1; }
+
+snap() { "$CTL" snapshot; }
+# field WINDOW_ID KEY -> value from the snapshot
+field() { snap | python3 -c 'import json,sys
+d=json.load(sys.stdin); d=d.get("snapshot",d)
+w=[w for w in d["windows"] if w["id"]==int(sys.argv[1],0)]
+print(w[0][sys.argv[2]] if w else "MISSING")' "$1" "$2"; }
+active() { xprop -root _NET_ACTIVE_WINDOW | awk '{print $NF}' | python3 -c 'import sys;print(int(sys.stdin.read().strip(),16))'; }
+fail() { echo "FAIL: $*" >&2; cat "$RUNTIME/wm.log" >&2; exit 1; }
+settle() { sleep 0.4; }
+
+start_client() { # title class -> prints id
+  "$RUNTIME/client" "$1" "$2" >"$RUNTIME/$3.id" & PIDS+=($!)
+  for _ in $(seq 1 50); do [[ -s "$RUNTIME/$3.id" ]] && break; sleep 0.1; done
+  python3 -c 'print(int(open(__import__("sys").argv[1]).read().strip(),16))' "$RUNTIME/$3.id"
+}
+A="$(start_client "Window A" Alacritty a)"; settle
+B="$(start_client "Window B" kitty b)"; settle
+
+# The WM records the application class, which the dock uses to find icons.
+[[ "$(field "$A" class)" == "Alacritty" ]] || fail "class of window A is '$(field "$A" class)'"
+[[ "$(field "$B" class)" == "kitty" ]] || fail "class of window B is '$(field "$B" class)'"
+echo "PASS: window class is recorded from WM_CLASS"
+
+# Two tiled windows must not overlap and must both be on screen.
+geom() { xwininfo -id "$1" | python3 -c 'import re,sys
+t=sys.stdin.read()
+g=lambda k:int(re.search(k+r":\s+(-?\d+)",t).group(1))
+print(g("Absolute upper-left X"),g("Absolute upper-left Y"),g("Width"),g("Height"))'; }
+read -r ax ay aw ah <<<"$(geom "$A")"; read -r bx by bw bh <<<"$(geom "$B")"
+python3 - "$ax" "$ay" "$aw" "$ah" "$bx" "$by" "$bw" "$bh" <<'PY'
+import sys
+ax,ay,aw,ah,bx,by,bw,bh=map(int,sys.argv[1:])
+assert aw>100 and ah>100 and bw>100 and bh>100,(aw,ah,bw,bh)
+assert ax+aw<=bx or bx+bw<=ax or ay+ah<=by or by+bh<=ay,"tiled windows overlap"
+assert min(ax,bx)>=0 and max(ax+aw,bx+bw)<=1920 and max(ay+ah,by+bh)<=1080
+PY
+echo "PASS: two tiled windows do not overlap and stay on screen"
+
+# Click to focus: clicking window A makes it active, then B.
+click_in() { read -r x y w h <<<"$(geom "$1")"; xdotool mousemove $((x+w/2)) $((y+h/2)) click 1; settle; }
+click_in "$A"; [[ "$(active)" == "$A" ]] || fail "click did not focus A (active $(active))"
+click_in "$B"; [[ "$(active)" == "$B" ]] || fail "click did not focus B (active $(active))"
+echo "PASS: click focuses the clicked window"
+
+# Focus follows the pointer by default.
+read -r x y w h <<<"$(geom "$A")"; xdotool mousemove $((x+w/2)) $((y+h/2)); settle
+[[ "$(active)" == "$A" ]] || fail "hover did not focus A (active $(active))"
+echo "PASS: hovering a window focuses it"
+
+# Keyboard: Super+Tab cycles focus, Super+Shift+2 moves the window, Super+2 follows.
+xdotool key super+Tab; settle
+[[ "$(active)" == "$B" ]] || fail "Super+Tab did not cycle to B (active $(active))"
+echo "PASS: Super+Tab cycles focus"
+active_ws() { "$CTL" snapshot | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snapshot",d);print(d["active_workspace"])'; }
+xdotool key super+shift+2; settle
+[[ "$(field "$B" workspace)" == "2" ]] || fail "Super+Shift+2 left B on workspace $(field "$B" workspace)"
+# The view follows the window, and the window must still be managed there.
+[[ "$(active_ws)" == "2" ]] || fail "the view did not follow B to workspace 2 (on $(active_ws))"
+read -r bx by bw bh <<<"$(geom "$B")"
+python3 - "$bw" "$bh" <<'PY'
+import sys
+w,h=map(int,sys.argv[1:])
+assert w>1500 and h>800,f"B should fill workspace 2, got {w}x{h}"
+PY
+echo "PASS: a window moves to another workspace, the view follows and it tiles there"
+xdotool key super+1; settle
+[[ "$(active_ws)" == "1" ]] || fail "Super+1 did not return to workspace 1"
+read -r ax ay aw ah <<<"$(geom "$A")"
+python3 - "$aw" "$ah" <<'PY'
+import sys
+w,h=map(int,sys.argv[1:])
+assert w>1500 and h>800,f"A should fill workspace 1 after B left, got {w}x{h}"
+PY
+# B must not show on workspace 1 any more.
+[[ "$(xwininfo -id "$B" | awk '/Map State/{print $3}')" == "IsUnMapped" ]] || fail "B is still mapped on workspace 1"
+echo "PASS: the moved window stays on its workspace and the rest re-tile"
+
+# Floating toggle raises and centres, then tiles again.
+xdotool mousemove $((x+w/2)) $((y+h/2)); settle
+FID="$(active)"
+xdotool key super+shift+space; settle
+[[ "$(field "$FID" floating)" == "True" ]] || fail "Super+Shift+Space did not float the window"
+xdotool key super+shift+space; settle
+[[ "$(field "$FID" floating)" == "False" ]] || fail "second Super+Shift+Space did not tile the window"
+echo "PASS: floating toggles on and off"
+
+# A tap of the Super key asks the shell for the launcher; Super+T does not.
+before="$(snap | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snapshot",d);print((d.get("shell_request") or {}).get("serial",0))')"
+xdotool keydown super; sleep 0.1; xdotool keyup super; settle
+after="$(snap | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snapshot",d);r=d.get("shell_request") or {};print(r.get("serial",0),r.get("action",""))')"
+[[ "$after" == "$((before+1)) launcher" ]] || fail "Super tap gave '$after' (before $before)"
+xdotool keydown super; xdotool key x; xdotool keyup super; settle
+[[ "$(snap | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snapshot",d);print((d.get("shell_request") or {}).get("action",""))')" == "session" ]] || fail "Super+X did not request the session menu"
+echo "PASS: Super tap opens the launcher and Super+X does not also trigger it"
+# Super + left-drag swaps two tiles; Super + right-drag moves the split.
+xdotool key super+2; settle; xdotool key super+shift+1; settle
+read -r ax ay aw ah <<<"$(geom "$A")"; read -r bx by bw bh <<<"$(geom "$B")"
+(( ax < bx )) || fail "expected A left of B before the drag (A $ax, B $bx)"
+xdotool mousemove $((ax+aw/2)) $((ay+ah/2)); settle
+xdotool keydown super mousedown 1 mousemove $((ax+aw/2+40)) $((ay+ah/2)) mousemove $((bx+bw/2)) $((by+bh/2)) mouseup 1 keyup super; settle
+read -r ax2 ay2 aw2 ah2 <<<"$(geom "$A")"; read -r bx2 by2 bw2 bh2 <<<"$(geom "$B")"
+(( ax2 > bx2 )) || fail "Super+drag did not swap the tiles (A $ax2, B $bx2)"
+echo "PASS: dragging a tile onto another swaps them"
+xdotool mousemove $((bx2+bw2/2)) $((by2+bh2/2)); settle
+xdotool keydown super mousedown 3 mousemove $((bx2+bw2/2+120)) $((by2+bh2/2)) mouseup 3 keyup super; settle
+read -r bx3 by3 bw3 bh3 <<<"$(geom "$B")"
+(( bw3 > bw2 + 60 )) || fail "Super+right-drag did not widen the tile (before $bw2, after $bw3)"
+echo "PASS: Super+right-drag resizes a tile"
+echo "PASS: WM input and tiling behaviour test complete"

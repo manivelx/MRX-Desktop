@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# mrx-network: Wi-Fi scan and connect for the Settings network page (NetworkManager).
+#   mrx-network rescan             scan in the background, result cached
+#   mrx-network list               "SSID|signal|security|active|saved" per line, strongest first
+#   mrx-network connect SSID [PW]  join a network (saved ones need no password)
+#   mrx-network disconnect | forget SSID | status | wifi on|off | get/set wifi|airplane | info
+set -uo pipefail
+RUN="${XDG_RUNTIME_DIR:-/tmp}"
+CACHE="$RUN/mrx-wifi.list"; STATUS="$RUN/mrx-wifi.status"
+have() { command -v "$1" >/dev/null 2>&1; }
+have nmcli || { echo "NetworkManager (nmcli) is not installed" >"$STATUS"; exit 1; }
+dev() { nmcli -t -f DEVICE,TYPE device | awk -F: '$2=="wifi"{print $1; exit}'; }
+case "${1:-list}" in
+  rescan)
+    nmcli device wifi rescan >/dev/null 2>&1 || true
+    saved="$(nmcli -t -f NAME connection show 2>/dev/null)"
+    nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list 2>/dev/null | awk -F: -v saved="$saved" '
+      BEGIN { n=split(saved, s, "\n"); for (i=1;i<=n;i++) known[s[i]]=1 }
+      $2 != "" && !($2 in seen) { seen[$2]=1; sec=$4; if (sec=="") sec="open"
+        printf "%s|%s|%s|%s|%s\n", $2, $3, sec, ($1=="*"?1:0), ($2 in known?1:0) }' \
+      | sort -t'|' -k4,4nr -k2,2nr >"$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE" ;;
+  list) cat "$CACHE" 2>/dev/null || true ;;
+  connect)
+    [[ -n "${2:-}" ]] || exit 2
+    echo "Connecting to $2..." >"$STATUS"
+    if nmcli connection show "$2" >/dev/null 2>&1 && [[ -z "${3:-}" ]]; then
+      out="$(nmcli connection up id "$2" 2>&1)"
+    elif [[ -n "${3:-}" ]]; then
+      out="$(nmcli device wifi connect "$2" password "$3" 2>&1)"
+    else
+      out="$(nmcli device wifi connect "$2" 2>&1)"
+    fi
+    if [[ $? -eq 0 ]]; then echo "Connected to $2" >"$STATUS"; else echo "Failed: ${out##*: }" >"$STATUS"; fi
+    "$0" rescan ;;
+  disconnect) d="$(dev)"; [[ -n "$d" ]] && nmcli device disconnect "$d" >/dev/null 2>&1; echo "Disconnected" >"$STATUS"; "$0" rescan ;;
+  forget) nmcli connection delete id "${2:-}" >/dev/null 2>&1; echo "Forgot ${2:-}" >"$STATUS"; "$0" rescan ;;
+  wifi) nmcli radio wifi "${2:-on}" ;;
+  get) # get <key> <default>: wifi (radio) or airplane (all radios off), as 1/0
+    case "${2:-}" in
+      wifi) [[ "$(nmcli radio wifi 2>/dev/null)" == enabled ]] && echo 1 || echo 0 ;;
+      airplane) [[ "$(nmcli radio all 2>/dev/null | awk 'NR==2{print $2}')" == enabled ]] && echo 0 || echo 1 ;;
+      *) echo "${3:-0}" ;;
+    esac ;;
+  set) # set <key> <1|0>
+    case "${2:-}" in
+      wifi) [[ "${3:-1}" == 1 ]] && nmcli radio wifi on || nmcli radio wifi off ;;
+      airplane) if [[ "${3:-0}" == 1 ]]; then nmcli radio all off; have rfkill && rfkill block bluetooth 2>/dev/null; else nmcli radio all on; have rfkill && rfkill unblock bluetooth 2>/dev/null; fi ;;
+    esac ;;
+  info) # key|value lines about the active connection
+    d="$(nmcli -t -f DEVICE,TYPE,STATE device | awk -F: '$2=="wifi" && $3=="connected"{print $1; exit}')"
+    e="$(nmcli -t -f DEVICE,TYPE,STATE device | awk -F: '$2=="ethernet" && $3=="connected"{print $1; exit}')"
+    main="${d:-$e}"
+    if [[ -n "$main" ]]; then
+      show="$(nmcli -t -f IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,GENERAL.HWADDR,GENERAL.CONNECTION device show "$main" 2>/dev/null)"
+      echo "ip|$(sed -n 's/^IP4.ADDRESS\[1\]://p' <<<"$show" | head -1)"
+      echo "gateway|$(sed -n 's/^IP4.GATEWAY://p' <<<"$show" | head -1)"
+      echo "dns|$(sed -n 's/^IP4.DNS\[[0-9]*\]://p' <<<"$show" | paste -sd' ' -)"
+      echo "mac|$(sed -n 's/^GENERAL.HWADDR://p' <<<"$show" | head -1 | sed 's/\\//g')"
+      echo "link|$main"
+    fi
+    [[ -n "$d" ]] && echo "rate|$(nmcli -t -f IN-USE,RATE device wifi list 2>/dev/null | awk -F: '$1=="*"{print $2; exit}')"
+    echo "ethernet|${e:-}"
+    echo "vpn|$(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | awk -F: '$2=="vpn"||$2=="wireguard"{print $1}' | paste -sd, -)" ;;
+  dns) # dns get | dns set automatic|cloudflare|google|quad9
+    con="$(nmcli -t -f NAME,TYPE,DEVICE connection show --active 2>/dev/null | awk -F: '$2~/wireless|ethernet/{print $1; exit}')"
+    case "${2:-get}" in
+      get)
+        [[ -n "$con" ]] || { echo automatic; exit 0; }
+        v="$(nmcli -g ipv4.dns connection show "$con" 2>/dev/null)"
+        case "$v" in
+          "") echo automatic ;; *1.1.1.1*) echo cloudflare ;; *8.8.8.8*) echo google ;; *9.9.9.9*) echo quad9 ;; *) echo automatic ;;
+        esac ;;
+      set)
+        [[ -n "$con" ]] || exit 0
+        case "${3:-automatic}" in
+          cloudflare) servers="1.1.1.1,1.0.0.1" ;; google) servers="8.8.8.8,8.8.4.4" ;; quad9) servers="9.9.9.9,149.112.112.112" ;; *) servers="" ;;
+        esac
+        if [[ -z "$servers" ]]; then nmcli connection modify "$con" ipv4.dns "" ipv4.ignore-auto-dns no
+        else nmcli connection modify "$con" ipv4.dns "$servers" ipv4.ignore-auto-dns yes; fi
+        (nmcli connection up "$con" >/dev/null 2>&1 &) ;;
+    esac ;;
+  renew) con="$(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | awk -F: '$2~/wireless|ethernet/{print $1; exit}')"
+    [[ -n "$con" ]] && (nmcli connection up "$con" >/dev/null 2>&1 &) ;;
+  editor) have nm-connection-editor && exec nm-connection-editor; echo "nm-connection-editor is not installed" >"$STATUS" ;;
+  status) cat "$STATUS" 2>/dev/null; true ;;
+  *) echo "usage: mrx-network rescan|list|connect|disconnect|forget|status|wifi" >&2; exit 2 ;;
+esac

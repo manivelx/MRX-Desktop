@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""mrx-icons: build MRX's icon theme for this user and select it.
+
+MRX draws its own folders and places (charcoal folder, red tab, white symbol); every other
+icon comes from Papirus-Dark, then Adwaita. Run again at any time. `--no-apply` only builds.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+DATA = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+THEME = os.path.join(DATA, "icons", "MRX")
+RED, BODY, BACK, INK = "#d71921", "#2b2b2f", "#1c1c1f", "#f2f2f2"
+
+LINE = f'fill="none" stroke="{INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"'
+# Symbols drawn in the middle of the folder front (centre 32,37).
+GLYPHS = {
+    "plain": "",
+    "desktop": f'<g {LINE}><rect x="21" y="29" width="22" height="14" rx="2"/><path d="M27 49h10M32 43v6"/></g>',
+    "home": f'<g {LINE}><path d="M22 37l10-9 10 9M25 35v12h14V35"/></g>',
+    "documents": f'<g {LINE}><path d="M25 28h10l5 5v15H25zM29 37h7M29 42h7"/></g>',
+    "download": f'<g {LINE}><path d="M32 28v14M26 36l6 6 6-6M23 48h18"/></g>',
+    "music": f'<g {LINE}><path d="M29 44V31l11-3v13"/><circle cx="25.500" cy="44" r="3.500"/><circle cx="36.500" cy="41" r="3.500"/></g>',
+    "pictures": f'<g {LINE}><rect x="21" y="29" width="22" height="18" rx="2"/><path d="M23 44l6-7 5 5 3-3 5 6"/><circle cx="36" cy="34" r="1"/></g>',
+    "videos": f'<g {LINE}><rect x="21" y="30" width="22" height="16" rx="3"/><path d="M29 34l8 4-8 4z"/></g>',
+    "share": f'<g {LINE}><circle cx="25" cy="38" r="3"/><circle cx="39" cy="31" r="3"/><circle cx="39" cy="45" r="3"/><path d="M28 36.500l8-4M28 39.500l8 4"/></g>',
+    "templates": f'<g {LINE}><rect x="23" y="29" width="18" height="18" rx="2" stroke-dasharray="4 4"/></g>',
+    "remote": f'<g {LINE}><circle cx="32" cy="38" r="10"/><path d="M22 38h20M32 28c-6 6-6 14 0 20M32 28c6 6 6 14 0 20"/></g>',
+}
+
+
+def folder(glyph, opened=False):
+    front = "M5 25h54l-4 28a4 4 0 0 1-4 3H13a4 4 0 0 1-4-3z" if opened else \
+            "M4 21h56v30a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">'
+            f'<path d="M4 14a5 5 0 0 1 5-5h15l6 7h25a5 5 0 0 1 5 5v30H4z" fill="{BACK}"/>'
+            f'<path d="M9 9h15l6 7H4v-2a5 5 0 0 1 5-5z" fill="{RED}"/>'
+            f'<path d="{front}" fill="{BODY}"/>'
+            f'<path d="{front}" fill="none" stroke="#45454b" stroke-width="1"/>'
+            f'{GLYPHS[glyph]}</svg>\n')
+
+
+def trash(full):
+    paper = f'<path d="M22 17l5-9 9 4 6 3-2 5z" fill="{INK}"/>' if full else ""
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">'
+            f'{paper}<path d="M14 18h36l-3 34a5 5 0 0 1-5 4H22a5 5 0 0 1-5-4z" fill="{BODY}" stroke="#45454b"/>'
+            f'<rect x="10" y="14" width="44" height="6" rx="3" fill="{RED}"/>'
+            f'<g {LINE}><path d="M25 27v20M32 27v20M39 27v20"/></g></svg>\n')
+
+
+ICONS = {
+    "folder": folder("plain"), "folder-open": folder("plain", True),
+    "folder-drag-accept": folder("plain", True), "folder-visiting": folder("plain", True),
+    "inode-directory": folder("plain"),
+    "user-desktop": folder("desktop"), "folder-desktop": folder("desktop"), "desktop": folder("desktop"),
+    "user-home": folder("home"), "folder-home": folder("home"),
+    "folder-documents": folder("documents"), "folder-download": folder("download"),
+    "folder-downloads": folder("download"), "folder-music": folder("music"),
+    "folder-pictures": folder("pictures"), "folder-videos": folder("videos"),
+    "folder-publicshare": folder("share"), "folder-templates": folder("templates"),
+    "folder-remote": folder("remote"), "network-workgroup": folder("remote"),
+    "user-trash": trash(False), "user-trash-full": trash(True),
+}
+SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 256)
+
+
+def build():
+    shutil.rmtree(THEME, ignore_errors=True)
+    places = os.path.join(THEME, "scalable", "places")
+    os.makedirs(places)
+    for name, svg in ICONS.items():
+        with open(os.path.join(places, name + ".svg"), "w") as out:
+            out.write(svg)
+    # One scalable directory plus per-size aliases: GTK prefers an exact size from a parent
+    # theme over a scalable icon unless the child lists that size itself.
+    dirs = []
+    for size in SIZES:
+        os.makedirs(os.path.join(THEME, f"{size}x{size}"))
+        os.symlink("../scalable/places", os.path.join(THEME, f"{size}x{size}", "places"))
+        dirs.append(f"{size}x{size}/places")
+    dirs.append("scalable/places")
+    index = ["[Icon Theme]", "Name=MRX", "Comment=MRX red and black", "Inherits=Papirus-Dark,Papirus,Adwaita,hicolor",
+             "Directories=" + ",".join(dirs), ""]
+    for size in SIZES:
+        index += [f"[{size}x{size}/places]", f"Size={size}", "Context=Places", "Type=Fixed", ""]
+    index += ["[scalable/places]", "Size=64", "MinSize=8", "MaxSize=512", "Context=Places", "Type=Scalable", ""]
+    with open(os.path.join(THEME, "index.theme"), "w") as out:
+        out.write("\n".join(index))
+
+
+def set_key(path, section, key, value):
+    """Set key=value under [section] of an ini file, keeping everything else."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path) as f:
+            text = f.read()
+    except OSError:
+        text = ""
+    head = f"[{section}]"
+    lines = text.splitlines()
+    if head not in lines:
+        lines += ([""] if lines else []) + [head, f"{key}={value}"]
+    else:
+        start = lines.index(head) + 1
+        end = next((i for i in range(start, len(lines)) if lines[i].startswith("[")), len(lines))
+        found = [i for i in range(start, end) if re.match(rf"\s*{re.escape(key)}\s*=", lines[i])]
+        if found:
+            lines[found[0]] = f"{key}={value}"
+            for extra in reversed(found[1:]):
+                del lines[extra]
+        else:
+            lines.insert(start, f"{key}={value}")
+    new = "\n".join(lines) + "\n"
+    if new != text:
+        if text and not os.path.exists(path + ".mrx-backup"):
+            shutil.copy2(path, path + ".mrx-backup")
+        with open(path, "w") as f:
+            f.write(new)
+
+
+def apply():
+    for version in ("gtk-3.0", "gtk-4.0"):
+        set_key(os.path.join(CONF, version, "settings.ini"), "Settings", "gtk-icon-theme-name", "MRX")
+    set_key(os.path.join(CONF, "kdeglobals"), "Icons", "Theme", "MRX")
+    for qt in ("qt5ct", "qt6ct"):
+        set_key(os.path.join(CONF, qt, qt + ".conf"), "Appearance", "icon_theme", "MRX")
+    for command in (["gsettings", "set", "org.gnome.desktop.interface", "icon-theme", "MRX"],
+                    ["xfconf-query", "-c", "xsettings", "-p", "/Net/IconThemeName", "-s", "MRX"],
+                    ["gtk-update-icon-cache", "-q", "-f", "-t", THEME],
+                    ["thunar", "-q"]):
+        if shutil.which(command[0]):
+            subprocess.run(command, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+if __name__ == "__main__":
+    build()
+    if "--no-apply" not in sys.argv[1:]:
+        apply()
+    print("MRX icon theme ready.")
+    if not os.path.isdir("/usr/share/icons/Papirus-Dark"):
+        print("Install the papirus-icon-theme package for the matching app and file icons.")

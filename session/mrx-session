@@ -7,9 +7,40 @@ export XDG_SESSION_TYPE=x11
 export QT_QPA_PLATFORM=xcb
 export QT_AUTO_SCREEN_SCALE_FACTOR=0
 export MRX_SESSION=1
+# The MRX desktop environment: one place that makes every app agree with the shell.
+export GDK_BACKEND=x11
+export GTK_THEME="${GTK_THEME:-Adwaita:dark}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+# Qt apps (MRX Connect and KDE dialogs) take the MRX palette from qt6ct/qt5ct, else they are light.
+# MRX_QT_THEME=0 turns this off.
+if [[ "${MRX_QT_THEME:-1}" != 0 ]] && { command -v qt6ct >/dev/null 2>&1 || command -v qt5ct >/dev/null 2>&1; }; then
+  export QT_QPA_PLATFORMTHEME="qt6ct:qt5ct"
+fi
+export MOZ_USE_XINPUT2=1
+export MOZ_ENABLE_WAYLAND=0
 export MRX_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/mrx"
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 mkdir -p "$MRX_CONFIG_HOME" "$XDG_CACHE_HOME/mrx"
+# A new login ends any "update complete" notice from the last session.
+mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/mrx" && : > "${XDG_STATE_HOME:-$HOME/.local/state}/mrx/session.stamp" || true
+# Programs started through D-Bus or systemd (KDE Connect, portals, file manager helpers) must
+# see the same session variables as programs started from the shell.
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+  dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
+    XDG_SESSION_TYPE GTK_THEME GDK_BACKEND XCURSOR_SIZE QT_QPA_PLATFORMTHEME PATH 2>/dev/null || true
+fi
+# Optional NVIDIA vsync: with an NVIDIA driver the X server's frame copy is not synchronised to the
+# monitor, which shows as tearing. If the file ~/.config/mrx/driver-vsync exists, turn on the
+# driver's ForceFullCompositionPipeline once per login (nothing is written to disk; it only
+# changes the running X server). Delete the file to stop. Never touches xorg.conf.
+if [[ -e "$MRX_CONFIG_HOME/driver-vsync" ]] && command -v nvidia-settings >/dev/null 2>&1; then
+  current_mode="$(nvidia-settings -q CurrentMetaMode -t 2>/dev/null | tr '\n' ' ' | sed 's/^.* :: //; s/ *$//' || true)"
+  if [[ -n "$current_mode" && "$current_mode" != *ForceFullCompositionPipeline=On* && "$current_mode" == *"}"* ]]; then
+    nvidia-settings --assign CurrentMetaMode="$(printf '%s' "$current_mode" | sed 's/}/, ForceFullCompositionPipeline=On}/g')" >/dev/null 2>&1 || true
+  fi
+fi
+# A calm dark root at once, so the first frame after login is not the login manager's leftovers.
+command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#0b0b0b" 2>/dev/null || true
 
 # Diagnostics never use sudo and never modify the user's session.
 report_startup_failure() {
@@ -31,29 +62,102 @@ fi
 
 # Start our own window manager and wait until its IPC socket answers.
 mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/mrx"
+# Where the time goes between login and a usable desktop: one line per stage in
+# ~/.cache/mrx/startup-timing.log (seconds since the session script began).
+TIMING_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/startup-timing.log"
+T0="${EPOCHREALTIME/,/.}"
+: > "$TIMING_LOG"
+stamp() { awk -v now="${EPOCHREALTIME/,/.}" -v start="$T0" -v what="$1" 'BEGIN { printf "%6.2fs  %s\n", now - start, what }' >> "$TIMING_LOG"; }
+stamp "session script started"
+# Anything slow BEFORE this script is SDDM, logind or the login shell, not MRX. These
+# lines say how long the X server and the login session had already been up, so the
+# gap between pressing Enter on the login screen and this script is measurable.
+{
+  xpid="$(pgrep -u "$(id -u)" -x Xorg 2>/dev/null | head -1 || true)"
+  [[ -n "$xpid" ]] || xpid="$(pgrep -x Xorg 2>/dev/null | head -1 || true)"
+  if [[ -n "$xpid" ]]; then
+    printf '        X server had been running %ss when the session script began\n' "$(ps -o etimes= -p "$xpid" 2>/dev/null | tr -d ' ')" >> "$TIMING_LOG"
+  fi
+  if [[ -n "${XDG_SESSION_ID:-}" ]] && command -v loginctl >/dev/null 2>&1; then
+    opened="$(loginctl show-session "$XDG_SESSION_ID" -p Timestamp --value 2>/dev/null || true)"
+    if [[ -n "$opened" ]]; then
+      since="$(( $(date +%s) - $(date -d "$opened" +%s 2>/dev/null || date +%s) ))"
+      printf '        login session had been open %ss (logind: %s)\n' "$since" "$opened" >> "$TIMING_LOG"
+    fi
+  fi
+} &
 MRX_WM_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/wm.log" mrx-wm-supervisor &
 WM_PID=$!
-cleanup() { kill "$WM_PID" 2>/dev/null || true; wait "$WM_PID" 2>/dev/null || true; }
+SHELL_PID=""
+cleanup() {
+  [[ -z "$SHELL_PID" ]] || kill "$SHELL_PID" 2>/dev/null || true
+  kill "$WM_PID" 2>/dev/null || true
+  wait "$WM_PID" 2>/dev/null || true
+}
 trap cleanup EXIT INT TERM
 for _ in $(seq 1 60); do
   if mrxctl ping >/dev/null 2>&1; then break; fi
   sleep 0.1
 done
 mrxctl ping >/dev/null 2>&1 || { report_startup_failure "MRX window manager did not become healthy"; exit 1; }
+stamp "window manager answers IPC"
 
-# Picom is optional. Never kill an existing compositor; the session is responsible
-# for ensuring only one compositor is active before selecting this session.
-if command -v picom >/dev/null 2>&1 && ! pgrep -u "$USER" -x picom >/dev/null 2>&1; then
-  picom --config "$MRX_CONFIG_HOME/picom.conf" --daemon || true
+# The compositor (shadows, blur, rounded corners, animations) is built into mrx-wm.
+# There is no separate compositor process to start.
+
+# Idle behaviour: lock after MRX_LOCK_SECONDS without input (default 300), then
+# switch the screen off MRX_SCREEN_OFF_SECONDS after the last input (default 600).
+# Set either to 0 to disable it. "noblank" stops X blanking before the locker runs.
+if command -v xset >/dev/null 2>&1; then
+  lock_seconds="${MRX_LOCK_SECONDS:-300}"
+  off_seconds="${MRX_SCREEN_OFF_SECONDS:-600}"
+  [[ "$lock_seconds" =~ ^[0-9]+$ ]] || lock_seconds=300
+  [[ "$off_seconds" =~ ^[0-9]+$ ]] || off_seconds=600
+  xset s noblank 2>/dev/null || true
+  xset s "$lock_seconds" "$lock_seconds" 2>/dev/null || true
+  if [[ "$off_seconds" -gt 0 ]]; then
+    xset +dpms dpms 0 0 "$off_seconds" 2>/dev/null || true
+  else
+    xset -dpms 2>/dev/null || true
+  fi
 fi
 
-# Reuse the user's existing lock screen without editing its files.
-LOCK_LAUNCHER="$HOME/.local/share/quickshell-lockscreen/lock.sh"
-if command -v xss-lock >/dev/null 2>&1 && [[ -x "$LOCK_LAUNCHER" ]] && ! pgrep -u "$USER" -x xss-lock >/dev/null 2>&1; then
-  xss-lock --transfer-sleep-lock -- "$LOCK_LAUNCHER" &
+# MRX's own full-screen locker runs on idle, suspend and Super+L. xss-lock keeps
+# it running before the machine sleeps.
+if command -v xss-lock >/dev/null 2>&1 && command -v mrx-lock >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x xss-lock >/dev/null 2>&1; then
+  xss-lock --transfer-sleep-lock -- mrx-lock &
 fi
 
-# Quickshell frontend: same end4-pC QML, MRX Rust backend.
+# Pointer settings from Settings > Input, and the apps chosen in Settings > System > Startup apps.
+if command -v mrx-input >/dev/null 2>&1; then mrx-input apply >/dev/null 2>&1 & fi
+# Read the monitor's real brightness (DDC) so the slider does not start at 100.
+if command -v mrx-display >/dev/null 2>&1; then mrx-display sync >/dev/null 2>&1 & fi
+if command -v mrx-startup >/dev/null 2>&1; then mrx-startup run >/dev/null 2>&1 & fi
+
+stamp "idle settings, compositor and locker done; starting the shell"
+
+# MRX's own shell is the default. MRX_SHELL=quickshell selects the older frontend.
+if command -v mrx-shell >/dev/null 2>&1 && [[ "${MRX_SHELL:-mrx}" != quickshell ]]; then
+  SHELL_LOG="$XDG_CACHE_HOME/mrx/shell.log"
+  : >"$SHELL_LOG"
+  # Logging out stops the window manager, which ends the session. A clean shell exit
+  # also ends it; a shell crash restarts the shell up to three times.
+  for attempt in 1 2 3 4; do
+    # The startup animation plays on the first start, not after a crash restart.
+    MRX_SPLASH=$((attempt == 1)) mrx-shell >>"$SHELL_LOG" 2>&1 &
+    SHELL_PID=$!
+    stamp "shell started (attempt $attempt); its own milestones are in shell.log"
+    status=0
+    wait -n "$WM_PID" "$SHELL_PID" || status=$?
+    kill -0 "$WM_PID" 2>/dev/null || exit 0
+    [[ "$status" != 0 ]] || exit 0
+    printf 'MRX shell exited with an error (attempt %s)\n' "$attempt" >>"$SHELL_LOG"
+    sleep 1
+  done
+  report_startup_failure "MRX shell keeps failing; see $SHELL_LOG"
+  exit 1
+fi
+
 if ! qs -c mrx; then
   report_startup_failure "Quickshell frontend failed to start"
   exit 1

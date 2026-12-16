@@ -26,10 +26,6 @@ cat > "$TMP/mock/qs" <<'MOCK'
 #!/usr/bin/env bash
 echo "quickshell 0.2.1"
 MOCK
-cat > "$TMP/mock/picom" <<'MOCK'
-#!/usr/bin/env bash
-exit 0
-MOCK
 chmod +x "$TMP/mock/"*
 export HOME="$TMP/home"
 export XDG_CACHE_HOME="$HOME/.cache"

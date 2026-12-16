@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# mrx-integrations: the optional parts of MRX - app themes, default apps and extras.
+# The installer offers these once, at first install. Run this command whenever you want them
+# again; updates never ask.
+#   mrx-integrations            choose interactively
+#   mrx-integrations all        everything, no questions
+#   mrx-integrations themes     re-apply the app themes (Thunar, Kate, Firefox, VS Code, VLC, terminal)
+#   mrx-integrations defaults   make Thunar, Kate, Firefox and MRX Connect the default apps
+#   mrx-integrations extras     optional apps: ChatGPT app (Super+G), Chromium (Super+O)
+#   mrx-integrations thunar     (re)apply the Thunar setup
+set -uo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+UI_LIB=""
+for candidate in "$HERE/lib/mrx-ui.sh" "$ROOT/scripts/lib/mrx-ui.sh" "$HOME/.local/lib/mrx/mrx-ui.sh"; do
+  [[ -f "$candidate" ]] && { UI_LIB="$candidate"; break; }
+done
+if [[ -n "$UI_LIB" ]]; then . "$UI_LIB"; else
+  ui_step() { echo "== $*"; }; ui_ok() { echo "ok $*"; }; ui_warn() { echo "! $*" >&2; }; ui_info() { echo "- $*"; }
+  ui_ask() { read -r -p "$1 [Y/n] " a; [[ "${a,,}" != n* ]]; }; ui_banner() { echo "$1"; }
+fi
+TOOL() { # run a sibling script, installed or from the checkout
+  local name="$1"; shift
+  if [[ -x "$HERE/$name" ]]; then "$HERE/$name" "$@"; elif command -v "$name" >/dev/null 2>&1; then "$name" "$@"; else ui_warn "$name not found"; fi
+}
+
+do_themes()   { ui_step "App themes"; TOOL mrx-themes; TOOL mrx-thunar; TOOL mrx-terminal-setup --apply; }
+do_defaults() { ui_step "Default apps"; TOOL mrx-defaults; }
+do_extras()   { ui_step "Extra apps"; TOOL mrx-extras all; }
+
+case "${1:-ask}" in
+  all)      do_themes; do_defaults; do_extras ;;
+  themes)   do_themes ;;
+  defaults) do_defaults ;;
+  extras)   do_extras ;;
+  thunar)   TOOL mrx-thunar ;;
+  ask)
+    # The core apps (Thunar, Kate, Firefox, VS Code, VLC, MRX Connect) are installed with the
+    # dependencies and themed automatically. Only the extras are questions.
+    ui_banner "MRX extras" "Optional apps - answer yes or no, MRX does the rest"
+    do_themes; do_defaults
+    ui_step "Optional apps"
+    TOOL mrx-extras all
+    ui_ok "Done. Run mrx-integrations again whenever you want to change this."
+    ;;
+  -h|--help|help) sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  *) echo "usage: mrx-integrations [all|themes|defaults|extras]" >&2; exit 2 ;;
+esac

@@ -19,6 +19,7 @@ export MRX_CONFIG_HOME="$RUNTIME/config"
 mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 cc "$ROOT/tests/x11-test-client.c" -o "$RUNTIME/x11-test-client" -lX11
+cc "$ROOT/tests/x11-pointer-warp.c" -o "$RUNTIME/x11-pointer-warp" -lX11
 XVFB_PID=""; WM_PID=""; XTERM_PID=""; DOCK_PID=""; SUB_PID=""; FIXTURE_PID=""
 cleanup() {
   [[ -n "$SUB_PID" ]] && kill "$SUB_PID" 2>/dev/null || true
@@ -257,10 +258,37 @@ done
 [[ "$STARTUP_ADOPTED" == 1 ]] || { echo "FAIL: startup adoption lost initial EWMH/ICCCM state" >&2; cat "$RUNTIME/wm.log" >&2; exit 1; }
 xprop -id "$STARTUP_HIDDEN" WM_STATE | grep -Eq 'Iconic|=[[:space:]]*3([,[:space:]]|$)'
 printf -v MODAL_HEX '0x%x' "$STARTUP_MODAL"
+printf -v STARTUP_ABOVE_HEX '0x%x' "$STARTUP_ABOVE"
 xprop -root _NET_ACTIVE_WINDOW | grep -qi "$MODAL_HEX" || { echo "FAIL: startup did not prioritize the modal dialog" >&2; exit 1; }
 "$CTL" focus "$STARTUP_PARENT" >/dev/null
 xprop -root _NET_ACTIVE_WINDOW | grep -qi "$MODAL_HEX" || { echo "FAIL: parent focus request escaped modal dialog" >&2; exit 1; }
 echo "PASS: startup adopts ICCCM transient/modal dialogs and redirects parent focus"
+
+# Verify the core focus-follows-pointer setting against real X11 EnterNotify
+# events. Use the live X server geometry rather than cached WM geometry.
+run_operation set window.focus_follows_pointer true >/dev/null
+"$CTL" snapshot >"$RUNTIME/focus-follows-pointer-settings.json"
+python3 - "$RUNTIME/focus-follows-pointer-settings.json" <<'PY'
+import json,sys
+with open(sys.argv[1],encoding='utf-8') as f: data=json.load(f)
+assert data['settings']['window']['focus_follows_pointer'] is True, data['settings']['window']
+PY
+sleep 0.4 # pointer crossings right after a re-tile are ignored (see layout_age_ms)
+"$RUNTIME/x11-pointer-warp" outside
+"$RUNTIME/x11-pointer-warp" "$STARTUP_ABOVE" center
+POINTER_FOCUS_ABOVE=0
+for _ in $(seq 1 30); do
+  if xprop -root _NET_ACTIVE_WINDOW | grep -qi "$STARTUP_ABOVE_HEX"; then POINTER_FOCUS_ABOVE=1; break; fi
+  sleep 0.05
+done
+[[ "$POINTER_FOCUS_ABOVE" == 1 ]] || { echo "FAIL: pointer entry did not focus the entered managed window" >&2; xprop -root _NET_ACTIVE_WINDOW >&2; cat "$RUNTIME/wm.log" >&2; exit 1; }
+run_operation set window.focus_follows_pointer false >/dev/null
+"$CTL" focus "$STARTUP_MODAL" >/dev/null
+"$RUNTIME/x11-pointer-warp" outside
+"$RUNTIME/x11-pointer-warp" "$STARTUP_ABOVE" center
+sleep 0.1
+xprop -root _NET_ACTIVE_WINDOW | grep -qi "$MODAL_HEX" || { echo "FAIL: disabled focus-follows-pointer still changed active window" >&2; exit 1; }
+echo "PASS: focus-follows-pointer honors enable/disable policy; modal redirection is covered by WM unit tests"
 
 # Exercise the live RandR monitor-object update path. X11 test server can represent
 # independent RandR 1.5 monitor objects over a single virtual output; the WM

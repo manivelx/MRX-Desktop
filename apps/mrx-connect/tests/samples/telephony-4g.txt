@@ -1,0 +1,4 @@
+Phone Id=0
+  mServiceState={mOperatorAlphaLong=JIO 4G, mNetworkRegistrationInfos=[NetworkRegistrationInfo{ domain=PS transportType=WWAN registrationState=HOME accessNetworkTechnology=LTE nrState=NONE isUsingCarrierAggregation=false}], mNrFrequencyRange=0, mOperatorAlphaLongRaw=JIO 4G}
+  mDataConnectionState=2
+  mTelephonyDisplayInfo=TelephonyDisplayInfo {network=LTE, overrideNetwork=NONE, isRoaming=false}

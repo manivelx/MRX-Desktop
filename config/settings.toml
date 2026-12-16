@@ -11,7 +11,8 @@ accent = "#D6A84B"
 corner_radius = 14
 panel_opacity = 0.94
 gaps = 8
-border_width = 2
+border_width = 0
+wallpaper = "manga-dark"
 
 [workspace]
 count = 9
@@ -19,7 +20,7 @@ wrap = true
 names = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
 
 [window]
-layout = "master-stack"
-focus_follows_pointer = false
-master_ratio = 0.58
+layout = "dwindle"
+focus_follows_pointer = true
+master_ratio = 0.5
 floating_modifier = "super"

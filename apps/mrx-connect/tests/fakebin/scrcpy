@@ -1,0 +1,6 @@
+#!/bin/sh
+echo "scrcpy $*" >> "${FAKE_LOG:-/dev/null}"
+echo "scrcpy-env SDL_VIDEO_X11_WMCLASS=$SDL_VIDEO_X11_WMCLASS" >> "${FAKE_LOG:-/dev/null}"
+echo "INFO: fake scrcpy running"
+trap 'exit 0' TERM INT
+while true; do sleep 1; done

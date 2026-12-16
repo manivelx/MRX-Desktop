@@ -1,276 +1,250 @@
 <div align="center">
 
-# MRX Desktop
+<img src="assets/logo/mrx-emblem.png" alt="MRX Desktop" width="560">
 
-**An experimental X11 desktop environment under active development, built with a Rust window manager and Quickshell.**
+**A dark, red-and-black desktop for Arch Linux and CachyOS.**
+A Rust X11 window manager with its own compositor, a Qt Quick shell and a phone companion, installed with one command.
 
 [![CI](https://github.com/manivelx/MRX-Desktop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manivelx/MRX-Desktop/actions/workflows/ci.yml)
 [![Licenses: MIT + GPL-3.0](https://img.shields.io/badge/licenses-MIT%20%2B%20GPL--3.0-blue)](THIRD_PARTY_NOTICES.md)
-[![Platform](https://img.shields.io/badge/platform-Arch%20%7C%20CachyOS-1793D1?logo=arch-linux&logoColor=white)](#platform)
+[![Platform](https://img.shields.io/badge/platform-Arch%20%7C%20CachyOS-d71921)](#requirements)
 [![Rust](https://img.shields.io/badge/core-Rust-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![X11](https://img.shields.io/badge/display-X11-blue)](#architecture)
+[![X11](https://img.shields.io/badge/display-X11-555555)](#how-it-fits-together)
 
-[Overview](#overview) · [Features](#features) · [Development status](#development-status) · [Installation](#installation) · [Configuration](#configuration) · [Roadmap](#roadmap) · [Shell X11 audit](docs/SHELL_AUDIT.md) · [Manual test checklist](docs/MANUAL_TEST_CHECKLIST.md) · [Validation](docs/VALIDATION.md)
+[Install](#install) · [Highlights](#highlights) · [Keys](#keyboard-shortcuts) · [MRX Connect](#mrx-connect) · [Settings](#settings) · [Update](#update-and-remove) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
 </div>
 
 > [!WARNING]
- > **MRX is an unfinished project in active development. It is not a complete desktop environment and is not ready for daily use.** Automated tests cover parts of the Rust/X11 window manager and shell startup, but the complete desktop has not passed visual and interactive validation. Physical multi-monitor behavior, NVIDIA 470 / GT 740 compatibility, graphics performance, session reliability and installation on a disposable CachyOS system remain unverified. Keep your existing desktop session and recovery path intact.
+> **MRX is in active development.** The Rust window manager, the IPC layer and the installer have automated tests. The whole desktop (shell visuals, animations, GPU behaviour) is validated by hand on one machine: CachyOS, GT 740 with the nvidia-470xx driver, X11. Keep your current session available as a way back.
 
 ---
 
-## Overview
+## Highlights
 
-MRX is an experimental desktop-environment project for Arch Linux and CachyOS, currently targeting X11. It is under active development: its window manager, shell integration, graphics path, installer and session behavior are incomplete. The current implementation combines a purpose-built **Rust X11 window manager** with a **Quickshell/QML desktop shell** adapted from end4-pC for X11.
+**Window manager and compositor, one Rust program**
+Tiling and floating windows, workspaces per monitor, rounded corners, shadows, blur and open/close animations on X11. Several tiling layouts (dwindle, master-stack and more) and a game mode that gets out of the way.
 
-The goal is a keyboard-first desktop with predictable window management, monitor-local workspaces, configurable behavior and a coherent shell experience.
+**A complete shell**
+Top bar with workspaces and a screenshot button, control centre (toggles, sliders, media, phone), right rail with now-playing, alerts, clipboard and notes, Essential Space, wallpaper changer, lock screen, session menu, a dock that shows the apps from every workspace, and a full Settings app.
 
-- **Rust owns policy:** window lifecycle, workspaces, monitor assignment, layouts and the authoritative state.
-- **Quickshell owns presentation:** panels, bars, controls and desktop interaction.
-- **A local IPC contract connects them:** the shell should consume MRX state instead of guessing what another window manager is doing.
+**Notifications done properly**
+Grouped by app, with icons, expandable text, action buttons that reach the app that sent them, Do Not Disturb, and per-app clearing.
 
-The project is developed in public and in phases. Features listed below distinguish implementation from release readiness.
+**MRX Connect, built in**
+Your phone in the control centre (name, battery, clipboard, ring) and a full companion app: files, notifications, media, remote input, phone screen mirroring and remote desktop. Source is in [`apps/mrx-connect`](apps/mrx-connect) and is built and installed with MRX.
 
-## Development status
+**Themed apps**
+Thunar (details view, thumbnails, archives, terminal-here, send-to-phone), Kate, Firefox, VS Code, VLC, Qt dialogs, kitty, fish, starship and fastfetch share the same palette.
 
-MRX is being developed in public, phase by phase. The repository includes implementation work, experiments and automated test coverage; these are not evidence that a complete desktop session is finished. Screenshots are intentionally omitted from this README until they can be captured from a real, working MRX session. Do not interpret design references or imported shell assets as proof of runtime functionality.
+**One installer**
+Checks the dependencies, builds everything, installs it in your home directory and applies the themes. It only asks yes or no questions.
 
-## Features
+---
 
-### Window management
+## Requirements
 
-- Rust-based X11 window manager with a shared, authoritative window-state model.
-- Master/stack, columns and monocle layout geometry.
-- Floating behavior for transient and fixed-size clients.
-- ICCCM-aware polite close, focus negotiation, urgency and common size hints.
-- EWMH desktop metadata, client lists, fullscreen, horizontal/vertical maximize, minimize/restore, ABOVE/BELOW state requests and initial dock handling.
-- Per-monitor window assignment and tiling.
+- Arch Linux or CachyOS, X11 session
+- A normal user account with `sudo` (only used by `pacman` for missing packages)
+- About 4 GB of free disk space for the build
 
-### Multi-monitor and workspaces
+Other distributions and Wayland are not supported. NVIDIA drivers, kernels and bootloaders are never touched by the installer.
 
-- RandR 1.5 monitor discovery and topology refresh.
-- Monitor-local active workspaces with separate state per output.
-- Monitor-targeted workspace IPC and Quickshell workspace-bar routing.
-- Client migration when a monitor disappears, with floating-window clamping.
-- Initial EWMH dock strut/workarea support.
-
-### Desktop shell
-
-- Quickshell/QML interface adapted from the supplied end4-pC X11 port, with MRX-specific monitor geometry, static wallpaper and screen-recording paths.
-- MRX-specific backend for monitor, workspace and window information.
-- Compatibility dispatch for a limited, explicit set of supported actions.
-- Imported upstream modules remain under audit; unsupported compositor actions are not claimed as implemented.
-
-### Developer experience
-
-- `mrxctl` command-line client.
-- Versioned local IPC (v3) with request IDs, bounded socket I/O and persistent snapshot subscriptions (`mrxctl subscribe`).
-- Typed settings with candidate validation and atomic persistence, plus developer build helpers.
-- Automated formatting, tests, Clippy, build, installer sandbox and Xvfb integration.
-
-## Project status
-
-MRX is not a finished desktop environment yet. The table reflects the implementation status rather than marketing completion.
-
-| Component | Status |
-|---|---|
-| Rust workspace | Builds and passes tests in the recorded CI baseline |
-| X11 window manager | Core path implemented; experimental |
-| ICCCM/EWMH | Partial; maximize, minimize/restore, initial-state adoption, ABOVE/BELOW stacking and transient/modal focus handling implemented; advanced withdrawal and state-restoration edge cases remain |
-| RandR | Discovery, topology refresh and virtual-monitor Xvfb coverage |
-| Per-monitor workspaces | Implemented with monitor-aware IPC and shell routing |
-| Dock workareas | Initial partial/legacy strut support; complex panel geometry remains |
-| IPC | Protocol v3 request/reply, persistent change-only snapshot subscriptions, structured async operation results, health reporting and subscriber backpressure metrics |
-| Quickshell/QML | MRX IPC adapter plus X11 wallpaper/recording paths and mocked backend tests; complete shell runtime remains unverified |
-| Graphics/animations | Isolated XComposite/XDamage capture prototype passes Xvfb/Xephyr; production renderer and workspace animations remain future work |
-| Installer | Experimental; isolated temporary-home regression tests only |
-| NVIDIA 470 / GT 740 | Not tested |
-
-See [Feature status](docs/FEATURE_STATUS.md), [Phase 1 status](docs/PHASE-1-STATUS.md), [Validation](docs/VALIDATION.md) and the [Roadmap](ROADMAP.md).
-
-## Architecture
-
-```text
-                    Quickshell / QML
-                           │
-                    MRX shell adapter
-                           │
-                  Versioned local IPC
-                           │
-              ┌────────────┴────────────┐
-              │                         │
-           mrxctl                 Rust desktop core
-                                        │
-                                Rust X11 window manager
-                                        │
-                   ┌────────────────────┼────────────────────┐
-                   │                    │                    │
-                 ICCCM                 EWMH                 RandR
-                   │                    │                    │
-                   └────────────────────┼────────────────────┘
-                                        │
-                                      X11
-```
-
-**Design principle:** Rust is the source of truth for window state and window-management policy. QML presents state and sends supported actions through the MRX API. It must not silently issue compositor-specific commands that MRX does not implement.
-
-## Installation
-
-### Platform
-
-The initial development target is:
-
-- Arch Linux
-- CachyOS
-- X11
-- Stable Rust toolchain
-- Quickshell and required Qt/QML modules for the shell
-
-Other distributions, Wayland sessions and GPU configurations are not currently supported claims.
-
-### Build from source
-
-Clone the repository:
+## Install
 
 ```bash
 git clone https://github.com/manivelx/MRX-Desktop.git
 cd MRX-Desktop
-```
-
-Install the declared Arch/CachyOS development dependencies:
-
-```bash
-./install.sh --install-deps
-```
-
-Run the complete developer build and validation suite:
-
-```bash
-./build.sh
-```
-
-The build helper runs formatting, workspace tests, Clippy, build checks, static checks and Xvfb tests. See [Building](docs/BUILDING.md) for the supported commands and prerequisites.
-
-### Binary release archive
-
-When a versioned GitHub Release is published, download the matching `mrx-desktop-<version>-linux-<arch>.tar.gz` archive and its `.sha256` file from [GitHub Releases](https://github.com/manivelx/MRX-Desktop/releases). Verify the checksum before extracting:
-
-```bash
-sha256sum -c mrx-desktop-<version>-linux-<arch>.tar.gz.sha256
-tar -xzf mrx-desktop-<version>-linux-<arch>.tar.gz
-cd mrx-desktop-<version>-linux-<arch>
-./install.sh --install-deps
+git checkout claude/ui-foundation
 ./install.sh
 ```
 
-The tag-triggered release workflow publishes archives only when the pushed tag exactly matches the Cargo workspace version. No public binary release is available until that version tag is pushed.
+The installer walks through five steps:
 
-### Experimental user install
+| Step | What happens |
+| --- | --- |
+| 1. Dependencies | Checks every package MRX needs and lists what is missing. One yes installs them. |
+| 2. Build | Builds the window manager, compositor, `mrxctl`, the Qt shell and MRX Connect, unless they are already built. |
+| 3. Install | Copies programs, helper scripts, themes and wallpapers into `~/.local`. Replaced files keep one backup. |
+| 4. Themes | Applies the MRX look to Thunar, Kate, Firefox, VS Code, VLC, Qt dialogs and the terminal. |
+| 5. Optional apps | Two separate yes/no questions: the ChatGPT desktop app and Chromium. |
 
-After reviewing the scripts and building successfully:
+Then **log out and choose the MRX session**. `./install.sh --yes` answers yes to everything. `MRX_SKIP_DEPS=1`, `MRX_NO_BUILD=1` and `MRX_SKIP_THEMES=1` skip a step.
+
+Make sure `~/.local/bin` is in your `PATH` (fish: `fish_add_path ~/.local/bin`).
+
+## Keyboard shortcuts
+
+Every shortcut can be changed in **Settings > Keyboard**, where you can also add your own keys for any app or command.
+
+| Keys | Action |
+| --- | --- |
+| `Super` (tap) | Open or close the launcher |
+| `Super+Return` / `Super+T` | Terminal |
+| `Super+Q` | Close window |
+| `Super+Tab` / `Super+Shift+Tab` | Focus next / previous window |
+| `Super+1..9` · `Super+Shift+1..9` | Go to workspace · move window there |
+| `Super+Left/Right` | Previous / next workspace (`Shift` takes the window along) |
+| `Super+Shift+Space` | Toggle floating |
+| `Super+Alt+Space` | Cycle layout |
+| `Super+L` | Lock |
+| `Super+N` / `Super+Shift+N` | Control centre / notifications |
+| `Super+A` | Essential Space |
+| `Super+V` | Clipboard history |
+| `Super+X` | Session menu |
+| `Super+I` | Settings |
+| `Super+P` | Displays |
+| `Super+/` | Wallpaper changer |
+| `Super+B` | btop in a small floating window |
+| `Super+E` / `K` / `W` / `C` | Thunar / Kate / Firefox / VS Code |
+| `Super+D` | MRX Connect |
+| `Super+G` | ChatGPT app (optional) |
+| `Super+O` | Chromium (optional) |
+| `Super+M` | Spotify in the browser |
+| `Super+Shift+S` / `Print` | Screenshot region / screen |
+| `Super+Shift+X` | Copy text from the screen (OCR) |
+| `Super+Shift+G` | Glyph panel |
+| `Super+Alt+G` | Game mode |
+| `Ctrl+Shift+Esc` | Processes |
+| Media and volume keys, `Super+Alt+Arrows` | Volume, brightness, play/pause, next, previous |
+
+## MRX Connect
+
+MRX Connect links your Android phone to the desktop. It uses KDE Connect for the connection and adds its own interface in the MRX style.
+
+- **In the control centre:** one row with your phone's name and battery, plus buttons to send the clipboard and ring the phone. With no phone it says *No device connected*.
+- **`Super+D`:** opens the full app. Share files, read and answer notifications, control media, use the phone as a mouse and keyboard, browse its storage, mirror its screen and share your own screen.
+- **Right-click in Thunar:** *Send to phone*.
+
+Everything is installed by `./install.sh` into `~/.local` (no `sudo` for MRX Connect itself). The extra packages it relies on are in the installer's dependency list: `kdeconnect sshfs scrcpy android-tools x11vnc openssl`.
+
+To build or rebuild it on its own:
 
 ```bash
-./install.sh
+scripts/mrx-connect-setup all      # build, then install into ~/.local
+scripts/mrx-connect-setup status   # is it installed?
 ```
 
-Remove the user-scoped installation with:
+Pair the phone once: install **KDE Connect** from the Play Store or F-Droid, put both devices on the same network and accept the request. Screen mirroring needs USB debugging enabled on the phone. See [`apps/mrx-connect/README.md`](apps/mrx-connect/README.md) and [`apps/mrx-connect/docs/INTEGRATION.md`](apps/mrx-connect/docs/INTEGRATION.md) for the details.
+
+## Settings
+
+Open it with `Super+I`. The search box finds any setting. Pages:
+
+| Page | What it covers |
+| --- | --- |
+| Display | Resolution, refresh rate, brightness, night light, scaling |
+| Sound | Output device, volume, microphone |
+| Network | Wi-Fi networks, Bluetooth devices, your phone. **Advanced** opens inside the same window: addresses, DNS provider, renew connection |
+| Windows | Gaps, rounding, animations, layouts, dock, edge panels |
+| Keyboard | Every shortcut, with your own additions |
+| Appearance | Accent colour, themes, wallpapers |
+| System | Startup apps, updates, backups |
+| Processes | CPU, memory and kill, like a task manager |
+
+## Update and remove
 
 ```bash
-./uninstall.sh
+mrx-update check      # is there a newer commit?
+mrx-update apply      # fast-forward, rebuild, back up old binaries, reinstall
+mrx-update rollback   # restore the binaries saved before the last apply
+mrx-update auto on    # daily check and apply through a systemd user timer
 ```
 
-> [!CAUTION]
-> The installer is still experimental. Its sandbox test uses a temporary home directory; it is not a disposable Arch/CachyOS VM test. Do not use it on your daily driver yet. Keep your current BSPWM session, SDDM theme, Quickshell lock screen and a known recovery path untouched. System-wide session registration is deliberately not automatic.
-
-## Startup diagnostics
-
-If MRX fails to start, the session launcher attempts to save a privacy-conscious report under `~/.cache/mrx/`. After installation, a report can also be generated manually:
+Or use **Settings > System > Update**. Log out and back in afterwards so the new window manager starts.
 
 ```bash
-~/.local/bin/mrx-diagnose --output ~/mrx-diagnostics.txt
+./uninstall.sh        # removes the user-scoped install; backups of replaced files are restored
 ```
 
-The report includes MRX IPC health, monitor/workspace counts, XRandR topology, relevant process names and the tail of the MRX WM log. It does not include window titles, application names or environment secrets, and it runs without elevated privileges.
+## Everyday commands
 
-## Configuration
+```fish
+mrx-themes                      # re-apply app themes
+mrx-thunar                      # re-apply the Thunar setup
+mrx-integrations                # optional apps as yes/no questions
+mrx-connect-setup all           # rebuild MRX Connect
+scripts/mrx-terminal-setup --apply   # kitty, fish, starship, fastfetch
+mrx-diagnose --output ~/mrx-diagnostics.txt
+```
 
-MRX reads its own configuration and settings. The live settings surface is still being expanded; not every imported shell setting is backed by a working MRX runtime option.
+## Troubleshooting
 
-Useful places to start:
+| Problem | What to try |
+| --- | --- |
+| Something looks old after an update | Log out and back in. The window manager and shell only restart with the session. |
+| `Super+B` or `Super+D` does nothing | Check `~/.local/bin` is in `PATH`; run `which mrx-connect kitty btop`. |
+| Phone says *No device connected* | Pair it in KDE Connect on the phone; both must be on the same network. |
+| Bluetooth is slow to connect | Leave the Network page open only when needed; scanning slows connections down. Use **SCAN** manually. |
+| MRX will not start | Pick another session at login, then run `mrx-diagnose --output ~/mrx-diagnostics.txt` and read the report. |
 
-- `config/` — default configuration.
-- `session/` — session launcher and desktop entry.
-- `shell/services/MRXBackend.qml` — shell-to-WM adapter.
-- `docs/BUILDING.md` — build and dependency guidance.
+Logs and reports live in `~/.cache/mrx/`. The diagnostic report contains no window titles, app names or secrets.
 
-The keybinding viewer can display a user-provided `~/.config/mrx/sxhkdrc` reference file; it does not register those shortcuts with MRX. The Rust WM currently provides these built-in global bindings:
+---
 
-- `Super+1` through `Super+9`: switch the focused monitor's workspace.
-- `Super+Left` / `Super+Right`: switch to the previous/next workspace.
-- `Super+Q`: politely close the focused window.
+## How it fits together
 
-Global Quickshell shortcut registration and an editable MRX keybinding manager are not implemented yet. Imported end4/Hyprland shortcuts must not be assumed to work in an MRX session.
+- **Rust owns policy:** window lifecycle, workspaces, monitor assignment, layouts and the authoritative state (`crates/mrx-wm`, `crates/mrx-core`).
+- **The compositor** is built into the window manager: XComposite named pixmaps, XDamage and XRender.
+- **Qt Quick owns presentation:** bar, panels, dock, lock screen, notifications and Settings (`prototype/qtquick`).
+- **A local IPC (protocol v3)** connects them, so the shell reads MRX state instead of guessing. `mrxctl` talks to the same socket.
+- **Helper scripts** in `scripts/` (`mrx-network`, `mrx-bluetooth`, `mrx-sound`, ...) do the system work for Settings and the control centre.
 
-## Development and testing
+More in [Architecture](docs/ARCHITECTURE.md) and [Compositor architecture](docs/COMPOSITOR-ARCHITECTURE.md).
 
-The automated checks can also be run independently:
+## Project status
+
+| Component | Status |
+| --- | --- |
+| Window manager, workspaces, layouts | Implemented, tested on Xvfb and Xephyr, in daily use on one machine |
+| IPC v3 | Implemented, with subscriptions and health reporting |
+| Compositor | XRender path working; GLX acceleration not done |
+| Qt shell | Implemented; checked by hand on one machine, no automated UI tests |
+| MRX Connect | Integrated; depends on KDE Connect and the phone |
+| Installer, updater | Tested in a temporary home directory; not yet on a clean VM |
+| Other GPUs and distributions | Not tested |
+
+See [Feature status](docs/FEATURE_STATUS.md), [Validation](docs/VALIDATION.md) and the [Roadmap](ROADMAP.md).
+
+## Development
+
+```bash
+./install.sh --install-deps   # only the dependencies
+./build.sh                    # format, tests, Clippy, build, static and Xvfb checks
+```
+
+Individual checks:
 
 ```bash
 cargo fmt --all -- --check
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-cargo build --workspace
-bash ./tests/static-check.sh
-bash ./tests/installer-sandbox.sh
-bash ./tests/xvfb-server-check.sh
-bash ./tests/xvfb-smoke.sh
+bash tests/static-check.sh
+bash tests/installer-sandbox.sh
+bash tests/xvfb-smoke.sh
 ```
 
-The compiled-WM integration suite exercises virtual RandR monitors, monitor-local workspaces, simultaneous top/vertical docks, dock-removal workarea restoration, ICCCM urgency, transient/modal dialogs, client lifecycle, IPC subscriptions and supervisor recovery. CI runs it on both Xvfb and nested Xephyr; mixed-resolution dock geometry also has unit coverage.
+CI validates software behaviour only; it does not establish visual stability or hardware compatibility. See [Building](docs/BUILDING.md) and [Testing](docs/TESTING.md).
 
-### Latest CI baseline
+### Repository layout
 
-The CI badge above tracks the default-branch workflow. Exact validation evidence, the tested commit and known limitations are maintained in [Validation](docs/VALIDATION.md). A green CI run does not establish physical hardware compatibility.
-
-CI validates automated software behavior only; it does not establish full visual/interactive shell stability or physical hardware compatibility.
-
-## Roadmap
-
-- **Phase 0 — Foundation:** repository, contributor documentation and CI.
-- **Phase 1 — Window manager:** ICCCM/EWMH correctness, RandR, workspaces, layouts and real-client validation.
-- **Phase 2 — Desktop core:** IPC events, typed settings, health and recovery.
-- **Phase 3 — Graphics:** capture, damage tracking, renderer and workspace animation feasibility.
-- **Phase 4 — Shell:** complete QML audit, MRX-backed actions, accessibility and visual consistency.
-- **Phase 5 — Release:** installer/rollback, VM validation, diagnostics and reproducible artifacts.
-
-Follow the live checklists in [ROADMAP.md](ROADMAP.md). The phases are deliberately not marked complete until their acceptance criteria have evidence.
-
-## Documentation
-
-- [Architecture](docs/ARCHITECTURE.md)
-- [Feature status](docs/FEATURE_STATUS.md)
-- [Roadmap](ROADMAP.md)
-- [Phase 1 status](docs/PHASE-1-STATUS.md)
-- [Building](docs/BUILDING.md)
-- [Testing](docs/TESTING.md)
-- [Validation record](docs/VALIDATION.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-
-## Credits and upstream
-
-The shell design and some QML modules/assets are derived from the supplied [end-4 dots-hyprland](https://github.com/end-4/dots-hyprland) project and its X11 adaptation. Preserve the upstream license and attribution notices when modifying imported files. The MRX Rust window manager and integration layers are developed separately.
+```
+crates/            Rust workspace: mrx-wm, mrx-core, mrxctl
+prototype/qtquick/ Qt Quick shell (C++ host and QML)
+apps/mrx-connect/  MRX Connect phone companion
+scripts/           installer helpers, updater, theme and system helpers
+config/            default settings, themes, terminal look
+session/           session launcher and desktop entry
+shell/             imported Quickshell tree (GPL-3.0)
+docs/              architecture, status and testing notes
+```
 
 ## Contributing
 
-Contributions are welcome in Rust/X11 protocol correctness, IPC, testing, accessibility, QML integration and documentation.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), include the commands you ran and their output, add tests for behaviour changes, and say clearly what you could not test. Security reports: [SECURITY.md](SECURITY.md).
 
-1. Read [CONTRIBUTING.md](CONTRIBUTING.md).
-2. Check the [Roadmap](ROADMAP.md) and [Feature status](docs/FEATURE_STATUS.md).
-3. Include the exact commands run and their outputs.
-4. Add tests for behavioral changes.
-5. Clearly state any runtime or hardware assumptions that remain untested.
+## Credits and licence
 
-## License
+The shell design is an original recreation inspired by the 0xbbuddha Nought desktop; the terminal configuration is adapted from [Nought](https://github.com/0xbbuddha/nought) (MIT). The imported `shell/` tree comes from [end-4 dots-hyprland](https://github.com/end-4/dots-hyprland) and keeps its GPL-3.0 terms. MRX Connect bundles [noVNC](https://github.com/novnc/noVNC) (MPL-2.0 and others, see its licence file).
 
-Original MRX code outside `shell/` is licensed under MIT. The `shell/` subtree retains the upstream GPL-3.0 terms for end4-pC-derived QML and its modifications. See [LICENSE](LICENSE), [Third-party notices](THIRD_PARTY_NOTICES.md) and [shell/LICENSE](shell/LICENSE).
+Original MRX code outside `shell/` is MIT. See [LICENSE](LICENSE) and [Third-party notices](THIRD_PARTY_NOTICES.md).

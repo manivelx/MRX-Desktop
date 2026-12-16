@@ -1,0 +1,16 @@
+#!/bin/sh
+# Fake adb for tests: logs every call to $FAKE_LOG and answers like a real one.
+echo "adb $*" >> "${FAKE_LOG:-/dev/null}"
+case "$*" in
+  *"shell wm size"*) echo "Physical size: 1080x2400" ;;
+  *"shell ls -1Ap"*) printf 'DCIM/\nDownload/\nnotes.txt\n' ;;
+  *"dumpsys telephony.registry"*) cat "$(dirname "$0")/../samples/telephony-5g-nsa-dualsim.txt" ;;
+  *"am start"*) echo "Starting: Intent { act=android.intent.action.VIEW dat=https://x }" ;;
+  *" push "*) echo "/tmp/x.txt: 1 file pushed, 0 skipped. 23.4 MB/s (1234 bytes in 0.005s)" ;;
+  *" pull "*) echo "/sdcard/Download/x.txt: 1 file pulled, 0 skipped. 31.2 MB/s (1234 bytes in 0.004s)" ;;
+  devices*) printf 'List of devices attached\nFAKE123\tdevice usb:1-1 product:x model:Moto_g34_5G device:y transport_id:1\n' ;;
+  connect*) echo "connected to $2" ;;
+  pair*) echo "Successfully paired to $2" ;;
+  *" usb"*) echo "restarting in USB mode" ;;
+  *) : ;;
+esac

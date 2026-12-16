@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=System Monitor (btop)
+Comment=Resource monitor opened by Super+B
+Exec=mrx-btop
+Icon=btop
+Terminal=false
+Categories=System;Monitor;
+StartupWMClass=mrx-btop
+NoDisplay=true

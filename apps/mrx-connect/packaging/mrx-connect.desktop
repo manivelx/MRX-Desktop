@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MRX Connect
+GenericName=Phone integration
+Comment=Share files, notifications, media and input with your phone (KDE Connect)
+Exec=mrx-connect
+Icon=mrx-connect
+Terminal=false
+Categories=Utility;Network;
+Keywords=phone;android;kdeconnect;connect;
+StartupWMClass=mrx-connect

@@ -1,5 +1,111 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a `gtk-black.css` import could turn the red accent teal in Chromium.
+- Fixed: the send and progress window could appear as an empty strip on newer Qt.
+- Folders sent to the phone are packed into a zip held in RAM.
+- Compositor keeps damage as separate rectangles and asks X fewer questions; one easing curve. The shell no longer logs to disk every 5 s, and the wallpaper renders once a second.
+- Wallpaper carousel turns round and round; a click during a slide lands on the clicked picture. The installer now installs PNG wallpapers too, and a picture present in two folders is listed once.
+- Chromium, Chrome and Brave: black with red selection (GTK theme) instead of a tinted window. Run `mrx-chromium-theme` once with the browser closed.
+- MRX Connect 0.6.0: its own "Send to phone" dialog and transfer progress window, replacing KDE's.
+- Super+M opens Spotify in the browser. Spotify and Spicetify are no longer installed or themed.
+- Settings: the MRX Connect startup toggle starts MRX Connect, not the KDE Connect app.
+
+## Unreleased (mirror window, one phone app, desktop theme)
+
+- The phone mirror floats at its own shape beside MRX Connect and follows rotation.
+- MRX Connect 0.5.1, plus fixes: copy and pull no longer overwrite same-named files, browsing no
+  longer drops a running transfer, SMS text is kept until it is sent.
+- KDE Connect notifications appear as MRX Connect; notification headers show app logos.
+- MRX icon theme (folders, Desktop, Trash); the GTK theme now applies when you have no custom CSS.
+- gThumb is the image viewer (crop, rotate, colours); no duplicate Desktop bookmark.
+- Dialogs are rounded; the workspace slide keeps corners, shadows and blur.
+- Firefox draws no window frame of its own.
+- MRX Connect and the phone mirror are now rounded and shadowed like other windows (their "MRX ..."
+  titles were mistaken for shell surfaces). MRX Connect fills an empty workspace and floats when the
+  workspace already has windows.
+- Super + wheel switches workspaces; image viewers float; Super + right-drag resize is throttled.
+- Closing no longer blinks; a new window waits a moment for its neighbours to make room; the
+  screenshot flash no longer rebuilds blurred backdrops.
+- Chromium theme colour is black (a red seed painted the whole window red).
+- Pop-up notifications: icon centred, app name line; MRX notifications carry the MRX logo.
+- Thunar menu, Kate and Qt dialogs restyled (rounded menus, tabs, toolbars, combo boxes).
+- Top-bar screenshot button: left click takes the whole screen, right click selects an area.
+- Control centre reopens on the tab it was left on; MRX Connect overview cards share one height.
+- VLC starts with software decoding; mpv is the default video player when installed;
+  `mrx-chromium-theme` installs the Chromium accent policy (needs sudo once).
+- btop from the launcher floats like Super+B; the installer rebuilds stale binaries.
+
+## Unreleased (Nought parity pass)
+
+- Media cards: covers have four rounded corners; the control-centre card shows the cover behind it and its ruler moves with the music; the edge rail shows a blurred cover and real audio dots (needs `cava`, which runs only while a playing card is on screen). Track changes no longer carry the old time over, and two playing players no longer take turns.
+- Window manager: a tile always wins over a client's minimum size. Firefox and other toolkit windows (450 px or more) no longer spill over their neighbours when many windows are open; covered by a new test.
+- Installer: terminal UI (banner, steps, spinner). Missing packages are listed per group and installed after one question (`--yes` answers yes). `--update` (used by `mrx-update`) never asks about optional parts; app themes, default apps, Spotify/Spicetify and the ChatGPT/Chromium extras are offered once at first install and any time later with `mrx-integrations`.
+- Backups: one automatic backup (binaries plus a settings profile named `auto-update`) that each update replaces; theme backups keep one `*.mrx-backup`; manual settings backups stay until removed, and Settings asks to confirm before making or restoring one.
+- Settings > Screen: night light on/off and Warmth (K), monitor brightness and refresh rate rows.
+- `mrx-display`: brightness goes to the monitor itself over DDC/CI when it answers (`mrx-display ddc-setup` once), software dimming otherwise; night light uses gammastep (RandR) with an xrandr fallback; `mode` forces a method.
+- Themes: Thunar/GTK block is replaced on every run (it was never refreshed before) and covers the side pane, path bar, lists, menus and scrollbars; VLC gets the MRX palette through qt5ct; `Super+B` btop window gets an icon through a launcher entry.
+- Settings rebuilt to the Nought page layout: Appearance gets accent colour and interface size (applied live to the whole shell); Input gets mouse and touchpad settings (`mrx-input`, libinput, applied at login) and the full shortcut list; Sound gets output device, output and microphone levels and mutes (`mrx-sound`); Network shows the connection and Bluetooth devices; new Hub page (power profile, load, temperatures, network speed); System gets startup apps (`mrx-startup`, run by the session after a short wait). The shell calls these helpers only through an allow-listed `helper()` method.
+- kitty background opacity 0.95. Dock redrawn as the small near-black pill from the reference. Workspace chips react on press; wallpaper thumbnails are mipmapped.
+
+## Unreleased (UI polish)
+
+- Blur behind glass windows is off by default until it is proven flicker-free on slow GPUs (Settings > Appearance turns it on).
+- Settings > Appearance: window shadows, blur behind glass windows and corner radius (0 = square) switch on and off live, no relogin.
+- Settings > Displays: refresh rate chips, brightness (backlight, or software dimming on desktop monitors) and night-light intensity (xrandr, no extra package; `scripts/mrx-display`).
+- Pointer focus: crossings right after windows re-tile are ignored, and nothing takes focus from the pointer while a shell popup is open (the control-centre buttons no longer close the popup they open).
+- Space play/pause on the right rail now arms when the rail widens under a still pointer.
+- Compositor: the blurred backdrop of a resting glass window (kitty) is cached until something behind it changes, so a blinking cursor no longer redoes the blur and repaints neighbouring windows each time.
+- kitty and GTK text cursors are steady by default (a blink repainted the whole glass window every half second).
+- Essential: mouse back button leaves the screenshot viewer; OPEN uses an installed image viewer instead of an application chooser.
+- Control centre icons are drawn at 4x and the settings icon is a real gear.
+- Compositor: MRX shell windows (bar, dock, rail, wallpaper, lock) no longer get a blur box, shadow or corner mask; the lock screen no longer blinks on unlock (shell windows are never handed back to the X server); new windows stay hidden until they have painted (no black flash); shadows are stronger and no longer rebuilt every animation frame; a resizing shell panel no longer shows a stretched sliver.
+- Switching workspace now always focuses a window (under the pointer, else the most recent), so no click is needed. An old settings file that still has `focus_follows_pointer = false` is switched to true once by the installer.
+- Side panels close faster; the wallpaper picker cards are drawn through a padded, smoothed layer so their tilted edges are no longer stair-stepped.
+- Screenshots: Print saves the full screen, Super+Shift+S selects a region (maim + slop, saved to ~/Pictures/Screenshots and copied); the compositor flashes the screen after the picture is taken.
+- Built-in compositor now draws antialiased rounded corners, soft shadows and blur behind translucent windows (`compositor.corner_radius`, `compositor.shadows`, `compositor.blur`). Picom is removed from the session, installer, dependencies, tests and docs.
+- Session environment: GTK dark theme, X11 backends and cursor size are exported and handed to D-Bus/systemd-started apps. `mrx-themes` also writes GTK settings and applies Spicetify when Spotify's folder is writable (otherwise it prints the one sudo line).
+- Bluetooth headset play/pause: every keycode that produces a media keysym is now bound (headsets send KEY_PLAYCD, a different key from the laptop media key).
+- Space plays/pauses the music while the pointer is over the open edge rail.
+- Right-rail now-playing card uses the same crisp rounded masks as the control centre.
+- Kitty is the default terminal (translucent); the SDDM session is named "MRX Desktop".
+- Installer, updater and terminal setup keep a single backup and replace the older one.
+- Compositor: Super+drag follows the pointer without lag or traces; resizing panels (edge rail) keep the old picture until repainted instead of flashing.
+- Dwindle is now a real split tree like Hyprland: a new window halves the focused tile, closing gives the space to the sibling, Super+right-drag moves only the nearest edge(s), Super+left-drag swaps tiles.
+- Control centre: the first open used 550 px instead of 562, so the usage cells ran into the bottom row.
+- `mrx-media` sends explicit Play/Pause, ignores the headset's BlueZ proxy player when a real player exists, drops a repeated play-pause within 350 ms and logs to `~/.cache/mrx/media.log`.
+- Alacritty (the default terminal) gets the MRX theme and the Nought fonts.conf; fastfetch is back to the original layout with the MRX logo.
+- Installer: Thunar, Kate, Firefox, Alacritty, VS Code and (through an AUR helper) Spotify + Spicetify are installed, themed and set as defaults; it asks before installing the ChatGPT window (`Super+G`) and Chromium (`Super+O`). `Super+M` opens Spotify; game mode moved to `Super+Alt+G`.
+- Dwindle with 4+ windows splits into equal areas (balanced tree); 1-3 windows keep the classic spiral.
+- Control centre opens at its final height the first time; media card shows the cover blurred behind it with rounded corners; play/pause now sends explicit Play/Pause (fixes Bluetooth headsets).
+- Bar shows disk used percent instead of free gigabytes.
+- `Super+B` opens btop; notifications moved to `Super+Shift+N`.
+- Terminal: compact fastfetch with an MRX dot-matrix logo (no CachyOS mark).
+- Essential: floating rounded panel, whole screenshot is draggable, icons for apps, compact presets. Wallpaper changer cards have rounded corners.
+- Lock screen reveal/leave animation; logout, restart and shut down play a farewell screen first.
+
+## Unreleased (claude/ui-foundation)
+
+- Media: players that start after the shell (Spotify in Firefox) are now found (the wildcard D-Bus watcher missed them); rail play icon follows playback.
+- Clipboard history is kept across restarts (300 entries, owner-only file) and re-checked every 1.5 s.
+- Control centre: bigger media card, compact usage rows; Bluetooth/Wi-Fi radar shows the name and the battery/signal in one pill outside the centre disc, red when connected; the disc shows only the state.
+- Right rail: pin moved into the tab column with a divider, new Notes/Pin/Weather icons; Apps presets fill the panel.
+- Top bar: hover cards removed (they made the bar flicker); panels slide down like a notch and rise back; the first popup is pre-built invisibly so it no longer flashes the wallpaper.
+- Wallpaper changer on `Super+/` with seven generated red/black wallpapers.
+- Installer installs packages automatically, applies app themes and the terminal look; compact fastfetch.
+
+- Processes panel: CPU is now measured since the last refresh from /proc, as a share of the whole machine (it used `ps` pcpu, which is lifetime average CPU, so a long-running browser kept a high number).
+- Windows are mapped after they have their tile, so no flash at the app's own size first; tiles are ordered by opening order, not by X window id (new apps in master-stack and dwindle now go to the stack/next split).
+- Control centre: no seconds, tighter header, Main page fills its height, VRAM replaces GPU load (the 470 driver reports none), ZRAM removed; the joined Bluetooth or Wi-Fi name sits outside the disc as a dot with its battery or signal under it.
+- Media: players are re-read every 2 s as a fallback for missed D-Bus signals, and read failures are logged.
+
+- WM: sleeps on X and IPC wakeups instead of an 8 ms poll.
+- Optional built-in XRender compositor with horizontal workspace slide (`compositor.backend`, default `picom`); Picom remains the default and the fallback. Xvfb-tested only.
+- Essential page: screenshots list follows the folder live, in-panel viewer (copy, open, delete), region/screen buttons, OCR text saved as a note, notices when maim, tesseract, xclip or ffmpeg are missing, popups hidden before a capture. Fixed a screenshot filename bug (`%3N` was replaced by Qt's `arg`).
+- Hover cards: readings redesigned (name, bar, detail per reading, hovered one lit, animated bars).
+- Animations: hardcoded durations in toggles, session and radar now follow the Animations setting; bounce easing replaced.
+
 ## 0.1.0-alpha.11
 
 - Publish `_NET_CLIENT_LIST_STACKING` using the X server's bottom-to-top root-child order, while retaining a separate MRX client map-order list for `_NET_CLIENT_LIST`.

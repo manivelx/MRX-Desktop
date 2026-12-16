@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Super+M: Spotify in the browser. An open Spotify tab's window is brought to the front;
+# otherwise a tab opens in the browser used most recently, and Firefox starts if none is open.
+# (A Spotify tab that is not the selected one in its window cannot be seen from outside.)
+set -uo pipefail
+URL="https://open.spotify.com"
+have() { command -v "$1" >/dev/null 2>&1; }
+# Spotify needs DRM: Firefox and Chrome carry it, Chromium only with the Widevine package.
+widevine_dir="${MRX_WIDEVINE_DIR:-/usr/lib/chromium/WidevineCdm}"
+
+browser_of() { # WM_CLASS text -> command that opens a tab
+  case "${1,,}" in
+    *firefox*) echo firefox ;;
+    *google-chrome*) echo google-chrome-stable ;;
+    *brave*) echo brave ;;
+    *chromium*) [[ -d "$widevine_dir" ]] && echo chromium ;;
+  esac
+}
+
+show() { # bring a window forward, on whichever workspace it is
+  local desk
+  desk="$(xprop -id "$1" _NET_WM_DESKTOP 2>/dev/null | awk -F' = ' '{print $2}')"
+  [[ "$desk" =~ ^[0-8]$ ]] && mrxctl workspace "$((desk + 1))" >/dev/null 2>&1
+  mrxctl focus "$(($1))" >/dev/null 2>&1
+}
+
+browser="" window=""
+if have xprop; then
+  stack="$(xprop -root _NET_CLIENT_LIST_STACKING 2>/dev/null | grep -o '0x[0-9a-fA-F]*' | tac)"
+  for id in $stack; do # topmost first
+    b="$(browser_of "$(xprop -id "$id" WM_CLASS 2>/dev/null)")"
+    [[ -n "$b" ]] || continue
+    title="$(xprop -id "$id" _NET_WM_NAME WM_NAME 2>/dev/null)"
+    if [[ "$title" == *Spotify* ]]; then show "$id"; exit 0; fi
+    [[ -n "$window" ]] || { browser="$b"; window="$id"; }
+  done
+fi
+
+if [[ -n "$browser" ]] && have "$browser"; then
+  show "$window"
+else
+  for b in firefox google-chrome-stable brave; do have "$b" && { browser="$b"; break; }; done
+fi
+case "$browser" in
+  firefox) exec firefox --new-tab "$URL" ;;
+  "") exec xdg-open "$URL" ;;
+  *) exec "$browser" "$URL" ;;
+esac

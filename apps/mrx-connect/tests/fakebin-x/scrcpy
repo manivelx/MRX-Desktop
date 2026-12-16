@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for scrcpy that opens a real X window with the same WM class (needs x11-apps).
+echo "scrcpy $*" >> "${FAKE_LOG:-/dev/null}"
+exec xeyes -name mrx-mirror

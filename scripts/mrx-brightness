@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# mrx-brightness up|down: steps the brightness through mrx-display (backlight on laptops,
+# software dimming on desktop monitors).
+set -u
+here="$(dirname "$(readlink -f "$0")")"
+display="$here/mrx-display"
+[[ -x "$display" ]] || display="mrx-display"
+read -r level _ < <("$display" state)
+level="${level:-100}"
+[[ "${1:-up}" == up ]] && level=$((level + 10)) || level=$((level - 10))
+exec "$display" brightness "$level"

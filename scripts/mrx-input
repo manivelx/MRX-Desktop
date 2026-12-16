@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# mrx-input: mouse and touchpad settings through libinput (xinput). Values live in
+# ~/.config/mrx/input.conf and are applied at login by the session.
+#   mrx-input apply                    apply the saved values
+#   mrx-input set <key> <value>        save one value and apply it
+#   mrx-input get <key>                print a value
+# keys: mouse_speed (-1..1)  mouse_accel (adaptive|flat)  mouse_natural (0|1)
+#       pad_speed (-1..1)  pad_natural (0|1)  pad_tap (0|1)  pad_typing (0|1: ignore while typing)
+set -u
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/mrx/input.conf"
+mkdir -p "$(dirname "$conf")"; touch "$conf"
+
+get() { local v; v="$(sed -n "s/^$1=//p" "$conf" | tail -n1)"; echo "${v:-$2}"; }
+put() { if grep -q "^$1=" "$conf"; then sed -i "s|^$1=.*|$1=$2|" "$conf"; else echo "$1=$2" >>"$conf"; fi; }
+
+setprop() { # id "property name" values...
+  local id="$1" name="$2"; shift 2
+  xinput list-props "$id" 2>/dev/null | grep -q "$name" && xinput set-prop "$id" "$name" "$@" 2>/dev/null
+}
+
+apply() {
+  command -v xinput >/dev/null 2>&1 || exit 0
+  local id name kind
+  for id in $(xinput list --id-only 2>/dev/null); do
+    xinput list-props "$id" 2>/dev/null | grep -q "libinput Accel Speed" || continue
+    name="$(xinput list --name-only "$id" 2>/dev/null)"
+    if xinput list-props "$id" 2>/dev/null | grep -q "libinput Tapping Enabled" || [[ "$name" =~ [Tt]ouchpad|[Ss]ynaptics|[Cc]lick[Pp]ad ]]; then kind=pad; else kind=mouse; fi
+    if [[ "$kind" == pad ]]; then
+      setprop "$id" "libinput Accel Speed" "$(get pad_speed 0)"
+      setprop "$id" "libinput Natural Scrolling Enabled" "$(get pad_natural 1)"
+      setprop "$id" "libinput Tapping Enabled" "$(get pad_tap 1)"
+      setprop "$id" "libinput Disable While Typing Enabled" "$(get pad_typing 1)"
+    else
+      setprop "$id" "libinput Accel Speed" "$(get mouse_speed 0)"
+      setprop "$id" "libinput Natural Scrolling Enabled" "$(get mouse_natural 0)"
+      if [[ "$(get mouse_accel adaptive)" == flat ]]; then setprop "$id" "libinput Accel Profile Enabled" 0 1; else setprop "$id" "libinput Accel Profile Enabled" 1 0; fi
+    fi
+  done
+}
+
+case "${1:-apply}" in
+  apply) apply ;;
+  set) [[ -n "${2:-}" && -n "${3:-}" ]] || exit 2; put "$2" "$3"; apply ;;
+  get) get "${2:-}" "${3:-}" ;;
+  *) echo "usage: mrx-input apply | set KEY VALUE | get KEY" >&2; exit 2 ;;
+esac

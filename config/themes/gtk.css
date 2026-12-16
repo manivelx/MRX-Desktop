@@ -1,0 +1,100 @@
+/* >>> MRX red-and-black accents for GTK apps (Thunar and friends). Managed by MRX; safe to delete. */
+@define-color accent_color #d71921;
+@define-color accent_bg_color #d71921;
+@define-color accent_fg_color #ffffff;
+@define-color window_bg_color #0b0b0b;
+@define-color window_fg_color #e6e6e6;
+@define-color view_bg_color #111111;
+@define-color view_fg_color #e6e6e6;
+@define-color headerbar_bg_color #151515;
+@define-color headerbar_fg_color #e6e6e6;
+@define-color sidebar_bg_color #0f0f0f;
+@define-color card_bg_color #151515;
+@define-color popover_bg_color #151515;
+@define-color theme_selected_bg_color #d71921;
+@define-color theme_selected_fg_color #ffffff;
+@define-color theme_bg_color #0b0b0b;
+@define-color theme_base_color #111111;
+@define-color theme_fg_color #e6e6e6;
+@define-color theme_text_color #e6e6e6;
+@define-color theme_unfocused_bg_color #0b0b0b;
+@define-color theme_unfocused_base_color #111111;
+@define-color theme_unfocused_fg_color #8a8a8a;
+@define-color theme_unfocused_selected_bg_color #8f1319;
+@define-color borders #232323;
+@define-color unfocused_borders #1a1a1a;
+@define-color insensitive_bg_color #101010;
+@define-color insensitive_fg_color #5c5c5c;
+@define-color link_color #ff4d4d;
+@define-color visited_link_color #c4c4c4;
+@define-color tooltip_bg_color #151515;
+@define-color tooltip_fg_color #e6e6e6;
+@define-color warning_color #d6a84b;
+@define-color error_color #ff4d4d;
+@define-color success_color #8a8a8a;
+
+/* Thunar and every GTK 3 window: the window, side pane, path bar, toolbar and lists. */
+window, .background, dialog, messagedialog { background-color: #0b0b0b; color: #e6e6e6; }
+headerbar, .titlebar, toolbar, .toolbar, .primary-toolbar { background-image: none; background-color: #151515; color: #e6e6e6; border-color: #232323; box-shadow: none; }
+menubar, menu, .menu, popover, popover.background, .popup, tooltip { background-color: #151515; color: #e6e6e6; border: 1px solid #232323; }
+menuitem:hover, modelbutton:hover, row:hover { background-color: #222222; }
+/* Context menus: a floating rounded card with roomy, rounded items. */
+menu, .menu, .context-menu { border-radius: 14px; padding: 6px; border: 1px solid #2a2a2a; box-shadow: 0 8px 24px rgba(0,0,0,0.55); }
+menu > arrow { min-height: 12px; }
+menuitem { min-height: 30px; padding: 2px 12px; margin: 1px 0; border-radius: 9px; color: #e6e6e6; }
+menuitem:hover, menuitem:active, menu menuitem:focus { background-color: #d71921; color: #ffffff; }
+menuitem:hover label, menuitem:hover image, menuitem:hover accelerator { color: #ffffff; }
+menuitem:disabled { color: #5c5c5c; background-color: transparent; }
+menuitem accelerator { color: #8a8a8a; margin-left: 24px; }
+menuitem image { margin-right: 8px; }
+menu separator, .menu separator { background-color: #262626; min-height: 1px; margin: 5px 8px; }
+menuitem check, menuitem radio { min-height: 16px; min-width: 16px; }
+menuitem:disabled label, label:disabled { color: #5c5c5c; }
+button, button.flat { background-image: none; background-color: #1a1a1a; color: #e6e6e6; border: 1px solid #262626; box-shadow: none; text-shadow: none; }
+button:hover { background-color: #242424; }
+button:checked, button:active, button.suggested-action { background-image: none; background-color: #d71921; color: #ffffff; border-color: #d71921; }
+button:disabled { background-color: #101010; color: #5c5c5c; }
+entry, spinbutton, textview, textview text, .view, iconview, treeview, treeview.view { background-color: #111111; color: #e6e6e6; border-color: #262626; caret-color: #d71921; }
+entry:focus, spinbutton:focus { border-color: #d71921; box-shadow: none; }
+selection, *:selected, .view:selected, iconview:selected, treeview.view:selected, row:selected, row:selected label, .sidebar row:selected,
+.view:selected:focus, iconview:selected:focus, treeview.view:selected:focus, textview text selection { background-color: #d71921; color: #ffffff; }
+treeview.view:hover, iconview:hover { background-color: #1a1a1a; }
+treeview.view header button, treeview header button { background-color: #151515; color: #8a8a8a; border-color: #232323; }
+.sidebar, placessidebar, placessidebar list, placessidebar row, .sidebar list { background-color: #0f0f0f; color: #e6e6e6; border-color: #232323; }
+placessidebar row:hover { background-color: #1a1a1a; }
+placessidebar row:selected, placessidebar row:selected:hover { background-color: #d71921; color: #ffffff; }
+scrolledwindow, scrolledwindow viewport, paned, paned > separator { background-color: #0b0b0b; }
+separator, paned > separator { background-color: #232323; background-image: none; color: #232323; }
+frame > border, scrolledwindow.frame, .frame { border-color: #232323; }
+infobar > revealer > box, infobar box { background-color: #151515; background-image: none; color: #e6e6e6; border-color: #232323; }
+infobar label { color: #e6e6e6; }
+scrollbar, scrollbar trough { background-color: transparent; border: none; }
+scrollbar slider { background-color: #3a3a3a; border-radius: 6px; min-width: 6px; min-height: 6px; }
+scrollbar slider:hover { background-color: #d71921; }
+notebook > header, notebook > header.top { background-color: #151515; border-color: #232323; }
+notebook > header tab { background-color: transparent; color: #8a8a8a; }
+notebook > header tab:checked { background-color: #0b0b0b; color: #e6e6e6; box-shadow: inset 0 -2px #d71921; }
+switch { background-color: #262626; border-color: #262626; } switch:checked { background-color: #d71921; } switch slider { background-color: #e6e6e6; }
+scale trough, progressbar trough, levelbar trough { background-color: #262626; } scale highlight, progressbar progress, levelbar block.filled { background-color: #d71921; } scale slider { background-color: #e6e6e6; border-color: #e6e6e6; }
+checkbutton check, radiobutton radio { background-color: #1a1a1a; border-color: #3a3a3a; color: #ffffff; }
+checkbutton check:checked, radiobutton radio:checked { background-color: #d71921; border-color: #d71921; }
+infobar, infobar.info { background-color: #151515; color: #e6e6e6; } infobar.warning { background-color: #3a2a0a; } infobar.error { background-color: #3a0f12; }
+.thunar .pathbar button, .path-bar button, pathbar button { background-color: #151515; border-color: #232323; }
+.thunar .pathbar button:checked, pathbar button:checked { background-color: #d71921; color: #ffffff; }
+statusbar, .statusbar { background-color: #0f0f0f; color: #8a8a8a; }
+/* Unfocused windows keep the red selection (Adwaita turns it pale grey) and rows get rounded. */
+treeview.view:selected:backdrop, iconview:selected:backdrop, row:selected:backdrop, .view:selected:backdrop,
+placessidebar row:selected:backdrop, *:selected:backdrop, treeview.view:selected:backdrop:focus { background-color: #8f1319; color: #ffffff; }
+treeview.view:selected, iconview:selected, placessidebar row:selected { border-radius: 8px; }
+placessidebar row, .sidebar row { border-radius: 8px; margin: 1px 6px; padding: 2px 4px; }
+.thunar toolbar button, toolbar button { border-radius: 14px; padding: 4px 8px; background-color: transparent; border-color: transparent; }
+toolbar button:hover { background-color: #242424; }
+.path-bar button, pathbar button, .pathbar button { border-radius: 14px; margin: 0 2px; padding: 3px 10px; background-color: #1a1a1a; }
+entry { border-radius: 14px; padding: 4px 10px; background-color: #141414; }
+iconview, iconview.view { background-color: #0b0b0b; }
+iconview:hover, iconview.view:hover { background-color: #161616; border-radius: 10px; }
+label:selected, iconview:selected label { color: #ffffff; }
+/* <<< MRX */
+
+window, window.background, window.csd, decoration, dialog, messagedialog { border-radius: 0; }
+dialog, messagedialog, window.background:not(.popup), decoration { border: none; box-shadow: none; }

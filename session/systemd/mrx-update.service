@@ -1,0 +1,6 @@
+[Unit]
+Description=Check for MRX Desktop updates
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/mrx-update timer

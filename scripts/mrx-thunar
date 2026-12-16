@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# mrx-thunar: sets Thunar up as MRX's file manager - views, thumbnails, sidebar places, right-click
+# actions (terminal here, archives, send to phone, wallpaper, checksum, root) and the plugins it
+# needs. Safe to run again: it only touches the settings below and keeps one backup of uca.xml.
+#   mrx-thunar            apply
+#   mrx-thunar --check    list what is missing
+set -uo pipefail
+have() { command -v "$1" >/dev/null 2>&1; }
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+check=0; [[ "${1:-}" == "--check" ]] && check=1
+
+# Features Thunar needs, by package. --check prints what is not installed.
+missing=()
+need() { # package description
+  if have pacman && ! pacman -Qq "$1" >/dev/null 2>&1; then missing+=("$1"); echo "missing: $1 ($2)"; fi
+}
+need thunar "the file manager"
+need thunar-archive-plugin "right-click Extract / Compress"
+need thunar-volman "automatic mounting of USB drives"
+need thunar-media-tags-plugin "audio tags and rename"
+need tumbler "thumbnails of images, PDFs, fonts"
+need ffmpegthumbnailer "video thumbnails"
+need gvfs "Trash, mounts, network places"
+need gvfs-mtp "Android phone over USB (MTP)"
+need gvfs-smb "Windows / Samba shares"
+need gvfs-afc "iPhone over USB"
+need file-roller "archive manager used by Extract / Compress"
+need gthumb "image viewer with crop, rotate and colour editing"
+need papirus-icon-theme "app and file icons under the MRX folders"
+need udisks2 "mounting drives"
+need xdg-user-dirs "Desktop, Documents, Downloads folders"
+[[ "$check" == 1 ]] && { [[ ${#missing[@]} -eq 0 ]] && echo "Thunar has everything." ; printf '%s\n' "${missing[@]}" >"${XDG_RUNTIME_DIR:-/tmp}/mrx-thunar-missing" 2>/dev/null; exit 0; }
+have thunar || { echo "Thunar is not installed."; exit 0; }
+have xdg-user-dirs-update && xdg-user-dirs-update 2>/dev/null || true
+
+# ---- Settings (xfconf when running, thunarrc otherwise) ----
+setx() { # property type value
+  have xfconf-query || return 0
+  xfconf-query -c thunar -p "$1" -n -t "$2" -s "$3" 2>/dev/null || xfconf-query -c thunar -p "$1" -s "$3" 2>/dev/null || true
+}
+setx /last-view string ThunarDetailsView
+setx /last-details-view-zoom-level string THUNAR_ZOOM_LEVEL_100_PERCENT
+setx /misc-folders-first bool true
+setx /misc-thumbnail-mode string THUNAR_THUMBNAIL_MODE_ALWAYS
+setx /misc-thumbnail-draw-frames bool false
+setx /misc-date-style string THUNAR_DATE_STYLE_SIMPLE
+setx /last-statusbar-visible bool true
+setx /last-menubar-visible bool false
+setx /last-side-pane string ThunarShortcutsPane
+setx /last-location-bar string ThunarLocationButtons
+setx /misc-middle-click-in-tab bool true
+setx /misc-open-new-window-as-tab bool true
+setx /misc-full-path-in-tab-title bool true
+setx /misc-confirm-close-multiple-tabs bool false
+setx /misc-volume-management bool true
+setx /misc-text-beside-icons bool false
+setx /misc-single-click bool false
+setx /misc-image-size-in-statusbar bool true
+setx /misc-show-about-template bool false
+setx /hidden-bookmarks-in-menu bool false
+mkdir -p "$CONF/Thunar"
+rc="$CONF/Thunar/thunarrc"
+if [[ ! -e "$rc" ]]; then
+  cat >"$rc" <<'RC'
+[Configuration]
+LastView=ThunarDetailsView
+MiscFoldersFirst=TRUE
+MiscThumbnailMode=THUNAR_THUMBNAIL_MODE_ALWAYS
+MiscDateStyle=THUNAR_DATE_STYLE_SIMPLE
+LastStatusbarVisible=TRUE
+LastMenubarVisible=FALSE
+LastSidePane=ThunarShortcutsPane
+LastLocationBar=ThunarLocationButtons
+MiscMiddleClickInTab=TRUE
+MiscOpenNewWindowAsTab=TRUE
+MiscVolumeManagement=TRUE
+RC
+fi
+
+# ---- Sidebar places (GTK bookmarks) ----
+bm="$CONF/gtk-3.0/bookmarks"; mkdir -p "$CONF/gtk-3.0"
+touch "$bm"
+# Thunar already lists Home and Desktop itself; bookmarking Desktop showed it twice. Any line
+# that appears twice is dropped as well.
+awk -v desk="file://$HOME/Desktop" '{ split($0, f, " "); u = f[1]; sub(/\/$/, "", u) } u != desk && !seen[u]++' "$bm" >"$bm.tmp" && mv "$bm.tmp" "$bm"
+for d in Documents Downloads Pictures Music Videos; do
+  [[ -d "$HOME/$d" ]] && ! grep -qF "file://$HOME/$d" "$bm" && echo "file://$HOME/$d" >>"$bm"
+done
+[[ -d "$HOME/MRX-Desktop" ]] && ! grep -qF "MRX-Desktop" "$bm" && echo "file://$HOME/MRX-Desktop MRX-Desktop" >>"$bm"
+! grep -qF "file://$HOME/.config" "$bm" && echo "file://$HOME/.config Config" >>"$bm"
+
+# ---- Right-click actions (uca.xml). One backup; rewritten only if it is ours or absent. ----
+uca="$CONF/Thunar/uca.xml"
+if [[ ! -e "$uca" ]] || grep -q "MRX-ACTIONS" "$uca"; then
+  [[ -e "$uca" && ! -e "$uca.mrx-backup" ]] && cp -p "$uca" "$uca.mrx-backup"
+  a=0
+  action() { # name description command patterns
+    a=$((a + 1))
+    local cmd="${3//&/&amp;}"; cmd="${cmd//</&lt;}"; cmd="${cmd//>/&gt;}"
+    printf '<action>\n<icon>%s</icon>\n<name>%s</name>\n<submenu></submenu>\n<unique-id>mrx-%d</unique-id>\n<command>%s</command>\n<description>%s</description>\n<range></range>\n%s\n</action>\n' \
+      "$5" "$1" "$a" "$cmd" "$2" "$4"
+  }
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<actions><!-- MRX-ACTIONS: managed by mrx-thunar -->'
+    action "Open terminal here" "Opens a terminal in this folder" "kitty --directory %f" "<directories/>" utilities-terminal
+    action "Open in Kate" "Edit with Kate" "kate %F" "<text-files/><other-files/>" kate
+    action "Send to phone (MRX Connect)" "Sends the selection to your phone" "mrx-send %F" "<directories/><audio-files/><image-files/><text-files/><video-files/><other-files/>" smartphone
+    action "Copy path" "Copies the full path to the clipboard" "sh -c 'printf %s \"%f\" | xclip -selection clipboard'" "<directories/><audio-files/><image-files/><text-files/><video-files/><other-files/>" edit-copy
+    action "Set as wallpaper" "Uses this picture as the desktop wallpaper" "sh -c 'mkdir -p \"\$HOME/.local/share/mrx/wallpapers\" && cp \"%f\" \"\$HOME/.local/share/mrx/wallpapers/\" && notify-send MRX \"Wallpaper added: %n\"'" "<image-files/>" preferences-desktop-wallpaper
+    action "Checksum (SHA-256)" "Shows the SHA-256 of the file" "sh -c 'notify-send \"SHA-256 of %n\" \"\$(sha256sum \"%f\" | cut -d\" \" -f1)\"'" "<audio-files/><image-files/><text-files/><video-files/><other-files/>" dialog-password
+    action "Compress to .zip" "Makes a zip of the selection" "sh -c 'cd \"%d\" && zip -r \"%n.zip\" %N'" "<directories/><audio-files/><image-files/><text-files/><video-files/><other-files/>" package-x-generic
+    action "Compress to .tar.gz" "Makes a tar.gz of the selection" "sh -c 'cd \"%d\" && tar czf \"%n.tar.gz\" %N'" "<directories/><audio-files/><image-files/><text-files/><video-files/><other-files/>" package-x-generic
+    action "Extract here" "Extracts the archive next to it" "sh -c 'cd \"%d\" && bsdtar -xf \"%n\" 2>/dev/null || 7z x \"%n\"'" "<other-files/>" archive-extract
+    action "Open as administrator" "Opens this folder with root rights" "pkexec env DISPLAY=\$DISPLAY XAUTHORITY=\$XAUTHORITY thunar %f" "<directories/>" dialog-warning
+    action "Disk usage" "Size of the selected folder" "sh -c 'notify-send \"%n\" \"\$(du -sh \"%f\" | cut -f1)\"'" "<directories/>" drive-harddisk
+    echo '</actions>'
+  } >"$uca"
+fi
+
+# Thunar keeps running in the background and would hide new actions and settings.
+have thunar && pgrep -x thunar >/dev/null 2>&1 && thunar -q 2>/dev/null || true
+echo "Thunar configured: details view, thumbnails, places, right-click actions."
+[[ ${#missing[@]} -gt 0 ]] && echo "Not installed (the installer offers them): ${missing[*]}"
+exit 0

@@ -1,0 +1,69 @@
+# MRX terminal for Alacritty (the default MRX terminal). Palette and font follow the
+# original Nought kitty config: near-black, greys, one red, JetBrainsMono Nerd Font 11.
+
+[window]
+padding = { x = 22, y = 22 }
+dynamic_padding = true
+decorations = "None"
+opacity = 1.0
+dimensions = { columns = 112, lines = 30 }
+
+[font]
+size = 11.0
+normal = { family = "JetBrainsMono Nerd Font", style = "Regular" }
+bold = { family = "JetBrainsMono Nerd Font", style = "Bold" }
+italic = { family = "JetBrainsMono Nerd Font", style = "Italic" }
+bold_italic = { family = "JetBrainsMono Nerd Font", style = "Bold Italic" }
+
+[cursor]
+style = { shape = "Beam", blinking = "Off" }
+
+[terminal.shell]
+program = "fish"
+
+[colors.primary]
+background = "#0b0b0b"
+foreground = "#c4c4c4"
+
+[colors.cursor]
+cursor = "#d71921"
+text = "#0b0b0b"
+
+[colors.selection]
+background = "#212121"
+text = "#ffffff"
+
+[colors.normal]
+black = "#0b0b0b"
+red = "#d71921"
+green = "#8a8a8a"
+yellow = "#c4c4c4"
+blue = "#6e6e6e"
+magenta = "#8a8a8a"
+cyan = "#8a8a8a"
+white = "#c4c4c4"
+
+[colors.bright]
+black = "#454545"
+red = "#ff4d4d"
+green = "#c4c4c4"
+yellow = "#ffffff"
+blue = "#c4c4c4"
+magenta = "#c4c4c4"
+cyan = "#c4c4c4"
+white = "#ffffff"
+
+[[keyboard.bindings]]
+key = "Equals"
+mods = "Control"
+action = "IncreaseFontSize"
+
+[[keyboard.bindings]]
+key = "Minus"
+mods = "Control"
+action = "DecreaseFontSize"
+
+[[keyboard.bindings]]
+key = "Key0"
+mods = "Control"
+action = "ResetFontSize"

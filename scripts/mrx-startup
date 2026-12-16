@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# mrx-startup: programs that start with the MRX session.
+#   mrx-startup list            desktop ids that start at login
+#   mrx-startup add <id>        e.g. firefox.desktop
+#   mrx-startup remove <id>
+#   mrx-startup delay [seconds] print or set the wait after login (default 3)
+#   mrx-startup run             start them all (called by the session, after the wait)
+set -u
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/mrx"
+list="$dir/startup.list"; conf="$dir/startup.conf"
+mkdir -p "$dir"; touch "$list"
+case "${1:-list}" in
+  list) cat "$list" ;;
+  add) [[ -n "${2:-}" ]] || exit 2; grep -qxF "$2" "$list" || echo "$2" >>"$list" ;;
+  remove) [[ -n "${2:-}" ]] || exit 2; grep -vxF "$2" "$list" >"$list.tmp"; mv "$list.tmp" "$list" ;;
+  delay)
+    if [[ -n "${2:-}" ]]; then echo "DELAY=$2" >"$conf"; else DELAY=3; [[ -f "$conf" ]] && . "$conf"; echo "$DELAY"; fi ;;
+  run)
+    DELAY=3; [[ -f "$conf" ]] && . "$conf"
+    sleep "$DELAY"
+    while IFS= read -r id; do
+      [[ -n "$id" ]] || continue
+      if command -v gtk-launch >/dev/null 2>&1; then gtk-launch "$id" >/dev/null 2>&1 &
+      else mrxctl launch-app "$id" >/dev/null 2>&1 & fi
+    done <"$list"
+    wait ;;
+  *) echo "usage: mrx-startup list | add ID | remove ID | delay [S] | run" >&2; exit 2 ;;
+esac

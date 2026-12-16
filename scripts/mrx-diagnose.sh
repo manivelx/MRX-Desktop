@@ -48,7 +48,7 @@ for name in XDG_SESSION_TYPE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DISPLAY XDG
 done
 
 section "Required and optional commands"
-for name in mrx-wm mrxctl qs picom xrandr xss-lock notify-send jq; do
+for name in mrx-wm mrxctl qs xrandr xss-lock notify-send jq; do
   available "$name"
 done
 
@@ -93,7 +93,7 @@ fi
 section "MRX-related process names"
 if command -v ps >/dev/null 2>&1; then
   ps -u "${USER:-$(id -un)}" -o pid=,comm= 2>/dev/null |
-    awk '$2 ~ /^(mrx-wm|mrx-wm-supervisor|mrxctl|qs|picom|xss-lock)$/ { print }' ||
+    awk '$2 ~ /^(mrx-wm|mrx-wm-supervisor|mrxctl|qs|xss-lock)$/ { print }' ||
     true
 fi
 

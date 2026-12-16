@@ -30,7 +30,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tracing::{debug, info, warn};
-use workarea::{dock_strut_intersects_monitor, monitor_workarea, DockStrut};
+use workarea::{monitor_workarea, DockStrut};
 use x11rb::{
     connection::{Connection, RequestConnection},
     properties::{WmHints, WmSizeHints},
@@ -1738,9 +1738,7 @@ fn read_cardinal(
         .next()
 }
 
-/// Publish EWMH client lists with their required ordering semantics.
-/// `_NET_CLIENT_LIST` follows initial map order; `_NET_CLIENT_LIST_STACKING`
-/// follows the X server's bottom-to-top child stacking order.
+/// Read the EWMH partial dock strut, falling back to the legacy four-edge property.
 fn read_dock_strut(
     conn: &RustConnection,
     window: Window,
@@ -1788,7 +1786,6 @@ fn read_dock_strut(
         ..Default::default()
     })
 }
-
 
 fn publish_workarea(
     conn: &RustConnection,

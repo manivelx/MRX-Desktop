@@ -536,26 +536,28 @@ fn stream_ipc_snapshots(
     };
     let mut probe = stream.try_clone()?;
     probe.set_read_timeout(Some(Duration::from_millis(100)))?;
-    let mut previous = String::new();
+    let mut previous: Option<Snapshot> = None;
     loop {
-        let (current, encoded, sequence) = {
+        // Snapshot equality is structural (Snapshot and its members implement
+        // PartialEq). Avoid JSON-encoding the entire desktop state on every
+        // disconnect-probe tick; serialize only when a real state change is sent.
+        let (current, sequence) = {
             let mut state = state.lock().unwrap();
             let current = snapshot(&state);
-            let encoded = serde_json::to_string(&current)?;
-            if encoded == previous {
-                (None, encoded, None)
+            if previous.as_ref() == Some(&current) {
+                (None, None)
             } else {
                 state.snapshot_sequence = state.snapshot_sequence.saturating_add(1);
-                (Some(current), encoded, Some(state.snapshot_sequence))
+                (Some(current), Some(state.snapshot_sequence))
             }
         };
         if let (Some(current), Some(sequence)) = (current, sequence) {
             let mut event = Response::ok("snapshot event");
             event.request_id = Some(request_id);
-            event.snapshot = Some(current);
+            event.snapshot = Some(current.clone());
             event.sequence = Some(sequence);
             let mut frame = serde_json::to_vec(&event)?;
-            frame.push(b'\n');
+            frame.push(b'\\n');
             let started = Instant::now();
             let result = stream.write_all(&frame).and_then(|_| stream.flush());
             let elapsed = started.elapsed();
@@ -564,7 +566,7 @@ fn stream_ipc_snapshots(
             if let Err(error) = result {
                 return Err(error.into());
             }
-            previous = encoded;
+            previous = Some(current);
         }
 
         // Probe for disconnects even when no state changes occur.

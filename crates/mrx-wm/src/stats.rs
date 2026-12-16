@@ -48,9 +48,19 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
 }
 
 impl Stats {
+    /// On when `MRX_COMPOSITOR_STATS` is set, or when the file `~/.config/mrx/compositor-stats`
+    /// exists (so a normal login session can switch it on without environment changes).
     pub fn from_env() -> Self {
+        let flag = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
+            })
+            .is_some_and(|dir| dir.join("mrx/compositor-stats").exists());
+        let var =
+            std::env::var_os("MRX_COMPOSITOR_STATS").is_some_and(|v| v != "0" && !v.is_empty());
         Self {
-            on: std::env::var_os("MRX_COMPOSITOR_STATS").is_some_and(|v| v != "0" && !v.is_empty()),
+            on: var || flag,
             ..Self::default()
         }
     }

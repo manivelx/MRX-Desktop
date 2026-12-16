@@ -406,6 +406,16 @@ fn set_focused_monitor(s: &mut State, name: &str) {
 fn snapshot(s: &State) -> Snapshot {
     let focused = focused_monitor_name(s);
     let active = active_workspace_for(s, &focused);
+    // Count tiled clients once instead of rescanning the complete client map for
+    // every monitor/workspace pair. This keeps snapshot construction close to
+    // O(clients + monitor-workspaces), rather than O(clients * workspaces).
+    let mut window_counts: BTreeMap<(&str, u32), usize> = BTreeMap::new();
+    for window in s.clients.values().filter(|window| !window.dock) {
+        *window_counts
+            .entry((window.monitor.as_str(), window.workspace))
+            .or_default() += 1;
+    }
+
     let mut workspaces = Vec::new();
     for monitor in &s.monitors {
         let monitor_active = active_workspace_for(s, &monitor.name);
@@ -421,11 +431,10 @@ fn snapshot(s: &State) -> Snapshot {
                     .cloned()
                     .unwrap_or_else(|| id.to_string()),
                 active: id == monitor_active,
-                windows: s
-                    .clients
-                    .values()
-                    .filter(|w| w.workspace == id && w.monitor == monitor.name && !w.dock)
-                    .count(),
+                windows: window_counts
+                    .get(&(monitor.name.as_str(), id))
+                    .copied()
+                    .unwrap_or_default(),
             });
         }
     }

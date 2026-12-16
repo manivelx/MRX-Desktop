@@ -33,8 +33,13 @@ Xvfb virtual-monitor coverage does not replace physical EDID, hotplug, mixed-res
 
 ## Graphics and animations
 
-The isolated graphics probe now validates XComposite named-pixmap capture, XDamage notifications and off-screen XRender composition of the captured pixmap on Xvfb/Xephyr. This is a renderer building block only: it does not acquire the compositor-manager selection, redirect managed clients, paint the Composite overlay, present frames or implement workspace transitions. Production root redirection remains disabled. The production renderer must add a recoverable no-animation fallback and a validated GLX/Present or XRender presentation path. GT 740/NVIDIA 470 testing is mandatory before enabling one by default.
+The production compositor is integrated into `mrx-wm` in `crates/mrx-wm/src/compositor.rs`. It starts by default when the WM starts; `MRX_COMPOSITOR=off` or `MRX_COMPOSITOR=none` disables it for test sessions. It obtains the screen-specific `_NET_WM_CM_Sn` selection before manually redirecting root subwindows, renders through the Composite Overlay Window with XRender, and owns its own X11 connection and compositor resources. If initialization or the compositor thread fails, the WM keeps managing windows without visual effects.
 
+The settings field `compositor.backend` defaults to `mrx`. The legacy value `picom` remains accepted for compatibility and is normalized to the built-in MRX backend; it does not launch a Picom process. The MRX session does not start a separate compositor process and does not modify the user's Picom configuration.
+
+The separate `mrx-compositor` crate is an independent XRender prototype/diagnostic binary. It is not launched by `mrx-session` and must not be run alongside the built-in compositor or another compositor on the same X screen.
+
+The integrated compositor and workspace-slide path have Xvfb smoke coverage. This is software-server validation only: physical GT 740/NVIDIA 470 acceleration, frame pacing, long-running stability and multi-monitor behavior remain unverified. Do not infer hardware acceleration from virtual-display CI. See [the compositor ownership and lifecycle details](COMPOSITOR-ARCHITECTURE.md).
 ## Session safety
 
 MRX owns only its own binaries, session entry and MRX-specific configuration/shell directories. Its installer is experimental and user-scoped. It must not broadly kill processes, change SDDM defaults, replace the existing lock screen, or mutate the user's BSPWM/end4 sessions.

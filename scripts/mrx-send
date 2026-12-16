@@ -5,6 +5,36 @@
 set -uo pipefail
 connect="$(command -v mrx-connect || true)"
 [[ -n "$connect" ]] || { [[ -x "$HOME/.local/bin/mrx-connect" ]] && connect="$HOME/.local/bin/mrx-connect"; }
+# A phone cannot receive a folder, so each one is packed into a zip first. The zip lives in RAM
+# (XDG_RUNTIME_DIR), never on the disk, and old ones are removed on the next send.
+say() { notify-send "MRX Connect" "$1" 2>/dev/null; echo "mrx-send: $1" >&2; }
+pack() { # folder -> prints the zip's path
+  local dir="${1%/}" name parent base="${XDG_RUNTIME_DIR:-}" need free out
+  [[ -n "$base" ]] || { say "No RAM folder to pack in; send the files instead"; return 1; }
+  dir="$(cd -- "$dir" && pwd)" || return 1
+  name="$(basename -- "$dir")"; parent="$(dirname -- "$dir")"
+  mkdir -p "$base/mrx-send"
+  find "$base/mrx-send" -mindepth 1 -maxdepth 1 -mmin +120 -exec rm -rf -- {} + 2>/dev/null
+  need="$(du -sk -- "$dir" | cut -f1)"
+  free="$(df -Pk -- "$base" | awk 'NR==2 {print $4}')"
+  (( need + 16384 < free )) || { say "$name is too big to pack in RAM; send the files instead"; return 1; }
+  say "Packing $name"
+  out="$(mktemp -d "$base/mrx-send/XXXXXX")/$name.zip"
+  bsdtar --format zip -cf "$out" -C "$parent" -- "$name" || { say "Could not pack $name"; return 1; }
+  printf '%s\n' "$out"
+}
+args=()
+for arg in "$@"; do
+  path="$arg"
+  if [[ "$path" == file://* ]]; then path="${path#file://}"; path="$(printf '%b' "${path//%/\\x}")"; fi
+  if [[ -d "$path" ]]; then
+    zip="$(pack "$path")" || exit 1
+    args+=("$zip")
+  else
+    args+=("$arg")
+  fi
+done
+set -- "${args[@]}"
 files_only=1
 [[ $# -gt 0 ]] || files_only=0
 for arg in "$@"; do

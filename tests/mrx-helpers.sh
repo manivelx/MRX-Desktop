@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share" LOG="$T/log"
 mkdir -p "$T/bin" "$HOME"; fail=0
-for tool in bash cat grep awk tac cp rm jq install dirname readlink basename; do
+for tool in bash cat grep awk tac cp rm jq install dirname readlink basename mkdir find du cut df mktemp touch bsdtar; do
   ln -sf "$(command -v $tool)" "$T/bin/$tool"
 done
 fake() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$T/bin/$1"; chmod +x "$T/bin/$1"; }
@@ -44,8 +44,18 @@ expect "an open Spotify window is only focused" $'mrxctl workspace 5\nmrxctl foc
 : >"$T/a b.png"
 run "$ROOT/scripts/mrx-send" "$T/a b.png"
 expect "files go to MRX Connect" "mrx-connect --send $T/a b.png"
+mkdir -p "$T/My Shots" "$T/run"; : >"$T/My Shots/one.png"
+export XDG_RUNTIME_DIR="$T/run"
+for form in "$T/My Shots" "file://$T/My%20Shots"; do
+  run "$ROOT/scripts/mrx-send" "$form"
+  zip="$(echo "$T"/run/mrx-send/*/"My Shots.zip")"
+  if grep -qxF "mrx-connect --send $zip" "$LOG" && bsdtar -tf "$zip" | grep -q "My Shots/one.png"; then
+    echo "PASS  a folder is sent as a zip held in RAM"
+  else echo "FAIL  folder send"; cat "$LOG" "$T/out"; fail=1; fi
+  rm -rf "$T/run/mrx-send"
+done
 run "$ROOT/scripts/mrx-send" "tel:123"
-expect "links stay with KDE Connect" "kdeconnect-handler tel:123"
+grep -qx "kdeconnect-handler tel:123" "$LOG" && echo "PASS  links stay with KDE Connect" || { echo "FAIL  link"; cat "$LOG"; fail=1; }
 fake mrx-connect 'exit 3'
 run "$ROOT/scripts/mrx-send" "$T/a b.png"
 expect "an old running copy falls back to KDE Connect" "kdeconnect-handler $T/a b.png"

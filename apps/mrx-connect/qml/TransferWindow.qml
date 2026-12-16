@@ -3,6 +3,8 @@ import QtQuick.Window
 
 // "Send to phone" and transfer progress, in one small dialog. It takes a fixed size, so the
 // window manager floats it in the middle of the screen and rounds it like every other window.
+// The size must not come from the layout: a hidden window has not laid its contents out yet, and
+// newer Qt then shows (and locks) an empty strip. Longer contents scroll instead.
 Window {
     id: win
     property var files: []
@@ -52,7 +54,7 @@ Window {
     transientParent: null               // must show while the main window is hidden
     color: DsTheme.surface
     width: DsTheme.px(440)
-    height: Math.min(body.implicitHeight + DsTheme.px(48), DsTheme.px(620))
+    height: DsTheme.px(300)
     minimumWidth: width
     maximumWidth: width
     minimumHeight: height
@@ -70,11 +72,13 @@ Window {
         anchors.fill: parent
         anchors.margins: DsTheme.px(24)
         contentHeight: body.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
         clip: true
 
         Column {
             id: body
             width: parent.width
+            y: Math.max(0, (parent.parent.height - implicitHeight) / 2)
             spacing: DsTheme.px(16)
 
             // ---- choose the phone ----

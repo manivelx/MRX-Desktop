@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the send and progress window could appear as an empty strip on newer Qt.
+- Folders sent to the phone are packed into a zip held in RAM.
 - Compositor keeps damage as separate rectangles and asks X fewer questions; one easing curve. The shell no longer logs to disk every 5 s, and the wallpaper renders once a second.
 - Wallpaper carousel turns round and round; a click during a slide lands on the clicked picture. The installer now installs PNG wallpapers too, and a picture present in two folders is listed once.
 - Chromium, Chrome and Brave: black with red selection (GTK theme) instead of a tinted window. Run `mrx-chromium-theme` once with the browser closed.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: a `gtk-black.css` import could turn the red accent teal in Chromium.
 - Fixed: the send and progress window could appear as an empty strip on newer Qt.
 - Folders sent to the phone are packed into a zip held in RAM.
 - Compositor keeps damage as separate rectangles and asks X fewer questions; one easing curve. The shell no longer logs to disk every 5 s, and the wallpaper renders once a second.

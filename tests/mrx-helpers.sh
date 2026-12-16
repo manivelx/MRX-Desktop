@@ -71,4 +71,12 @@ got="$(jq -r '[.profile.name, .extensions.theme.system_theme] | join(" ")' "$pre
 echo '{}' >"$prefs"
 PGREP=0 run "$ROOT/scripts/mrx-chromium-theme"
 [[ "$(cat "$prefs")" == '{}' ]] && echo "PASS  a running browser is left alone" || { echo "FAIL  edited a running browser"; fail=1; }
+gtk="$XDG_CONFIG_HOME/gtk-3.0/gtk.css"
+mkdir -p "$(dirname "$gtk")"
+printf '@import url("gtk-black.css");\nwindow { margin: 0; }\n' >"$gtk"
+for tool in mv mkdir sed head tr sort cat find; do ln -sf "$(command -v $tool)" "$T/bin/$tool"; done
+run "$ROOT/scripts/mrx-themes"; run "$ROOT/scripts/mrx-themes"
+if grep -qxF '/* @import url("gtk-black.css"); */' "$gtk" && grep -qF 'window { margin: 0; }' "$gtk" && grep -qF '#d71921' "$gtk"; then
+  echo "PASS  MRX red is not overridden by a gtk-black.css import"
+else echo "FAIL  gtk.css"; grep -n "import\|margin" "$gtk"; cat "$T/out"; fail=1; fi
 exit "$fail"

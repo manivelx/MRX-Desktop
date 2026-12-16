@@ -48,6 +48,9 @@ if have thunar || have gtk4-demo || [[ -d "$CONF/gtk-3.0" ]]; then
       cp -p "$target" "$target.mrx-backup"
       # Remove an earlier MRX block (marked, or the first release's unmarked header lines).
       existing="$(awk '/^\/\* >>> MRX/{skip=1} !skip{print} /^\/\* <<< MRX/{skip=0}' "$target" | grep -v "MRX red-and-black accents" | grep -v '^@define-color \(accent\|window\|view\|headerbar\|sidebar\|card\|popover\|theme\)_' || true)"
+      # A later gtk-black.css import repaints the selection white, which Chromium turns into a
+      # teal accent. It is commented out, not removed, so it is easy to bring back.
+      existing="$(printf '%s\n' "$existing" | sed 's|^@import .*gtk-black\.css.*;|/* & */|')"
     fi
     # `if`, not `&&`: an empty "$existing" must not make the group fail and skip the mv.
     { cat "$SRC/gtk.css"; if [[ -n "$existing" ]]; then printf '\n%s\n' "$existing"; fi; } > "$target.tmp" && mv "$target.tmp" "$target"

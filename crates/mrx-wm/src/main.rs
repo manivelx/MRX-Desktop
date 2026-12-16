@@ -1154,7 +1154,7 @@ fn has_fixed_size(hints: Option<&WmSizeHints>) -> bool {
         .is_some_and(|(min, max)| min == max && min.0 > 0 && min.1 > 0)
 }
 
-use geometry::{constrain_rect, fit_size_axis, maximized_rect};
+use geometry::{constrain_rect, maximized_rect};
 
 /// The window class from WM_CLASS ("instance\0class\0"). The class is used
 /// to find the application's icon; the instance is the fallback.

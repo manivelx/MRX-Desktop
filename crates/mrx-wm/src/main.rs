@@ -6244,6 +6244,17 @@ mod monitor_tests {
                 ..Default::default()
             },
         );
+        // Multiple tiled clients in one workspace must be counted exactly once
+        // by the pre-aggregated snapshot path.
+        state.clients.insert(
+            13,
+            WindowInfo {
+                id: 13,
+                workspace: 2,
+                monitor: "DP-1".into(),
+                ..Default::default()
+            },
+        );
         set_focused_monitor(&mut state, "DP-1");
         let initial_snapshot = snapshot(&state);
         assert_eq!(
@@ -6253,7 +6264,7 @@ mod monitor_tests {
         assert!(initial_snapshot
             .workspaces
             .iter()
-            .any(|w| w.monitor == "DP-1" && w.id == 2 && w.active && w.windows == 1));
+            .any(|w| w.monitor == "DP-1" && w.id == 2 && w.active && w.windows == 2));
         assert!(initial_snapshot
             .workspaces
             .iter()
@@ -6278,7 +6289,7 @@ mod monitor_tests {
             .iter()
             .any(|workspace| workspace.monitor == "DP-1"
                 && workspace.id == 2
-                && workspace.windows == 1));
+                && workspace.windows == 2));
         assert_eq!(initial_snapshot.active_workspace, 2);
     }
 

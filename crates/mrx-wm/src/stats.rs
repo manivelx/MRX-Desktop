@@ -54,6 +54,8 @@ pub struct Stats {
     blur_hits: Cell<u64>,
     blur_misses: Cell<u64>,
     shell_repaints: Cell<u64>,
+    /// Damage events per window: (count, total pixels). Shows which window keeps repainting.
+    damage: RefCell<std::collections::HashMap<u32, (u64, u64)>>,
 }
 
 fn bump(cell: &Cell<u64>) {
@@ -163,6 +165,17 @@ impl Stats {
         }
     }
 
+    /// A window reported that it changed `width` x `height` pixels.
+    pub fn damage(&self, window: u32, width: u16, height: u16) {
+        if !self.on {
+            return;
+        }
+        let mut map = self.damage.borrow_mut();
+        let entry = map.entry(window).or_default();
+        entry.0 += 1;
+        entry.1 += u64::from(width) * u64::from(height);
+    }
+
     /// A repaint was queued by damage from one of the shell's own windows.
     pub fn shell_repaint(&self) {
         if self.on {
@@ -199,12 +212,20 @@ impl Stats {
         let max = self.paint_cost_max.take();
         let pixels = self.painted_pixels.take();
         let windows = self.windows_drawn.take();
+        let mut top: Vec<(u32, (u64, u64))> = self.damage.take().into_iter().collect();
+        top.sort_by_key(|(_, (count, _))| std::cmp::Reverse(*count));
+        let top = top
+            .iter()
+            .take(3)
+            .map(|(id, (count, px))| format!("0x{id:x}:{count}x{}px", px / (*count).max(1)))
+            .collect::<Vec<_>>()
+            .join(",");
         let long_gaps = intervals.iter().filter(|gap| **gap > 50.0).count();
         let line = format!(
             "frames={} p50_ms={:.1} p95_ms={:.1} p99_ms={:.1} gaps_over_50ms={} ust_step_min_ms={:.2} \
              ust_step_max_ms={:.2} msc_jumps={} paints={paints} paint_avg_ms={:.2} paint_max_ms={:.2} \
              avg_pixels={} avg_windows={} present_timeouts={} sync_replies_animating={} \
-             sync_replies_idle={} blur_hits={} blur_misses={} shell_repaints={}",
+             sync_replies_idle={} blur_hits={} blur_misses={} shell_repaints={} damage_top={top}",
             intervals.len(),
             percentile(&intervals, 0.50),
             percentile(&intervals, 0.95),

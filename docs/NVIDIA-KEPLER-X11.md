@@ -95,3 +95,7 @@ These are opt-in settings and checks. MRX never applies them for you and never e
   remove commands are in the file's header).
   The lines go to `$XDG_RUNTIME_DIR/mrx-compositor-stats.log`, which lives in RAM (tmpfs), so
   the statistics never write to the SSD. Remove the flag file to stop them.
+- **Apply the driver vsync at every login.** `touch ~/.config/mrx/driver-vsync` makes
+  `mrx-session` run the `ForceFullCompositionPipeline=On` command once per login, built from
+  your current metamode. Delete the file to stop. It writes nothing to disk. The stats log also
+  lists `damage_top`, the windows that report the most changes (`xprop -id 0x... WM_NAME`).

@@ -29,6 +29,16 @@ if command -v dbus-update-activation-environment >/dev/null 2>&1; then
   dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
     XDG_SESSION_TYPE GTK_THEME GDK_BACKEND XCURSOR_SIZE QT_QPA_PLATFORMTHEME PATH 2>/dev/null || true
 fi
+# Optional NVIDIA vsync: with an NVIDIA driver the X server's frame copy is not synchronised to the
+# monitor, which shows as tearing. If the file ~/.config/mrx/driver-vsync exists, turn on the
+# driver's ForceFullCompositionPipeline once per login (nothing is written to disk; it only
+# changes the running X server). Delete the file to stop. Never touches xorg.conf.
+if [[ -e "$MRX_CONFIG_HOME/driver-vsync" ]] && command -v nvidia-settings >/dev/null 2>&1; then
+  current_mode="$(nvidia-settings -q CurrentMetaMode -t 2>/dev/null | tr '\n' ' ' | sed 's/^.* :: //; s/ *$//' || true)"
+  if [[ -n "$current_mode" && "$current_mode" != *ForceFullCompositionPipeline=On* && "$current_mode" == *"}"* ]]; then
+    nvidia-settings --assign CurrentMetaMode="$(printf '%s' "$current_mode" | sed 's/}/, ForceFullCompositionPipeline=On}/g')" >/dev/null 2>&1 || true
+  fi
+fi
 # A calm dark root at once, so the first frame after login is not the login manager's leftovers.
 command -v xsetroot >/dev/null 2>&1 && xsetroot -solid "#0b0b0b" 2>/dev/null || true
 

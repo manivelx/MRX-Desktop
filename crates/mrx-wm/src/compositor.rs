@@ -1233,6 +1233,7 @@ impl Renderer {
                 self.restack(e.window, above);
             }
             Event::DamageNotify(e) => {
+                self.stats.damage(e.drawable, e.area.width, e.area.height);
                 self.conn.damage_subtract(e.damage, NONE, NONE)?;
                 if self
                     .windows

@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 mod compositor;
 mod fx;
+mod geometry;
 mod input;
 mod notifications;
 mod shortcuts;

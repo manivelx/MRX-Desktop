@@ -123,7 +123,7 @@ grep -q 'focus_client' crates/mrx-wm/src/main.rs || fail 'central ICCCM focus he
 grep -q 'focus_most_recent' crates/mrx-wm/src/main.rs || fail 'focus restoration after client removal missing'
 grep -q 'WM_TRANSIENT_FOR' crates/mrx-wm/src/main.rs || fail 'transient-window classification missing'
 grep -Fq 'WmSizeHints::get_normal_hints' crates/mrx-wm/src/main.rs || fail 'ICCCM WM_NORMAL_HINTS parsing missing'
-grep -Fq 'fn constrain_rect' crates/mrx-wm/src/main.rs || fail 'ICCCM size constraints are not applied to tiled clients'
+grep -Fq 'fn constrain_rect' crates/mrx-wm/src/geometry.rs || fail 'ICCCM size-constraint implementation is missing from geometry module'
 grep -Fq 'fn has_fixed_size' crates/mrx-wm/src/main.rs || fail 'fixed-size client detection missing'
 grep -Fq 'size_hints.insert' crates/mrx-wm/src/main.rs || fail 'WM does not retain client size hints'
 grep -Fq 'net_close {' crates/mrx-wm/src/main.rs && grep -Fq 'EWMH close request failed' crates/mrx-wm/src/main.rs || fail 'EWMH close client message missing'

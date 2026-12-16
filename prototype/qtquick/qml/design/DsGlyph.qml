@@ -23,6 +23,7 @@ Item {
 
     property date now: new Date()
     property real phase: 0
+    property string paintedKey: ""
 
     readonly property var digits: [
         "111101101101111", "010110010010111", "111001111100111", "111001111001111",
@@ -134,7 +135,15 @@ Item {
         onTriggered: {
             root.now = new Date()
             root.phase += interval / 1000
-            canvas.requestPaint()
+            // A repaint makes Qt redraw the whole window it sits in (the wallpaper is full
+            // screen), and the compositor then repaints it again. So repaint only when the
+            // dots actually differ: the "face" blinks every few seconds and the idle
+            // "rhythm" does not move, yet both used to repaint about 11 times a second.
+            const key = root.field().join("")
+            if (key !== root.paintedKey) {
+                root.paintedKey = key
+                canvas.requestPaint()
+            }
         }
     }
     onModeChanged: canvas.requestPaint()

@@ -86,10 +86,12 @@ These are opt-in settings and checks. MRX never applies them for you and never e
   yourself.
 - **Judge tearing.** `mrx-graphics-probe tear 20` shows a fullscreen black window with a fast
   white bar for 20 seconds. A tear shows as a bar broken into two offset pieces.
-- **Frame statistics.** Start the WM with `MRX_COMPOSITOR_STATS=1`, or create the file `~/.config/mrx/compositor-stats`, to log, every two seconds,
+- **Frame statistics.** Start the WM with `MRX_COMPOSITOR_STATS=1`, or create the file `~/.config/mrx/compositor-stats`, to record, every two seconds,
   p50/p95/p99 gaps between presented frames, paint cost, Present timeouts and synchronous
   X replies during animations. Nothing is logged without the variable.
 - **Priority.** At start the compositor thread checks its nice value, tries to set it back to
   normal if something lowered it, and warns if that fails. If `ananicy-cpp` runs on your
   system and the warning appears, install `config/ananicy/mrx.rules` (the install and
   remove commands are in the file's header).
+  The lines go to `$XDG_RUNTIME_DIR/mrx-compositor-stats.log`, which lives in RAM (tmpfs), so
+  the statistics never write to the SSD. Remove the flag file to stop them.

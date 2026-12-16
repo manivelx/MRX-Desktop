@@ -6,9 +6,30 @@ use std::{
     cell::{Cell, RefCell},
     time::{Duration, Instant},
 };
-use tracing::info;
 
 const REPORT_EVERY: Duration = Duration::from_secs(2);
+/// The statistics file is cut back to nothing once it passes this size.
+const MAX_FILE: u64 = 256 * 1024;
+
+/// Append one line to `$XDG_RUNTIME_DIR/mrx-compositor-stats.log`. That directory is a RAM
+/// filesystem (tmpfs), so statistics never write to the SSD; without it nothing is written.
+fn write_to_ram(line: &str) {
+    use std::io::Write;
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return;
+    };
+    let path = std::path::Path::new(&dir).join("mrx-compositor-stats.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_FILE) {
+        let _ = std::fs::remove_file(&path);
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{line}");
+    }
+}
 
 #[derive(Default)]
 pub struct Stats {
@@ -178,26 +199,31 @@ impl Stats {
         let max = self.paint_cost_max.take();
         let pixels = self.painted_pixels.take();
         let windows = self.windows_drawn.take();
-        info!(
-            frames = intervals.len(),
-            p50_ms = format!("{:.1}", percentile(&intervals, 0.50)),
-            p95_ms = format!("{:.1}", percentile(&intervals, 0.95)),
-            p99_ms = format!("{:.1}", percentile(&intervals, 0.99)),
-            ust_step_min_ms = format!("{:.2}", steps.first().copied().unwrap_or(0.0)),
-            ust_step_max_ms = format!("{:.2}", steps.last().copied().unwrap_or(0.0)),
-            msc_jumps = self.msc_jumps.take(),
-            paints,
-            paint_avg_ms = format!("{:.2}", total.as_secs_f64() * 1000.0 / paints.max(1) as f64),
-            paint_max_ms = format!("{:.2}", max.as_secs_f64() * 1000.0),
-            avg_pixels = pixels / paints.max(1),
-            avg_windows = windows / paints.max(1),
-            present_timeouts = self.timeouts.take(),
-            sync_replies_animating = self.sync_replies_animating.take(),
-            sync_replies_idle = self.sync_replies_idle.take(),
-            blur_hits = self.blur_hits.take(),
-            blur_misses = self.blur_misses.take(),
-            shell_repaints = self.shell_repaints.take(),
-            "compositor stats"
+        let long_gaps = intervals.iter().filter(|gap| **gap > 50.0).count();
+        let line = format!(
+            "frames={} p50_ms={:.1} p95_ms={:.1} p99_ms={:.1} gaps_over_50ms={} ust_step_min_ms={:.2} \
+             ust_step_max_ms={:.2} msc_jumps={} paints={paints} paint_avg_ms={:.2} paint_max_ms={:.2} \
+             avg_pixels={} avg_windows={} present_timeouts={} sync_replies_animating={} \
+             sync_replies_idle={} blur_hits={} blur_misses={} shell_repaints={}",
+            intervals.len(),
+            percentile(&intervals, 0.50),
+            percentile(&intervals, 0.95),
+            percentile(&intervals, 0.99),
+            long_gaps,
+            steps.first().copied().unwrap_or(0.0),
+            steps.last().copied().unwrap_or(0.0),
+            self.msc_jumps.take(),
+            total.as_secs_f64() * 1000.0 / paints.max(1) as f64,
+            max.as_secs_f64() * 1000.0,
+            pixels / paints.max(1),
+            windows / paints.max(1),
+            self.timeouts.take(),
+            self.sync_replies_animating.take(),
+            self.sync_replies_idle.take(),
+            self.blur_hits.take(),
+            self.blur_misses.take(),
+            self.shell_repaints.take(),
         );
+        write_to_ram(&line);
     }
 }

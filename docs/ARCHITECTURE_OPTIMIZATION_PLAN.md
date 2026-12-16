@@ -22,6 +22,17 @@ Status: active engineering work. This document distinguishes source-confirmed ob
 7. Qt host timers include popup hover/outside-pointer checks and an opaque-panel shape refresh. Their activation conditions and idle cost need profiling before changing semantics.
 8. The latest reviewed CI run passed Rust formatting/tests/Clippy/build, Qt Quick build/QML lint, Xvfb/Xephyr smoke coverage and packaging. These do not prove GT 740/NVIDIA 470 hardware performance.
 
+## Progress recorded on this branch
+
+The following changes are implemented and committed; they do not close the larger work packages below:
+
+- IPC subscriptions compare typed snapshots structurally and serialize only when a snapshot changes. The 100 ms sampling/disconnect-probe loop remains; this is not yet event-driven publication.
+- Snapshot construction aggregates tiled-window counts once rather than rescanning every client for every monitor/workspace pair.
+- Pure ICCCM size-constraint and maximize-geometry helpers have been extracted to `crates/mrx-wm/src/geometry.rs`, with static checks updated to follow the module boundary.
+- Compositor ownership is now documented accurately: the integrated `mrx-wm` compositor is the default production path; `mrx-compositor` is a separate prototype/diagnostic binary.
+
+Still outstanding: reproducible performance baselines, typed event-driven IPC publication, lifecycle stress tests, broader WM modularization, Qt Quick idle-work profiling and physical GT 740/NVIDIA 470xx acceptance.
+
 ## Priority work packages
 
 ### P0 — Establish a reliable baseline

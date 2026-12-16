@@ -47,14 +47,14 @@ Items are marked complete only when implementation and relevant automated valida
 
 ## Phase 3 — Graphics and animations
 
-- [x] Prototype isolated XComposite named-pixmap capture and XDamage event tracking on Xvfb/Xephyr; production WM redirection remains disabled until a renderer owns the compositor role.
-- [x] Validate off-screen XRender composition of captured pixmaps on Xvfb/Xephyr; managed-client/root overlay rendering remains a separate production milestone.
-- [x] Start optional Picom from the MRX session when installed, without replacing an existing compositor or changing the preserved user configuration.
-- [ ] Validate Picom GLX and XRender/no-compositor fallback on the target GT 740/470xx hardware.
-- [ ] Build/validate a production renderer with a no-animation fallback.
-- [ ] Add workspace transitions with correct input/focus handoff.
-- [ ] Verify GLX/Present behavior on supported hardware.
-- [ ] Measure frame pacing, CPU/GPU use, memory and recovery from renderer failure.
+- [x] Prototype isolated XComposite named-pixmap capture and XDamage event tracking on Xvfb/Xephyr.
+- [x] Validate the standalone XRender prototype's selection ownership, manual redirection, overlay rendering and pointer passthrough on Xvfb; it remains a separate diagnostic binary, not the session compositor.
+- [x] Integrate the production XRender compositor into `mrx-wm`; it starts by default, owns the compositor selection and has a no-effects WM fallback if initialization fails.
+- [x] Add workspace-slide compositor integration and Xvfb smoke coverage.
+- [x] Keep the MRX session from starting a competing Picom/standalone compositor or changing the user's Picom configuration.
+- [ ] Stress compositor surface/resource lifecycle (rapid resize, destroy, remap, blur-cache eviction and Present timeout/fallback).
+- [ ] Validate actual renderer/acceleration, XRender fallback, frame pacing, CPU/GPU use and memory on the target GT 740/470xx hardware.
+- [ ] Validate long-running compositor recovery and multi-monitor hotplug on physical Xorg hardware.
 
 ## Phase 4 — Quickshell integration and visual system
 
@@ -93,12 +93,15 @@ MRX remains experimental until all of the following are true:
 A virtual Xvfb monitor test is not a substitute for physical multi-monitor validation. A successful Rust build is not evidence that the full desktop session is stable.
 ## Phase 6 — Architecture optimization and resource efficiency
 
+- [x] Reduce redundant IPC work by comparing snapshots structurally and serializing only changed snapshots; the 100 ms sampling loop remains.
+- [x] Aggregate workspace window counts once per snapshot instead of rescanning all clients for every monitor/workspace pair.
+- [x] Extract pure ICCCM size-constraint and maximize-geometry helpers into `crates/mrx-wm/src/geometry.rs`.
+- [x] Document the integrated `mrx-wm` compositor as the default production path and classify `mrx-compositor` as a separate prototype/diagnostic binary.
 - [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.
-- [ ] Replace periodic full-snapshot serialization/comparison with typed state-change notifications while preserving IPC v3 ordering and disconnect handling.
-- [ ] Document the single production compositor path and classify the standalone compositor crate before consolidation.
+- [ ] Replace periodic full-snapshot sampling with typed state-change notifications while preserving IPC v3 ordering and disconnect handling.
 - [ ] Add compositor surface/resource lifecycle stress tests (rapid resize, destroy, remap, blur-cache eviction and Present fallback).
-- [ ] Extract WM responsibilities into cohesive modules without changing authoritative state ownership or IPC behaviour.
+- [ ] Extract further WM responsibilities into cohesive modules without changing authoritative state ownership or IPC behaviour.
 - [ ] Audit Qt Quick native surface count and ensure hidden surfaces/timers do not perform unnecessary work.
 - [ ] Validate GT 740 / NVIDIA 470xx rendering and multi-monitor behaviour on physical hardware; attach measured evidence.
 
-See [docs/ARCHITECTURE_OPTIMIZATION_PLAN.md](docs/ARCHITECTURE_OPTIMIZATION_PLAN.md) for confirmed observations, acceptance criteria and implementation constraints. These items remain incomplete until code changes and validation evidence exist.
+See [docs/ARCHITECTURE_OPTIMIZATION_PLAN.md](docs/ARCHITECTURE_OPTIMIZATION_PLAN.md) for confirmed observations, acceptance criteria and remaining implementation constraints.

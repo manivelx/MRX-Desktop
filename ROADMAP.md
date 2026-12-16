@@ -91,3 +91,14 @@ MRX remains experimental until all of the following are true:
 5. Hardware claims have recorded results for each supported GPU/output path.
 
 A virtual Xvfb monitor test is not a substitute for physical multi-monitor validation. A successful Rust build is not evidence that the full desktop session is stable.
+## Phase 6 — Architecture optimization and resource efficiency
+
+- [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.
+- [ ] Replace periodic full-snapshot serialization/comparison with typed state-change notifications while preserving IPC v3 ordering and disconnect handling.
+- [ ] Document the single production compositor path and classify the standalone compositor crate before consolidation.
+- [ ] Add compositor surface/resource lifecycle stress tests (rapid resize, destroy, remap, blur-cache eviction and Present fallback).
+- [ ] Extract WM responsibilities into cohesive modules without changing authoritative state ownership or IPC behaviour.
+- [ ] Audit Qt Quick native surface count and ensure hidden surfaces/timers do not perform unnecessary work.
+- [ ] Validate GT 740 / NVIDIA 470xx rendering and multi-monitor behaviour on physical hardware; attach measured evidence.
+
+See [docs/ARCHITECTURE_OPTIMIZATION_PLAN.md](docs/ARCHITECTURE_OPTIMIZATION_PLAN.md) for confirmed observations, acceptance criteria and implementation constraints. These items remain incomplete until code changes and validation evidence exist.

@@ -6,6 +6,7 @@
 #include <QUrl>
 #include <QFile>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QColor>
 #include <QVariant>
 #include <QVariantMap>
@@ -2056,7 +2057,14 @@ int main(int argc, char **argv) {
                 << " popupFrameSwapsPer5s=" << popupCount
                 << " popupVisible=" << popup.isVisible();
     });
-    report.start();
+    // The 5-second log line is opt-in (MRX_SHELL_PERF=1, or the file ~/.config/mrx/shell-perf):
+    // the shell's output goes to ~/.cache/mrx/shell.log on disk, and nothing may write to the
+    // SSD on a timer. The frame counters above stay; they are only counted, not logged.
+    const bool perfLog = qEnvironmentVariableIntValue("MRX_SHELL_PERF") > 0
+        || QFileInfo::exists(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                             + QStringLiteral("/mrx/shell-perf"));
+    if (perfLog)
+        report.start();
 
     std::fprintf(stderr, "[MRX] X11 prototype started\\n");
     std::fflush(stderr);

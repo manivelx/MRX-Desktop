@@ -48,6 +48,8 @@ pub struct Stats {
     paint_cost_total: Cell<Duration>,
     painted_pixels: Cell<u64>,
     windows_drawn: Cell<u64>,
+    painted_rects: Cell<u64>,
+    painted_bbox: Cell<u64>,
     timeouts: Cell<u64>,
     sync_replies_animating: Cell<u64>,
     sync_replies_idle: Cell<u64>,
@@ -93,7 +95,7 @@ impl Stats {
     }
 
     /// One paint: CPU time from the start of `paint()` to the flush, area, windows drawn.
-    pub fn paint(&self, cost: Duration, pixels: i64, windows: usize) {
+    pub fn paint(&self, cost: Duration, pixels: i64, windows: usize, rects: usize, bbox: i64) {
         if !self.on {
             return;
         }
@@ -107,6 +109,10 @@ impl Stats {
             .set(self.painted_pixels.get() + pixels.max(0) as u64);
         self.windows_drawn
             .set(self.windows_drawn.get() + windows as u64);
+        self.painted_rects
+            .set(self.painted_rects.get() + rects as u64);
+        self.painted_bbox
+            .set(self.painted_bbox.get() + bbox.max(0) as u64);
     }
 
     /// One `PresentCompleteNotify`: gap since the previous one, and the server's ust/msc.
@@ -212,6 +218,8 @@ impl Stats {
         let max = self.paint_cost_max.take();
         let pixels = self.painted_pixels.take();
         let windows = self.windows_drawn.take();
+        let rects = self.painted_rects.take();
+        let bbox = self.painted_bbox.take();
         let mut top: Vec<(u32, (u64, u64))> = self.damage.take().into_iter().collect();
         top.sort_by_key(|(_, (count, _))| std::cmp::Reverse(*count));
         let top = top
@@ -224,7 +232,7 @@ impl Stats {
         let line = format!(
             "frames={} p50_ms={:.1} p95_ms={:.1} p99_ms={:.1} gaps_over_50ms={} ust_step_min_ms={:.2} \
              ust_step_max_ms={:.2} msc_jumps={} paints={paints} paint_avg_ms={:.2} paint_max_ms={:.2} \
-             avg_pixels={} avg_windows={} present_timeouts={} sync_replies_animating={} \
+             avg_pixels={} avg_bbox_pixels={} avg_rects={:.1} avg_windows={} present_timeouts={} sync_replies_animating={} \
              sync_replies_idle={} blur_hits={} blur_misses={} shell_repaints={} damage_top={top}",
             intervals.len(),
             percentile(&intervals, 0.50),
@@ -237,6 +245,8 @@ impl Stats {
             total.as_secs_f64() * 1000.0 / paints.max(1) as f64,
             max.as_secs_f64() * 1000.0,
             pixels / paints.max(1),
+            bbox / paints.max(1),
+            rects as f64 / paints.max(1) as f64,
             windows / paints.max(1),
             self.timeouts.take(),
             self.sync_replies_animating.take(),

@@ -128,23 +128,32 @@ Item {
         }
     }
 
+    // The widgets' own clock (see DsDesktopWidgets) can drive the clock and load modes, so the
+    // second hand and the colon change in the same frame: one full-window render a second
+    // instead of two. Without it these modes keep their own one-second timer.
+    property var tick: null
+    readonly property bool tickDriven: tick !== null && (mode === "clock" || mode === "load")
+
+    function advance(stamp, step) {
+        root.now = stamp
+        root.phase += step
+        // A repaint makes Qt redraw the whole window it sits in (the wallpaper is full
+        // screen), and the compositor then repaints it again. So repaint only when the
+        // dots actually differ: the "face" blinks every few seconds and the idle
+        // "rhythm" does not move, yet both used to repaint about 11 times a second.
+        const key = root.field().join("")
+        if (key !== root.paintedKey) {
+            root.paintedKey = key
+            canvas.requestPaint()
+        }
+    }
+    onTickChanged: if (tickDriven) advance(tick, 1)
+
     Timer {
         interval: root.mode === "clock" || root.mode === "load" ? 1000 : 90
-        running: root.visible && DsTheme.animate !== undefined && root.width > 0
+        running: root.visible && DsTheme.animate !== undefined && root.width > 0 && !root.tickDriven
         repeat: true
-        onTriggered: {
-            root.now = new Date()
-            root.phase += interval / 1000
-            // A repaint makes Qt redraw the whole window it sits in (the wallpaper is full
-            // screen), and the compositor then repaints it again. So repaint only when the
-            // dots actually differ: the "face" blinks every few seconds and the idle
-            // "rhythm" does not move, yet both used to repaint about 11 times a second.
-            const key = root.field().join("")
-            if (key !== root.paintedKey) {
-                root.paintedKey = key
-                canvas.requestPaint()
-            }
-        }
+        onTriggered: root.advance(new Date(), interval / 1000)
     }
     onModeChanged: canvas.requestPaint()
     onStyleChanged: canvas.requestPaint()

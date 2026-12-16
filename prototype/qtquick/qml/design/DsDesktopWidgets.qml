@@ -175,6 +175,7 @@ Item {
         DsGlyph {
             anchors.centerIn: parent
             mode: root.store ? root.store.glyphMode : "clock"
+            tick: root.now
             style: root.store ? root.store.glyphStyle : "matrix"
             dot: (style === "matrix" ? 7.6 : style === "bar" ? 6.4 : 7.2) * root.k
             playing: root.playing

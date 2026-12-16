@@ -101,6 +101,109 @@ impl Area {
     }
 }
 
+/// The changed parts of the screen, kept as a few separate rectangles instead of one bounding
+/// box, so two small changes far apart do not repaint everything between them. Past
+/// `Damage::MAX` rectangles it falls back to the bounding box.
+#[derive(Clone, Copy, Debug)]
+struct Damage {
+    rects: [Area; Damage::MAX],
+    len: usize,
+}
+
+impl Default for Damage {
+    fn default() -> Self {
+        Self {
+            rects: [Area::default(); Self::MAX],
+            len: 0,
+        }
+    }
+}
+
+impl From<Area> for Damage {
+    fn from(area: Area) -> Self {
+        let mut damage = Self::default();
+        damage.add(area);
+        damage
+    }
+}
+
+impl Damage {
+    const MAX: usize = 8;
+    /// Rectangles closer than this are merged: one bigger copy is cheaper than two requests.
+    const GAP: i32 = 24;
+
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+    fn rects(&self) -> &[Area] {
+        &self.rects[..self.len]
+    }
+    fn add(&mut self, area: Area) {
+        if area.is_empty() {
+            return;
+        }
+        let mut area = area;
+        // Merge with every rectangle it overlaps or nearly touches; a merge can grow the
+        // rectangle, so look again until nothing more is near.
+        loop {
+            let near = Area::new(
+                area.x - Self::GAP,
+                area.y - Self::GAP,
+                area.width + 2 * Self::GAP,
+                area.height + 2 * Self::GAP,
+            );
+            let Some(i) = self
+                .rects()
+                .iter()
+                .position(|r| !r.intersect(near).is_empty())
+            else {
+                break;
+            };
+            area = area.union(self.rects[i]);
+            self.len -= 1;
+            self.rects[i] = self.rects[self.len];
+        }
+        if self.len == Self::MAX {
+            let all = self.bounds().union(area);
+            self.rects[0] = all;
+            self.len = 1;
+            return;
+        }
+        self.rects[self.len] = area;
+        self.len += 1;
+    }
+    fn union(mut self, other: impl Into<Damage>) -> Self {
+        for rect in other.into().rects() {
+            self.add(*rect);
+        }
+        self
+    }
+    fn intersect(self, clip: Area) -> Self {
+        let mut out = Self::default();
+        for rect in self.rects() {
+            out.add(rect.intersect(clip));
+        }
+        out
+    }
+    fn bounds(&self) -> Area {
+        self.rects()
+            .iter()
+            .fold(Area::default(), |all, rect| all.union(*rect))
+    }
+    fn touches(&self, area: Area) -> bool {
+        self.rects().iter().any(|r| !r.intersect(area).is_empty())
+    }
+    fn pixels(&self) -> i64 {
+        self.rects()
+            .iter()
+            .map(|r| i64::from(r.width) * i64::from(r.height))
+            .sum()
+    }
+    fn rectangles(&self) -> Vec<xproto::Rectangle> {
+        self.rects().iter().map(|r| r.rectangle()).collect()
+    }
+}
+
 /// One workspace change on one monitor.
 #[derive(Debug)]
 pub struct Slide {
@@ -122,11 +225,6 @@ fn lerp_area(from: Area, to: Area, p: f64) -> Area {
         mix(from.width, to.width),
         mix(from.height, to.height),
     )
-}
-
-fn ease_out_quart(t: f64) -> f64 {
-    let rest = 1.0 - t.clamp(0.0, 1.0);
-    1.0 - rest * rest * rest * rest
 }
 
 /// Where and how large a window is drawn at this instant, in fractional pixels, and how
@@ -338,7 +436,7 @@ struct Renderer {
     /// Last contents of windows that were hidden, kept for the slide back.
     retained: HashMap<Window, Surface>,
     ghosts: Vec<Ghost>,
-    damaged: Area,
+    damaged: Damage,
     running: Option<Running>,
     flash: Option<Instant>,
     present: bool,
@@ -351,7 +449,7 @@ struct Renderer {
     unredirected: bool,
     stopped: bool,
     effects: Effects,
-    paint_region: Area,
+    paint_region: Damage,
     /// Blurred backdrops of resting glass windows by window pixmap: (picture, pixmap, area).
     /// They stay valid until something behind the window changes, so a blinking cursor in
     /// a glass terminal does not redo the blur (and repaint everything near it) every time.
@@ -541,7 +639,7 @@ impl Renderer {
             windows: HashMap::new(),
             retained: HashMap::new(),
             ghosts: Vec::new(),
-            damaged: screen_area,
+            damaged: screen_area.into(),
             running: None,
             flash: None,
             present,
@@ -556,7 +654,7 @@ impl Renderer {
                 blur: effects.blur,
                 animations: effects.animations,
             },
-            paint_region: Area::default(),
+            paint_region: Damage::default(),
             blur_cache: RefCell::new(HashMap::new()),
             backdrop_dirty: Area::default(),
             a8_format,
@@ -651,7 +749,7 @@ impl Renderer {
             let _ = self.conn.render_free_picture(picture);
             let _ = self.conn.free_pixmap(pixmap);
         }
-        self.damaged = self.screen;
+        self.damaged = self.screen.into();
     }
 
     fn create_back_buffer(&mut self) -> Result<()> {
@@ -694,21 +792,22 @@ impl Renderer {
         !(full || (wide && tracked.height < 140))
     }
 
-    /// When a new window starts to appear: a moment after the tiles that make room for it have
-    /// begun to glide, so it never pops up on top of a neighbour that has not moved away yet.
+    /// When a new window starts to appear: once the tiles that make room for it have glided
+    /// about a third of the way, so it never pops up on top of a neighbour that has not moved
+    /// away yet. The wait is measured from each neighbour's own glide, not a fixed delay.
     fn open_start(&self, window: Window) -> Instant {
         let now = Instant::now();
-        let making_room = self.windows.iter().any(|(id, t)| {
-            *id != window
-                && t.mapped
-                && !t.popup
-                && t.glide.is_some_and(|(_, at)| at.elapsed() < GLIDE_TIME / 2)
-        });
-        if making_room {
-            now + Duration::from_millis(90)
-        } else {
-            now
-        }
+        let ready = GLIDE_TIME * 9 / 28;
+        let wait = self
+            .windows
+            .iter()
+            .filter(|(id, t)| **id != window && t.mapped && !t.popup)
+            .filter_map(|(_, t)| t.glide)
+            .filter(|(_, at)| at.elapsed() < GLIDE_TIME / 2)
+            .map(|(_, at)| ready.saturating_sub(at.elapsed()))
+            .max()
+            .unwrap_or_default();
+        now + wait
     }
 
     fn animates_area(area: Area, screen: Area) -> bool {
@@ -730,7 +829,7 @@ impl Renderer {
         };
         if let Some((from, at)) = tracked.glide {
             let p =
-                ease_out_quart((at.elapsed().as_secs_f64() / GLIDE_TIME.as_secs_f64()).min(1.0));
+                ease_out_cubic((at.elapsed().as_secs_f64() / GLIDE_TIME.as_secs_f64()).min(1.0));
             let mix = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * p;
             pose.x = mix(from.x, area.x);
             pose.y = mix(from.y, area.y);
@@ -741,7 +840,7 @@ impl Renderer {
             // A panel drops in from the bar like a notch: it grows from the top edge while it
             // slides down and fades in.
             let t = (at.elapsed().as_secs_f64() / POPUP_TIME.as_secs_f64()).min(1.0);
-            let e = ease_out_quart(t);
+            let e = ease_out_cubic(t);
             let scale = 0.94 + 0.06 * e;
             let cx = pose.x + pose.width / 2.0;
             pose.width *= scale;
@@ -751,7 +850,7 @@ impl Renderer {
             pose.fade = ease_out_cubic((t * 1.6).min(1.0));
         } else if let Some(at) = tracked.appeared {
             let t = (at.elapsed().as_secs_f64() / OPEN_TIME.as_secs_f64()).min(1.0);
-            let e = ease_out_quart(t);
+            let e = ease_out_cubic(t);
             let scale = 0.955 + 0.045 * e;
             let (cx, cy) = (pose.x + pose.width / 2.0, pose.y + pose.height / 2.0);
             pose.width *= scale;
@@ -808,12 +907,28 @@ impl Renderer {
             return Ok(());
         }
         self.stats.sync_reply(self.animating());
-        let Ok(attributes) = self.conn.get_window_attributes(window)?.reply() else {
+        // Send all three questions first and read the answers after: one wait, not three.
+        let attributes = self.conn.get_window_attributes(window)?;
+        let geometry = self.conn.get_geometry(window)?;
+        let opacity = self.conn.get_property(
+            false,
+            window,
+            self.opacity_atom,
+            xproto::AtomEnum::CARDINAL,
+            0,
+            1,
+        )?;
+        let Ok(attributes) = attributes.reply() else {
             return Ok(());
         };
-        let Ok(geometry) = self.conn.get_geometry(window)?.reply() else {
+        let Ok(geometry) = geometry.reply() else {
             return Ok(());
         };
+        let opacity = opacity
+            .reply()
+            .ok()
+            .and_then(|reply| reply.value32().and_then(|mut values| values.next()))
+            .unwrap_or(u32::MAX);
         let input_only = attributes.class == WindowClass::INPUT_ONLY;
         let (format, alpha) = self
             .formats
@@ -849,7 +964,7 @@ impl Renderer {
                 alpha,
                 damage,
                 surface: None,
-                opacity: u32::MAX,
+                opacity,
                 appeared: None,
                 glide: None,
                 hidden_at: None,
@@ -859,7 +974,6 @@ impl Renderer {
                 seen_map: false,
             },
         );
-        self.read_opacity(window)?;
         if attributes.map_state == MapState::VIEWABLE {
             self.map(window)?;
         }
@@ -923,12 +1037,13 @@ impl Renderer {
         }
         self.stats.sync_reply(self.animating());
         let pixmap = self.conn.generate_id()?;
-        if self
-            .conn
-            .composite_name_window_pixmap(window, pixmap)?
-            .check()
-            .is_err()
-        {
+        // Ask for the pixmap, the shape and the border together and wait once. The shape
+        // answer arrives after the pixmap request was handled, so checking it costs nothing.
+        let named = self.conn.composite_name_window_pixmap(window, pixmap)?;
+        let extents = self.conn.shape_query_extents(window)?;
+        let geometry = self.conn.get_geometry(window)?;
+        let shaped = extents.reply().is_ok_and(|extents| extents.bounding_shaped);
+        if named.check().is_err() {
             return Ok(None);
         }
         let picture = self.conn.generate_id()?;
@@ -939,21 +1054,12 @@ impl Renderer {
             &CreatePictureAux::new(),
         )?;
         // Shaped windows are clipped to their bounding shape.
-        let shaped = self
-            .conn
-            .shape_query_extents(window)?
-            .reply()
-            .is_ok_and(|extents| extents.bounding_shaped);
         if shaped {
             let region = self.conn.generate_id()?;
             self.conn
                 .xfixes_create_region_from_window(region, window, shape::SK::BOUNDING)?;
             // The shape is relative to the inside of the border.
-            let border = self
-                .conn
-                .get_geometry(window)?
-                .reply()
-                .map_or(0, |g| g.border_width as i16);
+            let border = geometry.reply().map_or(0, |g| g.border_width as i16);
             self.conn
                 .xfixes_set_picture_clip_region(picture, region, border, border)?;
             self.conn.xfixes_destroy_region(region)?;
@@ -1148,7 +1254,7 @@ impl Renderer {
             Event::ConfigureNotify(e) if e.window == self.root => {
                 self.screen = Area::new(0, 0, i32::from(e.width), i32::from(e.height));
                 self.create_back_buffer()?;
-                self.damaged = self.screen;
+                self.damaged = self.screen.into();
             }
             Event::ConfigureNotify(e) if e.event == self.root => {
                 let border = i32::from(e.border_width) * 2;
@@ -1196,7 +1302,7 @@ impl Renderer {
                                     .glide
                                     .map(|(from, started)| {
                                         // Continue from where the glide currently is.
-                                        let p = ease_out_quart(
+                                        let p = ease_out_cubic(
                                             (started.elapsed().as_secs_f64()
                                                 / GLIDE_TIME.as_secs_f64())
                                             .min(1.0),
@@ -1278,7 +1384,7 @@ impl Renderer {
                     self.damaged = self.damaged.union(tracked.area());
                 }
             }
-            Event::Expose(e) if e.window == self.overlay => self.damaged = self.screen,
+            Event::Expose(e) if e.window == self.overlay => self.damaged = self.screen.into(),
             Event::PresentCompleteNotify(e) if e.serial == self.present_serial => {
                 self.stats.presented(e.ust, e.msc);
                 self.waiting_since = None;
@@ -1375,7 +1481,7 @@ impl Renderer {
             for window in mapped {
                 self.map(window)?;
             }
-            self.damaged = self.screen;
+            self.damaged = self.screen.into();
         }
         self.conn.flush()?;
         Ok(())
@@ -1400,14 +1506,14 @@ impl Renderer {
         tracked: &Tracked,
         surface: &Surface,
         dx: i32,
-        clip: Area,
+        clip: Damage,
     ) -> Result<()> {
         if !self.managed(tracked) {
             return self.draw(tracked, surface, dx);
         }
         let rest = tracked.area();
         let area = Area::new(rest.x + dx, rest.y, rest.width, rest.height);
-        if Self::zone(area).intersect(clip).is_empty() {
+        if !clip.touches(Self::zone(area)) {
             return Ok(());
         }
         if self.effects.shadows {
@@ -2245,19 +2351,19 @@ impl Renderer {
         Ok(())
     }
 
-    fn clip(&self, area: Area) -> Result<()> {
+    fn clip(&self, area: impl Into<Damage>) -> Result<()> {
         self.conn.render_set_picture_clip_rectangles(
             self.back_picture,
             0,
             0,
-            &[area.rectangle()],
+            &area.into().rectangles(),
         )?;
         Ok(())
     }
 
     fn step_effects(&mut self) {
         let screen = self.screen;
-        let mut dirty = Area::default();
+        let mut dirty = Damage::default();
         for tracked in self.windows.values_mut() {
             if !tracked.mapped {
                 continue;
@@ -2310,7 +2416,7 @@ impl Renderer {
         }
         self.ghosts = keep;
         if let Some(at) = self.flash {
-            dirty = screen;
+            dirty = screen.into();
             if at.elapsed() >= FLASH_TIME {
                 self.flash = None;
             }
@@ -2331,7 +2437,7 @@ impl Renderer {
             self.damaged = self.damaged.union(running.slide.area);
         }
         let mut region = self.damaged.intersect(self.screen);
-        self.damaged = Area::default();
+        self.damaged = Damage::default();
         if region.is_empty() {
             return Ok(());
         }
@@ -2351,7 +2457,7 @@ impl Renderer {
                             .get(&s.pixmap)
                             .is_some_and(|entry| entry.2 == t.area().intersect(self.screen))
                     });
-                    if self.needs_blur(t) && !cached && !covered.intersect(region).is_empty() {
+                    if self.needs_blur(t) && !cached && region.touches(covered) {
                         region = region.union(covered.intersect(self.screen));
                     }
                 }
@@ -2359,7 +2465,7 @@ impl Renderer {
         }
         self.paint_region = region;
         if self.effects.radius > 0 || self.effects.shadows {
-            self.prepare_fx(region)?;
+            self.prepare_fx(region.bounds())?;
         }
         self.clip(region)?;
         self.conn.render_fill_rectangles(
@@ -2371,7 +2477,7 @@ impl Renderer {
                 blue: 0x0b0b,
                 alpha: 0xffff,
             },
-            &[region.rectangle()],
+            &region.rectangles(),
         )?;
 
         let slide = self.running.as_ref().map(|r| &r.slide);
@@ -2388,14 +2494,13 @@ impl Renderer {
                 if !tracked.mapped
                     || moving(window)
                     || on_top(window, tracked) != top
-                    || Self::bounds(Self::pose(tracked))
-                        .union(if self.effects.shadows && self.managed(tracked) {
+                    || !region.touches(Self::bounds(Self::pose(tracked)).union(
+                        if self.effects.shadows && self.managed(tracked) {
                             Self::zone(tracked.area())
                         } else {
                             tracked.area()
-                        })
-                        .intersect(region)
-                        .is_empty()
+                        },
+                    ))
                 {
                     continue;
                 }
@@ -2489,6 +2594,7 @@ impl Renderer {
                 },
             )?;
             self.clip(region)?;
+            let bounds = region.bounds();
             self.conn.render_composite(
                 PictOp::OVER,
                 ink,
@@ -2498,10 +2604,10 @@ impl Renderer {
                 0,
                 0,
                 0,
-                region.x as i16,
-                region.y as i16,
-                region.width as u16,
-                region.height as u16,
+                bounds.x as i16,
+                bounds.y as i16,
+                bounds.width as u16,
+                bounds.height as u16,
             )?;
             self.conn.render_free_picture(ink)?;
         }
@@ -2510,7 +2616,7 @@ impl Renderer {
             self.present_serial = self.present_serial.wrapping_add(1);
             let update = self.conn.generate_id()?;
             self.conn
-                .xfixes_create_region(update, &[region.rectangle()])?;
+                .xfixes_create_region(update, &region.rectangles())?;
             self.conn.present_pixmap(
                 self.overlay,
                 self.back,
@@ -2532,27 +2638,32 @@ impl Renderer {
             self.conn.xfixes_destroy_region(update)?;
             self.waiting_since = Some(Instant::now());
         } else {
-            self.conn.render_composite(
-                PictOp::SRC,
-                self.back_picture,
-                NONE,
-                self.overlay_picture,
-                region.x as i16,
-                region.y as i16,
-                0,
-                0,
-                region.x as i16,
-                region.y as i16,
-                region.width as u16,
-                region.height as u16,
-            )?;
+            for rect in region.rects() {
+                self.conn.render_composite(
+                    PictOp::SRC,
+                    self.back_picture,
+                    NONE,
+                    self.overlay_picture,
+                    rect.x as i16,
+                    rect.y as i16,
+                    0,
+                    0,
+                    rect.x as i16,
+                    rect.y as i16,
+                    rect.width as u16,
+                    rect.height as u16,
+                )?;
+            }
             self.waiting_since = Some(Instant::now());
         }
         self.conn.flush()?;
         if self.stats.enabled() {
             let drawn = self.windows.values().filter(|t| t.mapped).count();
-            let pixels = i64::from(region.width) * i64::from(region.height);
-            self.stats.paint(started.elapsed(), pixels, drawn);
+            self.stats
+                .paint(started.elapsed(), region.pixels(), drawn, region.len, {
+                    let b = region.bounds();
+                    i64::from(b.width) * i64::from(b.height)
+                });
         }
         Ok(())
     }
@@ -2581,7 +2692,7 @@ impl Renderer {
                         // The veil sits on top: the blurred backdrops underneath are unchanged,
                         // so they are not rebuilt (that rebuild was the heavy, ghosting part).
                         self.flash = Some(Instant::now());
-                        self.damaged = self.screen;
+                        self.damaged = self.screen.into();
                     }
                     Err(mpsc::TryRecvError::Empty) => break,
                     Err(mpsc::TryRecvError::Disconnected) => return Ok(()),
@@ -2621,12 +2732,10 @@ impl Renderer {
                 }
                 let overlaps_glass = own
                     && self.windows.iter().any(|(w, t)| {
-                        Some(*w) != origin
-                            && self.needs_blur(t)
-                            && !t.area().intersect(new).is_empty()
+                        Some(*w) != origin && self.needs_blur(t) && new.touches(t.area())
                     });
                 if !shell_origin && (!own || overlaps_glass) {
-                    self.backdrop_dirty = self.backdrop_dirty.union(new);
+                    self.backdrop_dirty = self.backdrop_dirty.union(new.bounds());
                 }
             }
             self.update_redirection()?;
@@ -2725,5 +2834,50 @@ mod tests {
         assert_eq!(a.union(b), Area::new(0, 0, 30, 15));
         assert!(a.intersect(b).is_empty());
         assert_eq!(Area::default().union(b), b);
+    }
+    #[test]
+    fn damage_keeps_far_apart_changes_separate() {
+        let mut d = Damage::default();
+        d.add(Area::new(0, 0, 100, 40));
+        d.add(Area::new(1000, 600, 100, 40));
+        assert_eq!(d.rects().len(), 2);
+        assert_eq!(d.pixels(), 2 * 100 * 40);
+        assert_eq!(d.bounds(), Area::new(0, 0, 1100, 640));
+        assert!(d.touches(Area::new(50, 10, 5, 5)));
+        assert!(!d.touches(Area::new(500, 300, 5, 5)));
+    }
+
+    #[test]
+    fn damage_merges_overlapping_and_near_rectangles() {
+        let mut d = Damage::default();
+        d.add(Area::new(0, 0, 100, 100));
+        d.add(Area::new(50, 50, 100, 100));
+        d.add(Area::new(160, 0, 20, 20));
+        assert_eq!(d.rects().len(), 1);
+        assert_eq!(d.bounds(), Area::new(0, 0, 180, 150));
+    }
+
+    #[test]
+    fn damage_collapses_to_bounding_box_past_the_limit() {
+        let mut d = Damage::default();
+        for i in 0..20 {
+            d.add(Area::new(i * 200, i * 100, 10, 10));
+        }
+        assert!(d.rects().len() <= Damage::MAX);
+        let all = Area::new(0, 0, 19 * 200 + 10, 19 * 100 + 10);
+        assert_eq!(d.bounds(), all);
+        for i in 0..20 {
+            assert!(d.touches(Area::new(i * 200, i * 100, 10, 10)));
+        }
+    }
+
+    #[test]
+    fn damage_intersect_clips_and_drops_empty() {
+        let d = Damage::from(Area::new(-50, -50, 100, 100)).union(Area::new(2000, 0, 10, 10));
+        let screen = Area::new(0, 0, 1920, 1080);
+        let clipped = d.intersect(screen);
+        assert_eq!(clipped.rects().len(), 1);
+        assert_eq!(clipped.bounds(), Area::new(0, 0, 50, 50));
+        assert!(Damage::default().is_empty());
     }
 }

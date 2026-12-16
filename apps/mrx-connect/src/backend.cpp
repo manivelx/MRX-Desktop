@@ -405,12 +405,17 @@ void Backend::shareUrl(const QString &url) { if (!url.trimmed().isEmpty()) plugi
 
 void Backend::shareFiles(const QVariantList &urls)
 {
-    if (!ready() || urls.isEmpty()) return;
+    if (ready()) shareFilesTo(m_selected, urls);
+}
+
+void Backend::shareFilesTo(const QString &deviceId, const QVariantList &urls)
+{
+    if (deviceId.isEmpty() || urls.isEmpty()) return;
     const QString noun = urls.size() == 1 ? QStringLiteral("file") : QStringLiteral("files");
     if (m_demo) { emit toast(QStringLiteral("Demo: %1 %2 queued").arg(urls.size()).arg(noun), false); return; }
     for (const QVariant &v : urls) {
         const QString u = v.typeId() == QMetaType::QUrl ? v.toUrl().toString() : v.toString();
-        call(this, pluginPath(m_selected, "share"), pluginIface("share"), QStringLiteral("shareUrl"), {u},
+        call(this, pluginPath(deviceId, "share"), pluginIface("share"), QStringLiteral("shareUrl"), {u},
              [this](bool ok, const QVariantList &, const QString &e) { if (!ok) fail(QStringLiteral("Send"), e); });
     }
     emit toast(QStringLiteral("Sending %1 %2").arg(urls.size()).arg(noun), false);

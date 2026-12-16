@@ -67,7 +67,7 @@ The installer walks through five steps:
 | 2. Build | Builds the window manager, compositor, `mrxctl`, the Qt shell and MRX Connect, unless they are already built. |
 | 3. Install | Copies programs, helper scripts, themes and wallpapers into `~/.local`. Replaced files keep one backup. |
 | 4. Themes | Applies the MRX look to Thunar, Kate, Firefox, VS Code, VLC, Qt dialogs and the terminal. |
-| 5. Optional apps | Three separate yes/no questions: Spotify with Spicetify, the ChatGPT desktop app and Chromium. |
+| 5. Optional apps | Two separate yes/no questions: the ChatGPT desktop app and Chromium. |
 
 Then **log out and choose the MRX session**. `./install.sh --yes` answers yes to everything. `MRX_SKIP_DEPS=1`, `MRX_NO_BUILD=1` and `MRX_SKIP_THEMES=1` skip a step.
 
@@ -100,7 +100,7 @@ Every shortcut can be changed in **Settings > Keyboard**, where you can also add
 | `Super+D` | MRX Connect |
 | `Super+G` | ChatGPT app (optional) |
 | `Super+O` | Chromium (optional) |
-| `Super+M` | Spotify (optional) |
+| `Super+M` | Spotify in the browser |
 | `Super+Shift+S` / `Print` | Screenshot region / screen |
 | `Super+Shift+X` | Copy text from the screen (OCR) |
 | `Super+Shift+G` | Glyph panel |

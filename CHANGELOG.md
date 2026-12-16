@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Compositor keeps damage as separate rectangles and asks X fewer questions; one easing curve. The shell no longer logs to disk every 5 s, and the wallpaper renders once a second.
+- Wallpaper carousel turns round and round; a click during a slide lands on the clicked picture. The installer now installs PNG wallpapers too, and a picture present in two folders is listed once.
+- Chromium, Chrome and Brave: black with red selection (GTK theme) instead of a tinted window. Run `mrx-chromium-theme` once with the browser closed.
+- MRX Connect 0.6.0: its own "Send to phone" dialog and transfer progress window, replacing KDE's.
+- Super+M opens Spotify in the browser. Spotify and Spicetify are no longer installed or themed.
+- Settings: the MRX Connect startup toggle starts MRX Connect, not the KDE Connect app.
+
 ## Unreleased (mirror window, one phone app, desktop theme)
 
 - The phone mirror floats at its own shape beside MRX Connect and follows rotation.

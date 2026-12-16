@@ -151,7 +151,7 @@ pub fn default_bindings() -> Vec<Binding> {
         bind(letter('p'), SUPER, Shell("displays")),
         bind(letter('g'), SUPER, Run("mrx-chatgpt")),
         bind(letter('g'), SUPER | ALT, Shell("game")),
-        bind(letter('m'), SUPER, Run("spotify")),
+        bind(letter('m'), SUPER, Run("mrx-spotify")),
         bind(letter('/'), SUPER, Shell("wallpaper")),
         bind(letter('s'), SUPER | SHIFT, Screenshot { region: true }),
         bind(KEYSYM_PRINT, 0, Screenshot { region: false }),
@@ -189,6 +189,8 @@ pub fn binding_id(action: &KeyAction) -> Option<String> {
         Screenshot { region: true } => "screenshot-region".into(),
         Screenshot { region: false } => "screenshot".into(),
         Shell(name) => format!("shell:{name}"),
+        // The id keeps its old name, so a key the user chose for Spotify still applies.
+        Run("mrx-spotify") => "run:spotify".into(),
         Run(name) => format!("run:{name}"),
         RunArgs("mrx-phone", _) => "run:mrx-phone".into(),
         Toggle(class, _, _) => format!("run:{}", class.trim_start_matches("mrx-")),

@@ -2,7 +2,7 @@
 # The two optional extras, each its own yes/no question:
 #   ChatGPT app  (Super+G)  - the ChatGPT desktop app; falls back to a themed browser window
 #   Chromium     (Super+O)  - a second browser, themed through a managed policy
-# Usage: mrx-extras [spotify|chatgpt|chromium|all]   (MRX_ASSUME_YES=1 answers yes without asking)
+# Usage: mrx-extras [chatgpt|chromium|all]   (MRX_ASSUME_YES=1 answers yes without asking)
 set -uo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 for c in "$ROOT/scripts/lib/mrx-ui.sh" "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/mrx-ui.sh" "$HOME/.local/lib/mrx/mrx-ui.sh"; do [[ -f "$c" ]] && { . "$c"; break; }; done
@@ -42,27 +42,14 @@ do_chromium() {
     ui_ask "Install Chromium (Super+O)?" y || { ui_info "Chromium skipped."; return 0; }
     have pacman && sudo pacman -S --needed --noconfirm chromium || { ui_warn "Chromium was not installed."; return 0; }
   else ui_ok "Chromium is already installed."; fi
-  local policy="$ROOT/config/themes/chromium-policy.json"
-  [[ -f "$policy" ]] || policy="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes/chromium-policy.json"
-  if [[ -f "$policy" ]]; then
-    sudo install -D -m644 "$policy" /etc/chromium/policies/managed/mrx.json \
-      && ui_ok "Chromium MRX theme applied." || ui_warn "Could not write the Chromium policy; it keeps its default colours."
-  fi
-}
-
-do_spotify() {
-  if have spicetify && have spotify; then ui_ok "Spotify with Spicetify is installed."; else
-    ui_ask "Install Spotify with the MRX Spicetify theme (Super+M)?" y || { ui_info "Spotify skipped."; return 0; }
-    ensure_aur_helper || return 0
-    "$(aur_helper)" -S --needed --noconfirm spotify spicetify-cli || { ui_warn "Spotify was not installed."; return 0; }
-  fi
-  command -v mrx-themes >/dev/null 2>&1 && mrx-themes >/dev/null 2>&1 || true
+  local theme="$ROOT/scripts/mrx-chromium-theme"
+  [[ -x "$theme" ]] || theme="$(command -v mrx-chromium-theme || true)"
+  if [[ -n "$theme" ]]; then "$theme" || ui_warn "Finish the Chromium theme later: mrx-chromium-theme"; fi
 }
 
 case "${1:-all}" in
-  spotify) do_spotify ;;
   chatgpt) do_chatgpt ;;
   chromium) do_chromium ;;
-  all) do_spotify; do_chatgpt; do_chromium ;;
-  *) echo "usage: mrx-extras [spotify|chatgpt|chromium|all]" >&2; exit 2 ;;
+  all) do_chatgpt; do_chromium ;;
+  *) echo "usage: mrx-extras [chatgpt|chromium|all]" >&2; exit 2 ;;
 esac

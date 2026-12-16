@@ -105,7 +105,7 @@ if [[ ! -e "$uca" ]] || grep -q "MRX-ACTIONS" "$uca"; then
     echo '<actions><!-- MRX-ACTIONS: managed by mrx-thunar -->'
     action "Open terminal here" "Opens a terminal in this folder" "kitty --directory %f" "<directories/>" utilities-terminal
     action "Open in Kate" "Edit with Kate" "kate %F" "<text-files/><other-files/>" kate
-    action "Send to phone (MRX Connect)" "Sends the selection to your phone" "mrx-phone send %F" "<directories/><audio-files/><image-files/><text-files/><video-files/><other-files/>" smartphone
+    action "Send to phone (MRX Connect)" "Sends the selection to your phone" "mrx-send %F" "<audio-files/><image-files/><text-files/><video-files/><other-files/>" smartphone
     action "Copy path" "Copies the full path to the clipboard" "sh -c 'printf %s \"%f\" | xclip -selection clipboard'" "<directories/><audio-files/><image-files/><text-files/><video-files/><other-files/>" edit-copy
     action "Set as wallpaper" "Uses this picture as the desktop wallpaper" "sh -c 'mkdir -p \"\$HOME/.local/share/mrx/wallpapers\" && cp \"%f\" \"\$HOME/.local/share/mrx/wallpapers/\" && notify-send MRX \"Wallpaper added: %n\"'" "<image-files/>" preferences-desktop-wallpaper
     action "Checksum (SHA-256)" "Shows the SHA-256 of the file" "sh -c 'notify-send \"SHA-256 of %n\" \"\$(sha256sum \"%f\" | cut -d\" \" -f1)\"'" "<audio-files/><image-files/><text-files/><video-files/><other-files/>" dialog-password

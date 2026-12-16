@@ -3727,6 +3727,8 @@ fn main() -> Result<()> {
                 let connect_floats = !dock
                     && !shell_window
                     && has_class(&conn, e.window, "mrx-connect")
+                    // Its send and transfer dialog has a fixed size and keeps it.
+                    && !has_fixed_size(size_hints.as_ref())
                     && s.clients.values().any(|c| {
                         c.id != e.window
                             && !c.dock

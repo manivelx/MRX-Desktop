@@ -53,6 +53,7 @@ public:
     Q_INVOKABLE void ring();
     Q_INVOKABLE void sendClipboard();
     Q_INVOKABLE void shareFiles(const QVariantList &urls);
+    Q_INVOKABLE void shareFilesTo(const QString &deviceId, const QVariantList &urls);
     Q_INVOKABLE void shareText(const QString &text);
     Q_INVOKABLE void shareUrl(const QString &url);
     Q_INVOKABLE void dismissNotification(const QString &publicId);

@@ -88,8 +88,10 @@ public slots:
     Q_SCRIPTABLE void Hide() { emit hideRequested(); }
     Q_SCRIPTABLE void Toggle() { emit toggleRequested(); }
     Q_SCRIPTABLE void Quit() { QGuiApplication::quit(); }
+    Q_SCRIPTABLE void Send(const QStringList &files) { emit sendRequested(files); }
 signals:
     void showRequested();
     void hideRequested();
     void toggleRequested();
+    void sendRequested(const QStringList &files);
 };

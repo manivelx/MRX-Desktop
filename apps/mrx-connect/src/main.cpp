@@ -3,10 +3,12 @@
 #include "fileops.h"
 #include "remote.h"
 #include "screen.h"
+#include "transfers.h"
 #include <QCommandLineParser>
 #include <cstdio>
 #include <csignal>
 #include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <functional>
 #include <memory>
@@ -69,7 +71,9 @@ int main(int argc, char *argv[])
     QCommandLineOption oNetParse("netparse", "Parse a saved 'adb shell dumpsys telephony.registry' file, print what the network watcher reads, and exit (test aid).", "file");
     QCommandLineOption oIpParse("ipparse", "Parse a saved 'ip -4 -o addr show' file, print the address 'Go wireless' would use, and exit (test aid).", "file");
     QCommandLineOption oSelf("selftest", "Fire every action once at the selected device, then exit (test aid).");
-    cli.addOptions({oNetParse, oIpParse, oFiles, oSnap, oSnapDelay, oMirror, oShare, oSelf, oDemo, oBg, oShow, oToggle, oPopup, oTheme, oAccent, oScale, oShots, oPage});
+    QCommandLineOption oSend("send", "Ask which phone to send the given files to.");
+    cli.addPositionalArgument("files", "Files for --send.", "[files...]");
+    cli.addOptions({oSend, oNetParse, oIpParse, oFiles, oSnap, oSnapDelay, oMirror, oShare, oSelf, oDemo, oBg, oShow, oToggle, oPopup, oTheme, oAccent, oScale, oShots, oPage});
     cli.process(app);
 
     if (cli.isSet(oNetParse) || cli.isSet(oIpParse)) {
@@ -88,6 +92,16 @@ int main(int argc, char *argv[])
     const bool shots = cli.isSet(oShots);
     const bool demo = cli.isSet(oDemo);
 
+    // --send takes paths or file:// links, relative to the caller's folder.
+    QStringList sendFiles;
+    if (cli.isSet(oSend)) {
+        for (const QString &arg : cli.positionalArguments()) {
+            const QUrl url = QUrl::fromUserInput(arg, QDir::currentPath(), QUrl::AssumeLocalFile);
+            if (url.isLocalFile() && QFileInfo::exists(url.toLocalFile())) sendFiles << url.toString();
+        }
+        if (sendFiles.isEmpty()) { fprintf(stderr, "nothing to send: no such file\n"); return 2; }
+    }
+
     // Single instance. Test runs (demo/screenshots) skip it so they never fight a real session.
     AppService service;
     if (!shots && !demo) {
@@ -95,6 +109,11 @@ int main(int argc, char *argv[])
         if (!bus.registerService(QStringLiteral("org.mrx.Connect"))) {
             QDBusInterface other(QStringLiteral("org.mrx.Connect"), QStringLiteral("/"), QStringLiteral("org.mrx.Connect"), bus);
             if (other.isValid()) {
+                if (!sendFiles.isEmpty()) {
+                    // An older running copy has no Send; report it so the caller can fall back.
+                    const QDBusMessage reply = other.call(QStringLiteral("Send"), sendFiles);
+                    return reply.type() == QDBusMessage::ErrorMessage ? 3 : 0;
+                }
                 other.call(cli.isSet(oToggle) ? QStringLiteral("Toggle") : QStringLiteral("Show"));
                 return 0;
             }
@@ -112,6 +131,10 @@ int main(int argc, char *argv[])
     NetWatch netwatch(demo);
     AdbFiles adbFiles;
     FileOps fileOps;
+    Transfers transfers;
+    if (!shots && !demo) transfers.serve(QDBusConnection::sessionBus());
+    // Hidden instances stay alive when the send dialog closes, to show transfer progress.
+    if (cli.isSet(oBg) || cli.isSet(oSend)) app.setQuitOnLastWindowClosed(false);
 
     QQmlApplicationEngine engine;
     engine.addImportPath(QStringLiteral("qrc:/"));
@@ -125,7 +148,9 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("AdbFiles"), &adbFiles);
     ctx->setContextProperty(QStringLiteral("Fm"), &fileOps);
     ctx->setContextProperty(QStringLiteral("Service"), &service);
-    ctx->setContextProperty(QStringLiteral("StartHidden"), cli.isSet(oBg) && !shots);
+    ctx->setContextProperty(QStringLiteral("Transfers"), &transfers);
+    ctx->setContextProperty(QStringLiteral("StartSend"), sendFiles);
+    ctx->setContextProperty(QStringLiteral("StartHidden"), (cli.isSet(oBg) || cli.isSet(oSend)) && !shots);
     ctx->setContextProperty(QStringLiteral("StartPopup"), cli.isSet(oPopup));
     ctx->setContextProperty(QStringLiteral("StartPage"), cli.value(oPage));
     ctx->setContextProperty(QStringLiteral("ShotsDir"), cli.value(oShots));

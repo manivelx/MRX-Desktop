@@ -148,7 +148,7 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$USER_BIN/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-display" "$USER_BIN/mrx-display"
-for helper in mrx-connect-setup mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons mrx-chromium-theme; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
+for helper in mrx-connect-setup mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons mrx-chromium-theme mrx-send mrx-spotify; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
 # MRX Connect (built above) goes into ~/.local with its launcher entry and icons.
 if [[ "${MRX_NO_BUILD:-0}" != 1 && -z "${MRX_BIN_DIR:-}" && -x "$ROOT/build/mrx-connect/mrx-connect" ]]; then
   "$ROOT/scripts/mrx-connect-setup" install >/dev/null 2>&1 && ui_ok "MRX Connect installed" || ui_warn "MRX Connect could not be installed (non-fatal)."
@@ -180,7 +180,8 @@ fi
 # Wallpapers for the Super+/ carousel (the two built-in ones are inside the shell).
 WALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/mrx/wallpapers"
 mkdir -p "$WALL_DIR"
-for pic in "$ROOT"/assets/wallpapers/*.jpg; do
+for pic in "$ROOT"/assets/wallpapers/*.{jpg,jpeg,png,webp}; do
+  [[ "$(basename "$pic")" == manga-* ]] && continue # built into the shell
   [[ -e "$pic" ]] && install -m644 "$pic" "$WALL_DIR/$(basename "$pic")"
 done
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
@@ -266,6 +267,18 @@ if command -v mrx-connect >/dev/null 2>&1 || [[ -x "$USER_BIN/mrx-connect" || -x
     { sed -e '/^NoDisplay=/d' -e '/^\[Desktop Entry\]/a NoDisplay=true\nX-MRX=true' "$system"; } >"$apps_dir/$entry.desktop"
   done
 fi
+# "Send via KDE Connect" (file manager, and KDE's own handler) opens MRX Connect's picker.
+send_entry() { # destination, name, extra lines
+  [[ ! -e "$1" ]] || grep -q '^X-MRX=true' "$1" || return 0 # a user's own file is left alone
+  mkdir -p "$(dirname "$1")"
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s/mrx-send" %%F\nIcon=mrx-connect\n%bX-MRX=true\n' "$2" "$USER_BIN" "$3" >"$1"
+}
+if [[ -x "$ROOT/build/mrx-connect/mrx-connect" || -x "$HOME/.local/bin/mrx-connect" ]] || command -v mrx-connect >/dev/null 2>&1; then
+  data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  send_entry "$data/Thunar/sendto/kdeconnect-thunar.desktop" "Phone (MRX Connect)" ""
+  send_entry "$data/applications/org.kde.kdeconnect.handler.desktop" "MRX Connect" 'NoDisplay=true\nMimeType=x-scheme-handler/tel;x-scheme-handler/sms;\n'
+fi
+
 # btop started from the launcher would open a plain terminal that gets tiled. This override of
 # btop's own entry starts it the same way Super+B does; a user's own btop.desktop is left alone.
 btop_entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/btop.desktop"
@@ -284,7 +297,7 @@ else
   ui_info "Skipped (MRX_SKIP_THEMES=1)."
 fi
 
-# Optional apps (Spotify, ChatGPT app, Chromium) are offered ONCE as yes/no questions on the
+# Optional apps (ChatGPT app, Chromium) are offered ONCE as yes/no questions on the
 # first install; the core apps came with the dependencies. Updates never ask.
 MARK="$USER_CONFIG/.integrations-offered"
 if [[ "${MRX_SKIP_THEMES:-0}" != 1 && "$UPDATE" != 1 ]]; then

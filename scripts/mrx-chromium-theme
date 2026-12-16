@@ -1,13 +1,41 @@
 #!/usr/bin/env bash
-# Give Chromium / Chrome / Brave the MRX red accent and a dark frame. Browsers only read
-# these policies from root-owned folders, so run this once: mrx-chromium-theme
+# Chromium / Chrome / Brave in MRX colours: black window, red selection and accent. A theme
+# colour policy cannot do this (it tints the whole window), so the browser is switched to its
+# GTK theme, which reads MRX's gtk.css. The policy only keeps it dark.
+#   mrx-chromium-theme     run once with the browser closed (asks for sudo for the policy)
 set -uo pipefail
 src=""
 for d in "${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes" /usr/share/mrx-desktop/themes "$(dirname "$(readlink -f "$0")")/../config/themes" /opt/mrx-desktop/config/themes; do
   [[ -f "$d/chromium-policy.json" ]] && { src="$d/chromium-policy.json"; break; }
 done
 [[ -n "$src" ]] || { echo "chromium-policy.json not found"; exit 1; }
-for dir in /etc/chromium/policies/managed /etc/opt/chrome/policies/managed /etc/brave/policies/managed; do
-  sudo install -Dm644 "$src" "$dir/mrx.json" && echo "installed: $dir/mrx.json"
+command -v jq >/dev/null 2>&1 || { echo "jq is needed: sudo pacman -S jq"; exit 1; }
+conf="${XDG_CONFIG_HOME:-$HOME/.config}"
+status=0
+# name:process:profile folder:policy folder
+for entry in "Chromium:chromium:$conf/chromium:/etc/chromium/policies/managed" \
+             "Chrome:chrome:$conf/google-chrome:/etc/opt/chrome/policies/managed" \
+             "Brave:brave:$conf/BraveSoftware/Brave-Browser:/etc/brave/policies/managed"; do
+  IFS=: read -r name process profiles policy <<<"$entry"
+  [[ -d "$profiles" ]] || command -v "$process" >/dev/null 2>&1 || continue
+  sudo install -Dm644 "$src" "${MRX_POLICY_ROOT:-}$policy/mrx.json" && echo "installed: $policy/mrx.json"
+  if pgrep -x "$process" >/dev/null 2>&1; then
+    echo "$name is running: close it completely, then run mrx-chromium-theme again."
+    status=1; continue
+  fi
+  found=0
+  for prefs in "$profiles"/Default/Preferences "$profiles"/Profile*/Preferences; do
+    [[ -f "$prefs" ]] || continue
+    found=1
+    if jq -c '.extensions.theme.system_theme = 1' "$prefs" >"$prefs.mrx-tmp" 2>/dev/null && [[ -s "$prefs.mrx-tmp" ]]; then
+      cp -p "$prefs" "$prefs.mrx-backup"
+      cat "$prefs.mrx-tmp" >"$prefs" # keeps the file's permissions
+      echo "$name: GTK theme on for $(basename "$(dirname "$prefs")")"
+    else
+      echo "$name: could not edit $prefs (left as it was)"; status=1
+    fi
+    rm -f "$prefs.mrx-tmp"
+  done
+  [[ "$found" == 1 ]] || { echo "$name has no profile yet: open it once, close it, run this again."; status=1; }
 done
-echo "Restart Chromium and open chrome://policy to check the theme policy is listed."
+exit "$status"

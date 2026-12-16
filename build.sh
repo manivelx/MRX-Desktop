@@ -16,6 +16,7 @@ bash ./tests/mrx-shell-capabilities.sh
 bash ./tests/installer-sandbox.sh
 bash ./tests/update-script.sh
 bash ./tests/session-shell.sh
+bash ./tests/mrx-helpers.sh
 bash ./tests/xvfb-server-check.sh
 bash ./tests/xvfb-smoke.sh
 bash ./tests/compositor-xvfb-smoke.sh

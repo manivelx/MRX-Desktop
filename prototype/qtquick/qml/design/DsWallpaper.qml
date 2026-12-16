@@ -14,27 +14,31 @@ FocusScope {
 
     property var items: []
     property real position: 0               // animated, fractional index in the middle
-    property int target: 0
+    property int target: 0                  // unbounded, so the carousel turns round and round
+    readonly property int centre: items.length > 0 ? wrap(target) : 0
+    function wrap(i) { const n = items.length; return ((i % n) + n) % n }
+    function shortest(x) { const n = items.length; x %= n; if (x > n / 2) x -= n; if (x < -n / 2) x += n; return x }
     readonly property string current: mrxIpc && mrxIpc.settings.appearance ? (mrxIpc.settings.appearance.wallpaper || "") : ""
     readonly property real cardW: 300
     readonly property real cardH: 169
 
     function open() {
-        items = tools ? tools.wallpapers() : []
+        items = tools ? tools.wallpapers(current) : []
         let start = 0
         for (let i = 0; i < items.length; ++i)
             if (items[i].value === current) { start = i; break }
         target = start
+        slide.stop()                        // no slide on opening
         position = start
         forceActiveFocus()
     }
     function move(delta) {
         if (items.length === 0) return
-        target = Math.max(0, Math.min(items.length - 1, target + delta))
+        target = target + delta
     }
     function apply() {
         if (items.length === 0 || !mrxIpc) return
-        mrxIpc.setSetting("appearance.wallpaper", items[target].value)
+        mrxIpc.setSetting("appearance.wallpaper", items[centre].value)
     }
     NumberAnimation {
         id: slide
@@ -84,7 +88,7 @@ FocusScope {
                 id: card
                 required property int index
                 required property var modelData
-                readonly property real d: index - root.position
+                readonly property real d: root.shortest(index - root.position)
                 readonly property real ad: Math.abs(d)
                 visible: ad < 3.6
                 width: root.cardW
@@ -94,7 +98,9 @@ FocusScope {
                 y: stage.height / 2 - height / 2
                 z: 100 - ad * 10
                 scale: 1.34 - Math.min(ad, 2.2) * 0.2
+                // With few pictures a card crosses to the other side while visible; it fades there.
                 opacity: Math.max(0, 1 - Math.max(0, ad - 1.2) * 0.42)
+                         * (root.items.length > 4 && root.items.length < 8 ? Math.min(1, (root.items.length / 2 - ad) * 2) : 1)
                 transform: Rotation {
                     origin.x: card.width / 2
                     origin.y: card.height / 2
@@ -191,8 +197,10 @@ FocusScope {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        if (card.index === root.target) root.apply()
-                        else { root.target = card.index; root.forceActiveFocus() }
+                        // Counted from the card the carousel is heading to, so a click during
+                        // the slide still lands on the clicked picture.
+                        if (card.index === root.centre) root.apply()
+                        else { root.target += root.shortest(card.index - root.centre); root.forceActiveFocus() }
                     }
                 }
             }
@@ -207,7 +215,7 @@ FocusScope {
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height - 62
-        text: root.items.length > 0 ? root.items[root.target].name : "No wallpapers found"
+        text: root.items.length > 0 ? (root.items[root.centre] || { name: "" }).name : "No wallpapers found"
         color: DsTheme.ink
         font.pixelSize: DsTheme.textBody
         font.weight: Font.DemiBold
@@ -220,10 +228,10 @@ FocusScope {
             model: root.active ? root.items.length : 0
             delegate: Rectangle {
                 required property int index
-                width: index === root.target ? 18 : 6
+                width: index === root.centre ? 18 : 6
                 height: 6
                 radius: 3
-                color: index === root.target ? DsTheme.accent : DsTheme.outline
+                color: index === root.centre ? DsTheme.accent : DsTheme.outline
                 Behavior on width { NumberAnimation { duration: DsTheme.motionFast; easing.type: Easing.OutCubic } }
             }
         }

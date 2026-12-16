@@ -219,7 +219,7 @@ public:
     }
     // Pictures for the wallpaper carousel: the two built-in ones, then every image in the
     // MRX wallpaper folders (installed by install.sh) and ~/Pictures/Wallpapers.
-    Q_INVOKABLE QVariantList wallpapers() {
+    Q_INVOKABLE QVariantList wallpapers(const QString &current = QString()) {
         QVariantList out;
         auto add = [&out](const QString &name, const QString &value, const QString &preview) {
             out.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("value"), value},
@@ -238,9 +238,24 @@ public:
                                                                 QDir::Files | QDir::Readable, QDir::Name);
             for (const QFileInfo &file : files) {
                 const QString path = file.canonicalFilePath();
-                if (path.size() > 4000 || seen.contains(path))
+                // The installer's copy and the one in ~/Pictures are the same picture: show one,
+                // keeping the path that is in use.
+                const QString key = file.fileName() + QLatin1Char('/') + QString::number(file.size());
+                if (path.size() > 4000)
                     continue;
-                seen.insert(path);
+                if (seen.contains(key)) {
+                    if (path == current)
+                        for (QVariant &entry : out) {
+                            QVariantMap map = entry.toMap();
+                            const QFileInfo other(map.value(QStringLiteral("value")).toString());
+                            if (other.fileName() == file.fileName() && other.size() == file.size()) {
+                                map[QStringLiteral("value")] = path;
+                                entry = map;
+                            }
+                        }
+                    continue;
+                }
+                seen.insert(key);
                 QString title = file.completeBaseName();
                 title.replace(QLatin1Char('-'), QLatin1Char(' ')).replace(QLatin1Char('_'), QLatin1Char(' '));
                 if (!title.isEmpty())

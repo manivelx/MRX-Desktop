@@ -24,7 +24,7 @@ restore_latest_backup() {
 }
 
 rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-compositor" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$USER_BIN/mrx-brightness" "$USER_BIN/mrx-display" "$USER_BIN/mrx-media" "$USER_BIN/mrx-themes" "$USER_BIN/mrx-defaults" "$USER_BIN/mrx-extras" "$USER_BIN/mrx-chatgpt" "$USER_BIN/mrx-connect-setup" "$SESSION_DIR/mrx.desktop"
-for helper in mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons mrx-chromium-theme mrx-integrations mrx-terminal-setup; do
+for helper in mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons mrx-chromium-theme mrx-integrations mrx-terminal-setup mrx-send mrx-spotify; do
   rm -f "$USER_BIN/$helper"
 done
 rm -rf "$HOME/.local/lib/mrx" "${XDG_DATA_HOME:-$HOME/.local/share}/icons/MRX"
@@ -38,6 +38,10 @@ for ini in "$conf/gtk-3.0/settings.ini" "$conf/gtk-4.0/settings.ini" "$conf/qt5c
 done
 restore_latest_backup "$USER_BIN/mrx-shell"
 rm -f "$USER_BIN/mrx-connect" "$HOME/.local/share/applications/mrx-connect.desktop"
+# The "send to phone" entries install.sh wrote over KDE Connect's (only if still ours).
+for entry in "$HOME/.local/share/Thunar/sendto/kdeconnect-thunar.desktop" "$HOME/.local/share/applications/org.kde.kdeconnect.handler.desktop"; do
+  grep -q '^X-MRX=true' "$entry" 2>/dev/null && rm -f "$entry"
+done
 rm -rf "$HOME/.local/share/licenses/mrx-connect"
 find "$HOME/.local/share/icons/hicolor" -name 'mrx-connect*' -delete 2>/dev/null || true
 restore_latest_backup "$USER_BIN/mrx-wm"

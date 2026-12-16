@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# "Send to phone" for the file manager and for KDE Connect's handler entry. Files open MRX
+# Connect's own picker; anything else (tel:, sms:, web links) stays with KDE Connect.
+#   mrx-send <file|url>...
+set -uo pipefail
+connect="$(command -v mrx-connect || true)"
+[[ -n "$connect" ]] || { [[ -x "$HOME/.local/bin/mrx-connect" ]] && connect="$HOME/.local/bin/mrx-connect"; }
+files_only=1
+[[ $# -gt 0 ]] || files_only=0
+for arg in "$@"; do
+  [[ "$arg" == file://* || -f "$arg" ]] || files_only=0
+done
+if [[ "$files_only" == 1 && -n "$connect" ]]; then
+  # An older copy of MRX Connect may still be running without --send; fall back to KDE then.
+  "$connect" --send "$@" && exit 0
+fi
+command -v kdeconnect-handler >/dev/null 2>&1 && exec kdeconnect-handler "$@"
+notify-send "MRX Connect" "Nothing here can send that" 2>/dev/null
+exit 1

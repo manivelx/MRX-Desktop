@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(mrx-connect VERSION 0.5.1 LANGUAGES CXX)
+project(mrx-connect VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,12 +9,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 DBus Network)
 
 qt_add_executable(mrx-connect
-    src/main.cpp src/backend.cpp src/models.cpp src/dbus.cpp src/screen.cpp src/remote.cpp src/fileops.cpp
-    src/appobjects.h src/backend.h src/models.h src/dbus.h src/screen.h src/remote.h src/fileops.h)
+    src/main.cpp src/backend.cpp src/models.cpp src/dbus.cpp src/screen.cpp src/remote.cpp src/fileops.cpp src/transfers.cpp
+    src/appobjects.h src/backend.h src/models.h src/dbus.h src/screen.h src/remote.h src/fileops.h src/transfers.h)
 target_compile_definitions(mrx-connect PRIVATE MRX_CONNECT_VERSION="${PROJECT_VERSION}")
 
 set(QML_FILES
-    qml/Main.qml
+    qml/Main.qml qml/TransferWindow.qml
     qml/DsTheme.qml qml/DsDotText.qml qml/DsToggle.qml qml/DsChip.qml qml/DsTile.qml
     qml/DsDotSlider.qml qml/DsIcon.qml qml/DsGlyph.qml
     qml/CFileManager.qml qml/CFilePicker.qml qml/CDotSlider.qml qml/CVisualizer.qml qml/CArt.qml qml/CTab.qml qml/CTile.qml qml/CCard.qml qml/CButton.qml qml/CField.qml qml/CSection.qml qml/CEmpty.qml

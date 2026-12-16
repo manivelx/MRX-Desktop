@@ -59,8 +59,10 @@ Window {
     Binding { target: DsTheme; property: "scale"; value: Prefs.scale }
     Binding { target: DsTheme; property: "animate"; value: Prefs.animate }
 
+    TransferWindow { id: transferWindow }
     Connections {
         target: Service
+        function onSendRequested(files) { transferWindow.pick(files) }
         function onShowRequested() { win.show(); win.raise(); win.requestActivate() }
         function onHideRequested() { win.hide() }
         function onToggleRequested() {
@@ -89,7 +91,10 @@ Window {
     readonly property bool netLive: NetWatch.live && ["phone", "smartphone"].indexOf(win.dev.type || "phone") >= 0
     onVisibleChanged: Backend.setActive(visible)
     onActiveChanged: if (active) Backend.refresh()
-    Component.onCompleted: Backend.setActive(visible)
+    Component.onCompleted: {
+        Backend.setActive(visible)
+        if (StartSend.length > 0) transferWindow.pick(StartSend)
+    }
 
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
     Shortcut { sequence: "Escape"; enabled: StartPopup || StartHidden; onActivated: win.hide() }

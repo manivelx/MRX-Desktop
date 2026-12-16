@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# mrx-spotify, mrx-send and mrx-chromium-theme against fake programs in a private HOME.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share" LOG="$T/log"
+mkdir -p "$T/bin" "$HOME"; fail=0
+for tool in bash cat grep awk tac cp rm jq install dirname readlink basename; do
+  ln -sf "$(command -v $tool)" "$T/bin/$tool"
+done
+fake() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$T/bin/$1"; chmod +x "$T/bin/$1"; }
+for p in firefox chromium mrxctl mrx-connect kdeconnect-handler xdg-open notify-send; do
+  fake "$p" "echo \"$p \$*\" >>\"\$LOG\""
+done
+fake pgrep 'exit "${PGREP:-1}"'
+fake sudo '"$@"'
+fake xprop '
+if [[ "$1" == -root ]]; then echo "_NET_CLIENT_LIST_STACKING(WINDOW): window id # $STACK"; exit; fi
+case "$2 $3" in
+  "0x10 WM_CLASS") echo "WM_CLASS(STRING) = \"Navigator\", \"firefox\"" ;;
+  "0x20 WM_CLASS") echo "WM_CLASS(STRING) = \"chromium\", \"Chromium\"" ;;
+  "0x30 WM_CLASS") echo "WM_CLASS(STRING) = \"kitty\", \"kitty\"" ;;
+  "0x10 _NET_WM_DESKTOP") echo "_NET_WM_DESKTOP(CARDINAL) = 2" ;;
+  "0x20 _NET_WM_DESKTOP") echo "_NET_WM_DESKTOP(CARDINAL) = 4" ;;
+  *_NET_WM_NAME) [[ "$2" == 0x20 && -n "${TITLE:-}" ]] && echo "_NET_WM_NAME = \"$TITLE\"" ;;
+esac'
+run() { : >"$LOG"; PATH="$T/bin" "$@" >"$T/out" 2>&1; }
+expect() { # label, expected log
+  local got; got="$(cat "$LOG")"
+  if [[ "$got" == "$2" ]]; then echo "PASS  $1"; else echo "FAIL  $1"; echo "  wanted: $2"; echo "  got:    $got"; fail=1; fi
+}
+spotify="$ROOT/scripts/mrx-spotify"
+STACK="0x10, 0x30" run "$spotify"
+expect "tab opens in the running browser, on its workspace" $'mrxctl workspace 3\nmrxctl focus 16\nfirefox --new-tab https://open.spotify.com'
+STACK="" run "$spotify"
+expect "Firefox starts when no browser is open" "firefox --new-tab https://open.spotify.com"
+STACK="0x10, 0x20" MRX_WIDEVINE_DIR="$T" run "$spotify"
+expect "the topmost browser wins" $'mrxctl workspace 5\nmrxctl focus 32\nchromium https://open.spotify.com'
+STACK="0x10, 0x20" MRX_WIDEVINE_DIR="$T/none" run "$spotify"
+expect "Chromium without Widevine is passed over" $'mrxctl workspace 3\nmrxctl focus 16\nfirefox --new-tab https://open.spotify.com'
+STACK="0x20, 0x10" MRX_WIDEVINE_DIR="$T" TITLE="Spotify - Web Player" run "$spotify"
+expect "an open Spotify window is only focused" $'mrxctl workspace 5\nmrxctl focus 32'
+
+: >"$T/a b.png"
+run "$ROOT/scripts/mrx-send" "$T/a b.png"
+expect "files go to MRX Connect" "mrx-connect --send $T/a b.png"
+run "$ROOT/scripts/mrx-send" "tel:123"
+expect "links stay with KDE Connect" "kdeconnect-handler tel:123"
+fake mrx-connect 'exit 3'
+run "$ROOT/scripts/mrx-send" "$T/a b.png"
+expect "an old running copy falls back to KDE Connect" "kdeconnect-handler $T/a b.png"
+
+prefs="$XDG_CONFIG_HOME/chromium/Default/Preferences"
+mkdir -p "$(dirname "$prefs")"
+echo '{"profile":{"name":"Work"},"extensions":{"theme":{"id":""}}}' >"$prefs"
+export MRX_POLICY_ROOT="$T/root"
+run "$ROOT/scripts/mrx-chromium-theme"
+got="$(jq -r '[.profile.name, .extensions.theme.system_theme] | join(" ")' "$prefs")"
+[[ "$got" == "Work 1" && -f "$T/root/etc/chromium/policies/managed/mrx.json" && -f "$prefs.mrx-backup" ]] \
+  && echo "PASS  Chromium switches to the GTK theme and keeps its settings" || { echo "FAIL  chromium theme: $got"; cat "$T/out"; fail=1; }
+echo '{}' >"$prefs"
+PGREP=0 run "$ROOT/scripts/mrx-chromium-theme"
+[[ "$(cat "$prefs")" == '{}' ]] && echo "PASS  a running browser is left alone" || { echo "FAIL  edited a running browser"; fail=1; }
+exit "$fail"

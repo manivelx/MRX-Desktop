@@ -143,7 +143,7 @@ impl Stats {
         self.last_msc.set(msc);
     }
 
-    /// A frame was painted because the 50 ms wait for `PresentCompleteNotify` ran out.
+    /// A frame was painted because the 34 ms wait for `PresentCompleteNotify` ran out.
     pub fn timeout(&self) {
         if self.on {
             bump(&self.timeouts);

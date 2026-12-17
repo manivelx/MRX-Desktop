@@ -2,13 +2,50 @@
 //!
 //! Producers notify only after finishing a logical mutation. Subscribers may
 //! coalesce generations and always rebuild the latest complete snapshot.
-use std::sync::{Condvar, Mutex};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Condvar, Mutex,
+};
 use std::time::Duration;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SnapshotMetrics {
+    pub generation: u64,
+    pub snapshot_builds: u64,
+    pub snapshot_build_time_us_total: u64,
+    pub snapshot_build_time_us_max: u64,
+    pub snapshot_serializations: u64,
+    pub snapshot_serialization_bytes: u64,
+    pub snapshot_serialization_time_us_total: u64,
+    pub wait_timeouts: u64,
+}
 
 #[derive(Default)]
 pub struct SnapshotSignal {
     generation: Mutex<u64>,
     changed: Condvar,
+    snapshot_builds: AtomicU64,
+    snapshot_build_time_us_total: AtomicU64,
+    snapshot_build_time_us_max: AtomicU64,
+    snapshot_serializations: AtomicU64,
+    snapshot_serialization_bytes: AtomicU64,
+    snapshot_serialization_time_us_total: AtomicU64,
+    wait_timeouts: AtomicU64,
+}
+
+
+fn duration_micros(duration: Duration) -> u64 {
+    duration.as_micros().min(u64::MAX as u128) as u64
+}
+
+fn record_max(target: &AtomicU64, value: u64) {
+    let mut current = target.load(Ordering::Relaxed);
+    while value > current {
+        match target.compare_exchange_weak(current, value, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => break,
+            Err(observed) => current = observed,
+        }
+    }
 }
 
 impl SnapshotSignal {
@@ -20,6 +57,47 @@ impl SnapshotSignal {
         let mut generation = self.generation.lock().unwrap();
         *generation = generation.wrapping_add(1);
         self.changed.notify_all();
+    }
+
+    pub fn record_snapshot_build(&self, elapsed: Duration) {
+        let micros = duration_micros(elapsed);
+        self.snapshot_builds.fetch_add(1, Ordering::Relaxed);
+        self.snapshot_build_time_us_total
+            .fetch_add(micros, Ordering::Relaxed);
+        record_max(&self.snapshot_build_time_us_max, micros);
+    }
+
+    pub fn record_snapshot_serialization(&self, elapsed: Duration, bytes: usize) {
+        self.snapshot_serializations.fetch_add(1, Ordering::Relaxed);
+        self.snapshot_serialization_bytes
+            .fetch_add(bytes.min(u64::MAX as usize) as u64, Ordering::Relaxed);
+        self.snapshot_serialization_time_us_total
+            .fetch_add(duration_micros(elapsed), Ordering::Relaxed);
+    }
+
+    pub fn record_wait_timeout(&self) {
+        self.wait_timeouts.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn metrics(&self) -> SnapshotMetrics {
+        SnapshotMetrics {
+            generation: self.generation(),
+            snapshot_builds: self.snapshot_builds.load(Ordering::Relaxed),
+            snapshot_build_time_us_total: self
+                .snapshot_build_time_us_total
+                .load(Ordering::Relaxed),
+            snapshot_build_time_us_max: self
+                .snapshot_build_time_us_max
+                .load(Ordering::Relaxed),
+            snapshot_serializations: self.snapshot_serializations.load(Ordering::Relaxed),
+            snapshot_serialization_bytes: self
+                .snapshot_serialization_bytes
+                .load(Ordering::Relaxed),
+            snapshot_serialization_time_us_total: self
+                .snapshot_serialization_time_us_total
+                .load(Ordering::Relaxed),
+            wait_timeouts: self.wait_timeouts.load(Ordering::Relaxed),
+        }
     }
 
     /// Wait until a producer advances the generation, or until the caller's
@@ -101,6 +179,23 @@ mod tests {
         for subscriber in subscribers {
             assert_ne!(subscriber.join().unwrap(), observed);
         }
+    }
+
+    #[test]
+    fn metrics_record_builds_serialization_and_wait_timeouts() {
+        let signal = SnapshotSignal::default();
+        signal.record_snapshot_build(Duration::from_micros(7));
+        signal.record_snapshot_build(Duration::from_micros(11));
+        signal.record_snapshot_serialization(Duration::from_micros(5), 123);
+        signal.record_wait_timeout();
+        let metrics = signal.metrics();
+        assert_eq!(metrics.snapshot_builds, 2);
+        assert_eq!(metrics.snapshot_build_time_us_total, 18);
+        assert_eq!(metrics.snapshot_build_time_us_max, 11);
+        assert_eq!(metrics.snapshot_serializations, 1);
+        assert_eq!(metrics.snapshot_serialization_bytes, 123);
+        assert_eq!(metrics.snapshot_serialization_time_us_total, 5);
+        assert_eq!(metrics.wait_timeouts, 1);
     }
 
     #[test]

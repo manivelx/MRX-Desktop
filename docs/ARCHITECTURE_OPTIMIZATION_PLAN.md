@@ -39,9 +39,13 @@ The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATI
 
 ### P0 — Establish a reliable baseline
 
-A read-only live-session collector is now available at `scripts/collect-mrx-core-evidence.sh`. It records OS/kernel/GPU/driver/GLX/XRandR state, MRX IPC health and snapshot summary, compositor/shell logs, per-process CPU deltas, RSS/PSS/private-dirty memory and optional NVIDIA utilization/memory/power samples. It writes one evidence directory and does not restart services or change settings.
+- A read-only live-session collector is available at `scripts/collect-mrx-core-evidence.sh`. It records OS/kernel/GPU/driver/GLX/XRandR state, MRX IPC health and snapshot summary, compositor/shell logs, per-process CPU deltas, RSS/PSS/private-dirty memory and optional NVIDIA utilization/memory/power samples. It writes one evidence directory and does not restart services or change settings.
+- Record the exact commit, kernel, driver, renderer, display topology and workload for every benchmark.
+- Capture separate idle and active runs on the same machine/build; use the CSV output to compare process CPU and memory.
+- Add opt-in structured WM/IPC metrics for snapshot build count/duration, serialization bytes/time, wakeup counts and subscriber fan-out. Keep instrumentation disabled by default.
+- Collect compositor frame-time/damage metrics with `MRX_COMPOSITOR_STATS=1` before starting the WM; the collector includes the resulting runtime log when present.
 
-Use separate idle and active captures on the same machine/build to compare the effect of subscriber activity and desktop workloads. The script is syntax-checked in the static CI gate. It does not replace a controlled benchmark or physical acceptance; measurements must be collected on the target session.
+The collector is syntax-checked in the static CI gate. It does not replace a controlled benchmark or physical acceptance; actual measurements must still be collected on the target session.
 
 
 ### P0 — Event-driven IPC state publication

@@ -4,6 +4,7 @@ mod fx;
 mod geometry;
 mod input;
 mod notifications;
+mod monitor;
 mod publication;
 mod shortcuts;
 mod snapshot;
@@ -33,6 +34,7 @@ use std::{
 };
 use tracing::{debug, info, warn};
 use workarea::{monitor_workarea, DockStrut};
+use monitor::monitor_for_geometry;
 use publication::SnapshotSignal;
 use snapshot::{build as build_snapshot, SnapshotView};
 use x11rb::{
@@ -430,28 +432,6 @@ fn snapshot(s: &State) -> Snapshot {
         notifications,
         shell_request: s.shell_request.clone(),
     })
-}
-fn monitor_for_geometry(
-    monitors: &[MonitorInfo],
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-) -> String {
-    let center_x = x + (width / 2) as i32;
-    let center_y = y + (height / 2) as i32;
-    monitors
-        .iter()
-        .find(|m| {
-            center_x >= m.x
-                && center_x < m.x + m.width as i32
-                && center_y >= m.y
-                && center_y < m.y + m.height as i32
-        })
-        .or_else(|| monitors.iter().find(|m| m.focused))
-        .or_else(|| monitors.first())
-        .map(|m| m.name.clone())
-        .unwrap_or_default()
 }
 
 struct SubscriptionGuard {

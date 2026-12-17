@@ -13,7 +13,7 @@ Status: active engineering work. This document distinguishes source-confirmed ob
 
 ## Confirmed observations from the source
 
-1. `crates/mrx-wm/src/main.rs` is a very large integration unit (over 6,600 lines in the reviewed snapshot). It owns several distinct responsibilities, including WM state, IPC, process supervision, monitor reconciliation and session lifecycle.
+1. `crates/mrx-wm/src/main.rs` was 6,484 lines at the start of this optimization checkpoint and is now 5,329 lines after moving unit tests and extracting screen-locker supervision and RandR monitor discovery. It remains the WM integration entry point and still owns several distinct responsibilities, including WM state, IPC, monitor reconciliation and session lifecycle.
 2. `stream_ipc_snapshots` now uses the shared `SnapshotSignal` generation/condition variable. It rebuilds and serializes only after a state-change generation advances; the bounded 100 ms wait is retained only for idle peer-disconnect detection. The original polling concern is resolved; the remaining question is measured idle/active cost under controlled workloads.
 3. The WM event loop uses a 100 ms wait timeout for child reaping, locker supervision and wakeup handling. Monitor reconciliation has a 250 ms safety-net interval. These are intentional safety mechanisms until event coverage is proven; do not remove them blindly.
 4. `crates/mrx-wm/src/compositor.rs` already contains dirty-region tracking, rectangle coalescing, blur caching, Present-aware pacing and a single compositor loop. Optimize this implementation rather than introducing a competing production renderer.
@@ -30,8 +30,11 @@ The following changes are implemented and committed; they do not close the large
 - Snapshot construction aggregates tiled-window counts once rather than rescanning every client for every monitor/workspace pair; the pure IPC projection now lives in `crates/mrx-wm/src/snapshot.rs`, separate from X11/state ownership.
 - Pure ICCCM size-constraint and maximize-geometry helpers have been extracted to `crates/mrx-wm/src/geometry.rs`; pure window-center-to-monitor selection lives in `crates/mrx-wm/src/monitor.rs`, with focused fallback tests and static checks for both module boundaries.
 - Compositor ownership is now documented accurately: the integrated `mrx-wm` compositor is the default production path; `mrx-compositor` is a separate prototype/diagnostic binary.
+- The WM's existing unit-test modules now live in `crates/mrx-wm/src/main_tests.rs`, keeping the runtime entry point focused on production code while preserving test assertions.
+- Screen-locker marker/PID detection, restart policy and process launch now live in `crates/mrx-wm/src/locker.rs`.
+- RandR 1.5 monitor-object discovery, CRTC fallback, automatic/synthetic monitor filtering and the pure geometry-selection helper now live together in `crates/mrx-wm/src/monitor.rs`; both startup adoption and topology refresh call the extracted discovery function.
 
-Still outstanding: measured before/after performance baselines, dedicated compositor blur-cache/pixmap/picture/Present timeout stress, further WM modularization beyond the extracted snapshot/geometry/monitor/workarea projections, deeper Qt Quick native-surface/idle-work profiling and physical GT 740/NVIDIA 470xx acceptance. Notification insertion/replacement/expiry wakeups and no-op expiry are covered by tests; two independent subscribers are verified by the IPC smoke test.
+Still outstanding: measured before/after performance baselines, dedicated compositor blur-cache/pixmap/picture/Present timeout stress, further WM modularization beyond the extracted snapshot/geometry/monitor/workarea/locker/RandR-discovery responsibilities, deeper Qt Quick native-surface/idle-work profiling and physical GT 740/NVIDIA 470xx acceptance. Notification insertion/replacement/expiry wakeups and no-op expiry are covered by tests; two independent subscribers are verified by the IPC smoke test.
 
 The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATION-AUDIT.md`. It maps the snapshot contract, WM/X11 mutation families, IPC notification actions, the independent D-Bus notification/expiry thread, subscription lifecycle, sequence semantics and race conditions, and records the shared publication implementation.
 
@@ -76,9 +79,9 @@ Acceptance: one documented production compositor path, deterministic resource cl
 
 ### P1 — WM module boundaries
 
-Refactor the large WM entry point incrementally into cohesive modules: window lifecycle, workspace/layout, display, IPC, settings, process supervision, operations, notifications and session lifecycle.
+Completed extractions on this branch: snapshot projection, geometry helpers, monitor selection and RandR discovery, screen-locker process supervision, and the existing unit-test modules. `main.rs` is reduced from 6,484 to 5,329 lines at this checkpoint. Continue incrementally into cohesive modules such as window lifecycle, workspace/layout, IPC, settings, operations and session lifecycle.
 
-Keep X11 connection ownership explicit. Avoid broad state duplication or adding locks without a documented concurrency requirement.
+Keep X11 connection ownership explicit. Avoid broad state duplication or adding locks without a documented concurrency requirement. The current extractions preserve authoritative `State` ownership in `main.rs`; they do not create a second WM state store.
 
 Acceptance: behaviour-preserving refactor with unchanged IPC contract and full integration suite after each extraction.
 

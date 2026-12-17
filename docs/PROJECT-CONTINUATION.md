@@ -3,8 +3,8 @@
 Last reconciled: 2026-12-17
 Repository: https://github.com/manivelx/MRX-Desktop
 Authoritative work branch: `mrx/architecture-optimization`
-Latest branch HEAD after handover documentation commits: `1109f6505591aa86f3e14d5b18b519fe8cd4bf20`.
-Latest fully successful code-validation baseline: [Run #1495](https://github.com/manivelx/MRX-Desktop/actions/runs/49994732377) — success on code commit `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d`. Subsequent commits through `1109f65` are documentation-only.
+Latest verified code-validation checkpoint: `b563982a77a0a54e45a08d00941e171e965d83da`.
+Latest full CI: [Run #1511](https://github.com/manivelx/MRX-Desktop/actions/runs/50011880687) — both Rust and Arch Linux jobs succeeded on that exact commit. The branch may advance with later documentation-only commits; always fetch its live HEAD.
 
 This file is the handover entry point for future ChatGPT/Codex/Claude sessions. Read it together with `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md` and `docs/IPC-STATE-PUBLICATION-AUDIT.md` before proposing or making changes. The repository at the current branch HEAD is the source of truth; this document is a dated checkpoint, not a substitute for re-verifying live GitHub state.
 
@@ -24,12 +24,11 @@ This file is the handover entry point for future ChatGPT/Codex/Claude sessions. 
 
 ## 2. Verified current checkpoint
 
-The branch ref was checked directly through GitHub after documentation updates and points to `1109f6505591aa86f3e14d5b18b519fe8cd4bf20` (short SHA `1109f65`). The code-validation baseline immediately before the documentation handover was `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d` (short SHA `8b910f1`), whose message is `docs: record compositor lifecycle and IPC fanout test coverage`. The commits after that baseline add the continuation handover, correct the stale IPC feature-status description, and link the handover from `ROADMAP.md`; they do not change code.
+The latest verified full-validation checkpoint is `b563982a77a0a54e45a08d00941e171e965d83da` (short SHA `b563982`). It includes the test-module extraction, screen-locker module, RandR monitor-discovery module, startup/refresh wiring and static-check updates. Run #1511 passed on this exact SHA. Earlier intermediate extraction commits had compiler/static-check failures; those were diagnosed from CI logs and corrected before this green checkpoint.
 
-CI run #1495 is completed and successful on the exact code-validation baseline `8b910f1`:
-- Rust job: success; formatting, workspace tests, Clippy, build, static checks, Xvfb/Xephyr integration, IPC protocol smoke, compositor smoke/slide, release build and packaging all passed.
-- Arch Linux job: success; formatting, workspace tests, Clippy, Qt Quick host build, QML lint, software-renderer Xvfb host smoke, ARGB/rounded-transparency checks, IPC, WM input, compositor, Xephyr, Quickshell smoke, release build and packaging all passed.
-- The documentation pushes triggered runs #1496 and #1497, which were cancelled by GitHub Actions during the rapid successive documentation commits. They do not indicate code/test failures. No code changed after the successful #1495 baseline.
+CI run #1511 is completed and successful on the exact checkpoint `b563982`:
+- Rust job: success; workspace tests, Clippy, build, static checks, Xvfb/Xephyr integration, IPC protocol smoke, compositor smoke/slide, release build and packaging all passed.
+- Arch Linux job: success; formatting, workspace tests, Clippy, Qt Quick host build, QML lint, software-renderer Xvfb host smoke, ARGB/rounded-transparency checks, IPC, static checks, installer/session checks, WM input, compositor, Xephyr, Quickshell smoke, release build and packaging all passed.
 - This is automated CI/container/virtual-X evidence. It is not physical CachyOS/GT 740/NVIDIA 470 validation.
 
 Useful source of truth:
@@ -61,8 +60,12 @@ Useful source of truth:
 - [x] Add integrated-compositor Xvfb stress for 24 map/resize/unmap/destroy cycles, eight geometry changes per window, WM liveness and stale managed-window cleanup.
 - [x] Add IPC multi-subscriber workspace-event and notification-expiry/no-op-expiry coverage.
 - [x] Keep the user-reported tearing fix (`ForceFullCompositionPipeline`) as resolved unless reproduced.
+- [x] Move the existing WM unit-test modules into `crates/mrx-wm/src/main_tests.rs` without changing assertions.
+- [x] Extract screen-locker process supervision into `crates/mrx-wm/src/locker.rs`.
+- [x] Extract RandR monitor discovery and fallback handling into `crates/mrx-wm/src/monitor.rs`; preserve startup and refresh call sites.
+- [x] Update static architecture checks to follow moved test modules and extracted monitor-discovery code.
 
-Evidence for these completions is in the roadmap, architecture plan, IPC audit and CI run #1495. Do not downgrade these items to pending or implement them again unless a regression is demonstrated.
+Evidence for these completions is in the roadmap, architecture plan, IPC audit and CI run #1511. The WM entry point is reduced from 6,484 to 5,329 lines at this checkpoint. Do not downgrade these items to pending or implement them again unless a regression is demonstrated.
 
 ## 4. Remaining work — current priority order
 
@@ -134,7 +137,7 @@ Copy the following prompt into a new ChatGPT chat:
 > Work branch: `mrx/architecture-optimization`.
 > Read `docs/PROJECT-CONTINUATION.md`, `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and relevant source/tests first.
 >
-> Before changing anything, fetch the live branch HEAD, latest commits, open PRs and latest GitHub Actions status. Compare them with the checkpoint in the continuation document and reconcile completed work. The last code-validation checkpoint was `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d` with CI run #1495 green; the current documentation-only branch HEAD at handover time is `1109f6505591aa86f3e14d5b18b519fe8cd4bf20`. Do not assume either is still the latest.
+> Before changing anything, fetch the live branch HEAD, latest commits, open PRs and latest GitHub Actions status. Compare them with the checkpoint in the continuation document and reconcile completed work. The last full-validation checkpoint is `b563982a77a0a54e45a08d00941e171e965d83da` with CI run #1511 green. Later documentation-only commits may advance the branch HEAD; always fetch the live ref.
 >
 > Continue on `mrx/architecture-optimization`. Do not create a new integration branch. Do not modify `claude/ui-foundation`, `development` or `main`. Preserve existing UI work, Rust-first core, X11 target and IPC v3 compatibility. Do not rewrite the desktop or repeat completed tasks.
 >
@@ -148,11 +151,11 @@ Copy the following prompt into a new ChatGPT chat:
 
 ## 7. Status update log
 
-### 2026-12-17 — code checkpoint at 8b910f1; documentation handover at 1109f65
-- Verified branch HEAD: `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d`.
-- Verified CI run #1495 green on the exact HEAD (Rust and Arch Linux jobs).
-- Commit records integrated compositor lifecycle Xvfb stress and IPC multi-subscriber/notification-expiry coverage.
-- Confirmed event-driven IPC publication is already implemented; measured performance baselines remain outstanding.
-- Added `docs/PROJECT-CONTINUATION.md`, corrected the stale IPC description in `docs/FEATURE_STATUS.md`, and linked this handover from `ROADMAP.md`.
-- Documentation commits: `243c83d` (handover), `9b7f941` (IPC status correction), `1109f65` (roadmap link). CI runs #1496/#1497 were cancelled during rapid pushes; code-validation run #1495 remains green for unchanged code.
-- This document is the new continuation entry point. Future sessions must append dated updates and keep checklists synchronized.
+### 2026-12-17 — continuation checkpoint at b563982; CI run #1511 green
+- Verified full CI run #1511 green on exact commit `b563982a77a0a54e45a08d00941e171e965d83da` (Rust and Arch Linux jobs).
+- Moved WM unit tests to `main_tests.rs`, screen-locker supervision to `locker.rs`, and RandR discovery/fallback logic to `monitor.rs`.
+- Reduced `main.rs` from 6,484 to 5,329 lines while keeping authoritative WM state in the integration entry point.
+- Updated static checks to validate the extracted module locations; all static checks pass.
+- Event-driven IPC publication, compositor lifecycle smoke, and multi-subscriber/notification-expiry coverage remain complete. Performance baselines and physical GT 740/NVIDIA 470xx acceptance remain outstanding.
+- Intermediate CI failures during extraction were inspected and corrected; the final checkpoint is green. Do not treat the earlier failures as unresolved current defects.
+- Future sessions must append dated updates and keep checklists synchronized.

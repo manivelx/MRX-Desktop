@@ -107,6 +107,9 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [x] Add integrated-compositor Xvfb stress for 24 map/resize/unmap/destroy cycles (eight geometry changes per window), WM liveness and stale managed-window cleanup.
 - [ ] Add dedicated blur-cache eviction, pixmap/picture leak and Present timeout/fallback stress coverage.
 - [x] Verify multiple IPC subscribers receive workspace-change events and notification expiry wakes subscribers without no-op expiry wakeups.
+- [x] Move the existing WM unit-test modules out of `main.rs` into `crates/mrx-wm/src/main_tests.rs` without changing their assertions.
+- [x] Extract screen-locker process supervision and restart policy into `crates/mrx-wm/src/locker.rs`.
+- [x] Extract RandR monitor discovery, explicit/automatic monitor filtering and synthetic-screen fallback handling into `crates/mrx-wm/src/monitor.rs`, retaining both startup and topology-refresh call sites.
 - [ ] Extract further WM responsibilities into cohesive modules without changing authoritative state ownership or IPC behaviour.
 - [x] Audit recurring Qt Quick timers and make the opaque-fallback panel shape refresh skip hidden panel surface-tree scans.
 - [ ] Audit Qt Quick native surface count and ensure hidden surfaces/timers do not perform unnecessary work.

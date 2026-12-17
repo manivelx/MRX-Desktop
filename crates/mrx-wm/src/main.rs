@@ -4919,7 +4919,9 @@ fn arrange(conn: &RustConnection, _root: Window, s: &mut State) {
         s.monitors.clone()
     };
     for monitor in &monitors {
-        let visible: Vec<WindowInfo> = s
+        // Keep only IDs in the hot layout path; cloning full WindowInfo values
+        // here would copy titles/classes on every drag/resize frame.
+        let mut visible: Vec<u32> = s
             .clients
             .values()
             .filter(|w| {
@@ -4932,13 +4934,13 @@ fn arrange(conn: &RustConnection, _root: Window, s: &mut State) {
                     && !w.maximized_vert
                     && (w.monitor == monitor.name || (w.monitor.is_empty() && monitor.focused))
             })
-            .cloned()
+            .map(|w| w.id)
             .collect();
         if visible.is_empty() {
             continue;
         }
         let mut visible = visible;
-        visible.sort_by_key(|w| (s.slots.get(&w.id).copied().unwrap_or(u64::from(w.id)), w.id));
+        visible.sort_by_key(|id| (s.slots.get(id).copied().unwrap_or(u64::from(*id)), *id));
         let mut area = monitor_workarea(monitor, &s.docks, s.root_width, s.root_height);
         // The bar window is taller than the islands drawn in it (they float 6 px below the
         // screen edge). Tile from the visible edge of the bar so the gap under it matches
@@ -4950,7 +4952,7 @@ fn arrange(conn: &RustConnection, _root: Window, s: &mut State) {
         let rects = if layout == LayoutKind::Dwindle {
             let gap = s.settings.appearance.gaps;
             let inner = layout::bsp_area(area, gap);
-            let ids: Vec<u32> = visible.iter().map(|w| w.id).collect();
+            let ids = visible.clone();
             let key = (monitor.name.clone(), active_workspace_for(s, &monitor.name));
             let mut trees = s.bsp.borrow_mut();
             let tree = trees.entry(key).or_default();
@@ -4969,17 +4971,17 @@ fn arrange(conn: &RustConnection, _root: Window, s: &mut State) {
                 s.settings.appearance.gaps,
             )
         };
-        for (window, rect) in visible.iter().zip(rects.iter()) {
-            let constrained = constrain_rect(*rect, s.size_hints.get(&window.id));
+        for (window_id, rect) in visible.iter().zip(rects.iter()) {
+            let constrained = constrain_rect(*rect, s.size_hints.get(window_id));
             let aux = ConfigureWindowAux::new()
                 .x(constrained.x)
                 .y(constrained.y)
                 .width(constrained.width)
                 .height(constrained.height)
                 .border_width(s.settings.appearance.border_width);
-            if let Err(error) = conn.configure_window(window.id, &aux) {
-                warn!(window = window.id, %error, "failed to apply window geometry");
-            } else if let Some(client) = s.clients.get_mut(&window.id) {
+            if let Err(error) = conn.configure_window(*window_id, &aux) {
+                warn!(window = *window_id, %error, "failed to apply window geometry");
+            } else if let Some(client) = s.clients.get_mut(window_id) {
                 // IPC snapshots use the WM-owned geometry cache; keep it aligned
                 // with every successful layout publication, not only X11 itself.
                 client.x = constrained.x;

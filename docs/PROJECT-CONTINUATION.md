@@ -1,19 +1,20 @@
 # MRX Desktop — Project Continuation State
 
-Last reconciled: 2026-12-17
+Last reconciled: 2026-12-17 (evening update)
 Repository: https://github.com/manivelx/MRX-Desktop
-Authoritative work branch: `mrx/architecture-optimization`
-Latest verified code-validation checkpoint: `c6344e0b2e37971cd2d47a6709d69c302b05e20b`.
-Latest full CI: [Run #1532](https://github.com/manivelx/MRX-Desktop/actions/runs/50042318339) — both Rust and Arch Linux jobs succeeded on that exact commit. The branch may advance with later documentation-only commits; always fetch its live HEAD.
+**Current active integration branch: `claude/integration`.** This supersedes the earlier optimization-only handoff below for the current continuation session.
+**Claude UI source branch: `claude/ui-foundation` — preserve it; do not rewrite or force-push it.**
+**Preserved optimization branch: `mrx/architecture-optimization` — leave intact unless explicitly requested.**
+Latest verified full CI checkpoint for the active integration branch: commit `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`, [run #1562 / run ID 50075895008](https://github.com/manivelx/MRX-Desktop/actions/runs/50075895008). Both Rust and Arch Linux jobs succeeded. Always fetch live branch HEAD and CI before continuing; this is a dated checkpoint, not a substitute for checking GitHub.
 
 This file is the handover entry point for future ChatGPT/Codex/Claude sessions. Read it together with `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and `docs/PERFORMANCE-BASELINE.md` before proposing or making changes. The repository at the current branch HEAD is the source of truth; this document is a dated checkpoint, not a substitute for re-verifying live GitHub state.
 
 ## 1. Branch and scope rules
 
-- Continue on `mrx/architecture-optimization`.
-- Do not create another integration branch unless the user explicitly asks.
-- `claude/ui-foundation` is a read-only reference. Do not push, merge, rebase, reset, or otherwise modify it.
-- Do not modify `development` or `main` as part of this optimization work.
+- Continue core engineering and reviewed patch integration on `claude/integration`.
+- `claude/ui-foundation` is Claude's active UI source branch. Preserve it; do not overwrite, reset, rebase or force-push it. Only read/compare it when necessary.
+- Keep `mrx/architecture-optimization` intact as a preserved optimization branch; do not merge it blindly or rewrite its history.
+- Do not modify `development` or `main` unless the user explicitly directs it.
 - The optimization branch was intentionally established as a clean source-tree snapshot based on `development`; it does not inherit the Claude branch's commit ancestry or contributor/co-author trailers. Do not attempt a history merge with the Claude branch.
 - Preserve the existing Qt Quick UI work. Do not replace or redesign it as part of core optimization.
 - Preserve Rust as the primary language for WM/core/compositor/services, X11 as the target, and IPC v3 compatibility.
@@ -24,9 +25,11 @@ This file is the handover entry point for future ChatGPT/Codex/Claude sessions. 
 
 ## 2. Verified current checkpoint
 
-The latest verified full-validation checkpoint is `c6344e0b2e37971cd2d47a6709d69c302b05e20b` (short SHA `c6344e0`). It includes the pushed layout module, corrected generation-driven IPC snapshot publisher, two-second safety reconciliation, 16 ms drag throttle, idle subscriber regression tests, RAM-backed session logs, slow-event diagnostics, and the RAM-buffered evidence collector. Run #1532 passed on this exact SHA.
+The latest verified full-validation checkpoint for the active integration branch is `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02` (short SHA `148abaa`). It includes the earlier optimization work plus the current window-geometry/IPC consistency fixes, hot-layout-path clone reduction, compositor effect-cache policy improvements, cached shadow transform setup, and CI coverage for both Present and forced timer-fallback rendering paths. CI run #1562 / run ID `50075895008` passed on this checkpoint.
 
-CI run #1532 is completed and successful on the exact checkpoint `c6344e0`:
+The earlier optimization-only checkpoint `c6344e0` / CI #1532 remains useful historical evidence for the generation-driven IPC publisher, two-second safety reconciliation and 16 ms drag throttle. Do not treat it as the current active branch head.
+
+CI run #1562 is completed and successful on the tested checkpoint `148abaa`:
 - Rust job: success; workspace tests, Clippy, build, static checks, Xvfb/Xephyr integration, IPC protocol smoke, compositor smoke/slide, release build and packaging all passed.
 - Arch Linux job: success; formatting, workspace tests, Clippy, Qt Quick host build, QML lint, software-renderer Xvfb host smoke, ARGB/rounded-transparency checks, IPC, static checks, installer/session checks, WM input, compositor, Xephyr, Quickshell smoke, release build and packaging all passed.
 - This is automated CI/container/virtual-X evidence. It is not physical CachyOS/GT 740/NVIDIA 470 validation.
@@ -128,11 +131,11 @@ Evidence for these completions is in the roadmap, architecture plan, IPC audit a
 
 ## 5. Required workflow for every continuation chat
 
-1. Read this file, `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and relevant module/test files.
-2. Query GitHub for the current head of `mrx/architecture-optimization`, latest commits, open PRs and latest CI. Do not assume the checkpoint SHA remains current.
-3. Inspect the diff since the last recorded checkpoint. Other agents or the user may have completed tasks after this document was written.
+1. Read this file, `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md`, `docs/ARCHITECTURE.md`, `docs/COMPOSITOR-ARCHITECTURE.md` and relevant module/test files.
+2. Query GitHub for the live head of `claude/integration`, latest commits, open PRs and latest CI. Also verify that `claude/ui-foundation` and `mrx/architecture-optimization` remain preserved. Do not assume the checkpoint SHA remains current.
+3. Inspect the diff since the last recorded checkpoint. Claude/user patches may have arrived since this document was written.
 4. Reconcile checklist state from code, tests, CI and hardware evidence. Update this document and `ROADMAP.md` in the same logical change when completion status changes.
-5. Work only on `mrx/architecture-optimization` unless the user explicitly redirects.
+5. Work on `claude/integration` for core work and reviewed Claude-patch integration unless the user explicitly redirects.
 6. Before editing, identify files likely to be concurrently changed. Avoid conflicting edits, especially broad `main.rs` refactors.
 7. Make the smallest test-backed change that advances the highest-priority unfinished item. Do not repeat completed work.
 8. Run relevant targeted tests, then the full configured CI-equivalent gates. Inspect job steps and logs, not just the badge.
@@ -141,25 +144,36 @@ Evidence for these completions is in the roadmap, architecture plan, IPC audit a
 
 ## 6. Continuation prompt for a new chat
 
-Copy the following prompt into a new ChatGPT chat:
+Copy the following general prompt into a new ChatGPT chat:
 
-> Continue my MRX Desktop project from the repository, not from guesses or an old chat summary.
+> Continue my MRX Desktop project from the live GitHub repository, not from guesses or an old chat summary.
 >
 > Repository: https://github.com/manivelx/MRX-Desktop
-> Work branch: `mrx/architecture-optimization`.
-> Read `docs/PROJECT-CONTINUATION.md`, `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and relevant source/tests first.
+> Active work/integration branch: `claude/integration`.
+> Claude's UI source branch: `claude/ui-foundation` — preserve it and do not rewrite it.
+> Preserved optimization branch: `mrx/architecture-optimization` — do not rewrite it or blindly merge its history.
 >
-> Before changing anything, fetch the live branch HEAD, latest commits, open PRs and latest GitHub Actions status. Compare them with the checkpoint in the continuation document and reconcile completed work. The last full-validation code checkpoint is `c6344e0b2e37971cd2d47a6709d69c302b05e20b` with CI run #1532 green. Later documentation-only commits may advance the branch HEAD; always fetch the live ref.
+> First read `docs/PROJECT-CONTINUATION.md`, `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/COMPOSITOR-ARCHITECTURE.md`, `docs/FEATURE_STATUS.md` and `docs/VALIDATION.md`. Then fetch the live branch heads, recent commits, open PRs and latest GitHub Actions status. Compare the live repository with the checkpoint and reconcile what has changed before editing.
 >
-> Continue on `mrx/architecture-optimization`. Do not create a new integration branch. Do not modify `claude/ui-foundation`, `development` or `main`. Preserve existing UI work, Rust-first core, X11 target and IPC v3 compatibility. Do not rewrite the desktop or repeat completed tasks.
+> Current recorded validation checkpoint: commit `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`, GitHub Actions run #1562 / run ID `50075895008`; both Rust and Arch Linux jobs passed. This is historical evidence only: verify the live head and latest CI before relying on it.
 >
-> Important: the IPC idle rebuild defect was corrected and validated at `c6344e0` (CI #1532). Subscribers build initially, then on generation changes, with a two-second safety reconciliation; 100 ms timeouts only probe disconnects. Missed notifications are logged and signalled. Managed-drag publication is capped at 16 ms. The idle IPC integration test and safety/drag unit tests pass. Do not revert to the earlier unconditional 100 ms rebuild loop.
+> ChatGPT handles Rust core, window manager, IPC, compositor/rendering, testing, documentation and later review/integration of Claude's patches. Claude is independently implementing the UI on `claude/ui-foundation`. Do not duplicate, overwrite or redesign Claude's work. When I provide Claude's patch files, inspect them carefully, identify their base commit and changed files, resolve conflicts against the live `claude/integration` branch, apply only reviewed changes to `claude/integration`, then run full CI. Do not push patches blindly or change Claude's source branch.
 >
-> Current unfinished priorities: (1) reproducible idle/active performance baselines on the target session, (2) dedicated compositor blur-cache/resource-leak/Present-timeout stress, (3) Qt Quick native-surface and hidden-work profiling, and (4) physical CachyOS + GT 740 + NVIDIA 470xx validation. Keep further WM extraction paused until measurements identify a worthwhile target. Also maintain the broader release gates in ROADMAP.md.
+> Main unfinished priorities:
+> 1. Dedicated compositor blur-cache invalidation/eviction tests with translucent-window damage.
+> 2. Pixmap/picture resource-release and leak checks, resize/destroy/remap race tests.
+> 3. Controlled missed-Present-completion/timeout stress and fallback recovery.
+> 4. Physical CachyOS/X11 validation on GeForce GT 740 (Kepler) with NVIDIA 470.256.02: actual renderer/acceleration, frame pacing, idle/active CPU and memory, effects, multi-monitor/hotplug and long-running stability.
+> 5. Remaining WM edge cases: maximized geometry restoration when another WM exits, override-redirect stacking, advanced withdrawal and nested-dialog focus.
+> 6. End-to-end Quickshell integration after Claude's UI patches arrive, plus install/upgrade/rollback and application compatibility gates.
 >
-> Work autonomously and persistently, but do not make broad or risky changes without inspecting the exact code. Make one cohesive, test-backed change at a time. Run relevant tests and the full CI-equivalent suite; inspect logs. Update the checklists and this continuation document with exact commit/CI/benchmark evidence after each completed work package. Push only to the authorized optimization branch. Never claim hardware validation from virtual CI. Keep the user's existing kernel, NVIDIA driver, SDDM/Orbital, lock screen, Picom configuration and unrelated desktop settings untouched.
+> Preserve Rust-first core, X11 target and IPC v3. Keep the integrated `mrx-wm` compositor as the production compositor; never start a second compositor alongside it. Keep `mrx-compositor` classified as a separate prototype/diagnostic binary. Do not touch my kernel, NVIDIA driver, bootloader, SDDM/Orbital, existing lock screen, Picom configuration, BSPWM session or unrelated desktop setup.
 >
-> At the end of each session, leave the repository with an accurate handover: what changed, commit SHA, CI run, tests, remaining tasks, blockers and the exact next action. If no code change is justified, explain the evidence and select the next genuinely unfinished task rather than inventing work.
+> Make small, coherent, test-backed commits. Do not weaken tests, remove assertions, disable features or invent work to make progress look larger. Run formatting, workspace tests, Clippy, builds and relevant Xvfb/Xephyr tests; inspect CI logs. Clearly distinguish virtual CI from physical hardware validation.
+>
+> Persist every meaningful completion in GitHub: update this continuation document, `ROADMAP.md` and relevant architecture/feature docs with the actual changes, exact commit SHA, CI run URL/status, remaining tasks and next action. Push only to `claude/integration` unless I explicitly authorize another branch.
+>
+> Work autonomously and continue through related tasks without frequent status interruptions. At the end of the session, leave a precise handoff so a new chat can resume without repeating work.
 
 ## 7. Status update log
 
@@ -173,3 +187,14 @@ Copy the following prompt into a new ChatGPT chat:
 - Changed `collect-mrx-core-evidence.sh` to sample in `$XDG_RUNTIME_DIR` and copy the completed bundle to Downloads once at the end.
 - Rust and Arch CI both passed workspace tests, Clippy, Qt Quick/QML, IPC, Xvfb/Xephyr, compositor and release packaging. Physical CachyOS/GT 740/NVIDIA 470 validation remains outstanding.
 - Future sessions must append dated updates and keep checklists synchronized.
+
+
+### 2026-12-17 evening — integration branch core/rendering checkpoint
+- Active work moved to `claude/integration` for core changes and later Claude patch integration; `claude/ui-foundation` remains Claude's source branch and is preserved. `mrx/architecture-optimization` remains preserved.
+- Fixed paused-drag and floating move/resize snapshot geometry consistency; added Xvfb regression coverage.
+- Avoided cloning full window metadata in the layout hot path.
+- Improved compositor rounded-corner/shadow cache eviction to retain live entries; cached shadow filter/scale transform setup.
+- Added CI execution of workspace-slide tests in normal Present and forced timer-fallback modes; made fallback log assertion ANSI-format tolerant.
+- Added soft cache-eviction unit tests and updated architecture documentation.
+- CI run #1562 / run ID `50075895008` passed both Rust and Arch Linux jobs on tested commit `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`: https://github.com/manivelx/MRX-Desktop/actions/runs/50075895008
+- Still outstanding: dedicated blur invalidation/resource leak/missed-Present stress, physical GT 740/NVIDIA 470 validation, remaining WM edge cases and final Claude UI patch integration.

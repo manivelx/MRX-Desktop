@@ -642,6 +642,7 @@ fn handle_ipc_connection(
             return stream_ipc_snapshots(stream, state, signal, envelope.request_id);
         }
     }
+    let mut snapshot_response = false;
     let response = match request {
         Err(error) => Response::err_code(
             "invalid_request",
@@ -802,6 +803,7 @@ fn handle_ipc_connection(
                         Response::with_processes(state.processes.values().cloned().collect())
                     }
                     Request::Snapshot => {
+                        snapshot_response = true;
                         let mut response = Response::ok("snapshot");
                         let started = Instant::now();
                         response.snapshot = Some(snapshot(&state.lock().unwrap()));
@@ -908,7 +910,12 @@ fn handle_ipc_connection(
         }
     };
 
-    writeln!(stream, "{}", serde_json::to_string(&response)?)?;
+    let serialization_started = Instant::now();
+    let serialized = serde_json::to_string(&response)?;
+    if snapshot_response {
+        signal.record_snapshot_serialization(serialization_started.elapsed(), serialized.len());
+    }
+    writeln!(stream, "{serialized}")?;
     Ok(())
 }
 

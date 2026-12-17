@@ -20,6 +20,7 @@ mkdir -p "$XDG_RUNTIME_DIR" "$MRX_CONFIG_HOME"
 chmod 700 "$XDG_RUNTIME_DIR"
 cc "$ROOT/tests/x11-test-client.c" -o "$RUNTIME/x11-test-client" -lX11
 cc "$ROOT/tests/x11-pointer-warp.c" -o "$RUNTIME/x11-pointer-warp" -lX11
+cc "$ROOT/tests/x11-window-lifecycle-stress.c" -o "$RUNTIME/x11-window-lifecycle-stress" -lX11
 XVFB_PID=""; WM_PID=""; XTERM_PID=""; DOCK_PID=""; SUB_PID=""; FIXTURE_PID=""
 cleanup() {
   [[ -n "$SUB_PID" ]] && kill "$SUB_PID" 2>/dev/null || true
@@ -799,6 +800,21 @@ import json, sys
 with open(sys.argv[1], encoding='utf-8') as f: data=json.load(f)
 assert all(str(w['id']) != sys.argv[2] for w in data.get('windows', [])), data
 print('PASS: ICCCM close request removed the managed client')
+PY
+
+# Exercise the integrated mrx-wm compositor's map/resize/unmap/destroy paths.
+# Alternating mapped and already-unmapped destruction covers retained-picture
+# cleanup as well as normal close handling under rapid XDamage recapture.
+"$RUNTIME/x11-window-lifecycle-stress" 24 8 | tee "$RUNTIME/lifecycle-stress.log"
+sleep 0.5
+"$CTL" ping >/dev/null || { echo "FAIL: WM/IPC died during compositor lifecycle stress" >&2; cat "$RUNTIME/wm.log" >&2; exit 1; }
+"$CTL" snapshot >"$RUNTIME/snapshot.json"
+python3 - "$RUNTIME/snapshot.json" <<'PY'
+import json,sys
+data=json.load(open(sys.argv[1],encoding='utf-8'))
+stale=[w for w in data.get('windows',[]) if w.get('title')=='MRX lifecycle stress']
+assert not stale, stale
+print('PASS: compositor lifecycle stress left no managed-window records behind')
 PY
 
 SHUTDOWN_RESPONSE="$("$CTL" shutdown)"

@@ -3,7 +3,11 @@
 //! The marker file is owned by mrx-lock. A locker started by another process
 //! (for example xss-lock) is detected through the PID file so the WM does not
 //! launch a competing locker while the screen is already grabbed.
-use std::{path::PathBuf, process::{Child, Command}, time::Duration};
+use std::{
+    path::PathBuf,
+    process::{Child, Command},
+    time::Duration,
+};
 use tracing::warn;
 
 pub(super) fn lock_program() -> Option<PathBuf> {
@@ -20,12 +24,19 @@ pub(super) fn lock_marker_exists() -> bool {
 }
 
 pub(super) fn locker_process_alive() -> bool {
-    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else { return false; };
-    let Ok(text) = std::fs::read_to_string(PathBuf::from(dir).join("mrx").join("lock.pid")) else { return false; };
-    text.lines().next()
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(PathBuf::from(dir).join("mrx").join("lock.pid")) else {
+        return false;
+    };
+    text.lines()
+        .next()
         .and_then(|line| line.trim().parse::<u32>().ok())
-        .is_some_and(|pid| std::fs::read_to_string(format!("/proc/{pid}/comm"))
-            .is_ok_and(|name| name.trim().starts_with("mrx-lock")))
+        .is_some_and(|pid| {
+            std::fs::read_to_string(format!("/proc/{pid}/comm"))
+                .is_ok_and(|name| name.trim().starts_with("mrx-lock"))
+        })
 }
 
 pub(super) fn should_restart_locker(marker_present: bool, since_last_start: Duration) -> bool {
@@ -39,9 +50,13 @@ pub(super) fn clear_lock_marker() {
 }
 
 pub(super) fn lock_screen(running: &mut Option<Child>) {
-    if locker_process_alive() { return; }
+    if locker_process_alive() {
+        return;
+    }
     if let Some(child) = running {
-        if matches!(child.try_wait(), Ok(None)) { return; }
+        if matches!(child.try_wait(), Ok(None)) {
+            return;
+        }
     }
     let Some(program) = lock_program() else {
         warn!("screen locking is disabled: MRX_LOCK_COMMAND is empty");

@@ -53,7 +53,8 @@ Items are marked complete only when implementation and relevant automated valida
 - [x] Integrate the production XRender compositor into `mrx-wm`; it starts by default, owns the compositor selection and has a no-effects WM fallback if initialization fails.
 - [x] Add workspace-slide compositor integration and Xvfb smoke coverage.
 - [x] Keep the MRX session from starting a competing Picom/standalone compositor or changing the user's Picom configuration.
-- [ ] Stress compositor surface/resource lifecycle (rapid resize, destroy, remap, blur-cache eviction and Present timeout/fallback).
+- [x] Add basic integrated-compositor Xvfb lifecycle stress (24 map/resize/unmap/destroy cycles, eight geometry changes per window, WM liveness and stale managed-window cleanup).
+- [ ] Complete deeper compositor resource stress: blur-cache eviction, pixmap/picture leak checks, surface recapture races and Present timeout/fallback.
 - [ ] Validate actual renderer/acceleration, XRender fallback, frame pacing, CPU/GPU use and memory on the target GT 740/470xx hardware.
 - [ ] Validate long-running compositor recovery and multi-monitor hotplug on physical Xorg hardware.
 

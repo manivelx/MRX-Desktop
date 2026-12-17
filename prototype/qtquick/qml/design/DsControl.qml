@@ -245,7 +245,7 @@ Item {
     Timer {
         interval: 6000
         repeat: true
-        running: root.visible
+        running: root.awake
         triggeredOnStart: true
         onTriggered: { root.tools.helper("mrx-phone", ["refresh"]); root.readPhone() }
     }

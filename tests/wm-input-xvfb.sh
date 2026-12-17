@@ -140,7 +140,6 @@ done
 xdotool mousemove $((bx2+bw2/2)) $((by2+bh2/2)); settle
 xdotool keydown super
 xdotool mousedown 3
-xdotool mousemove $((bx2+bw2/2+80)) $((by2+bh2/2))
 xdotool mousemove $((bx2+bw2/2+120)) $((by2+bh2/2))
 sleep 0.2 # Hold the drag still: no further MotionNotify should be needed.
 DRAG_PUBLISHED=0

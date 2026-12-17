@@ -5,6 +5,7 @@ import MRX.Probe 1.0
 // Control centre: five tabs (Main, Usage, Net, Sound, BT), a footer of system buttons.
 Item {
     id: root
+    readonly property bool awake: visible && Window.window !== null && Window.window.visible
     required property var mrxIpc
     required property var store
     required property var tools
@@ -32,7 +33,7 @@ Item {
 
     Timer {
         interval: 1000
-        running: root.visible
+        running: root.awake
         repeat: true
         onTriggered: root.now = new Date()
     }
@@ -706,7 +707,7 @@ Item {
             upRate: root.machine.up || 0
             downRate: root.machine.down || 0
             centerIcon: "wifi"
-            running: netPage.visible && root.info.wifi_enabled !== false
+            running: root.awake && netPage.visible && root.info.wifi_enabled !== false
             dim: root.info.wifi_enabled === false
             joined: !!root.quick.ssid && root.info.wifi_enabled !== false
             title: root.info.wifi_enabled === false ? "OFF"
@@ -843,7 +844,7 @@ Item {
             readonly property var joinedDevice: root.tools.bluetoothDevices.length > 0 ? root.tools.bluetoothDevices[0] : null
             joined: joinedDevice !== null && root.info.bluetooth_enabled === true
             subtitle: ""
-            running: btPage.visible && root.info.bluetooth_enabled === true
+            running: root.awake && btPage.visible && root.info.bluetooth_enabled === true
             dim: root.info.bluetooth_enabled !== true
             title: root.info.bluetooth_enabled === true ? root.connectLabel("bluetooth", joinedDevice ? "CONNECTED" : (root.tools.bluetoothScanning ? "LOOKING" : "")) : "OFF"
             blips: btPage.visible && root.info.bluetooth_enabled === true

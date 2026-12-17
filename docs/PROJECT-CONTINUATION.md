@@ -206,3 +206,10 @@ Copy the following general prompt into a new ChatGPT chat:
 - Inspected production compositor source paths for surface capture/free, unmap/destroy, blur-cache invalidation, effect-cache eviction, Present completion and timer pacing. This was a source review only, not a code modification or hardware test.
 - Added `docs/INDEPENDENT-AUDIT-HANDOFF.md` with verified branch/CI context, focused source-review observations and a concrete independent verification checklist. No unverified bug is labelled confirmed.
 - Next: have independent reviewer validate the compositor timeout semantics and resource lifecycle under stress; then fix only reproduced defects with regression tests. Physical GT 740/NVIDIA 470 and real-session acceptance remain user-hardware gates.
+
+
+### 2026-12-17 — blur-cache invalidation policy coverage added
+- Added a pure blur-cache eviction selector and three unit tests covering clean live entries, dirty-region intersection, and dead source pixmap removal.
+- Code commit: `9928a013133d04211c9f450bf160199bbc6df8c1`.
+- GitHub Actions CI #1575 / run ID `50121589407` was queued when this handoff was written; do not treat the change as validated until both Rust and Arch Linux jobs finish successfully.
+- This is policy-level unit coverage only. Translucent-window/XDamage integration, actual X resource accounting, recapture races and missed-Present stress remain outstanding.

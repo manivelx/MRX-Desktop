@@ -339,3 +339,10 @@ grep -Fq 'pub sequence: Option<u64>' crates/mrx-core/src/lib.rs || fail 'snapsho
 grep -Fq 'fn record_subscription_write' crates/mrx-wm/src/main.rs || fail 'subscription write metrics recorder is missing'
 grep -Fq 'slow_subscription_socket_write_records_backpressure_and_latency' crates/mrx-wm/src/main_tests.rs || fail 'slow subscriber backpressure unit test is missing'
 grep -Fq 'snapshot subscriptions report monotonic sequence' tests/xvfb-smoke.sh || fail 'Xvfb subscription sequence/metrics acceptance test is missing'
+
+# Hidden pooled popup pages must gate recurring timers on the popup window, not item visibility.
+for page in DsControl DsSettingsApp DsProcesses DsSeekBand; do
+    if grep -nE '^\s*running:.*root\.visible' "$ROOT/prototype/qtquick/qml/design/$page.qml"; then
+        fail "$page has a timer gated on root.visible instead of root.awake"
+    fi
+done

@@ -39,7 +39,7 @@ Item {
     }
     Timer {
         interval: 2000
-        running: root.visible
+        running: root.awake
         repeat: true
         triggeredOnStart: true
         onTriggered: {

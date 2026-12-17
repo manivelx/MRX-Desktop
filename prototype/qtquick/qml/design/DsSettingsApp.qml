@@ -229,7 +229,7 @@ Item {
     Timer {
         interval: 12000
         repeat: true
-        running: root.current === "network" && root.visible
+        running: root.current === "network" && root.awake
         onTriggered: root.tools.helper("mrx-network", ["rescan"])
     }
     property string netView: "main"

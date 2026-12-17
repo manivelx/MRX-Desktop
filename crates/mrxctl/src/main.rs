@@ -7,7 +7,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
-use x11rb::{connection::Connection, protocol::xproto::ConnectionExt as XprotoConnectionExt};
+use x11rb::protocol::xproto::ConnectionExt as XprotoConnectionExt;
 
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 

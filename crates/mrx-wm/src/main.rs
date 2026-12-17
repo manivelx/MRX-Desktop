@@ -206,6 +206,21 @@ fn clear_lock_marker() {
     }
 }
 
+/// Short name of an X event, for the slow-event log.
+fn event_kind(event: &Event) -> &'static str {
+    match event {
+        Event::MapRequest(_) => "MapRequest",
+        Event::ConfigureRequest(_) => "ConfigureRequest",
+        Event::KeyPress(_) => "KeyPress",
+        Event::UnmapNotify(_) => "UnmapNotify",
+        Event::DestroyNotify(_) => "DestroyNotify",
+        Event::PropertyNotify(_) => "PropertyNotify",
+        Event::EnterNotify(_) => "EnterNotify",
+        Event::RandrNotify(_) | Event::RandrScreenChangeNotify(_) => "Randr",
+        _ => "other",
+    }
+}
+
 fn lock_screen(running: &mut Option<Child>) {
     if locker_process_alive() {
         return;
@@ -2634,7 +2649,20 @@ fn main() -> Result<()> {
     conn.flush()?;
     info!("MRX X11 window manager started");
     let mut last_monitor_refresh = std::time::Instant::now();
+    // Slow-event log: an event that keeps this single-threaded loop busy for a long time is
+    // written to the (RAM) log once, with its kind. Nothing is written while the loop is fast.
+    let mut handling: Option<(Instant, &'static str)> = None;
     loop {
+        if let Some((started, kind)) = handling.take() {
+            let took = started.elapsed();
+            if took >= Duration::from_millis(250) {
+                warn!(
+                    kind,
+                    took_ms = took.as_millis() as u64,
+                    "slow window manager event"
+                );
+            }
+        }
         let mut should_shutdown = false;
         while let Ok(received) = rx.try_recv() {
             let (operation_id, action) = match received {
@@ -3384,7 +3412,11 @@ fn main() -> Result<()> {
             info!("orderly shutdown requested over IPC");
             break;
         }
-        match conn.poll_for_event()? {
+        let polled = conn.poll_for_event()?;
+        if let Some(event) = &polled {
+            handling = Some((Instant::now(), event_kind(event)));
+        }
+        match polled {
             Some(Event::RandrNotify(_)) => {
                 let mut s = state.lock().unwrap();
                 let width = s.root_width.min(u16::MAX as u32) as u16;

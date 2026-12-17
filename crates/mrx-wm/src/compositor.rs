@@ -129,6 +129,20 @@ where
         .collect()
 }
 
+/// Select cached blur backdrops that are no longer backed by a live source pixmap or
+/// whose sampled area intersects damage behind them.
+fn stale_blur_cache_keys(
+    entries: impl Iterator<Item = (u32, Area)>,
+    live: &HashSet<u32>,
+    dirty: Area,
+) -> Vec<u32> {
+    entries
+        .filter_map(|(key, area)| {
+            (!live.contains(&key) || !area.intersect(dirty).is_empty()).then_some(key)
+        })
+        .collect()
+}
+
 /// The changed parts of the screen, kept as a few separate rectangles instead of one bounding
 /// box, so two small changes far apart do not repaint everything between them. Past
 /// `Damage::MAX` rectangles it falls back to the bounding box.
@@ -1599,11 +1613,11 @@ impl Renderer {
             .filter_map(|t| t.surface.as_ref().map(|s| s.pixmap))
             .collect();
         let mut cache = self.blur_cache.borrow_mut();
-        let dead: Vec<u32> = cache
-            .iter()
-            .filter(|(key, entry)| !live.contains(key) || !entry.2.intersect(dirty).is_empty())
-            .map(|(key, _)| *key)
-            .collect();
+        let dead = stale_blur_cache_keys(
+            cache.iter().map(|(key, entry)| (*key, entry.2)),
+            &live,
+            dirty,
+        );
         for key in dead {
             if let Some((picture, pixmap, _)) = cache.remove(&key) {
                 let _ = self.conn.render_free_picture(picture);
@@ -2969,6 +2983,40 @@ mod tests {
         let stale = stale_cache_keys(keys.into_iter(), &live, 5, 3);
         assert_eq!(stale.len(), 2);
         assert!(stale.iter().all(|key| !live.contains(key)));
+    }
+
+    #[test]
+    fn blur_cache_keeps_live_entries_outside_backdrop_damage() {
+        let live = HashSet::from([10u32, 20]);
+        let entries = [
+            (10, Area::new(0, 0, 100, 100)),
+            (20, Area::new(300, 0, 100, 100)),
+        ];
+        let stale = stale_blur_cache_keys(entries.into_iter(), &live, Area::new(150, 0, 20, 20));
+        assert!(stale.is_empty());
+    }
+
+    #[test]
+    fn blur_cache_invalidates_only_entries_intersecting_backdrop_damage() {
+        let live = HashSet::from([10u32, 20, 30]);
+        let entries = [
+            (10, Area::new(0, 0, 100, 100)),
+            (20, Area::new(90, 90, 100, 100)),
+            (30, Area::new(300, 0, 100, 100)),
+        ];
+        let stale = stale_blur_cache_keys(entries.into_iter(), &live, Area::new(95, 95, 10, 10));
+        assert_eq!(stale, vec![10, 20]);
+    }
+
+    #[test]
+    fn blur_cache_removes_entries_whose_source_pixmap_is_no_longer_live() {
+        let live = HashSet::from([20u32]);
+        let entries = [
+            (10, Area::new(0, 0, 100, 100)),
+            (20, Area::new(300, 0, 100, 100)),
+        ];
+        let stale = stale_blur_cache_keys(entries.into_iter(), &live, Area::default());
+        assert_eq!(stale, vec![10]);
     }
 
     #[test]

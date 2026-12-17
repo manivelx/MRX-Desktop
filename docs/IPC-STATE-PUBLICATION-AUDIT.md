@@ -1,14 +1,14 @@
 # IPC State Publication Audit
 
-Status: source audit completed and event-driven publication implemented; CI and expanded stress acceptance are tracked separately.
+Status: event-driven publication corrected, source producers re-audited, and regression coverage added. Full validation is green on `c6344e0` (CI run #1532).
 Branch: `mrx/architecture-optimization`
 Scope: preserve the public IPC v3 request/response and subscription contract.
 
 ## Executive finding
 
-The current subscription publisher is correct by periodic reconciliation, but it is not event-driven. Each subscriber independently wakes on a 100 ms cadence, locks the complete WM state, builds a complete `Snapshot`, and compares it structurally with its previous value. JSON serialization and socket writes happen only after a structural change, but snapshot construction and the wakeup still happen on every tick.
+The earlier implementation was not event-driven: it rebuilt a complete `Snapshot` on every 100 ms timeout even when the generation was unchanged. That defect is now fixed. Each subscriber builds once initially, then rebuilds after a generation change. The 100 ms wait remains only for idle peer-disconnect probing. A two-second safety reconciliation compares the current snapshot and logs plus signals if it catches a state change that had no generation notification.
 
-Replacing this loop with notifications is feasible, but a simple revision counter or condition variable is not safe yet. Snapshot-visible data is mutated from the X11/action event loop, IPC request handling, and the independent D-Bus notification service. Notification expiry also changes the snapshot without an X11 event. All of these sources must participate in a publication protocol.
+The mutation audit covers the X11 event loop and action dispatcher, IPC notification dismissal/action requests, shell requests, monitor reconciliation, and the independent D-Bus notification/expiry service. High-rate pointer motion during managed drags is coalesced to at most one snapshot publication per 16 ms; button release still publishes the final geometry.
 
 ## 1. Exact snapshot contract
 
@@ -85,7 +85,7 @@ The event loop polls child processes and updates `State.processes` when they exi
 2. Sends a newline-framed subscription acknowledgement carrying the caller's request ID.
 3. Increments active-subscription metrics and installs a drop guard.
 4. Clones the stream and sets a 100 ms read timeout on the clone to detect peer disconnects while idle.
-5. Rebuilds a full snapshot every loop and compares it structurally with the last successfully sent snapshot.
+5. Builds the initial snapshot once; afterward it rebuilds only when the shared generation changes or the two-second safety reconciliation is due. The 100 ms wait timeout does not trigger a snapshot build.
 6. Increments the shared sequence counter only when this subscriber detects a changed snapshot.
 7. Sends a complete newline-framed `Response` containing request ID, snapshot and sequence.
 8. Records write bytes/latency/timeouts; slow readers are disconnected when writes time out.
@@ -124,7 +124,7 @@ A viable candidate is a shared, monotonically increasing publication generation 
 
 Before implementation, compare a shared Condvar, `watch` channel and bounded broadcast channel against the repository's existing dependencies and thread model. Avoid adding a new dependency solely for convenience if the standard library is sufficient.
 
-## 6. Required tests before enabling event-driven publication
+## 6. Required tests and regression coverage
 
 - Initial snapshot is delivered exactly once after subscription acknowledgement.
 - A mutation between subscriber registration and initial snapshot is not lost.
@@ -135,7 +135,7 @@ Before implementation, compare a shared Condvar, `watch` channel and bounded bro
 - Shell request changes wake subscribers.
 - A no-op event does not publish a duplicate snapshot.
 - A slow reader is dropped without blocking the WM event loop or other subscribers.
-- Idle client disconnect is detected without rebuilding snapshots on a 100 ms cadence.
+- Subscriber cleanup decrements active metrics exactly once.
 - Subscriber cleanup decrements active metrics exactly once.
 - Direct `Request::Snapshot` remains correct during concurrent changes.
 - Existing IPC v3 framing, request IDs and response schema remain unchanged.
@@ -159,28 +159,33 @@ Virtual-display results must be labelled separately from physical CachyOS + GT 7
 
 ## 8. Implementation result and remaining acceptance
 
-The branch now implements the shared publication primitive in `crates/mrx-wm/src/publication.rs`:
+The corrected publisher in `crates/mrx-wm/src/main.rs` uses the shared `SnapshotSignal` in `crates/mrx-wm/src/publication.rs`:
 
-- The generation is read before the initial snapshot, and the condition-variable wait rechecks it under the same mutex used by producers. A change between registration, snapshot construction and waiting is therefore observed rather than lost.
-- WM actions and X11 events notify after their complete dispatch; the monitor safety reconciliation notifies only when monitor topology changes.
-- Shell request publication notifies after releasing the WM state mutex.
-- Notification insertion/replacement, D-Bus close, expiry, IPC dismissal and IPC action invocation notify after releasing the notification-store mutex.
-- Subscriber workers rebuild and compare a full snapshot only after a generation change. The bounded 100 ms wait is retained solely for idle peer-disconnect detection.
+- A subscriber builds its initial snapshot once.
+- A generation change schedules a fresh snapshot. The generation is captured before construction so a concurrent mutation cannot be lost between construction and waiting.
+- A 100 ms wait timeout only checks the cloned socket for peer EOF or unexpected client data. It does not construct or compare a snapshot.
+- Every two seconds, a safety reconciliation builds and compares a snapshot. If the snapshot changed while the generation remained unchanged, the worker logs a warning and notifies all subscribers. It consumes its own notification bump without rebuilding the same snapshot again; concurrent producer notifications remain observable.
+- The post-build generation check distinguishes a missed notification from a correctly signalled mutation that raced with snapshot construction, avoiding false warnings.
+- X11/action dispatch publishes after complete logical state transitions. Pointer motion is published only during a managed drag and is throttled to 16 ms; button release publishes the final geometry.
+- Shell requests notify after the WM state lock is released.
+- D-Bus notification insertion/replacement, close and expiry, plus successful IPC dismissal/action paths, notify after the notification-store lock is released.
 - Full-snapshot IPC v3 framing, request IDs, sequence counter, write timeout and bounded IPC client cap remain unchanged.
 
-The publication primitive has unit tests for wakeup, notification-before-wait (no lost wakeup) and timeout. The existing Xvfb subscription test exercises initial snapshot and a workspace change. Static checks now require the publication wiring.
+Regression coverage now includes:
+- Unit tests for generation wakeup, no-lost-wakeup behaviour, timeout semantics, idle rebuild scheduling (five safety builds across ten simulated idle seconds), and the 16 ms drag throttle.
+- IPC integration smoke test: hold a subscriber idle for 600 ms, assert that `snapshot_builds` does not increase while `snapshot_wait_timeouts` does.
+- Existing multi-subscriber workspace publication, notification expiry, IPC framing and disconnect tests.
+
+Validation: full CI run #1532 passed both Rust and Arch Linux jobs on `c6344e0`, including workspace tests, Clippy, builds, static checks, IPC smoke, Xvfb/Xephyr, Qt Quick/QML, compositor and release packaging. This remains virtual/CI evidence, not physical CachyOS + GT 740/NVIDIA 470xx acceptance.
 
 Remaining acceptance:
-- Green CI on the exact final branch head.
-- Add/execute explicit multi-subscriber, notification insertion/replacement/expiry and idle-disconnect stress tests.
-- Measure before/after idle CPU, wakeups and snapshot-build counts with 0, 1 and maximum supported subscribers.
+- Collect the controlled idle/active baseline only after this corrected publisher is the deployed build.
+- Measure 0/1/multiple subscribers and confirm actual idle CPU/wakeups on the target machine.
 - Keep physical CachyOS + GT 740/NVIDIA 470xx validation separate from virtual CI.
-
-The original warning remains: a partial revision counter wired only to selected action handlers would be unsafe. The implementation deliberately routes the independent notification service and shell-request path through the same signal.
-
 
 ## Source locations reviewed
 
-- `crates/mrx-wm/src/main.rs`: `State`, `snapshot`, `stream_ipc_snapshots`, `handle_ipc_connection`, `serve_ipc`, startup adoption, action dispatch, X11 event dispatch, child reaping, `refresh_monitor_state`, workspace switching, `request_shell`, `apply_setting`.
+- `crates/mrx-wm/src/main.rs`: `State`, snapshot integration, `stream_ipc_snapshots`, `handle_ipc_connection`, `serve_ipc`, startup adoption, action dispatch, X11 event dispatch, drag publication throttle, child reaping, `refresh_monitor_state`, workspace switching, `request_shell`, `apply_setting`.
+- `crates/mrx-wm/src/publication.rs`: shared generation, wait/metrics, rebuild scheduling and drag-throttle policy.
 - `crates/mrx-wm/src/notifications.rs`: D-Bus notification mutation and expiry thread.
 - `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`: existing optimization work packages and acceptance criteria.

@@ -3,8 +3,8 @@
 Last reconciled: 2026-12-17
 Repository: https://github.com/manivelx/MRX-Desktop
 Authoritative work branch: `mrx/architecture-optimization`
-Latest verified code-validation checkpoint: `5c46da2532ef28e2d0ba8c71c154ca731bdbca67`.
-Latest full CI: [Run #1521](https://github.com/manivelx/MRX-Desktop/actions/runs/50017152894) — both Rust and Arch Linux jobs succeeded on that exact commit. The branch may advance with later documentation-only commits; always fetch its live HEAD.
+Latest verified code-validation checkpoint: `c6344e0b2e37971cd2d47a6709d69c302b05e20b`.
+Latest full CI: [Run #1532](https://github.com/manivelx/MRX-Desktop/actions/runs/50042318339) — both Rust and Arch Linux jobs succeeded on that exact commit. The branch may advance with later documentation-only commits; always fetch its live HEAD.
 
 This file is the handover entry point for future ChatGPT/Codex/Claude sessions. Read it together with `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and `docs/PERFORMANCE-BASELINE.md` before proposing or making changes. The repository at the current branch HEAD is the source of truth; this document is a dated checkpoint, not a substitute for re-verifying live GitHub state.
 
@@ -24,9 +24,9 @@ This file is the handover entry point for future ChatGPT/Codex/Claude sessions. 
 
 ## 2. Verified current checkpoint
 
-The latest verified full-validation checkpoint is `5c46da2532ef28e2d0ba8c71c154ca731bdbca67` (short SHA `5c46da2`). It includes the test-module extraction, screen-locker module, RandR discovery/reconciliation, window floating/mirror policy module, reproducible evidence-collector identity metadata, baseline procedure and updated static checks. Run #1521 passed on this exact SHA. Earlier intermediate extraction commits had compiler/static-check failures; those were diagnosed from CI logs and corrected before this green checkpoint.
+The latest verified full-validation checkpoint is `c6344e0b2e37971cd2d47a6709d69c302b05e20b` (short SHA `c6344e0`). It includes the pushed layout module, corrected generation-driven IPC snapshot publisher, two-second safety reconciliation, 16 ms drag throttle, idle subscriber regression tests, RAM-backed session logs, slow-event diagnostics, and the RAM-buffered evidence collector. Run #1532 passed on this exact SHA.
 
-CI run #1521 is completed and successful on the exact checkpoint `5c46da2`:
+CI run #1532 is completed and successful on the exact checkpoint `c6344e0`:
 - Rust job: success; workspace tests, Clippy, build, static checks, Xvfb/Xephyr integration, IPC protocol smoke, compositor smoke/slide, release build and packaging all passed.
 - Arch Linux job: success; formatting, workspace tests, Clippy, Qt Quick host build, QML lint, software-renderer Xvfb host smoke, ARGB/rounded-transparency checks, IPC, static checks, installer/session checks, WM input, compositor, Xephyr, Quickshell smoke, release build and packaging all passed.
 - This is automated CI/container/virtual-X evidence. It is not physical CachyOS/GT 740/NVIDIA 470 validation.
@@ -72,6 +72,14 @@ Evidence for these completions is in the roadmap, architecture plan, IPC audit a
 
 ## 4. Remaining work — current priority order
 
+### Completed P0 — IPC snapshot publication correctness
+- [x] Remove unconditional snapshot rebuilds after the 100 ms peer-disconnect timeout.
+- [x] Add a two-second safety reconciliation that logs and signals state changes missed by producer notifications.
+- [x] Audit X11/action, shell-request, IPC notification and D-Bus notification/expiry producers.
+- [x] Add unit and IPC integration coverage proving idle subscribers do not rebuild on every timeout.
+- [x] Throttle managed-drag snapshot publication to one per 16 ms while preserving final button-release publication.
+- [x] Validate the `layout.rs` extraction and the IPC correction with full CI run #1532.
+
 ### P0 — Reproducible performance baseline
 - [ ] Run `scripts/collect-mrx-core-evidence.sh` on the target live session and retain the evidence directory.
 - [ ] Follow `docs/PERFORMANCE-BASELINE.md` for repeatable idle/active capture and retain both evidence directories.
@@ -80,8 +88,8 @@ Evidence for these completions is in the roadmap, architecture plan, IPC audit a
 - [ ] Record process CPU deltas, RSS/PSS/private-dirty memory, snapshot build/serialization counts and timings, idle wait timeouts, compositor frame-time/damage metrics and thread/socket counts.
 - [ ] Keep before/after comparisons on the same machine, workload and display configuration. Do not infer performance gains without measurements.
 
-### P1 — Finish WM modularization
-- [ ] Inspect current `crates/mrx-wm/src/main.rs` and existing extracted modules before choosing the next boundary.
+### Paused — Further WM modularization
+- [ ] Do not extract more modules until the corrected IPC implementation has a physical idle/active baseline and measurements identify the next real bottleneck.
 - [ ] Continue one cohesive responsibility at a time (candidate areas include window lifecycle, workspace/layout, display, IPC, settings, process supervision, operations, notifications and session lifecycle).
 - [ ] Keep X11 connection ownership explicit; do not duplicate authoritative state or add locks without a demonstrated concurrency need.
 - [ ] Add focused tests and run the full suite after every extraction.
@@ -145,9 +153,9 @@ Copy the following prompt into a new ChatGPT chat:
 >
 > Continue on `mrx/architecture-optimization`. Do not create a new integration branch. Do not modify `claude/ui-foundation`, `development` or `main`. Preserve existing UI work, Rust-first core, X11 target and IPC v3 compatibility. Do not rewrite the desktop or repeat completed tasks.
 >
-> Important: event-driven IPC snapshot publication is already implemented, including the shared generation/condition-variable signal, WM/X11, shell and notification mutation wakeups, coalescing, and bounded 100 ms idle disconnect detection. Snapshot/geometry/monitor extraction, health metrics, evidence collector, Qt Quick timer guard, compositor ownership documentation, integrated compositor lifecycle smoke and IPC multi-subscriber/expiry tests are also already present. Verify these facts in source and tests; do not treat them as unfinished.
+> Important: the IPC idle rebuild defect was corrected and validated at `c6344e0` (CI #1532). Subscribers build initially, then on generation changes, with a two-second safety reconciliation; 100 ms timeouts only probe disconnects. Missed notifications are logged and signalled. Managed-drag publication is capped at 16 ms. The idle IPC integration test and safety/drag unit tests pass. Do not revert to the earlier unconditional 100 ms rebuild loop.
 >
-> Current unfinished priorities: (1) reproducible idle/active performance baselines, (2) incremental WM modularization, (3) dedicated compositor blur-cache/resource-leak/Present-timeout stress, (4) Qt Quick native-surface and hidden-work profiling, and (5) physical CachyOS + GT 740 + NVIDIA 470xx validation. Also maintain the broader release gates in ROADMAP.md.
+> Current unfinished priorities: (1) reproducible idle/active performance baselines on the target session, (2) dedicated compositor blur-cache/resource-leak/Present-timeout stress, (3) Qt Quick native-surface and hidden-work profiling, and (4) physical CachyOS + GT 740 + NVIDIA 470xx validation. Keep further WM extraction paused until measurements identify a worthwhile target. Also maintain the broader release gates in ROADMAP.md.
 >
 > Work autonomously and persistently, but do not make broad or risky changes without inspecting the exact code. Make one cohesive, test-backed change at a time. Run relevant tests and the full CI-equivalent suite; inspect logs. Update the checklists and this continuation document with exact commit/CI/benchmark evidence after each completed work package. Push only to the authorized optimization branch. Never claim hardware validation from virtual CI. Keep the user's existing kernel, NVIDIA driver, SDDM/Orbital, lock screen, Picom configuration and unrelated desktop settings untouched.
 >
@@ -155,11 +163,13 @@ Copy the following prompt into a new ChatGPT chat:
 
 ## 7. Status update log
 
-### 2026-12-17 — continuation checkpoint at 5c46da2; CI run #1521 green
-- Verified full CI run #1521 green on exact commit `5c46da2532ef28e2d0ba8c71c154ca731bdbca67` (Rust and Arch Linux jobs).
-- Moved WM unit tests to `main_tests.rs`, screen-locker supervision to `locker.rs`, RandR discovery/reconciliation to `monitor.rs`, and floating/mirror policy to `window.rs`.
-- Reduced `main.rs` from 6,484 to 5,027 lines while keeping authoritative WM state in the integration entry point.
-- Updated static checks to validate the extracted module locations; all static checks pass.
-- Event-driven IPC publication, compositor lifecycle smoke, and multi-subscriber/notification-expiry coverage remain complete. Performance baselines and physical GT 740/NVIDIA 470xx acceptance remain outstanding.
-- Intermediate CI failures during extraction and static-check path moves were inspected and corrected; the final checkpoint is green. Do not treat the earlier failures as unresolved current defects.
+### 2026-12-17 — IPC publication correction at c6344e0; CI run #1532 green
+- Verified full CI run #1532 green on exact commit `c6344e0b2e37971cd2d47a6709d69c302b05e20b` (Rust and Arch Linux jobs).
+- Pushed `layout.rs` for tiling/work-area projection and stacking reconciliation; no further module extraction was performed after it.
+- Corrected `stream_ipc_snapshots`: no rebuild after unchanged 100 ms timeout; two-second safety reconciliation detects/logs/signals missed state notifications.
+- Re-audited X11/action, shell, IPC notification and D-Bus notification/expiry publication producers.
+- Added idle-subscriber IPC integration assertion, two-second safety scheduling test and 16 ms drag throttle test.
+- Ported the RAM-log session change from `6e066c9` and slow-event diagnostics from `1834fd7` without merging unrelated Claude branch history or modifying `claude/ui-foundation`.
+- Changed `collect-mrx-core-evidence.sh` to sample in `$XDG_RUNTIME_DIR` and copy the completed bundle to Downloads once at the end.
+- Rust and Arch CI both passed workspace tests, Clippy, Qt Quick/QML, IPC, Xvfb/Xephyr, compositor and release packaging. Physical CachyOS/GT 740/NVIDIA 470 validation remains outstanding.
 - Future sessions must append dated updates and keep checklists synchronized.

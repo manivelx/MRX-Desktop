@@ -44,7 +44,8 @@ Items are marked complete only when implementation and relevant automated valida
 - [x] Add a session WM supervisor with health-gated startup, capped exponential crash-restart backoff, clean-shutdown detection and Xvfb crash-recovery coverage.
 - [x] Add structured asynchronous operation results.
 - [x] Add monotonic snapshot event sequence numbers, subscriber lifecycle/traffic metrics, slow-client timeout/drop accounting and high-rate Xvfb subscription tests.
-- [x] Publish complete IPC snapshots from a shared state-change generation; wake on WM/X11 transitions, shell requests and notification insertion/replacement/close/expiry while preserving IPC v3 framing and bounded disconnect detection.
+- [x] Publish complete IPC snapshots from a shared state-change generation; 100 ms disconnect probes do not rebuild snapshots, a two-second safety reconciliation logs and signals missed notifications, and X11/action, shell and notification producers are covered.
+- [x] Add idle-subscriber regression coverage proving no builds across 600 ms of disconnect probes (only the two-second safety checks rebuild), and throttle drag snapshot publication to 16 ms while preserving final button-release state.
 
 ## Phase 3 — Graphics and animations
 

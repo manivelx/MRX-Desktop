@@ -103,7 +103,9 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [x] Expose IPC snapshot build/serialization counts, timings, byte totals, signal generation and idle wait timeouts through `mrxctl health`, with smoke-test coverage.
 - [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.
 - [x] Replace periodic full-snapshot sampling with shared state-change notifications while preserving IPC v3 framing, sequence assignment, request correlation and disconnect handling.
-- [ ] Add compositor surface/resource lifecycle stress tests (rapid resize, destroy, remap, blur-cache eviction and Present fallback).
+- [x] Add integrated-compositor Xvfb stress for 24 map/resize/unmap/destroy cycles (eight geometry changes per window), WM liveness and stale managed-window cleanup.
+- [ ] Add dedicated blur-cache eviction, pixmap/picture leak and Present timeout/fallback stress coverage.
+- [x] Verify multiple IPC subscribers receive workspace-change events and notification expiry wakes subscribers without no-op expiry wakeups.
 - [ ] Extract further WM responsibilities into cohesive modules without changing authoritative state ownership or IPC behaviour.
 - [x] Audit recurring Qt Quick timers and make the opaque-fallback panel shape refresh skip hidden panel surface-tree scans.
 - [ ] Audit Qt Quick native surface count and ensure hidden surfaces/timers do not perform unnecessary work.

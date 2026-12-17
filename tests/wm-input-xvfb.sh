@@ -110,6 +110,24 @@ xdotool key super+shift+space; settle
 [[ "$(field "$FID" floating)" == "False" ]] || fail "second Super+Shift+Space did not tile the window"
 echo "PASS: floating toggles on and off"
 
+# Floating move/resize must update the same geometry cache used by IPC snapshots.
+xdotool key super+shift+space; settle
+[[ "$(field "$FID" floating)" == "True" ]] || fail "could not float the window for geometry-cache checks"
+read -r fx fy fw fh <<<"$(geom "$FID")"
+xdotool mousemove $((fx+fw/2)) $((fy+fh/2)); settle
+xdotool keydown super mousedown 1 mousemove $((fx+fw/2+90)) $((fy+fh/2+60))
+sleep 0.1
+xdotool mouseup 1 keyup super; settle
+read -r fx2 fy2 fw2 fh2 <<<"$(geom "$FID")"
+[[ "$(field "$FID" x)" == "$fx2" && "$(field "$FID" y)" == "$fy2" ]] || fail "floating move left stale IPC coordinates"
+xdotool mousemove $((fx2+fw2/2)) $((fy2+fh2/2)); settle
+xdotool keydown super mousedown 3 mousemove $((fx2+fw2/2+100)) $((fy2+fh2/2+80))
+sleep 0.1
+xdotool mouseup 3 keyup super; settle
+read -r fx3 fy3 fw3 fh3 <<<"$(geom "$FID")"
+[[ "$(field "$FID" width)" == "$fw3" && "$(field "$FID" height)" == "$fh3" ]] || fail "floating resize left stale IPC dimensions"
+echo "PASS: floating move and resize keep IPC geometry synchronized"
+
 # A tap of the Super key asks the shell for the launcher; Super+T does not.
 before="$(snap | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snapshot",d);print((d.get("shell_request") or {}).get("serial",0))')"
 xdotool keydown super; sleep 0.1; xdotool keyup super; settle

@@ -158,6 +158,9 @@ grep -q 'last_monitor_refresh.elapsed' crates/mrx-wm/src/main.rs || fail 'period
 grep -q 'pub(super) fn refresh_monitor_state' crates/mrx-wm/src/monitor.rs || fail 'shared RandR monitor reconciliation routine missing'
 grep -q 'monitor_for_geometry' crates/mrx-wm/src/monitor.rs || fail 'window-to-monitor geometry helper missing'
 grep -q 'use monitor::monitor_for_geometry' crates/mrx-wm/src/main.rs || fail 'WM does not use the monitor geometry helper'
+grep -q 'pub(super) fn wm_class_floats' crates/mrx-wm/src/window.rs || fail 'window floating policy module missing'
+grep -Fq 'window::wm_class_floats' crates/mrx-wm/src/main.rs || fail 'WM does not use extracted floating policy'
+grep -q 'pub(super) fn mirror_placement' crates/mrx-wm/src/window.rs || fail 'MRX mirror placement helper missing'
 if grep -Fq 's.monitor.' crates/mrx-wm/src/main.rs; then fail 'legacy single-monitor state reference remains'; fi
 grep -q 'window.monitor = fallback.name' crates/mrx-wm/src/monitor.rs || fail 'monitor-removal window migration missing'
 if grep -Fq 'output:"screen-0"' shell/services/MRXBackend.qml || grep -Fq 'monitorName:"screen-0"' shell/services/MRXBackend.qml; then fail 'MRX QML adapter still hardcodes a synthetic monitor'; fi

@@ -164,32 +164,32 @@ mod monitor_tests {
 
     #[test]
     fn the_system_monitor_class_floats_and_is_centred() {
-        assert!(is_floating_class("mrx-btop"));
-        assert!(is_floating_class("mrx-mirror"));
-        assert!(is_mirror("SDL_App", "MRX Mirror - Moto"));
-        assert!(!is_mirror("plain", "Mirror"));
+        assert!(crate::window::is_floating_class("mrx-btop"));
+        assert!(crate::window::is_floating_class("mrx-mirror"));
+        assert!(crate::window::is_mirror("SDL_App", "MRX Mirror - Moto"));
+        assert!(!crate::window::is_mirror("plain", "Mirror"));
         let screen = mrx_core::layout::Rect {
             x: 0,
             y: 0,
             width: 1920,
             height: 1040,
         };
-        let connect = centered_float_rect(screen);
-        let (mirror, moved) = mirror_placement(screen, 450, 1000, Some(connect), 10);
+        let connect = crate::window::centered_float_rect(screen);
+        let (mirror, moved) = crate::window::mirror_placement(screen, 450, 1000, Some(connect), 10);
         let moved = moved.unwrap();
         assert_eq!(mirror.x, moved.x + moved.width as i32 + 10);
         assert_eq!(mirror.height, 988);
         assert!(mirror.x + mirror.width as i32 <= 1920);
-        let turned = mirror_resized(screen, mirror, 1000, 450);
+        let turned = crate::window::mirror_resized(screen, mirror, 1000, 450);
         assert_eq!((turned.width, turned.height), (1000, 450));
-        assert!(!is_floating_class("kitty"));
+        assert!(!crate::window::is_floating_class("kitty"));
         let area = mrx_core::layout::Rect {
             x: 0,
             y: 42,
             width: 1920,
             height: 1038,
         };
-        let rect = centered_float_rect(area);
+        let rect = crate::window::centered_float_rect(area);
         assert!(rect.width < area.width && rect.height < area.height);
         assert!((rect.x as i64 * 2 + rect.width as i64 - area.width as i64).abs() <= 1);
     }
@@ -835,10 +835,10 @@ mod input_and_stacking_tests {
 
     #[test]
     fn wm_class_prefers_the_class_over_the_instance() {
-        assert_eq!(parse_wm_class(b"alacritty\0Alacritty\0"), "Alacritty");
-        assert_eq!(parse_wm_class(b"kitty\0kitty\0"), "kitty");
-        assert_eq!(parse_wm_class(b"only-instance\0"), "only-instance");
-        assert_eq!(parse_wm_class(b""), "");
+        assert_eq!(crate::window::parse_wm_class(b"alacritty\0Alacritty\0"), "Alacritty");
+        assert_eq!(crate::window::parse_wm_class(b"kitty\0kitty\0"), "kitty");
+        assert_eq!(crate::window::parse_wm_class(b"only-instance\0"), "only-instance");
+        assert_eq!(crate::window::parse_wm_class(b""), "");
     }
 
     #[test]

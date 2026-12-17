@@ -14,6 +14,7 @@ mod snapshot;
 mod stats;
 mod wait;
 mod workarea;
+mod window;
 use mrx_core::{
     HealthReport, MonitorInfo, OperationError, OperationResult, OperationStatus, Request,
     RequestEnvelope, Response, Settings, Snapshot, WindowInfo, IPC_PROTOCOL_VERSION,
@@ -931,241 +932,6 @@ fn has_fixed_size(hints: Option<&WmSizeHints>) -> bool {
 
 use geometry::{constrain_rect, maximized_rect};
 
-/// The window class from WM_CLASS ("instance\0class\0"). The class is used
-/// to find the application's icon; the instance is the fallback.
-/// Windows of these classes always float, centred at a comfortable size: the Super+B system
-/// monitor behaves like a utility window instead of taking a tile.
-/// Image viewers float too: a tile would resize every photo to a sliver or a strip.
-const FLOATING_CLASSES: &[&str] = &[
-    "mrx-btop",
-    "mrx-mirror",
-    "gthumb",
-    "eog",
-    "ristretto",
-    "viewnior",
-    "feh",
-    "imv",
-    "gwenview",
-    "nomacs",
-    "org.gnome.loupe",
-    "loupe",
-    "shotwell-viewer",
-    "sxiv",
-    "nsxiv",
-];
-/// The phone mirror (scrcpy started by MRX Connect). It keeps its own phone-shaped size and is
-/// placed beside MRX Connect. scrcpy builds that ignore the window class still set this title.
-const MIRROR_CLASS: &str = "mrx-mirror";
-const MIRROR_TITLE_PREFIX: &str = "MRX Mirror - ";
-
-fn is_floating_class(class: &str) -> bool {
-    FLOATING_CLASSES
-        .iter()
-        .any(|c| c.eq_ignore_ascii_case(class))
-}
-
-/// Windows that float for a reason their X properties do not show (their class, a shell
-/// window, or the user's float toggle). Later property changes must not tile them again.
-static FORCED_FLOAT: std::sync::Mutex<std::collections::BTreeSet<u32>> =
-    std::sync::Mutex::new(std::collections::BTreeSet::new());
-
-fn force_float(window: u32, on: bool) {
-    let mut set = FORCED_FLOAT.lock().unwrap();
-    if on {
-        set.insert(window);
-    } else {
-        set.remove(&window);
-    }
-}
-
-fn float_forced(window: u32) -> bool {
-    FORCED_FLOAT.lock().unwrap().contains(&window)
-}
-
-/// 58% x 64% of the work area, centred: a compact floating window.
-fn centered_float_rect(area: mrx_core::layout::Rect) -> mrx_core::layout::Rect {
-    let width = (area.width as u64 * 58 / 100).max(480) as u32;
-    let height = (area.height as u64 * 64 / 100).max(320) as u32;
-    let width = width.min(area.width.max(1));
-    let height = height.min(area.height.max(1));
-    mrx_core::layout::Rect {
-        x: area.x + ((area.width - width) / 2) as i32,
-        y: area.y + ((area.height - height) / 2) as i32,
-        width,
-        height,
-    }
-}
-
-/// A window of its own size, centred in the work area (dialogs and pop-up windows).
-fn centered_rect_of(
-    area: mrx_core::layout::Rect,
-    width: u32,
-    height: u32,
-) -> mrx_core::layout::Rect {
-    let width = width.min(area.width.max(1));
-    let height = height.min(area.height.max(1));
-    mrx_core::layout::Rect {
-        x: area.x + ((area.width - width) / 2) as i32,
-        y: area.y + ((area.height - height) / 2) as i32,
-        width,
-        height,
-    }
-}
-
-fn is_mirror(class: &str, title: &str) -> bool {
-    class.eq_ignore_ascii_case(MIRROR_CLASS) || title.starts_with(MIRROR_TITLE_PREFIX)
-}
-
-fn is_mirror_window(conn: &RustConnection, window: Window) -> bool {
-    let read = |property: u32, kind: u32| -> Option<String> {
-        let reply = conn
-            .get_property(false, window, property, kind, 0, 256)
-            .ok()?
-            .reply()
-            .ok()?;
-        (!reply.value.is_empty()).then(|| String::from_utf8_lossy(&reply.value).into_owned())
-    };
-    let atom = |name: &[u8]| Some(conn.intern_atom(false, name).ok()?.reply().ok()?.atom);
-    let title = atom(b"_NET_WM_NAME")
-        .zip(atom(b"UTF8_STRING"))
-        .and_then(|(name, utf8)| read(name, utf8))
-        .or_else(|| read(AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
-        .unwrap_or_default();
-    is_mirror(&read_wm_class(conn, window), &title)
-}
-
-/// Where the mirror opens: at its own size (shrunk, keeping its shape, when taller or wider
-/// than 95% of the work area) and, when MRX Connect is on screen, right beside it. The second
-/// value is where MRX Connect has to move so that the two sit side by side.
-fn mirror_placement(
-    area: mrx_core::layout::Rect,
-    width: u32,
-    height: u32,
-    beside: Option<mrx_core::layout::Rect>,
-    gap: u32,
-) -> (mrx_core::layout::Rect, Option<mrx_core::layout::Rect>) {
-    let (mut w, mut h) = (u64::from(width.max(1)), u64::from(height.max(1)));
-    let max_h = (u64::from(area.height) * 95 / 100).max(1);
-    let max_w = (u64::from(area.width) * 95 / 100).max(1);
-    if h > max_h {
-        w = (w * max_h / h).max(1);
-        h = max_h;
-    }
-    if w > max_w {
-        h = (h * max_w / w).max(1);
-        w = max_w;
-    }
-    let mut mirror = centered_rect_of(area, w as u32, h as u32);
-    let Some(mut other) = beside else {
-        return (mirror, None);
-    };
-    let right = area.x + area.width as i32 - gap as i32;
-    let pair = other.width.saturating_add(gap).saturating_add(mirror.width);
-    if pair.saturating_add(gap * 2) <= area.width {
-        other.x = area.x + ((area.width - pair) / 2) as i32;
-        mirror.x = other.x + (other.width + gap) as i32;
-        (mirror, Some(other))
-    } else {
-        // Not enough room for both: MRX Connect goes to the left edge, the mirror to the right.
-        other.x = area.x + gap as i32;
-        mirror.x = right - mirror.width as i32;
-        (mirror, Some(other))
-    }
-}
-
-/// A size change asked for by the mirror itself (the phone rotated) keeps its centre. Its
-/// position requests are ignored: the window manager has already placed it.
-fn mirror_resized(
-    area: mrx_core::layout::Rect,
-    old: mrx_core::layout::Rect,
-    width: u32,
-    height: u32,
-) -> mrx_core::layout::Rect {
-    let (mut new, _) = mirror_placement(area, width, height, None, 0);
-    let centre_x = old.x + old.width as i32 / 2;
-    let centre_y = old.y + old.height as i32 / 2;
-    let max_x = (area.x + area.width as i32 - new.width as i32).max(area.x);
-    let max_y = (area.y + area.height as i32 - new.height as i32).max(area.y);
-    new.x = (centre_x - new.width as i32 / 2).clamp(area.x, max_x);
-    new.y = (centre_y - new.height as i32 / 2).clamp(area.y, max_y);
-    new
-}
-
-fn read_wm_class(conn: &RustConnection, window: Window) -> String {
-    let Ok(cookie) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
-    else {
-        return String::new();
-    };
-    match cookie.reply() {
-        Ok(reply) => parse_wm_class(&reply.value),
-        Err(_) => String::new(),
-    }
-}
-
-/// True when either the instance or the class half of WM_CLASS is a floating class, so
-/// toolkits that only set one of the two (kitty --name/--class) still float.
-static PENDING_FLOAT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
-
-/// A floating app was just started by a toggle key (Super+B): for a few seconds the terminal that
-/// maps next floats too, even when the terminal did not honour --class (single-instance kitty).
-fn expect_floating_window() {
-    *PENDING_FLOAT.lock().unwrap() = Some(Instant::now());
-}
-
-fn float_expected_for(class_parts: &[String]) -> bool {
-    let pending = *PENDING_FLOAT.lock().unwrap();
-    pending.is_some_and(|at| at.elapsed() < Duration::from_secs(4))
-        && class_parts
-            .iter()
-            .any(|part| part.eq_ignore_ascii_case("kitty"))
-}
-
-fn wm_class_floats(conn: &RustConnection, window: Window) -> bool {
-    let Ok(cookie) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
-    else {
-        return false;
-    };
-    match cookie.reply() {
-        Ok(reply) => {
-            let parts: Vec<String> = reply
-                .value
-                .split(|byte| *byte == 0)
-                .map(|part| String::from_utf8_lossy(part).into_owned())
-                .collect();
-            parts.iter().any(|part| is_floating_class(part)) || float_expected_for(&parts)
-        }
-        Err(_) => false,
-    }
-}
-
-/// Either half of WM_CLASS equals `name`.
-fn has_class(conn: &RustConnection, window: Window, name: &str) -> bool {
-    conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
-        .ok()
-        .and_then(|cookie| cookie.reply().ok())
-        .is_some_and(|reply| {
-            reply
-                .value
-                .split(|byte| *byte == 0)
-                .any(|part| part.eq_ignore_ascii_case(name.as_bytes()))
-        })
-}
-
-fn parse_wm_class(raw: &[u8]) -> String {
-    let mut parts = raw
-        .split(|byte| *byte == 0)
-        .map(|part| String::from_utf8_lossy(part).into_owned());
-    let instance = parts.next().unwrap_or_default();
-    let class = parts.next().unwrap_or_default();
-    if class.is_empty() {
-        instance
-    } else {
-        class
-    }
-}
-
-/// Ask for every button press on a client, so a click anywhere in it can
-/// focus and raise it. The press is replayed to the client afterwards.
 fn grab_client_buttons(conn: &RustConnection, window: Window) {
     let _ = conn.grab_button(
         false,
@@ -1946,7 +1712,7 @@ fn main() -> Result<()> {
             let size_hints = read_size_hints(&conn, window);
             let dock = is_dock_window(&conn, window, net_wm_window_type, net_wm_window_type_dock);
             let transient_for = read_transient_for(&conn, window).unwrap_or(0);
-            let class_floats = wm_class_floats(&conn, window) || is_mirror_window(&conn, window);
+            let class_floats = window::wm_class_floats(&conn, window) || window::is_mirror_window(&conn, window);
             let floating =
                 dock || transient_for != 0 || has_fixed_size(size_hints.as_ref()) || class_floats;
             let title = String::from_utf8_lossy(&title).into_owned();
@@ -1996,10 +1762,10 @@ fn main() -> Result<()> {
             let maximized_horz = existing_states.contains(&net_wm_state_maximized_horz);
             let maximized_vert = existing_states.contains(&net_wm_state_maximized_vert);
             // Windows of the MRX shell (edge panels, popups) always float above clients.
-            let shell_window = read_wm_class(&conn, window).contains("mrx-qtquick-probe");
+            let shell_window = window::read_wm_class(&conn, window).contains("mrx-qtquick-probe");
             let above = existing_states.contains(&net_wm_state_above) || shell_window;
             let floating = floating || shell_window;
-            force_float(window, class_floats || shell_window);
+            window::force_float(window, class_floats || shell_window);
             let below = existing_states.contains(&net_wm_state_below) && !above;
             let modal = existing_states.contains(&net_wm_state_modal);
             s.clients.insert(
@@ -2007,7 +1773,7 @@ fn main() -> Result<()> {
                 WindowInfo {
                     id: window,
                     title,
-                    class: read_wm_class(&conn, window),
+                    class: window::read_wm_class(&conn, window),
                     workspace,
                     monitor: assigned_monitor,
                     x: geometry.x as i32,
@@ -2865,7 +2631,7 @@ fn main() -> Result<()> {
                             if let Some(w) = s.clients.get_mut(&id) {
                                 w.floating = !was_floating;
                             }
-                            force_float(id, !was_floating);
+                            window::force_float(id, !was_floating);
                             if !was_floating {
                                 // Floating windows start centred at about two thirds of the work area.
                                 let area = s
@@ -2987,7 +2753,7 @@ fn main() -> Result<()> {
             }
             Some(Event::PropertyNotify(e)) => {
                 if e.atom == u32::from(AtomEnum::WM_CLASS) {
-                    let class = read_wm_class(&conn, e.window);
+                    let class = window::read_wm_class(&conn, e.window);
                     let mut s = state.lock().unwrap();
                     if let Some(window) = s.clients.get_mut(&e.window) {
                         window.class = class;
@@ -3060,7 +2826,7 @@ fn main() -> Result<()> {
                             window.floating = window.dock
                                 || parent
                                 || fixed
-                                || float_forced(window.id)
+                                || window::float_forced(window.id)
                                 || window.fullscreen
                                 || window.maximized_horz
                                 || window.maximized_vert;
@@ -3123,7 +2889,7 @@ fn main() -> Result<()> {
                             window.floating = dock
                                 || transient
                                 || fixed
-                                || float_forced(window.id)
+                                || window::float_forced(window.id)
                                 || window.fullscreen
                                 || window.maximized_horz
                                 || window.maximized_vert;
@@ -3242,10 +3008,10 @@ fn main() -> Result<()> {
                 let transient_for = read_transient_for(&conn, e.window).unwrap_or(0);
                 let initial_states = read_atom_list(&conn, e.window, net_wm_state);
                 let modal = initial_states.contains(&net_wm_state_modal);
-                let shell_window = read_wm_class(&conn, e.window).contains("mrx-qtquick-probe");
-                let mirror = !dock && !shell_window && is_mirror_window(&conn, e.window);
-                let class_floats = mirror || wm_class_floats(&conn, e.window);
-                force_float(e.window, class_floats || shell_window);
+                let shell_window = window::read_wm_class(&conn, e.window).contains("mrx-qtquick-probe");
+                let mirror = !dock && !shell_window && window::is_mirror_window(&conn, e.window);
+                let class_floats = mirror || window::wm_class_floats(&conn, e.window);
+                window::force_float(e.window, class_floats || shell_window);
                 let mut floating = dock
                     || shell_window
                     || transient_for != 0
@@ -3310,7 +3076,7 @@ fn main() -> Result<()> {
                 // already has windows it opens as a floating window instead.
                 let connect_floats = !dock
                     && !shell_window
-                    && has_class(&conn, e.window, "mrx-connect")
+                    && window::has_class(&conn, e.window, "mrx-connect")
                     // Its send and transfer dialog has a fixed size and keeps it.
                     && !has_fixed_size(size_hints.as_ref())
                     && s.clients.values().any(|c| {
@@ -3322,11 +3088,11 @@ fn main() -> Result<()> {
                             && c.monitor == assigned_monitor
                     });
                 if connect_floats {
-                    force_float(e.window, true);
+                    window::force_float(e.window, true);
                     floating = true;
                 }
                 let class_floats =
-                    connect_floats || (!dock && !shell_window && wm_class_floats(&conn, e.window));
+                    connect_floats || (!dock && !shell_window && window::wm_class_floats(&conn, e.window));
                 let placed = if mirror {
                     let area = s
                         .monitors
@@ -3337,7 +3103,7 @@ fn main() -> Result<()> {
                         .clients
                         .values()
                         .find(|c| {
-                            has_class(&conn, c.id, "mrx-connect")
+                            window::has_class(&conn, c.id, "mrx-connect")
                                 && c.floating
                                 && !c.minimized
                                 && !c.fullscreen
@@ -3354,7 +3120,7 @@ fn main() -> Result<()> {
                             (c.id, rect)
                         });
                     area.map(|area| {
-                        let (rect, moved) = mirror_placement(
+                        let (rect, moved) = window::mirror_placement(
                             area,
                             u32::from(g.width),
                             u32::from(g.height),
@@ -3411,7 +3177,7 @@ fn main() -> Result<()> {
                     WindowInfo {
                         id: e.window,
                         title,
-                        class: read_wm_class(&conn, e.window),
+                        class: window::read_wm_class(&conn, e.window),
                         workspace: ws,
                         monitor: assigned_monitor,
                         x: initial.x,
@@ -3605,7 +3371,7 @@ fn main() -> Result<()> {
                     });
                 if removed {
                     s.clients.remove(&e.window);
-                    force_float(e.window, false);
+                    window::force_float(e.window, false);
                     s.slots.remove(&e.window);
                     s.size_hints.remove(&e.window);
                     s.restore_geometry.remove(&e.window);
@@ -3688,7 +3454,7 @@ fn main() -> Result<()> {
                         };
                         let rect = match area {
                             Some(area) if (width, height) != (old.width, old.height) => {
-                                mirror_resized(area, old, width, height)
+                                window::mirror_resized(area, old, width, height)
                             }
                             _ => old,
                         };
@@ -3790,7 +3556,7 @@ fn main() -> Result<()> {
                                     }
                                     None => {
                                         if is_floating_class(class) {
-                                            expect_floating_window();
+                                            window::expect_floating_window();
                                         }
                                         shortcuts::run_args(program, args)
                                     }

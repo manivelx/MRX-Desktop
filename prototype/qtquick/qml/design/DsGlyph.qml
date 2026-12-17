@@ -61,7 +61,7 @@ Item {
                 glyph(d[2], 1, 13, 1); glyph(d[3], 1, 19, 1)
             }
         } else if (mode === "face") {
-            const blink = Math.floor(phase * 10) % 30 === 0
+            const blink = blinking
             if (style === "matrix") {
                 for (let x = 0; x < 3; ++x)
                     for (let y = 0; y < (blink ? 1 : 3); ++y) {
@@ -134,31 +134,50 @@ Item {
     property var tick: null
     readonly property bool tickDriven: tick !== null && (mode === "clock" || mode === "load")
 
-    function advance(stamp, step) {
-        root.now = stamp
-        root.phase += step
-        // A repaint makes Qt redraw the whole window it sits in (the wallpaper is full
-        // screen), and the compositor then repaints it again. So repaint only when the
-        // dots actually differ: the "face" blinks every few seconds and the idle
-        // "rhythm" does not move, yet both used to repaint about 11 times a second.
+    // Repaint the full wallpaper window only when the dot field actually changes.
+    function refresh() {
         const key = root.field().join("")
         if (key !== root.paintedKey) {
             root.paintedKey = key
             canvas.requestPaint()
         }
     }
+    // Repaint for changes the key cannot see (mode, style, size).
+    function repaint() {
+        root.paintedKey = root.field().join("")
+        canvas.requestPaint()
+    }
+    function advance(stamp, step) {
+        root.now = stamp
+        root.phase += step
+        root.refresh()
+    }
     onTickChanged: if (tickDriven) advance(tick, 1)
 
+    readonly property bool awake: visible && width > 0 && Window.window !== null && Window.window.visible
+    readonly property bool needsFrames: (mode === "rhythm" && playing) || (mode === "face" && style !== "matrix")
+    readonly property bool blinkOnly: mode === "face" && style === "matrix"
+    property bool blinking: false
+
+    Timer {
+        id: blinkTimer
+        interval: root.blinking ? 130 : 2850
+        running: root.awake && root.blinkOnly
+        repeat: true
+        onTriggered: { root.blinking = !root.blinking; root.refresh() }
+        onRunningChanged: if (!running && root.blinking) { root.blinking = false; root.refresh() }
+    }
     Timer {
         interval: root.mode === "clock" || root.mode === "load" ? 1000 : 90
-        running: root.visible && DsTheme.animate !== undefined && root.width > 0 && !root.tickDriven
+        running: root.awake && !root.tickDriven && !root.blinkOnly
+                 && (root.mode === "clock" || root.mode === "load" || root.needsFrames)
         repeat: true
         onTriggered: root.advance(new Date(), interval / 1000)
     }
-    onModeChanged: canvas.requestPaint()
-    onStyleChanged: canvas.requestPaint()
-    onPlayingChanged: canvas.requestPaint()
-    onLoadChanged: canvas.requestPaint()
-    onDotChanged: canvas.requestPaint()
-    Component.onCompleted: canvas.requestPaint()
+    onModeChanged: repaint()
+    onStyleChanged: repaint()
+    onDotChanged: repaint()
+    onPlayingChanged: refresh()
+    onLoadChanged: refresh()
+    Component.onCompleted: repaint()
 }

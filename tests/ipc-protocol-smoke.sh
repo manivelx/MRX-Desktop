@@ -154,16 +154,16 @@ def subscribe(request_id):
     assert acknowledgement["ok"] and acknowledgement["request_id"]==request_id, acknowledgement
     initial=read()
     assert initial.get("snapshot") and initial.get("request_id")==request_id, initial
-    return stream,read,initial
+    return stream,read,initial,request_id
 
 subscribers=[subscribe(4211),subscribe(4212)]
 subprocess.run(
     [os.environ["MRX_TEST_CTL"],"workspace","2"],
     check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True
 )
-for stream,read,initial in subscribers:
+for stream,read,initial,request_id in subscribers:
     update=read()
-    assert update.get("request_id") in (4211,4212), update
+    assert update.get("request_id")==request_id, update
     assert update.get("sequence",0)>initial.get("sequence",0), update
     assert update.get("snapshot",{}).get("active_workspace")==2, update
     stream.close()

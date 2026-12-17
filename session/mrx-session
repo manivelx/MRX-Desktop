@@ -62,6 +62,22 @@ fi
 
 # Start our own window manager and wait until its IPC socket answers.
 mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/mrx"
+# Logs that grow while the desktop runs (wm.log, shell.log, startup-timing.log) live in RAM, not
+# on the SSD: ~/.cache/mrx/<name> is a link to $XDG_RUNTIME_DIR/mrx-logs/<name> (a RAM disk), so
+# every tool that reads those paths keeps working. They start empty each login and are gone at
+# logout or power-off. Without a usable XDG_RUNTIME_DIR the old on-disk files are used as before.
+RAM_LOGS=""
+if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" && -w "$XDG_RUNTIME_DIR" ]]; then
+  RAM_LOGS="$XDG_RUNTIME_DIR/mrx-logs"
+  { mkdir -p "$RAM_LOGS" && chmod 700 "$RAM_LOGS"; } 2>/dev/null || RAM_LOGS=""
+fi
+ram_log() {
+  [[ -n "$RAM_LOGS" ]] || return 0
+  { : > "$RAM_LOGS/$1" && ln -sfn "$RAM_LOGS/$1" "${XDG_CACHE_HOME:-$HOME/.cache}/mrx/$1"; } 2>/dev/null || true
+}
+ram_log startup-timing.log
+ram_log wm.log
+ram_log shell.log
 # Where the time goes between login and a usable desktop: one line per stage in
 # ~/.cache/mrx/startup-timing.log (seconds since the session script began).
 TIMING_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/startup-timing.log"

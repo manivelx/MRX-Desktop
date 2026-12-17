@@ -16,7 +16,7 @@ Audit target: `claude/integration` (read-only baseline; current handoff tip `624
 
 ## Source review already performed (not a full audit)
 
-Reviewed `crates/mrx-wm/src/compositor.rs` around renderer initialization, window tracking/capture, map/unmap/destroy, blur cache invalidation, effect cache eviction, Present completion and the run loop.
+Reviewed `crates/mrx-wm/src/compositor.rs` around renderer initialization, window tracking/capture, map/unmap/destroy, blur cache invalidation, effect cache eviction, Present completion and the run loop. Follow-up commit `9928a013133d04211c9f450bf160199bbc6df8c1` extracted the blur-cache invalidation selector and added three policy unit tests; CI #1575 was queued and still needs confirmation.
 
 Observed implementation facts:
 
@@ -27,7 +27,7 @@ Observed implementation facts:
 5. Present completion clears `waiting_since` only when the completion serial matches the latest submitted serial. After `PRESENT_TIMEOUT`, the run loop records a timeout and permits another paint. The current code does not switch `self.present` off after a missed completion; the forced timer-fallback CI path instead disables Present at startup with `MRX_COMPOSITOR_NO_PRESENT=1`. Determine whether timeout recovery is sufficient or whether a bounded consecutive-timeout fallback is required. Do not change this without a reproduced failure and regression test.
 6. Temporary XRender resources are manually freed on successful paths. Error paths generally terminate the compositor thread and drop its X connection, which should release server-side resources; verify this assumption under injected X errors rather than assuming a persistent leak.
 
-These are code-reading observations, not confirmed defects. Do not turn them into bug claims without reproduction or a failing test.
+These are code-reading observations, not confirmed defects. The new pure unit tests validate cache-selection policy, not X11/XDamage integration or server-side resource counts. Do not turn them into bug claims without reproduction or a failing test.
 
 ## Independent audit checklist
 

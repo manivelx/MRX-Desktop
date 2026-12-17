@@ -395,7 +395,7 @@ mod monitor_tests {
                 ..Default::default()
             },
         );
-        assert_eq!(stacking_order(&state), vec![3, 1, 6, 2, 4, 5]);
+        assert_eq!(crate::layout::stacking_order(&state), vec![3, 1, 6, 2, 4, 5]);
     }
 
     #[test]
@@ -859,10 +859,10 @@ mod input_and_stacking_tests {
         add(&mut state, 1, true, true);
         add(&mut state, 2, true, false);
         add(&mut state, 3, false, false);
-        assert_eq!(stacking_order(&state), vec![3, 2, 1]);
+        assert_eq!(crate::layout::stacking_order(&state), vec![3, 2, 1]);
         state.client_order.retain(|id| *id != 3);
         state.client_order.push(3);
-        assert_eq!(stacking_order(&state), vec![3, 2, 1]);
+        assert_eq!(crate::layout::stacking_order(&state), vec![3, 2, 1]);
     }
 
     #[test]
@@ -880,6 +880,6 @@ mod input_and_stacking_tests {
         }
         state.client_order.retain(|id| *id != 10);
         state.client_order.push(10);
-        assert_eq!(stacking_order(&state), vec![11, 12, 10]);
+        assert_eq!(crate::layout::stacking_order(&state), vec![11, 12, 10]);
     }
 }

@@ -5,6 +5,7 @@ mod main_tests;
 mod fx;
 mod geometry;
 mod input;
+mod layout;
 mod locker;
 mod notifications;
 mod monitor;
@@ -981,7 +982,7 @@ fn activate_client(
     if raise {
         s.client_order.retain(|id| *id != target);
         s.client_order.push(target);
-        restack_managed_clients(conn, s);
+        layout::restack_managed_clients(conn, s);
     }
     Ok(())
 }
@@ -1873,7 +1874,7 @@ fn main() -> Result<()> {
             let _ = set_atom_state(&conn, window, net_wm_state, net_wm_state_below, below);
         }
         // Restore the requested EWMH layer ordering after adoption.
-        restack_managed_clients(&conn, &s);
+        layout::restack_managed_clients(&conn, &s);
         if let Some(topmost) = preferred_focus_client(&s) {
             if let Some(monitor) = s.clients.get(&topmost).map(|client| client.monitor.clone()) {
                 set_focused_monitor(&mut s, &monitor);
@@ -2064,7 +2065,7 @@ fn main() -> Result<()> {
                             }
                             s.client_order.retain(|w| *w != id);
                             s.client_order.push(id);
-                            restack_managed_clients(&conn, &s);
+                            layout::restack_managed_clients(&conn, &s);
                             if let Err(error) = focus_client(&conn, id, wm_protocols, wm_take_focus)
                             {
                                 failure = Some(OperationError {
@@ -2670,7 +2671,7 @@ fn main() -> Result<()> {
                             }
                             s.client_order.retain(|w| *w != id);
                             s.client_order.push(id);
-                            restack_managed_clients(&conn, &s);
+                            layout::restack_managed_clients(&conn, &s);
                             arrange(&conn, root, &s);
                             let _ = publish_client_lists(
                                 &conn,
@@ -3294,7 +3295,7 @@ fn main() -> Result<()> {
                         &[ws - 1],
                     );
                 }
-                restack_managed_clients(&conn, &s);
+                layout::restack_managed_clients(&conn, &s);
                 if let Err(error) =
                     publish_client_lists(&conn, root, clientlist, clientlist_stacking, &s)
                 {
@@ -3393,7 +3394,7 @@ fn main() -> Result<()> {
                         net_active_window,
                     );
                 }
-                restack_managed_clients(&conn, &s);
+                layout::restack_managed_clients(&conn, &s);
                 if dock_removed {
                     let _ = publish_workarea(&conn, root, net_workarea, &s);
                 }
@@ -3422,7 +3423,7 @@ fn main() -> Result<()> {
                     wm_take_focus,
                     net_active_window,
                 );
-                restack_managed_clients(&conn, &s);
+                layout::restack_managed_clients(&conn, &s);
                 arrange(&conn, root, &s);
             }
             Some(Event::ConfigureRequest(e)) => {
@@ -3477,7 +3478,7 @@ fn main() -> Result<()> {
                             client.width = rect.width;
                             client.height = rect.height;
                         }
-                        restack_managed_clients(&conn, &s);
+                        layout::restack_managed_clients(&conn, &s);
                     } else if window.floating && !window.fullscreen {
                         let aux = ConfigureWindowAux::from_configure_request(&e);
                         let _ = conn.configure_window(e.window, &aux);
@@ -3497,7 +3498,7 @@ fn main() -> Result<()> {
                                 client.height = e.height.into();
                             }
                         }
-                        restack_managed_clients(&conn, &s);
+                        layout::restack_managed_clients(&conn, &s);
                     } else {
                         send_configure_notify(&conn, e.window);
                         let s = state.lock().unwrap();
@@ -3826,12 +3827,12 @@ fn main() -> Result<()> {
                         // Dwindle: move just the edge(s) nearest to where the grab began.
                         let s = state.lock().unwrap();
                         if let Some((key, before)) = d.bsp_before.as_ref() {
-                            let area = tiling_area_for(&s, &key.0);
+                            let area = layout::tiling_area_for(&s, &key.0);
                             let gap = s.settings.appearance.gaps;
                             let left = i32::from(d.start_x) < i32::from(ox) + i32::from(ow) / 2;
                             let top = i32::from(d.start_y) < i32::from(oy) + i32::from(oh) / 2;
                             let mut tree = before.clone();
-                            tree.resize(d.window, bsp_area(area, gap), gap, (left, top), (dx, dy));
+                            tree.resize(d.window, layout::bsp_area(area, gap), gap, (left, top), (dx, dy));
                             s.bsp.borrow_mut().insert(key.clone(), tree);
                         }
                         arrange(&conn, root, &s);
@@ -3959,7 +3960,7 @@ fn main() -> Result<()> {
                             let _ = conn.map_window(target);
                             s.client_order.retain(|id| *id != target);
                             s.client_order.push(target);
-                            restack_managed_clients(&conn, &s);
+                            layout::restack_managed_clients(&conn, &s);
                             if let Err(error) =
                                 focus_client(&conn, target, wm_protocols, wm_take_focus)
                             {
@@ -4195,7 +4196,7 @@ fn main() -> Result<()> {
                                     &ConfigureWindowAux::new().stack_mode(xproto::StackMode::BELOW),
                                 );
                             }
-                            restack_managed_clients(&conn, &s);
+                            layout::restack_managed_clients(&conn, &s);
                             let _ = publish_client_lists(
                                 &conn,
                                 root,
@@ -4377,7 +4378,7 @@ fn main() -> Result<()> {
                                         net_wm_state_fullscreen,
                                         enable,
                                     );
-                                    restack_managed_clients(&conn, &s);
+                                    layout::restack_managed_clients(&conn, &s);
                                     arrange(&conn, root, &s);
                                 }
                             }
@@ -4828,7 +4829,7 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
         }
         let rects = if layout == LayoutKind::Dwindle {
             let gap = s.settings.appearance.gaps;
-            let inner = bsp_area(area, gap);
+            let inner = layout::bsp_area(area, gap);
             let ids: Vec<u32> = visible.iter().map(|w| w.id).collect();
             let key = (monitor.name.clone(), active_workspace_for(s, &monitor.name));
             let mut trees = s.bsp.borrow_mut();
@@ -4864,89 +4865,6 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
 }
 
 /// The tiling area inside the outer gap, as the other layouts compute it.
-fn bsp_area(area: mrx_core::layout::Rect, gap: u32) -> mrx_core::layout::Rect {
-    let g = gap
-        .min(area.width.saturating_sub(1) / 2)
-        .min(area.height.saturating_sub(1) / 2);
-    mrx_core::layout::Rect {
-        x: area.x.saturating_add(g as i32),
-        y: area.y.saturating_add(g as i32),
-        width: area.width.saturating_sub(g * 2).max(1),
-        height: area.height.saturating_sub(g * 2).max(1),
-    }
-}
-
-/// The tiling work area of the monitor a window is on, before the outer gap.
-fn tiling_area_for(s: &State, monitor_name: &str) -> mrx_core::layout::Rect {
-    let monitor = s
-        .monitors
-        .iter()
-        .find(|m| m.name == monitor_name)
-        .or_else(|| s.monitors.iter().find(|m| m.focused))
-        .or_else(|| s.monitors.first())
-        .cloned()
-        .unwrap_or_default();
-    let mut area = monitor_workarea(&monitor, &s.docks, s.root_width, s.root_height);
-    if area.y > monitor.y + BAR_SHADOW_PX as i32 {
-        area.y -= BAR_SHADOW_PX as i32;
-        area.height += BAR_SHADOW_PX;
-    }
-    area
-}
-
-/// Stable managed-client order with protocol layer precedence:
-/// BELOW < normal < ABOVE < dock < fullscreen. Within each layer, retain
-/// the WM's client insertion order.
-fn stacking_order(state: &State) -> Vec<u32> {
-    let layer = |id: &u32| -> u8 {
-        let Some(window) = state.clients.get(id) else {
-            return 1;
-        };
-        // Tiled windows sit under floating ones, so a clicked tiled window
-        // (monocle) never covers a dialog.
-        if window.fullscreen {
-            5
-        } else if window.dock {
-            4
-        } else if window.above {
-            3
-        } else if window.below {
-            0
-        } else if window.floating {
-            2
-        } else {
-            1
-        }
-    };
-    let mut ids: Vec<u32> = state
-        .client_order
-        .iter()
-        .copied()
-        .filter(|id| state.clients.contains_key(id))
-        .collect();
-    ids.sort_by_key(|id| layer(id));
-    ids
-}
-
-/// Reconcile the X server's managed-client order with EWMH layer requests.
-/// Sibling-relative operations preserve the first managed client's relation
-/// to unmanaged/override-redirect windows while enforcing the managed order.
-fn restack_managed_clients(conn: &RustConnection, state: &State) {
-    let order = stacking_order(state);
-    for pair in order.windows(2) {
-        let below = pair[0];
-        let above = pair[1];
-        if let Err(error) = conn.configure_window(
-            above,
-            &ConfigureWindowAux::new()
-                .sibling(below)
-                .stack_mode(xproto::StackMode::ABOVE),
-        ) {
-            warn!(window=above,sibling=below,%error,"failed to reconcile managed window stacking");
-        }
-    }
-}
-
 fn sync_effects(s: &State) {
     if let Some(handle) = &s.compositor {
         handle.set_effects(compositor::Effects {

@@ -4152,6 +4152,7 @@ fn main() -> Result<()> {
                             Some(delta),
                             workspace_atoms,
                         );
+                        snapshot_signal.notify();
                     }
                     let _ = conn.allow_events(xproto::Allow::ASYNC_POINTER, CURRENT_TIME);
                     let _ = conn.flush();

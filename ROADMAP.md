@@ -135,3 +135,14 @@ Latest full CI revalidation: [run #1581](https://github.com/manivelx/MRX-Desktop
 
 
 Independent verification preparation: see [docs/INDEPENDENT-AUDIT-HANDOFF.md](docs/INDEPENDENT-AUDIT-HANDOFF.md) for branch safety, verified CI evidence, source-review observations and the remaining audit checklist.
+
+
+## Qt Quick shell performance integration — 2026-12-18
+- [x] Integrate Claude's three supplied performance patches into claude/integration (seven files; final commit 9e91e0f94628a866f6a9ea1e9b508b5a3897b8da).
+- [ ] Verify CI #1593 and inspect all job steps: https://github.com/manivelx/MRX-Desktop/actions/runs/50138469308
+- [ ] Build and link the Qt Quick prototype, including main.cpp; QML parsing alone is insufficient.
+- [ ] Runtime-test popup hide/show, hover-to-pinned transition, outside-click dismissal, status-island width/shape/input-region updates and glyph blink resume.
+- [ ] Audit every recurring timer/helper and confirm hidden pooled popup pages do not spawn subprocesses or poll.
+- [ ] Measure idle CPU, context switches, process spawn rate, memory and repaint rate before/after on the target session.
+- [ ] Reproduce the fast-window-shaking ghost-text scenario and record exact old/new text observations.
+- [ ] Fix only reproduced regressions, add focused tests, and rerun full CI.

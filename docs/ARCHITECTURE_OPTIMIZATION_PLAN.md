@@ -60,7 +60,7 @@ Implementation is now present on this branch:
 - Subscribers coalesce rapid generations into the latest complete snapshot. IPC v3 framing, request IDs, full-snapshot payloads, sequence assignment, write timeout and bounded client count are unchanged.
 - The 100 ms timed wait remains only as an idle peer-disconnect probe; it no longer triggers snapshot construction. The notification service retains its separate expiry polling loop.
 
-Acceptance: Rust and Arch Linux CI run #1453 passed on commit `f67f571`; the existing persistent-subscription Xvfb test and publication primitive wakeup/coalescing/multi-subscriber/timeout unit tests passed. Follow-up notification-expiry stress and measured before/after baselines remain outstanding. The source audit and concurrency constraints remain documented in `docs/IPC-STATE-PUBLICATION-AUDIT.md`.
+Acceptance: Rust and Arch Linux CI run #1453 passed on commit `f67f571`; the existing persistent-subscription Xvfb test and publication primitive wakeup/coalescing/multi-subscriber/timeout unit tests passed. Notification expiry/no-op expiry now have unit coverage, and the IPC protocol smoke test verifies two independent subscribers both receive a workspace-change event. Measured before/after baselines remain outstanding. The source audit and concurrency constraints remain documented in `docs/IPC-STATE-PUBLICATION-AUDIT.md`.
 
 
 ### P0 — Compositor ownership and lifecycle

@@ -7,6 +7,7 @@ import MRX.Probe 1.0
 // shell preferences live in the essential store.
 Item {
     id: root
+    readonly property bool awake: visible && Window.window !== null && Window.window.visible
 
     property var mrxIpc: null
     property var store: null
@@ -220,7 +221,7 @@ Item {
     Timer {
         interval: 4000
         repeat: true
-        running: root.current === "network" && root.visible
+        running: root.current === "network" && root.awake
         triggeredOnStart: true
         onTriggered: { root.refreshWifi(); if (!root.netBusy) root.refreshNet() }
     }
@@ -248,7 +249,7 @@ Item {
     Timer {
         interval: 1000
         repeat: true
-        running: root.current === "system" && root.visible
+        running: root.current === "system" && root.awake
         triggeredOnStart: true
         onTriggered: root.pollUpdate()
     }

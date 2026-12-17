@@ -1809,7 +1809,7 @@ fn main() -> Result<()> {
     )?;
     conn.change_property8(xproto::PropMode::REPLACE, check, name, utf8, b"MRX Desktop")?;
     let mut monitors =
-        discover_monitors(&conn, root, screen.width_in_pixels, screen.height_in_pixels);
+        monitor::discover_monitors(&conn, root, screen.width_in_pixels, screen.height_in_pixels);
     let primary = monitors
         .iter()
         .find(|m| m.focused)

@@ -2,7 +2,7 @@
 use mrx_core::MonitorInfo;
 use tracing::warn;
 use x11rb::{
-    connection::Connection,
+    connection::RequestConnection,
     protocol::{
         randr::{self, ConnectionExt as RandrConnectionExt},
         xproto::{ConnectionExt as XprotoConnectionExt, Window},

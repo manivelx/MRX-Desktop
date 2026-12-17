@@ -31,9 +31,9 @@ The following changes are implemented and committed; they do not close the large
 - Pure ICCCM size-constraint and maximize-geometry helpers have been extracted to `crates/mrx-wm/src/geometry.rs`, with static checks updated to follow the module boundary.
 - Compositor ownership is now documented accurately: the integrated `mrx-wm` compositor is the default production path; `mrx-compositor` is a separate prototype/diagnostic binary.
 
-Still outstanding: reproducible before/after performance baselines, expanded multi-subscriber and notification-expiry stress tests, broader WM modularization, Qt Quick idle-work profiling and physical GT 740/NVIDIA 470xx acceptance.
+Still outstanding: measured before/after performance baselines, notification-expiry stress tests, broader WM modularization, deeper Qt Quick idle-work profiling and physical GT 740/NVIDIA 470xx acceptance.
 
-The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATION-AUDIT.md`. It maps the snapshot contract, WM/X11 mutation families, IPC notification actions, the independent D-Bus notification/expiry thread, subscription lifecycle, sequence semantics and race conditions. The audit explicitly blocks a partial revision-counter implementation until all snapshot-visible writers share a safe publication primitive.
+The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATION-AUDIT.md`. It maps the snapshot contract, WM/X11 mutation families, IPC notification actions, the independent D-Bus notification/expiry thread, subscription lifecycle, sequence semantics and race conditions, and records the shared publication implementation.
 
 ## Priority work packages
 
@@ -56,7 +56,7 @@ Implementation is now present on this branch:
 - Subscribers coalesce rapid generations into the latest complete snapshot. IPC v3 framing, request IDs, full-snapshot payloads, sequence assignment, write timeout and bounded client count are unchanged.
 - The 100 ms timed wait remains only as an idle peer-disconnect probe; it no longer triggers snapshot construction. The notification service retains its separate expiry polling loop.
 
-Acceptance still requires green Rust/Arch CI, the existing persistent-subscription Xvfb test, publication primitive race/timeout unit tests, and follow-up multi-subscriber/notification-expiry stress coverage. The source audit and concurrency constraints remain documented in `docs/IPC-STATE-PUBLICATION-AUDIT.md`.
+Acceptance: Rust and Arch Linux CI run #1453 passed on commit `f67f571`; the existing persistent-subscription Xvfb test and publication primitive wakeup/coalescing/multi-subscriber/timeout unit tests passed. Follow-up notification-expiry stress and measured before/after baselines remain outstanding. The source audit and concurrency constraints remain documented in `docs/IPC-STATE-PUBLICATION-AUDIT.md`.
 
 
 ### P0 — Compositor ownership and lifecycle

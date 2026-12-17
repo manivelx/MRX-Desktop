@@ -6,7 +6,7 @@ Authoritative work branch: `mrx/architecture-optimization`
 Latest verified code-validation checkpoint: `b563982a77a0a54e45a08d00941e171e965d83da`.
 Latest full CI: [Run #1511](https://github.com/manivelx/MRX-Desktop/actions/runs/50011880687) — both Rust and Arch Linux jobs succeeded on that exact commit. The branch may advance with later documentation-only commits; always fetch its live HEAD.
 
-This file is the handover entry point for future ChatGPT/Codex/Claude sessions. Read it together with `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md` and `docs/IPC-STATE-PUBLICATION-AUDIT.md` before proposing or making changes. The repository at the current branch HEAD is the source of truth; this document is a dated checkpoint, not a substitute for re-verifying live GitHub state.
+This file is the handover entry point for future ChatGPT/Codex/Claude sessions. Read it together with `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and `docs/PERFORMANCE-BASELINE.md` before proposing or making changes. The repository at the current branch HEAD is the source of truth; this document is a dated checkpoint, not a substitute for re-verifying live GitHub state.
 
 ## 1. Branch and scope rules
 
@@ -35,6 +35,7 @@ Useful source of truth:
 - `ROADMAP.md`: project-wide phased checklist.
 - `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`: optimization observations, implementation notes, priorities and acceptance.
 - `docs/IPC-STATE-PUBLICATION-AUDIT.md`: source-level mutation inventory and IPC publication concurrency contract.
+- `docs/PERFORMANCE-BASELINE.md`: controlled live-session measurement procedure and evidence interpretation.
 - `docs/COMPOSITOR-ARCHITECTURE.md`: production vs prototype compositor ownership and invariants.
 - `docs/FEATURE_STATUS.md`: feature-level implementation/validation distinctions; keep it synchronized with newer docs.
 
@@ -71,6 +72,7 @@ Evidence for these completions is in the roadmap, architecture plan, IPC audit a
 
 ### P0 — Reproducible performance baseline
 - [ ] Run `scripts/collect-mrx-core-evidence.sh` on the target live session and retain the evidence directory.
+- [ ] Follow `docs/PERFORMANCE-BASELINE.md` for repeatable idle/active capture and retain both evidence directories.
 - [ ] Record exact tested commit, kernel, NVIDIA driver, GLX renderer, monitor topology, compositor state and workload.
 - [ ] Capture comparable idle and active runs with 0, 1 and as many IPC subscribers as practical.
 - [ ] Record process CPU deltas, RSS/PSS/private-dirty memory, snapshot build/serialization counts and timings, idle wait timeouts, compositor frame-time/damage metrics and thread/socket counts.

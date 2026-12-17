@@ -42,7 +42,7 @@ The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATI
 
 ### P0 — Establish a reliable baseline
 
-- A read-only live-session collector is available at `scripts/collect-mrx-core-evidence.sh`. It records OS/kernel/GPU/driver/GLX/XRandR state, MRX IPC health and snapshot summary, compositor/shell logs, per-process CPU deltas, RSS/PSS/private-dirty memory and optional NVIDIA utilization/memory/power samples. It writes one evidence directory and does not restart services or change settings.
+- A read-only live-session collector is available at `scripts/collect-mrx-core-evidence.sh`. It records OS/kernel/GPU/driver/GLX/XRandR state, MRX IPC health and snapshot summary, compositor/shell logs, per-process CPU deltas, RSS/PSS/private-dirty memory and optional NVIDIA utilization/memory/power samples. It writes one evidence directory and does not restart services or change settings. It also records the source commit/branch/worktree state and SHA-256 hashes for available/running MRX executables. See `docs/PERFORMANCE-BASELINE.md` for the controlled idle/active capture procedure.
 - Record the exact commit, kernel, driver, renderer, display topology and workload for every benchmark.
 - Capture separate idle and active runs on the same machine/build; use the CSV output to compare process CPU and memory.
 - Expose low-overhead cumulative IPC health counters for snapshot build count/duration, serialization count/bytes/time, signal generation and idle wait timeouts. These counters are process-lifetime diagnostics returned by `mrxctl health`; compositor frame logging remains opt-in.

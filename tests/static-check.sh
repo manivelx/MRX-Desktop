@@ -250,6 +250,11 @@ grep -Fq 'SplitParser' shell/services/MRXBackend.qml || fail 'Quickshell cannot 
 grep -Fq 'persistent IPC subscription emits initial and changed snapshots' tests/xvfb-smoke.sh || fail 'Xvfb smoke test omits subscription event validation'
 grep -Fq 'probe.read(&mut incoming)' crates/mrx-wm/src/main.rs || fail 'IPC subscriptions do not detect disconnected clients'
 bash -n scripts/collect-mrx-core-evidence.sh || fail 'MRX core evidence collector has invalid shell syntax'
+bash scripts/collect-mrx-core-evidence.sh --help >/dev/null || fail 'MRX core evidence collector help path failed'
+if bash scripts/collect-mrx-core-evidence.sh --duration 0 >/dev/null 2>&1; then fail 'MRX core evidence collector accepted a zero duration'; fi
+if bash scripts/collect-mrx-core-evidence.sh --label '../unsafe' >/dev/null 2>&1; then fail 'MRX core evidence collector accepted an unsafe label'; fi
+grep -Fq 'Source commit:' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence does not record the source commit'
+grep -Fq 'sha256sum' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence does not record executable hashes'
 grep -Fq 'pub struct SnapshotSignal' crates/mrx-wm/src/publication.rs || fail 'IPC snapshot publication signal is missing'
 grep -Fq 'record_snapshot_build' crates/mrx-wm/src/publication.rs || fail 'snapshot build metrics are missing'
 grep -Fq 'snapshot_serialization_bytes: u64' crates/mrx-core/src/lib.rs || fail 'IPC health omits serialized snapshot byte metrics'

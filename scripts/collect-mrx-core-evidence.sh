@@ -21,11 +21,18 @@ done
     exit 2
 }
 
+[[ "$label" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$ ]] || {
+    echo "Label must be 1-32 characters: letters, digits, underscore or hyphen" >&2
+    exit 2
+}
+
 downloads="$(xdg-user-dir DOWNLOAD 2>/dev/null || true)"
 [[ -n "$downloads" && "$downloads" != "$HOME" ]] || downloads="$HOME/Downloads"
 out="$downloads/mrx-core-evidence-$label-$(date +%Y%m%d-%H%M%S)"
 umask 077
 mkdir -p "$out"
+
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 
 system_report="$out/system-report.txt"
 process_csv="$out/process-performance.csv"
@@ -42,6 +49,32 @@ gpu_csv="$out/gpu-performance.csv"
     echo "XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-unset}"
     echo "XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-unset}"
     echo "DISPLAY=${DISPLAY:-unset}"
+    echo
+    echo "=== Source and binary identity ==="
+    if [[ -n "$repo_root" ]]; then
+        echo "Source repository: $repo_root"
+        echo "Source commit: $(git -C "$repo_root" rev-parse HEAD 2>/dev/null || echo unknown)"
+        echo "Source branch: $(git -C "$repo_root" branch --show-current 2>/dev/null || echo unknown)"
+        if [[ -z "$(git -C "$repo_root" status --porcelain 2>/dev/null)" ]]; then
+            echo "Source worktree: clean"
+        else
+            echo "Source worktree: dirty"
+        fi
+    else
+        echo "Source repository: not detected (run from the MRX checkout to record its commit)"
+    fi
+    for tool in mrx-wm mrxctl qs; do
+        tool_path="$(command -v "$tool" 2>/dev/null || true)"
+        if [[ -n "$tool_path" ]]; then
+            echo "$tool executable: $tool_path"
+            sha256sum "$tool_path" 2>/dev/null || true
+        fi
+    done
+    for pid in $(pgrep -u "$(id -u)" -x mrx-wm 2>/dev/null || true); do
+        exe="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
+        echo "Running mrx-wm PID $pid executable: ${exe:-unavailable}"
+        [[ -n "$exe" && -f "$exe" ]] && sha256sum "$exe" 2>/dev/null || true
+    done
     echo
     echo "=== CPU / memory ==="
     lscpu 2>&1 | grep -E '^(Architecture|CPU\(s\)|Model name|Thread|Core|Socket|CPU max MHz|CPU min MHz):' || true

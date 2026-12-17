@@ -12,7 +12,7 @@ The mutation audit covers the X11 event loop and action dispatcher, IPC notifica
 
 ## 1. Exact snapshot contract
 
-The authoritative construction is `snapshot(&State)` in `crates/mrx-wm/src/main.rs` (around lines 410–460).
+The authoritative snapshot projection is in `crates/mrx-wm/src/snapshot.rs`, invoked by the WM's `snapshot(&State)` integration in `crates/mrx-wm/src/main.rs`.
 
 | Snapshot member | Source | What makes it change |
 |---|---|---|
@@ -135,7 +135,8 @@ Before implementation, compare a shared Condvar, `watch` channel and bounded bro
 - Shell request changes wake subscribers.
 - A no-op event does not publish a duplicate snapshot.
 - A slow reader is dropped without blocking the WM event loop or other subscribers.
-- Subscriber cleanup decrements active metrics exactly once.
+- An idle subscriber's build count remains unchanged across repeated 100 ms disconnect probes; only the two-second safety checks may rebuild.
+- Drag motion publications are capped at one per 16 ms, while button release publishes the final geometry.
 - Subscriber cleanup decrements active metrics exactly once.
 - Direct `Request::Snapshot` remains correct during concurrent changes.
 - Existing IPC v3 framing, request IDs and response schema remain unchanged.

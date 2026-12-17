@@ -149,7 +149,7 @@ Copy the following prompt into a new ChatGPT chat:
 > Work branch: `mrx/architecture-optimization`.
 > Read `docs/PROJECT-CONTINUATION.md`, `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and relevant source/tests first.
 >
-> Before changing anything, fetch the live branch HEAD, latest commits, open PRs and latest GitHub Actions status. Compare them with the checkpoint in the continuation document and reconcile completed work. The last full-validation checkpoint is `5c46da2532ef28e2d0ba8c71c154ca731bdbca67` with CI run #1521 green. Later documentation-only commits may advance the branch HEAD; always fetch the live ref.
+> Before changing anything, fetch the live branch HEAD, latest commits, open PRs and latest GitHub Actions status. Compare them with the checkpoint in the continuation document and reconcile completed work. The last full-validation code checkpoint is `c6344e0b2e37971cd2d47a6709d69c302b05e20b` with CI run #1532 green. Later documentation-only commits may advance the branch HEAD; always fetch the live ref.
 >
 > Continue on `mrx/architecture-optimization`. Do not create a new integration branch. Do not modify `claude/ui-foundation`, `development` or `main`. Preserve existing UI work, Rust-first core, X11 target and IPC v3 compatibility. Do not rewrite the desktop or repeat completed tasks.
 >

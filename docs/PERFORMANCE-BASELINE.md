@@ -2,6 +2,8 @@
 
 This procedure collects comparable live-session measurements for the MRX X11 desktop. It does not change settings, restart services or write to system configuration.
 
+The evidence collector stages per-second samples under `$XDG_RUNTIME_DIR` (normally tmpfs) and copies the completed bundle to Downloads once at the end, avoiding repeated SSD appends during capture.
+
 ## Scope and rules
 
 - Run from the root of the exact MRX source checkout that corresponds to the installed binaries. The collector records the Git commit/branch/worktree state when it can detect the checkout.

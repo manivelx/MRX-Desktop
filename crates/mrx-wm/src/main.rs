@@ -465,19 +465,26 @@ fn stream_ipc_snapshots(
             let current = snapshot(&state.lock().unwrap());
             signal.record_snapshot_build(build_started.elapsed());
 
-            if safety_due
+            let generation_after_build = signal.generation();
+            let safety_recovered_missing_notification = safety_due
                 && generation_before_build == observed
-                && previous.as_ref().is_some_and(|previous| previous != &current)
-            {
+                && generation_after_build == generation_before_build
+                && previous.as_ref().is_some_and(|previous| previous != &current);
+            if safety_recovered_missing_notification {
                 warn!("snapshot safety reconciliation caught an unnotified state change");
-                // Wake every other subscriber and leave this subscriber's observed
-                // generation behind so it will also process the newly published generation.
+                // Wake every other subscriber. Account for our own generation bump
+                // locally so this worker does not rebuild the same snapshot again.
                 signal.notify();
             }
 
-            // Preserve the generation captured before construction. A mutation
-            // during snapshot() must remain visible to the next wait, not be lost.
-            observed = generation_before_build;
+            // Preserve any generation that advanced during snapshot construction.
+            // If this worker itself repaired a missed notification, consume only
+            // that one bump; a concurrent producer bump remains observable.
+            observed = if safety_recovered_missing_notification {
+                generation_before_build.wrapping_add(1)
+            } else {
+                generation_before_build
+            };
             last_safety_check = now;
 
             if previous.as_ref() != Some(&current) {

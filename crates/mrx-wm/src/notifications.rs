@@ -162,7 +162,12 @@ pub fn start(store: Arc<Mutex<NotificationStore>>, signal: Arc<SnapshotSignal>) 
 
 #[cfg(test)]
 mod tests {
-    use super::present_as;
+    use super::{expire_notifications, present_as, SnapshotSignal};
+    use mrx_core::notifications::{NotificationStore, CLOSED_EXPIRED};
+    use std::{
+        sync::{Arc, Mutex},
+        time::{Duration, Instant},
+    };
 
     #[test]
     fn notification_expiry_wakes_snapshot_subscribers() {
@@ -172,7 +177,7 @@ mod tests {
         let id = store.lock().unwrap().notify(0, "app", "short", "", 1, 10, now);
         let before = signal.generation();
 
-        let closed = super::expire_notifications(
+        let closed = expire_notifications(
             &store,
             &signal,
             now + Duration::from_millis(20),

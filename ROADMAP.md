@@ -100,6 +100,7 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [x] Extract pure ICCCM size-constraint and maximize-geometry helpers into `crates/mrx-wm/src/geometry.rs`.
 - [x] Document the integrated `mrx-wm` compositor as the default production path and classify `mrx-compositor` as a separate prototype/diagnostic binary.
 - [x] Add a read-only MRX core evidence collector for GLX/driver state, IPC health, per-process CPU deltas, RSS/PSS/private-dirty memory and NVIDIA telemetry.
+- [x] Expose IPC snapshot build/serialization counts, timings, byte totals, signal generation and idle wait timeouts through `mrxctl health`, with smoke-test coverage.
 - [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.
 - [x] Replace periodic full-snapshot sampling with shared state-change notifications while preserving IPC v3 framing, sequence assignment, request correlation and disconnect handling.
 - [ ] Add compositor surface/resource lifecycle stress tests (rapid resize, destroy, remap, blur-cache eviction and Present fallback).

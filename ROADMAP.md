@@ -110,6 +110,7 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [x] Move the existing WM unit-test modules out of `main.rs` into `crates/mrx-wm/src/main_tests.rs` without changing their assertions.
 - [x] Extract screen-locker process supervision and restart policy into `crates/mrx-wm/src/locker.rs`.
 - [x] Extract RandR monitor discovery, explicit/automatic monitor filtering and synthetic-screen fallback handling into `crates/mrx-wm/src/monitor.rs`, retaining both startup and topology-refresh call sites.
+- [x] Move monitor topology reconciliation, removed-monitor window migration/clamping, workspace preservation and focused-monitor fallback into `monitor.rs` while keeping authoritative WM state in the root `State`.
 - [ ] Extract further WM responsibilities into cohesive modules without changing authoritative state ownership or IPC behaviour.
 - [x] Audit recurring Qt Quick timers and make the opaque-fallback panel shape refresh skip hidden panel surface-tree scans.
 - [ ] Audit Qt Quick native surface count and ensure hidden surfaces/timers do not perform unnecessary work.

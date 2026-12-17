@@ -4939,7 +4939,6 @@ fn arrange(conn: &RustConnection, _root: Window, s: &mut State) {
         if visible.is_empty() {
             continue;
         }
-        let mut visible = visible;
         visible.sort_by_key(|id| (s.slots.get(id).copied().unwrap_or(u64::from(*id)), *id));
         let mut area = monitor_workarea(monitor, &s.docks, s.root_width, s.root_height);
         // The bar window is taller than the islands drawn in it (they float 6 px below the
@@ -4952,14 +4951,14 @@ fn arrange(conn: &RustConnection, _root: Window, s: &mut State) {
         let rects = if layout == LayoutKind::Dwindle {
             let gap = s.settings.appearance.gaps;
             let inner = layout::bsp_area(area, gap);
-            let ids = visible.clone();
             let key = (monitor.name.clone(), active_workspace_for(s, &monitor.name));
             let mut trees = s.bsp.borrow_mut();
             let tree = trees.entry(key).or_default();
-            tree.sync(&ids, s.bsp_hint.get(), inner, gap);
+            tree.sync(&visible, s.bsp_hint.get(), inner, gap);
             let placed: BTreeMap<u32, mrx_core::layout::Rect> =
                 tree.rects(inner, gap).into_iter().collect();
-            ids.iter()
+            visible
+                .iter()
                 .map(|id| placed.get(id).copied().unwrap_or(inner))
                 .collect()
         } else {

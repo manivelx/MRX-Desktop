@@ -112,3 +112,5 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [ ] Validate GT 740 / NVIDIA 470xx rendering and multi-monitor behaviour on physical hardware; attach measured evidence.
 
 See [docs/ARCHITECTURE_OPTIMIZATION_PLAN.md](docs/ARCHITECTURE_OPTIMIZATION_PLAN.md) for confirmed observations, acceptance criteria and remaining implementation constraints.
+
+For the current branch checkpoint, continuation rules, verified CI evidence and copy-ready new-chat prompt, see [docs/PROJECT-CONTINUATION.md](docs/PROJECT-CONTINUATION.md).

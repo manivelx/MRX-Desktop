@@ -238,5 +238,3 @@ pub(super) fn parse_wm_class(raw: &[u8]) -> String {
     }
 }
 
-/// Ask for every button press on a client, so a click anywhere in it can
-/// focus and raise it. The press is replayed to the client afterwards.

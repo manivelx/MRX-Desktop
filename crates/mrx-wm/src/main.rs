@@ -932,6 +932,8 @@ fn has_fixed_size(hints: Option<&WmSizeHints>) -> bool {
 
 use geometry::{constrain_rect, maximized_rect};
 
+/// Ask for every button press on a client, so a click anywhere in it can
+/// focus and raise it. The press is replayed to the client afterwards.
 fn grab_client_buttons(conn: &RustConnection, window: Window) {
     let _ = conn.grab_button(
         false,

@@ -11,6 +11,7 @@ use anyhow::{bail, Context, Result};
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
+    hash::Hash,
     os::fd::AsRawFd,
     sync::mpsc,
     thread,
@@ -106,6 +107,26 @@ impl Area {
             height: self.height.max(0) as u16,
         }
     }
+}
+
+/// Select stale cache entries only when the soft size limit is exceeded. Live entries
+/// may temporarily take the cache over the limit; evicting them every frame would cause
+/// animation-time resource churn.
+fn stale_cache_keys<K>(
+    keys: impl Iterator<Item = K>,
+    live: &HashSet<K>,
+    cache_len: usize,
+    soft_limit: usize,
+) -> Vec<K>
+where
+    K: Copy + Eq + Hash,
+{
+    if cache_len <= soft_limit {
+        return Vec::new();
+    }
+    keys.filter(|key| !live.contains(key))
+        .take(cache_len - soft_limit)
+        .collect()
 }
 
 /// The changed parts of the screen, kept as a few separate rectangles instead of one bounding
@@ -1809,13 +1830,12 @@ impl Renderer {
                 let _ = self.conn.free_pixmap(pixmap);
             }
         } else if self.shapes.len() > 16 {
-            let stale: Vec<_> = self
-                .shapes
-                .keys()
-                .filter(|key| !live_shapes.contains(key))
-                .take(self.shapes.len() - 16)
-                .copied()
-                .collect();
+            let stale = stale_cache_keys(
+                self.shapes.keys().copied(),
+                &live_shapes,
+                self.shapes.len(),
+                16,
+            );
             for key in stale {
                 if let Some((picture, pixmap)) = self.shapes.remove(&key) {
                     let _ = self.conn.render_free_picture(picture);
@@ -1846,13 +1866,12 @@ impl Renderer {
             }
         } else {
             if self.shadows.len() > 24 {
-                let stale: Vec<_> = self
-                    .shadows
-                    .keys()
-                    .filter(|key| !live_sizes.contains(key))
-                    .take(self.shadows.len() - 24)
-                    .copied()
-                    .collect();
+                let stale = stale_cache_keys(
+                    self.shadows.keys().copied(),
+                    &live_sizes,
+                    self.shadows.len(),
+                    24,
+                );
                 for key in stale {
                     if let Some((picture, pixmap)) = self.shadows.remove(&key) {
                         let _ = self.conn.render_free_picture(picture);
@@ -2934,6 +2953,23 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effect_cache_keeps_live_entries_above_soft_limit() {
+        let keys = [1u32, 2, 3, 4];
+        let live = HashSet::from(keys);
+        let stale = stale_cache_keys(keys.into_iter(), &live, 4, 2);
+        assert!(stale.is_empty());
+    }
+
+    #[test]
+    fn effect_cache_evicts_only_stale_entries_needed_for_soft_limit() {
+        let keys = [1u32, 2, 3, 4, 5];
+        let live = HashSet::from([1u32, 2, 3]);
+        let stale = stale_cache_keys(keys.into_iter(), &live, 5, 3);
+        assert_eq!(stale.len(), 2);
+        assert!(stale.iter().all(|key| !live.contains(key)));
+    }
 
     #[test]
     fn an_area_holds_only_rectangles_fully_inside() {

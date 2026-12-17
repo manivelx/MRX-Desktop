@@ -135,6 +135,21 @@ enum Action {
 }
 // Runs systemctl as the session user; logind and polkit decide whether it is allowed.
 // MRX_SYSTEMCTL exists for tests.
+const BAR_SHADOW_PX: u32 = 6;
+
+/// A Super+mouse move or resize in progress.
+struct PointerDrag {
+    window: u32,
+    button: u8,
+    tiled: bool,
+    start_x: i16,
+    start_y: i16,
+    origin: (i16, i16, u16, u16),
+    ratio: f32,
+    /// Dwindle: the window's split tree as it was when the drag began, and which tree it is.
+    bsp_before: Option<((String, u32), mrx_core::layout::Bsp)>,
+}
+
 fn power(action: mrx_core::PowerAction) -> Response {
     let program = std::env::var_os("MRX_SYSTEMCTL").unwrap_or_else(|| "systemctl".into());
     match Command::new(program).arg(action.verb()).spawn() {

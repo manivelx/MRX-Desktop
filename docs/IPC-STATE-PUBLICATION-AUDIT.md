@@ -1,6 +1,6 @@
 # IPC State Publication Audit
 
-Status: source audit completed; event-driven implementation is not yet approved.
+Status: source audit completed and event-driven publication implemented; CI and expanded stress acceptance are tracked separately.
 Branch: `mrx/architecture-optimization`
 Scope: preserve the public IPC v3 request/response and subscription contract.
 
@@ -155,11 +155,27 @@ Measure before and after using the same commit/build/display configuration:
 
 Virtual-display results must be labelled separately from physical CachyOS + GT 740/NVIDIA 470xx results.
 
-## 8. Go/no-go decision
+## 8. Implementation result and remaining acceptance
 
-**Go:** implement a publication primitive only after every snapshot-visible writer is routed through it, including the notification store and shell-request path. Keep complete snapshots and IPC v3 unchanged.
+The branch now implements the shared publication primitive in `crates/mrx-wm/src/publication.rs`:
 
-**No-go:** do not replace the polling loop with a revision counter that is incremented only in selected action handlers. Such a design would miss X11 property/configure events, notification expiry or other direct state mutations.
+- The generation is read before the initial snapshot, and the condition-variable wait rechecks it under the same mutex used by producers. A change between registration, snapshot construction and waiting is therefore observed rather than lost.
+- WM actions and X11 events notify after their complete dispatch; the monitor safety reconciliation notifies only when monitor topology changes.
+- Shell request publication notifies after releasing the WM state mutex.
+- Notification insertion/replacement, D-Bus close, expiry, IPC dismissal and IPC action invocation notify after releasing the notification-store mutex.
+- Subscriber workers rebuild and compare a full snapshot only after a generation change. The bounded 100 ms wait is retained solely for idle peer-disconnect detection.
+- Full-snapshot IPC v3 framing, request IDs, sequence counter, write timeout and bounded IPC client cap remain unchanged.
+
+The publication primitive has unit tests for wakeup, notification-before-wait (no lost wakeup) and timeout. The existing Xvfb subscription test exercises initial snapshot and a workspace change. Static checks now require the publication wiring.
+
+Remaining acceptance:
+- Green CI on the exact final branch head.
+- Add/execute explicit multi-subscriber, notification insertion/replacement/expiry and idle-disconnect stress tests.
+- Measure before/after idle CPU, wakeups and snapshot-build counts with 0, 1 and maximum supported subscribers.
+- Keep physical CachyOS + GT 740/NVIDIA 470xx validation separate from virtual CI.
+
+The original warning remains: a partial revision counter wired only to selected action handlers would be unsafe. The implementation deliberately routes the independent notification service and shell-request path through the same signal.
+
 
 ## Source locations reviewed
 

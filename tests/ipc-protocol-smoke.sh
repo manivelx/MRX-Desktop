@@ -132,6 +132,28 @@ assert event.get("sequence",0)>0, event
 client.close()
 print("PASS: subscription acknowledgement precedes its initial correlated snapshot")
 
+"$CTL" health >"$RUNTIME/health.json"
+python3 - "$RUNTIME/health.json" <<'PY'
+import json,sys
+response=json.load(open(sys.argv[1],encoding='utf-8'))
+health=response.get('health')
+assert health is not None, response
+for key in (
+    'snapshot_signal_generation',
+    'snapshot_builds',
+    'snapshot_build_time_us_total',
+    'snapshot_build_time_us_max',
+    'snapshot_serializations',
+    'snapshot_serialization_bytes',
+    'snapshot_serialization_time_us_total',
+    'snapshot_wait_timeouts',
+):
+    assert key in health, (key,health)
+assert health['snapshot_builds'] >= 1, health
+assert health['snapshot_serializations'] >= 1, health
+print('PASS: IPC health exposes snapshot build and serialization metrics')
+PY
+
 # A valid but unsupported protocol version receives a structured rejection.
 response=exchange(envelope(999,4102))
 assert not response["ok"] and response["request_id"]==4102, response

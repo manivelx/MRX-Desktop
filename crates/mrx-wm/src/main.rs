@@ -5,6 +5,7 @@ mod main_tests;
 mod fx;
 mod geometry;
 mod input;
+mod locker;
 mod notifications;
 mod monitor;
 mod publication;
@@ -152,87 +153,6 @@ fn power(action: mrx_core::PowerAction) -> Response {
             format!("could not run systemctl: {error}"),
             false,
         ),
-    }
-}
-
-// The screen locker is MRX's own `mrx-lock`; MRX_LOCK_COMMAND replaces it.
-// MRX_LOCK_COMMAND overrides the default. It is run directly, without a shell.
-fn lock_program() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("MRX_LOCK_COMMAND") {
-        return (!path.is_empty()).then(|| PathBuf::from(path));
-    }
-    // MRX's own full-screen locker, found on PATH.
-    Some(PathBuf::from("mrx-lock"))
-}
-
-// `mrx-lock` keeps this marker file while the screen is locked and removes it
-// only after the password is accepted.
-fn lock_marker_exists() -> bool {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .map(|dir| PathBuf::from(dir).join("mrx").join("locked").exists())
-        .unwrap_or(false)
-}
-
-// A locker started by someone else (xss-lock on idle) is not our child, so the
-// pid it recorded is the only way to know it is still alive. Starting another one
-// every half second would spawn and kill a client on the grabbed display.
-const BAR_SHADOW_PX: u32 = 6;
-
-/// A Super+mouse move or resize in progress.
-struct PointerDrag {
-    window: u32,
-    button: u8,
-    tiled: bool,
-    start_x: i16,
-    start_y: i16,
-    origin: (i16, i16, u16, u16),
-    ratio: f32,
-    /// Dwindle: the window's split tree as it was when the drag began, and which tree it is.
-    bsp_before: Option<((String, u32), mrx_core::layout::Bsp)>,
-}
-
-fn locker_process_alive() -> bool {
-    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
-        return false;
-    };
-    let Ok(text) = std::fs::read_to_string(PathBuf::from(dir).join("mrx").join("lock.pid")) else {
-        return false;
-    };
-    text.lines()
-        .next()
-        .and_then(|line| line.trim().parse::<u32>().ok())
-        .is_some_and(|pid| {
-            std::fs::read_to_string(format!("/proc/{pid}/comm"))
-                .is_ok_and(|name| name.trim().starts_with("mrx-lock"))
-        })
-}
-
-fn should_restart_locker(marker_present: bool, since_last_start: Duration) -> bool {
-    marker_present && since_last_start >= Duration::from_millis(500)
-}
-
-fn clear_lock_marker() {
-    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
-        let _ = std::fs::remove_file(PathBuf::from(dir).join("mrx").join("locked"));
-    }
-}
-
-fn lock_screen(running: &mut Option<Child>) {
-    if locker_process_alive() {
-        return;
-    }
-    if let Some(child) = running {
-        if matches!(child.try_wait(), Ok(None)) {
-            return;
-        }
-    }
-    let Some(program) = lock_program() else {
-        warn!("screen locking is disabled: MRX_LOCK_COMMAND is empty or HOME is unset");
-        return;
-    };
-    match Command::new(&program).spawn() {
-        Ok(child) => *running = Some(child),
-        Err(error) => warn!(program=%program.display(),%error,"could not start the screen locker"),
     }
 }
 
@@ -2409,7 +2329,7 @@ fn main() -> Result<()> {
     let mut drag: Option<PointerDrag> = None;
     let mut locker: Option<Child> = None;
     // A marker left by an earlier session must not lock this one.
-    clear_lock_marker();
+    locker::clear_lock_marker();
     let mut last_lock_start = Instant::now();
     conn.change_property32(
         xproto::PropMode::REPLACE,
@@ -4022,7 +3942,7 @@ fn main() -> Result<()> {
                             }
                             KeyAction::Lock => {
                                 last_lock_start = Instant::now();
-                                lock_screen(&mut locker)
+                                locker::lock_screen(&mut locker)
                             }
                             KeyAction::Workspace(n) => {
                                 let mut s = state.lock().unwrap();
@@ -4926,11 +4846,11 @@ fn main() -> Result<()> {
         }
         // A locker that died while the marker file exists did not unlock: start it again.
         if locker.is_none()
-            && should_restart_locker(lock_marker_exists(), last_lock_start.elapsed())
-            && !locker_process_alive()
+            && locker::should_restart_locker(locker::lock_marker_exists(), last_lock_start.elapsed())
+            && !locker::locker_process_alive()
         {
             last_lock_start = Instant::now();
-            lock_screen(&mut locker);
+            locker::lock_screen(&mut locker);
         }
         // Reap launched applications without blocking the WM event loop. Child
         // handles are polled alongside X11 events and completed records are bounded.

@@ -885,7 +885,7 @@ mod input_and_stacking_tests {
     #[test]
     fn locker_is_restarted_only_while_locked_and_not_in_a_tight_loop() {
         use std::time::Duration;
-        assert!(super::should_restart_locker(true, Duration::from_secs(2)));
+        assert!(crate::locker::should_restart_locker(true, Duration::from_secs(2)));
         assert!(!super::should_restart_locker(false, Duration::from_secs(2)));
         assert!(!super::should_restart_locker(
             true,

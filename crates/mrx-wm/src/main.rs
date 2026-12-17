@@ -3204,7 +3204,15 @@ fn main() -> Result<()> {
             break;
         }
         let event = conn.poll_for_event()?;
-        let had_event = event.is_some();
+        // Do not rebuild snapshots for high-rate pointer/rail noise. Pointer
+        // motion and release matter only during a managed drag; key release
+        // publishes through request_shell when it actually changes shell state.
+        let publishes_event = match &event {
+            Some(Event::MotionNotify(_)) | Some(Event::ButtonRelease(_)) => drag.is_some(),
+            Some(Event::LeaveNotify(_)) | Some(Event::KeyRelease(_)) => false,
+            Some(_) => true,
+            None => false,
+        };
         match event {
             Some(Event::RandrNotify(_)) => {
                 let mut s = state.lock().unwrap();
@@ -4937,7 +4945,7 @@ fn main() -> Result<()> {
                 wakeup.drain();
             }
         }
-        if had_event {
+        if publishes_event {
             snapshot_signal.notify();
         }
         if let Some(child) = locker.as_mut() {

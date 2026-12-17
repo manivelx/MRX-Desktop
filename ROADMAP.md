@@ -56,6 +56,7 @@ Items are marked complete only when implementation and relevant automated valida
 - [x] Keep the MRX session from starting a competing Picom/standalone compositor or changing the user's Picom configuration.
 - [x] Add basic integrated-compositor Xvfb lifecycle stress (24 map/resize/unmap/destroy cycles, eight geometry changes per window, WM liveness and stale managed-window cleanup).
 - [x] Add pure blur-cache invalidation-policy unit tests for live-source retention, dirty-region intersection and dead-source removal.
+- [x] Release superseded retained window captures after a completed workspace slide when the incoming window has a fresh replacement capture; add a focused selection-policy unit test.
 - [ ] Complete deeper compositor resource stress: translucent-window/XDamage blur-cache invalidation integration, pixmap/picture leak checks, surface recapture races and controlled missed-Present-completion timeout stress. The new policy tests, basic effect-cache tests and normal/forced timer-fallback slide CI do not close these deeper resource/pacing gates.
 - [ ] Validate actual renderer/acceleration, XRender fallback, frame pacing, CPU/GPU use and memory on the target GT 740/470xx hardware.
 - [ ] Validate long-running compositor recovery and multi-monitor hotplug on physical Xorg hardware.
@@ -109,6 +110,7 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [x] Add integrated-compositor Xvfb stress for 24 map/resize/unmap/destroy cycles (eight geometry changes per window), WM liveness and stale managed-window cleanup.
 - [x] Add soft effect-cache eviction policy unit tests and run workspace-slide integration in both Present and forced timer-fallback modes.
 - [x] Add unit tests for blur-cache invalidation selection (live source, dirty-region overlap and dead source).
+- [x] Release superseded retained captures after completed workspace slides when fresh replacement surfaces are available.
 - [ ] Add dedicated translucent-window blur-cache invalidation integration, pixmap/picture leak/resource-release, surface recapture race and controlled missed-Present-completion stress coverage.
 - [x] Verify multiple IPC subscribers receive workspace-change events and notification expiry wakes subscribers without no-op expiry wakeups.
 - [x] Move the existing WM unit-test modules out of `main.rs` into `crates/mrx-wm/src/main_tests.rs` without changing their assertions.
@@ -129,7 +131,7 @@ For the current branch checkpoint, continuation rules, verified CI evidence and 
 
 The active core/integration branch for the current work is `claude/integration`; Claude continues UI implementation independently on `claude/ui-foundation`. Preserve both branch roles and keep `mrx/architecture-optimization` intact. The dated handoff, branch rules, completed work, exact CI evidence, remaining tasks and copy-ready new-chat prompt are in [docs/PROJECT-CONTINUATION.md](docs/PROJECT-CONTINUATION.md).
 
-Latest full CI revalidation: [run #1565](https://github.com/manivelx/MRX-Desktop/actions/runs/50118121764), on documentation-only commit `1067433d7faaee6720c6d566066d3f9a028e83eb`; Rust and Arch Linux jobs both succeeded. The latest substantive code checkpoint remains `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`, which this later run revalidated. Recent completed work includes paused-drag/floating geometry snapshot consistency, reduced layout-path metadata cloning, live effect-cache retention, cached shadow transform setup, cache-policy unit tests and forced timer-fallback compositor CI. Physical CachyOS/GT 740/NVIDIA 470 validation and deeper compositor resource tests remain pending.
+Latest full CI revalidation: [run #1581](https://github.com/manivelx/MRX-Desktop/actions/runs/50122013244), on commit `2e4e7424325563fd7e53aba5398311c1e6e55603`; Rust and Arch Linux jobs both succeeded. This run includes blur-cache invalidation policy coverage and retained-surface cleanup after workspace slides. Recent completed work includes paused-drag/floating geometry snapshot consistency, reduced layout-path metadata cloning, live effect-cache retention, cached shadow transform setup, cache-policy unit tests and forced timer-fallback compositor CI. Physical CachyOS/GT 740/NVIDIA 470 validation and deeper compositor resource tests remain pending.
 
 
 Independent verification preparation: see [docs/INDEPENDENT-AUDIT-HANDOFF.md](docs/INDEPENDENT-AUDIT-HANDOFF.md) for branch safety, verified CI evidence, source-review observations and the remaining audit checklist.

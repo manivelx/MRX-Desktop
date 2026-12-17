@@ -6,12 +6,13 @@ mod input;
 mod notifications;
 mod publication;
 mod shortcuts;
+mod snapshot;
 mod stats;
 mod wait;
 mod workarea;
 use mrx_core::{
     HealthReport, MonitorInfo, OperationError, OperationResult, OperationStatus, Request,
-    RequestEnvelope, Response, Settings, Snapshot, WindowInfo, WorkspaceInfo, IPC_PROTOCOL_VERSION,
+    RequestEnvelope, Response, Settings, Snapshot, WindowInfo, IPC_PROTOCOL_VERSION,
 };
 use std::{
     collections::BTreeMap,
@@ -33,6 +34,7 @@ use std::{
 use tracing::{debug, info, warn};
 use workarea::{monitor_workarea, DockStrut};
 use publication::SnapshotSignal;
+use snapshot::{build as build_snapshot, SnapshotView};
 use x11rb::{
     connection::{Connection, RequestConnection},
     properties::{WmHints, WmSizeHints},
@@ -417,56 +419,17 @@ fn set_focused_monitor(s: &mut State, name: &str) {
 
 fn snapshot(s: &State) -> Snapshot {
     let focused = focused_monitor_name(s);
-    let active = active_workspace_for(s, &focused);
-    // Count tiled clients once instead of rescanning the complete client map for
-    // every monitor/workspace pair. This keeps snapshot construction close to
-    // O(clients + monitor-workspaces), rather than O(clients * workspaces).
-    let mut window_counts: BTreeMap<(&str, u32), usize> = BTreeMap::new();
-    for window in s.clients.values().filter(|window| !window.dock) {
-        *window_counts
-            .entry((window.monitor.as_str(), window.workspace))
-            .or_default() += 1;
-    }
-
-    let mut workspaces = Vec::new();
-    for monitor in &s.monitors {
-        let monitor_active = active_workspace_for(s, &monitor.name);
-        for id in 1..=s.settings.workspace.count as u32 {
-            workspaces.push(WorkspaceInfo {
-                id,
-                monitor: monitor.name.clone(),
-                name: s
-                    .settings
-                    .workspace
-                    .names
-                    .get((id - 1) as usize)
-                    .cloned()
-                    .unwrap_or_else(|| id.to_string()),
-                active: id == monitor_active,
-                windows: window_counts
-                    .get(&(monitor.name.as_str(), id))
-                    .copied()
-                    .unwrap_or_default(),
-            });
-        }
-    }
-    let mut monitors = s.monitors.clone();
-    for monitor in &mut monitors {
-        monitor.active_workspace = active_workspace_for(s, &monitor.name);
-        monitor.focused = monitor.name == focused;
-    }
-    Snapshot {
-        sequence: None,
-        protocol_version: mrx_core::IPC_PROTOCOL_VERSION,
-        compositor: "mrx-x11".into(),
-        active_workspace: active,
-        workspaces,
-        windows: s.clients.values().cloned().collect(),
-        settings: s.settings.clone(),
-        monitors,
-        notifications: s.notifications.lock().unwrap().list(),
+    let notifications = s.notifications.lock().unwrap().list();
+    build_snapshot(SnapshotView {
+        clients: &s.clients,
+        settings: &s.settings,
+        monitors: &s.monitors,
+        active_by_monitor: &s.active_by_monitor,
+        focused_monitor: &focused,
+        active_workspace: active_workspace_for(s, &focused),
+        notifications,
         shell_request: s.shell_request.clone(),
-    }
+    })
 }
 fn monitor_for_geometry(
     monitors: &[MonitorInfo],

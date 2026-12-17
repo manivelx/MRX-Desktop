@@ -21,6 +21,13 @@ printf '[animation]\nworkspace_duration_ms = 1000\n' >"$T/cfg/mrx/settings.toml"
 MRX_COMPOSITOR=mrx "$BIN/mrx-wm" >"$T/wm.log" 2>&1 & PIDS+=($!)
 for _ in $(seq 1 50); do "$BIN/mrxctl" ping >/dev/null 2>&1 && break; sleep 0.1; done
 grep -q "compositor ready" "$T/wm.log" || { cat "$T/wm.log" >&2; echo "FAIL: built-in compositor did not start"; exit 1; }
+if [[ -n "${MRX_COMPOSITOR_NO_PRESENT:-}" ]]; then
+  grep -q "present=false" "$T/wm.log" || {
+    cat "$T/wm.log" >&2
+    echo "FAIL: forced timer-fallback test still selected Present" >&2
+    exit 1
+  }
+fi
 [[ -e "$T/mrx-compositor.active" ]] || { echo "FAIL: active marker missing"; exit 1; }
 "$T/client" slide-test >"$T/id" 2>/dev/null & PIDS+=($!)
 sleep 1.5

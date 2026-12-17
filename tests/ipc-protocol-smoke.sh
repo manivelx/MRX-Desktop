@@ -133,28 +133,26 @@ assert event.get("sequence",0)>0, event
 client.close()
 print("PASS: subscription acknowledgement precedes its initial correlated snapshot")
 
-"$CTL" health >"$RUNTIME/health.json"
-python3 - "$RUNTIME/health.json" <<'PY'
-import json,sys
-response=json.load(open(sys.argv[1],encoding='utf-8'))
-health=response.get('health')
-assert health is not None, response
+health_response=json.loads(subprocess.check_output(
+    [os.environ["MRX_TEST_CTL"], "health"], text=True
+))
+health=health_response.get("health")
+assert health is not None, health_response
 for key in (
-    'snapshot_signal_generation',
-    'snapshot_builds',
-    'snapshot_build_time_us_total',
-    'snapshot_build_time_us_max',
-    'snapshot_serializations',
-    'snapshot_serialization_bytes',
-    'snapshot_serialization_time_us_total',
-    'snapshot_wait_timeouts',
+    "snapshot_signal_generation",
+    "snapshot_builds",
+    "snapshot_build_time_us_total",
+    "snapshot_build_time_us_max",
+    "snapshot_serializations",
+    "snapshot_serialization_bytes",
+    "snapshot_serialization_time_us_total",
+    "snapshot_wait_timeouts",
 ):
-    assert key in health, (key,health)
-assert health['snapshot_builds'] >= 2, health
-assert health['snapshot_serializations'] >= 2, health
-assert health['snapshot_serialization_bytes'] > 0, health
-print('PASS: IPC health exposes snapshot build and serialization metrics')
-PY
+    assert key in health, (key, health)
+assert health["snapshot_builds"] >= 2, health
+assert health["snapshot_serializations"] >= 2, health
+assert health["snapshot_serialization_bytes"] > 0, health
+print("PASS: IPC health exposes snapshot build and serialization metrics")
 
 # A valid but unsupported protocol version receives a structured rejection.
 response=exchange(envelope(999,4102))

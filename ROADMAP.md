@@ -99,10 +99,12 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [x] Aggregate workspace window counts once per snapshot instead of rescanning all clients for every monitor/workspace pair.
 - [x] Extract pure ICCCM size-constraint and maximize-geometry helpers into `crates/mrx-wm/src/geometry.rs`.
 - [x] Document the integrated `mrx-wm` compositor as the default production path and classify `mrx-compositor` as a separate prototype/diagnostic binary.
+- [x] Add a read-only MRX core evidence collector for GLX/driver state, IPC health, per-process CPU deltas, RSS/PSS/private-dirty memory and NVIDIA telemetry.
 - [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.
 - [x] Replace periodic full-snapshot sampling with shared state-change notifications while preserving IPC v3 framing, sequence assignment, request correlation and disconnect handling.
 - [ ] Add compositor surface/resource lifecycle stress tests (rapid resize, destroy, remap, blur-cache eviction and Present fallback).
 - [ ] Extract further WM responsibilities into cohesive modules without changing authoritative state ownership or IPC behaviour.
+- [x] Audit recurring Qt Quick timers and make the opaque-fallback panel shape refresh skip hidden panel surface-tree scans.
 - [ ] Audit Qt Quick native surface count and ensure hidden surfaces/timers do not perform unnecessary work.
 - [ ] Validate GT 740 / NVIDIA 470xx rendering and multi-monitor behaviour on physical hardware; attach measured evidence.
 

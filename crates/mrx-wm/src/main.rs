@@ -426,7 +426,7 @@ fn stream_ipc_snapshots(
     let mut acknowledgement = Response::ok("subscription started");
     acknowledgement.request_id = Some(request_id);
     let mut acknowledgement_frame = serde_json::to_vec(&acknowledgement)?;
-    acknowledgement_frame.push(b'\\n');
+    acknowledgement_frame.push(b'\n');
     stream.write_all(&acknowledgement_frame)?;
     stream.flush()?;
 
@@ -493,7 +493,7 @@ fn stream_ipc_snapshots(
                 let serialization_started = Instant::now();
                 let mut frame = serde_json::to_vec(&event)?;
                 signal.record_snapshot_serialization(serialization_started.elapsed(), frame.len());
-                frame.push(b'\\n');
+                frame.push(b'\n');
                 let started = Instant::now();
                 let result = stream.write_all(&frame).and_then(|_| stream.flush());
                 let elapsed = started.elapsed();

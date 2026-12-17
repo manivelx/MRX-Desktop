@@ -247,6 +247,8 @@ grep -Fq 'persistent IPC subscription emits initial and changed snapshots' tests
 grep -Fq 'probe.read(&mut incoming)' crates/mrx-wm/src/main.rs || fail 'IPC subscriptions do not detect disconnected clients'
 bash -n scripts/collect-mrx-core-evidence.sh || fail 'MRX core evidence collector has invalid shell syntax'
 grep -Fq 'pub struct SnapshotSignal' crates/mrx-wm/src/publication.rs || fail 'IPC snapshot publication signal is missing'
+grep -Fq 'record_snapshot_build' crates/mrx-wm/src/publication.rs || fail 'snapshot build metrics are missing'
+grep -Fq 'snapshot_serialization_bytes: u64' crates/mrx-core/src/lib.rs || fail 'IPC health omits serialized snapshot byte metrics'
 grep -Fq 'signal.wait_for_change(observed' crates/mrx-wm/src/main.rs || fail 'IPC snapshots are not waiting for state-change notifications'
 grep -Fq 'snapshot_signal.notify();' crates/mrx-wm/src/main.rs || fail 'WM state transitions do not wake snapshot subscribers'
 grep -Fq 'self.signal.notify();' crates/mrx-wm/src/notifications.rs || fail 'D-Bus notification mutations do not wake snapshot subscribers'

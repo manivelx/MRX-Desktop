@@ -6,7 +6,7 @@ Audit target: `claude/integration` (read-only baseline)
 
 ## Verified repository state
 
-- Live compare: `claude/integration` is 26 commits ahead and 0 behind `claude/ui-foundation`. Do not rewrite or force-push either branch.
+- Live compare: `claude/integration` is 29 commits ahead and 0 behind `claude/ui-foundation`. Do not rewrite or force-push either branch.
 - Keep `mrx/architecture-optimization` preserved; do not blindly merge its history.
 - Latest substantive code checkpoint recorded: `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`.
 - Later documentation-only checkpoint: `1067433d7faaee6720c6d566066d3f9a028e83eb`.

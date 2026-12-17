@@ -14,7 +14,7 @@ Status: active engineering work. This document distinguishes source-confirmed ob
 ## Confirmed observations from the source
 
 1. `crates/mrx-wm/src/main.rs` is a very large integration unit (over 6,600 lines in the reviewed snapshot). It owns several distinct responsibilities, including WM state, IPC, process supervision, monitor reconciliation and session lifecycle.
-2. `stream_ipc_snapshots` serializes a complete snapshot and compares its JSON representation on a 100 ms loop. This is a measurable candidate for reducing CPU wakeups and serialization overhead, but replacing it requires a reliable state-change notification mechanism and disconnect detection.
+2. `stream_ipc_snapshots` now uses the shared `SnapshotSignal` generation/condition variable. It rebuilds and serializes only after a state-change generation advances; the bounded 100 ms wait is retained only for idle peer-disconnect detection. The original polling concern is resolved; the remaining question is measured idle/active cost under controlled workloads.
 3. The WM event loop uses a 100 ms wait timeout for child reaping, locker supervision and wakeup handling. Monitor reconciliation has a 250 ms safety-net interval. These are intentional safety mechanisms until event coverage is proven; do not remove them blindly.
 4. `crates/mrx-wm/src/compositor.rs` already contains dirty-region tracking, rectangle coalescing, blur caching, Present-aware pacing and a single compositor loop. Optimize this implementation rather than introducing a competing production renderer.
 5. The repository also contains `crates/mrx-compositor`. Its role must be explicitly classified as prototype, diagnostic or production before any deletion or consolidation.
@@ -31,7 +31,7 @@ The following changes are implemented and committed; they do not close the large
 - Pure ICCCM size-constraint and maximize-geometry helpers have been extracted to `crates/mrx-wm/src/geometry.rs`; pure window-center-to-monitor selection lives in `crates/mrx-wm/src/monitor.rs`, with focused fallback tests and static checks for both module boundaries.
 - Compositor ownership is now documented accurately: the integrated `mrx-wm` compositor is the default production path; `mrx-compositor` is a separate prototype/diagnostic binary.
 
-Still outstanding: measured before/after performance baselines, notification-expiry stress tests, further WM modularization beyond the extracted snapshot/geometry/monitor/workarea projections, deeper Qt Quick idle-work profiling and physical GT 740/NVIDIA 470xx acceptance.
+Still outstanding: measured before/after performance baselines, dedicated compositor blur-cache/pixmap/picture/Present timeout stress, further WM modularization beyond the extracted snapshot/geometry/monitor/workarea projections, deeper Qt Quick native-surface/idle-work profiling and physical GT 740/NVIDIA 470xx acceptance. Notification insertion/replacement/expiry wakeups and no-op expiry are covered by tests; two independent subscribers are verified by the IPC smoke test.
 
 The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATION-AUDIT.md`. It maps the snapshot contract, WM/X11 mutation families, IPC notification actions, the independent D-Bus notification/expiry thread, subscription lifecycle, sequence semantics and race conditions, and records the shared publication implementation.
 
@@ -69,9 +69,10 @@ Acceptance: Rust and Arch Linux CI run #1453 passed on commit `f67f571`; the exi
 - Compare the standalone crate against the integrated compositor for unique features and test coverage.
 - Do not run two production compositors on one X screen.
 - Consolidate duplicated production responsibilities only after feature parity is demonstrated.
-- Add stress tests for resize/destroy races, cache eviction, surface recapture and Present timeout/fallback.
+- [x] Basic integrated-compositor Xvfb lifecycle stress: 24 map/resize/unmap/destroy cycles, eight geometry changes per window, WM liveness and stale managed-window cleanup.
+- [ ] Dedicated blur-cache eviction, pixmap/picture resource-release/leak checks, surface recapture races and Present timeout/fallback stress. The basic lifecycle smoke does not close these deeper resource/pacing acceptance cases.
 
-Acceptance: one documented production compositor path, deterministic resource cleanup and tested fallback behaviour.
+Acceptance: one documented production compositor path, deterministic resource cleanup under stress, and tested Present/fallback behaviour. The current basic Xvfb lifecycle stress is partial coverage, not full resource-lifecycle acceptance.
 
 ### P1 — WM module boundaries
 

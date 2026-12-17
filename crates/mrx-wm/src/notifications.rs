@@ -2,6 +2,7 @@
 //! so an existing notification daemon is never replaced.
 
 use mrx_core::notifications::{NotificationStore, CLOSED_BY_CALL};
+use crate::publication::SnapshotSignal;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -16,6 +17,7 @@ const PATH: &str = "/org/freedesktop/Notifications";
 
 struct Server {
     store: Arc<Mutex<NotificationStore>>,
+    signal: Arc<SnapshotSignal>,
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
@@ -52,11 +54,15 @@ impl Server {
             Instant::now(),
         );
         store.set_extras(id, &app_icon, actions);
+        drop(store);
+        self.signal.notify();
         id
     }
 
     fn close_notification(&self, id: u32) {
-        self.store.lock().unwrap().close(id, CLOSED_BY_CALL);
+        if self.store.lock().unwrap().close(id, CLOSED_BY_CALL) {
+            self.signal.notify();
+        }
     }
 
     fn get_server_information(&self) -> (String, String, String, String) {
@@ -85,12 +91,16 @@ fn present_as(app: String, icon: String) -> (String, String) {
     ("MRX Connect".to_string(), icon)
 }
 
-fn run(store: Arc<Mutex<NotificationStore>>) -> zbus::Result<()> {
+fn run(
+    store: Arc<Mutex<NotificationStore>>,
+    signal: Arc<SnapshotSignal>,
+) -> zbus::Result<()> {
     let connection = zbus::blocking::connection::Builder::session()?
         .serve_at(
             PATH,
             Server {
                 store: Arc::clone(&store),
+                signal: Arc::clone(&signal),
             },
         )?
         .build()?;
@@ -98,11 +108,16 @@ fn run(store: Arc<Mutex<NotificationStore>>) -> zbus::Result<()> {
     info!("notification service ready");
     loop {
         thread::sleep(Duration::from_millis(100));
-        let closed = {
+        let (closed, changed) = {
             let mut store = store.lock().unwrap();
+            let before = store.list();
             store.expire(Instant::now());
-            store.take_closed()
+            let changed = before != store.list();
+            (store.take_closed(), changed)
         };
+        if changed {
+            signal.notify();
+        }
         let invoked = store.lock().unwrap().take_invoked();
         for (id, key) in invoked {
             connection.emit_signal(
@@ -125,12 +140,12 @@ fn run(store: Arc<Mutex<NotificationStore>>) -> zbus::Result<()> {
     }
 }
 
-pub fn start(store: Arc<Mutex<NotificationStore>>) {
+pub fn start(store: Arc<Mutex<NotificationStore>>, signal: Arc<SnapshotSignal>) {
     if std::env::var("MRX_NOTIFICATIONS").is_ok_and(|value| value == "0") {
         return;
     }
     thread::spawn(move || {
-        if let Err(error) = run(store) {
+        if let Err(error) = run(store, signal) {
             warn!(%error, "MRX notifications are inactive (no session bus, or another daemon owns the name)");
         }
     });

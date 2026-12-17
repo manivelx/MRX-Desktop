@@ -130,6 +130,19 @@ assert "snapshot" not in ack, ack
 event=read_frame()
 assert event["ok"] and event["request_id"]==4106 and event.get("snapshot"), event
 assert event.get("sequence",0)>0, event
+
+# An idle subscriber must not rebuild snapshots on every 100 ms disconnect probe.
+health_before=json.loads(subprocess.check_output(
+    [os.environ["MRX_TEST_CTL"], "health"], text=True
+))["health"]
+builds_before=health_before["snapshot_builds"]
+timeouts_before=health_before["snapshot_wait_timeouts"]
+time.sleep(0.6)
+health_after=json.loads(subprocess.check_output(
+    [os.environ["MRX_TEST_CTL"], "health"], text=True
+))["health"]
+assert health_after["snapshot_builds"]==builds_before, (builds_before,health_after)
+assert health_after["snapshot_wait_timeouts"]>timeouts_before, (timeouts_before,health_after)
 client.close()
 print("PASS: subscription acknowledgement precedes its initial correlated snapshot")
 

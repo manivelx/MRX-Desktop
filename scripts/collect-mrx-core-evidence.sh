@@ -131,9 +131,11 @@ for ((second=0; second<duration; second++)); do
         previous_time[$pid]="$now_ns"
     done
     if ((second % 5 == 0)) && command -v nvidia-smi >/dev/null 2>&1; then
-        gpu="$(nvidia-smi --query-gpu=utilization.gpu,memory.used,power.draw --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -d ' ' || true)"
-        [[ -n "$gpu" ]] || gpu="NA,NA,NA"
-        printf '%s,%s\n' "$(date +%s)" "$gpu" >>"$gpu_csv"
+        gpu="$(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -d ' ' || true)"
+        power="$(nvidia-smi --query-gpu=power.draw --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -d ' ' || true)"
+        [[ -n "$gpu" ]] || gpu="NA,NA"
+        [[ -n "$power" ]] || power="NA"
+        printf '%s,%s,%s\n' "$(date +%s)" "$gpu" "$power" >>"$gpu_csv"
     fi
     sleep 1
 done

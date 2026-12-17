@@ -26,12 +26,12 @@ Status: active engineering work. This document distinguishes source-confirmed ob
 
 The following changes are implemented and committed; they do not close the larger work packages below:
 
-- IPC subscriptions compare typed snapshots structurally and serialize only when a snapshot changes. The 100 ms sampling/disconnect-probe loop remains; this is not yet event-driven publication.
+- IPC subscriptions use a shared `SnapshotSignal` generation/condition variable. WM actions, X11 events, shell requests, notification insertion/replacement/close/expiry and IPC notification actions wake subscribers. Complete snapshots are structurally compared and serialized only on change. A 100 ms timed wait remains for idle disconnect detection, not snapshot polling.
 - Snapshot construction aggregates tiled-window counts once rather than rescanning every client for every monitor/workspace pair.
 - Pure ICCCM size-constraint and maximize-geometry helpers have been extracted to `crates/mrx-wm/src/geometry.rs`, with static checks updated to follow the module boundary.
 - Compositor ownership is now documented accurately: the integrated `mrx-wm` compositor is the default production path; `mrx-compositor` is a separate prototype/diagnostic binary.
 
-Still outstanding: reproducible performance baselines, typed event-driven IPC publication, lifecycle stress tests, broader WM modularization, Qt Quick idle-work profiling and physical GT 740/NVIDIA 470xx acceptance.
+Still outstanding: reproducible before/after performance baselines, expanded multi-subscriber and notification-expiry stress tests, broader WM modularization, Qt Quick idle-work profiling and physical GT 740/NVIDIA 470xx acceptance.
 
 The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATION-AUDIT.md`. It maps the snapshot contract, WM/X11 mutation families, IPC notification actions, the independent D-Bus notification/expiry thread, subscription lifecycle, sequence semantics and race conditions. The audit explicitly blocks a partial revision-counter implementation until all snapshot-visible writers share a safe publication primitive.
 
@@ -48,14 +48,18 @@ Acceptance: benchmark outputs are machine-readable, reproducible and distinguish
 
 ### P0 — Event-driven IPC state publication
 
-- Introduce a typed internal state-change notification mechanism.
-- Publish only when relevant state changes.
-- Preserve monotonically increasing sequence numbers, request correlation, bounded subscriber behaviour and slow-client cleanup.
-- Avoid serializing the complete snapshot on every timer tick.
-- Retain a low-frequency safety reconciliation only where event delivery cannot be guaranteed.
-- Add domain revisions for windows, workspaces, monitors, settings and notifications if they simplify partial updates.
+Implementation is now present on this branch:
 
-Acceptance: existing IPC v3 clients continue to work; tests prove ordering, no missed final state, disconnect cleanup and bounded resource use.
+- Added a shared standard-library generation/condition-variable signal in `crates/mrx-wm/src/publication.rs`.
+- Subscribers register their observed generation before building the initial snapshot, preventing a mutation racing with initial snapshot creation from being lost.
+- X11 event processing and completed WM actions signal after their logical state transition; monitor safety reconciliation signals only when topology actually changes.
+- Shell requests signal after the state mutex is released.
+- D-Bus notification insertion/replacement, close and expiry signal after releasing the notification-store mutex. IPC dismissal and action invocation do the same.
+- Subscribers coalesce rapid generations into the latest complete snapshot. IPC v3 framing, request IDs, full-snapshot payloads, sequence assignment, write timeout and bounded client count are unchanged.
+- The 100 ms timed wait remains only as an idle peer-disconnect probe; it no longer triggers snapshot construction. The notification service retains its separate expiry polling loop.
+
+Acceptance still requires green Rust/Arch CI, the existing persistent-subscription Xvfb test, publication primitive race/timeout unit tests, and follow-up multi-subscriber/notification-expiry stress coverage. The source audit and concurrency constraints remain documented in `docs/IPC-STATE-PUBLICATION-AUDIT.md`.
+
 
 ### P0 — Compositor ownership and lifecycle
 

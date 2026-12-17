@@ -28,9 +28,13 @@ done
 
 downloads="$(xdg-user-dir DOWNLOAD 2>/dev/null || true)"
 [[ -n "$downloads" && "$downloads" != "$HOME" ]] || downloads="$HOME/Downloads"
-out="$downloads/mrx-core-evidence-$label-$(date +%Y%m%d-%H%M%S)"
+final_out="$downloads/mrx-core-evidence-$label-$(date +%Y%m%d-%H%M%S)"
+runtime_base="${XDG_RUNTIME_DIR:-/tmp}"
+[[ -d "$runtime_base" && -w "$runtime_base" ]] || runtime_base=/tmp
 umask 077
-mkdir -p "$out"
+out="$(mktemp -d "$runtime_base/mrx-core-evidence-$label.XXXXXX")"
+cleanup() { rm -rf "$out"; }
+trap cleanup EXIT
 
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 
@@ -191,5 +195,9 @@ Capture modes:
 This capture is read-only. Review and redact private information before sharing.
 EOF
 
-echo "Evidence saved to: $out"
+# All high-frequency samples were written to the runtime tmpfs. Copy the completed
+# evidence bundle to persistent storage exactly once, after sampling has finished.
+mkdir -p "$final_out"
+cp -a "$out/." "$final_out/"
+echo "Evidence saved to: $final_out"
 echo "Run separate --label idle and --label active captures for comparison."

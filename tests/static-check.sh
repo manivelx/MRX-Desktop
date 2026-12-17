@@ -288,8 +288,8 @@ grep -Fq 'read_atom_list' crates/mrx-wm/src/main.rs || fail 'startup EWMH state 
 grep -Fq 'existing_wm_state == 3' crates/mrx-wm/src/main.rs || fail 'startup ICCCM IconicState adoption is missing'
 grep -Fq 'STARTUP_ADOPTED' tests/xvfb-smoke.sh || fail 'Xvfb startup adoption test is missing'
 
-grep -Fq 'fn stacking_order' crates/mrx-wm/src/main.rs || fail 'managed EWMH stacking order is missing'
-grep -Fq 'fn restack_managed_clients' crates/mrx-wm/src/main.rs || fail 'managed X11 restack reconciliation is missing'
+grep -Fq 'fn stacking_order' crates/mrx-wm/src/layout.rs || fail 'managed EWMH stacking order is missing'
+grep -Fq 'fn restack_managed_clients' crates/mrx-wm/src/layout.rs || fail 'managed X11 restack reconciliation is missing'
 grep -Fq 'managed_stacking_order_respects_protocol_layers_and_stability' crates/mrx-wm/src/main_tests.rs || fail 'managed stacking layer unit test is missing'
 
 grep -Fq 'pub transient_for: u32' crates/mrx-core/src/lib.rs || fail 'ICCCM transient parent is missing from window snapshots'

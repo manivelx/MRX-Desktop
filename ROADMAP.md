@@ -55,7 +55,8 @@ Items are marked complete only when implementation and relevant automated valida
 - [x] Add workspace-slide compositor integration and Xvfb smoke coverage.
 - [x] Keep the MRX session from starting a competing Picom/standalone compositor or changing the user's Picom configuration.
 - [x] Add basic integrated-compositor Xvfb lifecycle stress (24 map/resize/unmap/destroy cycles, eight geometry changes per window, WM liveness and stale managed-window cleanup).
-- [ ] Complete deeper compositor resource stress: translucent-window blur-cache invalidation, pixmap/picture leak checks, surface recapture races and controlled missed-Present-completion timeout stress. Basic cache-policy unit tests and normal/forced timer-fallback slide CI are now present, but do not close these deeper resource/pacing gates.
+- [x] Add pure blur-cache invalidation-policy unit tests for live-source retention, dirty-region intersection and dead-source removal.
+- [ ] Complete deeper compositor resource stress: translucent-window/XDamage blur-cache invalidation integration, pixmap/picture leak checks, surface recapture races and controlled missed-Present-completion timeout stress. The new policy tests, basic effect-cache tests and normal/forced timer-fallback slide CI do not close these deeper resource/pacing gates.
 - [ ] Validate actual renderer/acceleration, XRender fallback, frame pacing, CPU/GPU use and memory on the target GT 740/470xx hardware.
 - [ ] Validate long-running compositor recovery and multi-monitor hotplug on physical Xorg hardware.
 
@@ -107,7 +108,8 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [x] Replace periodic full-snapshot sampling with shared state-change notifications while preserving IPC v3 framing, sequence assignment, request correlation and disconnect handling.
 - [x] Add integrated-compositor Xvfb stress for 24 map/resize/unmap/destroy cycles (eight geometry changes per window), WM liveness and stale managed-window cleanup.
 - [x] Add soft effect-cache eviction policy unit tests and run workspace-slide integration in both Present and forced timer-fallback modes.
-- [ ] Add dedicated translucent-window blur-cache invalidation, pixmap/picture leak/resource-release, surface recapture race and controlled missed-Present-completion stress coverage.
+- [x] Add unit tests for blur-cache invalidation selection (live source, dirty-region overlap and dead source).
+- [ ] Add dedicated translucent-window blur-cache invalidation integration, pixmap/picture leak/resource-release, surface recapture race and controlled missed-Present-completion stress coverage.
 - [x] Verify multiple IPC subscribers receive workspace-change events and notification expiry wakes subscribers without no-op expiry wakeups.
 - [x] Move the existing WM unit-test modules out of `main.rs` into `crates/mrx-wm/src/main_tests.rs` without changing their assertions.
 - [x] Extract screen-locker process supervision and restart policy into `crates/mrx-wm/src/locker.rs`.

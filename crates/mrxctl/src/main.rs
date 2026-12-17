@@ -1,6 +1,5 @@
 use anyhow::{Context, Result};
 use mrx_core::{Request, RequestEnvelope, Response, IPC_PROTOCOL_VERSION};
-use x11rb::{connection::Connection, protocol::xproto::ConnectionExt as XprotoConnectionExt};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
@@ -8,6 +7,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
+use x11rb::{connection::Connection, protocol::xproto::ConnectionExt as XprotoConnectionExt};
 
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -137,8 +137,8 @@ fn subscribe() -> Result<()> {
 }
 
 fn compositor_owner() -> Result<()> {
-    let (conn, screen_num) = x11rb::connect(None)
-        .context("connect to X11 to inspect compositor selection")?;
+    let (conn, screen_num) =
+        x11rb::connect(None).context("connect to X11 to inspect compositor selection")?;
     let selection_name = format!("_NET_WM_CM_S{screen_num}");
     let selection = conn
         .intern_atom(false, selection_name.as_bytes())?

@@ -7,8 +7,8 @@
 #   - play-pause is sent as an explicit Pause or Play, because some players and BlueZ
 #     proxies answer those but not PlayPause;
 #   - a play-pause repeated within 350 ms is dropped (a headset can send the key twice);
-#   - every call is written to the session's runtime log directory, so a button that does
-#     nothing can be traced without growing a persistent SSD log.
+#   - every call is written to ~/.cache/mrx/media.log, so a button that does nothing can be
+#     traced: cat ~/.cache/mrx/media.log
 cmd="${1:-play-pause}"
 case "$cmd" in
     play-pause|play|pause|next|previous|prev|stop) ;;
@@ -18,11 +18,7 @@ esac
 
 command -v busctl >/dev/null 2>&1 || { echo "mrx-media: busctl not found" >&2; exit 1; }
 
-if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
-    logdir="$XDG_RUNTIME_DIR/mrx-logs"
-else
-    logdir="${XDG_CACHE_HOME:-$HOME/.cache}/mrx"
-fi
+logdir="${XDG_CACHE_HOME:-$HOME/.cache}/mrx"
 mkdir -p "$logdir" 2>/dev/null
 log="$logdir/media.log"
 note() { printf '%s %s\n' "$(date +%H:%M:%S.%3N)" "$*" >>"$log" 2>/dev/null; }

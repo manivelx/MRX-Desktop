@@ -70,7 +70,7 @@ impl SnapshotSignal {
     pub fn record_snapshot_serialization(&self, elapsed: Duration, bytes: usize) {
         self.snapshot_serializations.fetch_add(1, Ordering::Relaxed);
         self.snapshot_serialization_bytes
-            .fetch_add(bytes.min(u64::MAX as usize) as u64, Ordering::Relaxed);
+            .fetch_add(u64::try_from(bytes).unwrap_or(u64::MAX), Ordering::Relaxed);
         self.snapshot_serialization_time_us_total
             .fetch_add(duration_micros(elapsed), Ordering::Relaxed);
     }

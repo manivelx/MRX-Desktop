@@ -3,8 +3,8 @@
 Last reconciled: 2026-12-17
 Repository: https://github.com/manivelx/MRX-Desktop
 Authoritative work branch: `mrx/architecture-optimization`
-Verified branch HEAD: `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d`
-Latest verified CI: [Run #1495](https://github.com/manivelx/MRX-Desktop/actions/runs/49994732377) — success on the exact HEAD above.
+Latest branch HEAD after handover documentation commits: `1109f6505591aa86f3e14d5b18b519fe8cd4bf20`.
+Latest fully successful code-validation baseline: [Run #1495](https://github.com/manivelx/MRX-Desktop/actions/runs/49994732377) — success on code commit `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d`. Subsequent commits through `1109f65` are documentation-only.
 
 This file is the handover entry point for future ChatGPT/Codex/Claude sessions. Read it together with `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md` and `docs/IPC-STATE-PUBLICATION-AUDIT.md` before proposing or making changes. The repository at the current branch HEAD is the source of truth; this document is a dated checkpoint, not a substitute for re-verifying live GitHub state.
 
@@ -24,11 +24,12 @@ This file is the handover entry point for future ChatGPT/Codex/Claude sessions. 
 
 ## 2. Verified current checkpoint
 
-The branch ref was checked directly through GitHub and points to `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d` (short SHA `8b910f1`). Its latest commit message is `docs: record compositor lifecycle and IPC fanout test coverage`.
+The branch ref was checked directly through GitHub after documentation updates and points to `1109f6505591aa86f3e14d5b18b519fe8cd4bf20` (short SHA `1109f65`). The code-validation baseline immediately before the documentation handover was `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d` (short SHA `8b910f1`), whose message is `docs: record compositor lifecycle and IPC fanout test coverage`. The commits after that baseline add the continuation handover, correct the stale IPC feature-status description, and link the handover from `ROADMAP.md`; they do not change code.
 
-CI run #1495 is completed and successful on that exact SHA:
+CI run #1495 is completed and successful on the exact code-validation baseline `8b910f1`:
 - Rust job: success; formatting, workspace tests, Clippy, build, static checks, Xvfb/Xephyr integration, IPC protocol smoke, compositor smoke/slide, release build and packaging all passed.
 - Arch Linux job: success; formatting, workspace tests, Clippy, Qt Quick host build, QML lint, software-renderer Xvfb host smoke, ARGB/rounded-transparency checks, IPC, WM input, compositor, Xephyr, Quickshell smoke, release build and packaging all passed.
+- The documentation pushes triggered runs #1496 and #1497, which were cancelled by GitHub Actions during the rapid successive documentation commits. They do not indicate code/test failures. No code changed after the successful #1495 baseline.
 - This is automated CI/container/virtual-X evidence. It is not physical CachyOS/GT 740/NVIDIA 470 validation.
 
 Useful source of truth:
@@ -133,7 +134,7 @@ Copy the following prompt into a new ChatGPT chat:
 > Work branch: `mrx/architecture-optimization`.
 > Read `docs/PROJECT-CONTINUATION.md`, `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and relevant source/tests first.
 >
-> Before changing anything, fetch the live branch HEAD, latest commits, open PRs and latest GitHub Actions status. Compare them with the checkpoint in the continuation document and reconcile completed work. The last recorded checkpoint was `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d`, CI run #1495 green, but do not assume it is still the latest.
+> Before changing anything, fetch the live branch HEAD, latest commits, open PRs and latest GitHub Actions status. Compare them with the checkpoint in the continuation document and reconcile completed work. The last code-validation checkpoint was `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d` with CI run #1495 green; the current documentation-only branch HEAD at handover time is `1109f6505591aa86f3e14d5b18b519fe8cd4bf20`. Do not assume either is still the latest.
 >
 > Continue on `mrx/architecture-optimization`. Do not create a new integration branch. Do not modify `claude/ui-foundation`, `development` or `main`. Preserve existing UI work, Rust-first core, X11 target and IPC v3 compatibility. Do not rewrite the desktop or repeat completed tasks.
 >
@@ -147,9 +148,11 @@ Copy the following prompt into a new ChatGPT chat:
 
 ## 7. Status update log
 
-### 2026-12-17 — checkpoint at 8b910f1
+### 2026-12-17 — code checkpoint at 8b910f1; documentation handover at 1109f65
 - Verified branch HEAD: `8b910f14e5a9ef93cf6d24f3dd00e3a66962468d`.
 - Verified CI run #1495 green on the exact HEAD (Rust and Arch Linux jobs).
 - Commit records integrated compositor lifecycle Xvfb stress and IPC multi-subscriber/notification-expiry coverage.
 - Confirmed event-driven IPC publication is already implemented; measured performance baselines remain outstanding.
+- Added `docs/PROJECT-CONTINUATION.md`, corrected the stale IPC description in `docs/FEATURE_STATUS.md`, and linked this handover from `ROADMAP.md`.
+- Documentation commits: `243c83d` (handover), `9b7f941` (IPC status correction), `1109f65` (roadmap link). CI runs #1496/#1497 were cancelled during rapid pushes; code-validation run #1495 remains green for unchanged code.
 - This document is the new continuation entry point. Future sessions must append dated updates and keep checklists synchronized.

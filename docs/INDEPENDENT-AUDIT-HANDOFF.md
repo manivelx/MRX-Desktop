@@ -2,11 +2,11 @@
 
 Date: 2026-12-17
 Repository: https://github.com/manivelx/MRX-Desktop
-Audit target: `claude/integration` (read-only baseline)
+Audit target: `claude/integration` (read-only baseline; current handoff tip `624963b264d98d2ba464ed7782d3dfaae54b814d`)
 
 ## Verified repository state
 
-- Live compare: `claude/integration` is 29 commits ahead and 0 behind `claude/ui-foundation`. Do not rewrite or force-push either branch.
+- Live compare: `claude/integration` is 31 commits ahead and 0 behind `claude/ui-foundation`. Do not rewrite or force-push either branch.
 - Keep `mrx/architecture-optimization` preserved; do not blindly merge its history.
 - Latest substantive code checkpoint recorded: `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`.
 - Later documentation-only checkpoint: `1067433d7faaee6720c6d566066d3f9a028e83eb`.

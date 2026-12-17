@@ -33,7 +33,6 @@ pub struct SnapshotSignal {
     wait_timeouts: AtomicU64,
 }
 
-
 fn duration_micros(duration: Duration) -> u64 {
     duration.as_micros().min(u64::MAX as u128) as u64
 }
@@ -83,16 +82,10 @@ impl SnapshotSignal {
         SnapshotMetrics {
             generation: self.generation(),
             snapshot_builds: self.snapshot_builds.load(Ordering::Relaxed),
-            snapshot_build_time_us_total: self
-                .snapshot_build_time_us_total
-                .load(Ordering::Relaxed),
-            snapshot_build_time_us_max: self
-                .snapshot_build_time_us_max
-                .load(Ordering::Relaxed),
+            snapshot_build_time_us_total: self.snapshot_build_time_us_total.load(Ordering::Relaxed),
+            snapshot_build_time_us_max: self.snapshot_build_time_us_max.load(Ordering::Relaxed),
             snapshot_serializations: self.snapshot_serializations.load(Ordering::Relaxed),
-            snapshot_serialization_bytes: self
-                .snapshot_serialization_bytes
-                .load(Ordering::Relaxed),
+            snapshot_serialization_bytes: self.snapshot_serialization_bytes.load(Ordering::Relaxed),
             snapshot_serialization_time_us_total: self
                 .snapshot_serialization_time_us_total
                 .load(Ordering::Relaxed),
@@ -243,21 +236,29 @@ mod tests {
                 last_safety_check = now;
             }
         }
-        assert_eq!(builds, 5, "10 seconds idle should cause only five safety builds");
+        assert_eq!(
+            builds, 5,
+            "10 seconds idle should cause only five safety builds"
+        );
     }
 
     #[test]
     fn drag_snapshot_publication_is_limited_to_sixteen_milliseconds() {
         let last = std::time::Instant::now();
         assert!(!super::drag_snapshot_publish_due(
-            true, last, last + Duration::from_millis(15)
+            true,
+            last,
+            last + Duration::from_millis(15)
         ));
         assert!(super::drag_snapshot_publish_due(
-            true, last, last + Duration::from_millis(16)
+            true,
+            last,
+            last + Duration::from_millis(16)
         ));
         assert!(!super::drag_snapshot_publish_due(
-            false, last, last + Duration::from_millis(20)
+            false,
+            last,
+            last + Duration::from_millis(20)
         ));
     }
-
 }

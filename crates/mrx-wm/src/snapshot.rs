@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use mrx_core::{
-    MonitorInfo, Settings, Snapshot, WindowInfo, WorkspaceInfo, IPC_PROTOCOL_VERSION,
-    notifications::Notification, ShellRequest,
+    notifications::Notification, MonitorInfo, Settings, ShellRequest, Snapshot, WindowInfo,
+    WorkspaceInfo, IPC_PROTOCOL_VERSION,
 };
 
 pub(super) struct SnapshotView<'a> {

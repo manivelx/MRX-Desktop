@@ -237,4 +237,3 @@ pub(super) fn parse_wm_class(raw: &[u8]) -> String {
         class
     }
 }
-

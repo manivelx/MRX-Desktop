@@ -395,7 +395,10 @@ mod monitor_tests {
                 ..Default::default()
             },
         );
-        assert_eq!(crate::layout::stacking_order(&state), vec![3, 1, 6, 2, 4, 5]);
+        assert_eq!(
+            crate::layout::stacking_order(&state),
+            vec![3, 1, 6, 2, 4, 5]
+        );
     }
 
     #[test]
@@ -824,8 +827,14 @@ mod input_and_stacking_tests {
     #[test]
     fn locker_is_restarted_only_while_locked_and_not_in_a_tight_loop() {
         use std::time::Duration;
-        assert!(crate::locker::should_restart_locker(true, Duration::from_secs(2)));
-        assert!(!crate::locker::should_restart_locker(false, Duration::from_secs(2)));
+        assert!(crate::locker::should_restart_locker(
+            true,
+            Duration::from_secs(2)
+        ));
+        assert!(!crate::locker::should_restart_locker(
+            false,
+            Duration::from_secs(2)
+        ));
         assert!(!crate::locker::should_restart_locker(
             true,
             Duration::from_millis(100)
@@ -835,9 +844,15 @@ mod input_and_stacking_tests {
 
     #[test]
     fn wm_class_prefers_the_class_over_the_instance() {
-        assert_eq!(crate::window::parse_wm_class(b"alacritty\0Alacritty\0"), "Alacritty");
+        assert_eq!(
+            crate::window::parse_wm_class(b"alacritty\0Alacritty\0"),
+            "Alacritty"
+        );
         assert_eq!(crate::window::parse_wm_class(b"kitty\0kitty\0"), "kitty");
-        assert_eq!(crate::window::parse_wm_class(b"only-instance\0"), "only-instance");
+        assert_eq!(
+            crate::window::parse_wm_class(b"only-instance\0"),
+            "only-instance"
+        );
         assert_eq!(crate::window::parse_wm_class(b""), "");
     }
 

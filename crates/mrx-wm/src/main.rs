@@ -1,25 +1,28 @@
 use anyhow::{Context, Result};
 mod compositor;
-#[cfg(test)]
-mod main_tests;
 mod fx;
 mod geometry;
 mod input;
 mod layout;
 mod locker;
-mod notifications;
+#[cfg(test)]
+mod main_tests;
 mod monitor;
+mod notifications;
 mod publication;
 mod shortcuts;
 mod snapshot;
 mod stats;
 mod wait;
-mod workarea;
 mod window;
+mod workarea;
+use monitor::monitor_for_geometry;
 use mrx_core::{
     HealthReport, MonitorInfo, OperationError, OperationResult, OperationStatus, Request,
     RequestEnvelope, Response, Settings, Snapshot, WindowInfo, IPC_PROTOCOL_VERSION,
 };
+use publication::SnapshotSignal;
+use snapshot::{build as build_snapshot, SnapshotView};
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -39,9 +42,6 @@ use std::{
 };
 use tracing::{debug, info, warn};
 use workarea::{monitor_workarea, DockStrut};
-use monitor::monitor_for_geometry;
-use publication::SnapshotSignal;
-use snapshot::{build as build_snapshot, SnapshotView};
 use x11rb::{
     connection::{Connection, RequestConnection},
     properties::{WmHints, WmSizeHints},
@@ -220,11 +220,7 @@ fn grab_key_with(conn: &RustConnection, root: Window, modifiers: ModMask, key: u
     }
 }
 
-fn request_shell(
-    state: &Arc<Mutex<State>>,
-    signal: &SnapshotSignal,
-    action: &str,
-) {
+fn request_shell(state: &Arc<Mutex<State>>, signal: &SnapshotSignal, action: &str) {
     {
         let mut s = state.lock().unwrap();
         let serial = s.shell_request.as_ref().map_or(1, |r| r.serial + 1);
@@ -469,7 +465,9 @@ fn stream_ipc_snapshots(
             let safety_recovered_missing_notification = safety_due
                 && generation_before_build == observed
                 && generation_after_build == generation_before_build
-                && previous.as_ref().is_some_and(|previous| previous != &current);
+                && previous
+                    .as_ref()
+                    .is_some_and(|previous| previous != &current);
             if safety_recovered_missing_notification {
                 warn!("snapshot safety reconciliation caught an unnotified state change");
                 // Wake every other subscriber. Account for our own generation bump
@@ -647,11 +645,14 @@ fn handle_ipc_connection(
                             operations_failed,
                             snapshot_signal_generation: snapshot_metrics.generation,
                             snapshot_builds: snapshot_metrics.snapshot_builds,
-                            snapshot_build_time_us_total: snapshot_metrics.snapshot_build_time_us_total,
+                            snapshot_build_time_us_total: snapshot_metrics
+                                .snapshot_build_time_us_total,
                             snapshot_build_time_us_max: snapshot_metrics.snapshot_build_time_us_max,
                             snapshot_serializations: snapshot_metrics.snapshot_serializations,
-                            snapshot_serialization_bytes: snapshot_metrics.snapshot_serialization_bytes,
-                            snapshot_serialization_time_us_total: snapshot_metrics.snapshot_serialization_time_us_total,
+                            snapshot_serialization_bytes: snapshot_metrics
+                                .snapshot_serialization_bytes,
+                            snapshot_serialization_time_us_total: snapshot_metrics
+                                .snapshot_serialization_time_us_total,
                             snapshot_wait_timeouts: snapshot_metrics.wait_timeouts,
                         })
                     }
@@ -1768,7 +1769,8 @@ fn main() -> Result<()> {
             let size_hints = read_size_hints(&conn, window);
             let dock = is_dock_window(&conn, window, net_wm_window_type, net_wm_window_type_dock);
             let transient_for = read_transient_for(&conn, window).unwrap_or(0);
-            let class_floats = window::wm_class_floats(&conn, window) || window::is_mirror_window(&conn, window);
+            let class_floats =
+                window::wm_class_floats(&conn, window) || window::is_mirror_window(&conn, window);
             let floating =
                 dock || transient_for != 0 || has_fixed_size(size_hints.as_ref()) || class_floats;
             let title = String::from_utf8_lossy(&title).into_owned();
@@ -2014,6 +2016,9 @@ fn main() -> Result<()> {
     let mut rail_inside = false;
     let mut drag: Option<PointerDrag> = None;
     let mut last_drag_publish = Instant::now() - Duration::from_millis(16);
+    // A drag movement skipped by the throttle still has to be announced, even if the pointer
+    // then rests with the button held.
+    let mut drag_publish_pending = false;
     let mut locker: Option<Child> = None;
     // A marker left by an earlier session must not lock this one.
     locker::clear_lock_marker();
@@ -2035,7 +2040,11 @@ fn main() -> Result<()> {
         if let Some((started, kind)) = handling.take() {
             let took = started.elapsed();
             if took >= Duration::from_millis(250) {
-                warn!(kind, took_ms = took.as_millis() as u64, "slow window manager event");
+                warn!(
+                    kind,
+                    took_ms = took.as_millis() as u64,
+                    "slow window manager event"
+                );
             }
         }
         let mut should_shutdown = false;
@@ -2804,6 +2813,7 @@ fn main() -> Result<()> {
                     last_drag_publish,
                     Instant::now(),
                 );
+                drag_publish_pending |= drag.is_some() && !publishes_drag_motion;
                 publishes_drag_motion
             }
             Some(Event::ButtonRelease(_)) => drag.is_some(),
@@ -3085,7 +3095,8 @@ fn main() -> Result<()> {
                 let transient_for = read_transient_for(&conn, e.window).unwrap_or(0);
                 let initial_states = read_atom_list(&conn, e.window, net_wm_state);
                 let modal = initial_states.contains(&net_wm_state_modal);
-                let shell_window = window::read_wm_class(&conn, e.window).contains("mrx-qtquick-probe");
+                let shell_window =
+                    window::read_wm_class(&conn, e.window).contains("mrx-qtquick-probe");
                 let mirror = !dock && !shell_window && window::is_mirror_window(&conn, e.window);
                 let class_floats = mirror || window::wm_class_floats(&conn, e.window);
                 window::force_float(e.window, class_floats || shell_window);
@@ -3168,8 +3179,8 @@ fn main() -> Result<()> {
                     window::force_float(e.window, true);
                     floating = true;
                 }
-                let class_floats =
-                    connect_floats || (!dock && !shell_window && window::wm_class_floats(&conn, e.window));
+                let class_floats = connect_floats
+                    || (!dock && !shell_window && window::wm_class_floats(&conn, e.window));
                 let placed = if mirror {
                     let area = s
                         .monitors
@@ -3611,7 +3622,9 @@ fn main() -> Result<()> {
                         }
                         match action {
                             KeyAction::Terminal => shortcuts::open_terminal(),
-                            KeyAction::Launcher => request_shell(&state, &snapshot_signal, "launcher"),
+                            KeyAction::Launcher => {
+                                request_shell(&state, &snapshot_signal, "launcher")
+                            }
                             KeyAction::Shell(name) => request_shell(&state, &snapshot_signal, name),
                             KeyAction::Run(program) => shortcuts::run(program),
                             KeyAction::RunArgs(program, args) => shortcuts::run_args(program, args),
@@ -3906,7 +3919,13 @@ fn main() -> Result<()> {
                             let left = i32::from(d.start_x) < i32::from(ox) + i32::from(ow) / 2;
                             let top = i32::from(d.start_y) < i32::from(oy) + i32::from(oh) / 2;
                             let mut tree = before.clone();
-                            tree.resize(d.window, layout::bsp_area(area, gap), gap, (left, top), (dx, dy));
+                            tree.resize(
+                                d.window,
+                                layout::bsp_area(area, gap),
+                                gap,
+                                (left, top),
+                                (dx, dy),
+                            );
                             s.bsp.borrow_mut().insert(key.clone(), tree);
                         }
                         arrange(&conn, root, &s);
@@ -4547,6 +4566,13 @@ fn main() -> Result<()> {
             if publishes_drag_motion {
                 last_drag_publish = Instant::now();
             }
+            drag_publish_pending = false;
+            snapshot_signal.notify();
+        } else if drag_publish_pending
+            && publication::drag_snapshot_publish_due(true, last_drag_publish, Instant::now())
+        {
+            drag_publish_pending = false;
+            last_drag_publish = Instant::now();
             snapshot_signal.notify();
         }
         if let Some(child) = locker.as_mut() {
@@ -4556,7 +4582,10 @@ fn main() -> Result<()> {
         }
         // A locker that died while the marker file exists did not unlock: start it again.
         if locker.is_none()
-            && locker::should_restart_locker(locker::lock_marker_exists(), last_lock_start.elapsed())
+            && locker::should_restart_locker(
+                locker::lock_marker_exists(),
+                last_lock_start.elapsed(),
+            )
             && !locker::locker_process_alive()
         {
             last_lock_start = Instant::now();
@@ -5018,4 +5047,3 @@ fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<(
     s.settings = candidate;
     Ok(())
 }
-

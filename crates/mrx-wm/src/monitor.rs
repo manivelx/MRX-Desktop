@@ -54,10 +54,7 @@ mod tests {
 
     #[test]
     fn selects_monitor_containing_window_center() {
-        let monitors = vec![
-            monitor("DP-1", 0, true),
-            monitor("HDMI-1", 1000, false),
-        ];
+        let monitors = vec![monitor("DP-1", 0, true), monitor("HDMI-1", 1000, false)];
         assert_eq!(
             monitor_for_geometry(&monitors, 900, 100, 200, 200),
             "HDMI-1"
@@ -66,10 +63,7 @@ mod tests {
 
     #[test]
     fn falls_back_to_focused_monitor_when_window_is_offscreen() {
-        let monitors = vec![
-            monitor("DP-1", 0, false),
-            monitor("HDMI-1", 1000, true),
-        ];
+        let monitors = vec![monitor("DP-1", 0, false), monitor("HDMI-1", 1000, true)];
         assert_eq!(
             monitor_for_geometry(&monitors, 4000, 4000, 100, 100),
             "HDMI-1"
@@ -78,10 +72,7 @@ mod tests {
 
     #[test]
     fn falls_back_to_first_monitor_when_none_is_focused() {
-        let monitors = vec![
-            monitor("DP-1", 0, false),
-            monitor("HDMI-1", 1000, false),
-        ];
+        let monitors = vec![monitor("DP-1", 0, false), monitor("HDMI-1", 1000, false)];
         assert_eq!(
             monitor_for_geometry(&monitors, 4000, 4000, 100, 100),
             "DP-1"
@@ -318,7 +309,7 @@ pub(super) fn refresh_monitor_state(
     state: &mut State,
     width: u16,
     height: u16,
- ) -> bool {
+) -> bool {
     state.root_width = width as u32;
     state.root_height = height as u32;
     let discovered = discover_monitors(conn, root, width, height);
@@ -386,4 +377,3 @@ pub(super) fn refresh_monitor_state(
     arrange(conn, root, state);
     true
 }
-

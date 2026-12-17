@@ -88,4 +88,3 @@ pub(super) fn restack_managed_clients(conn: &RustConnection, state: &State) {
         }
     }
 }
-

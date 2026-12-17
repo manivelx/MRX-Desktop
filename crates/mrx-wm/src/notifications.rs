@@ -1,8 +1,8 @@
 //! org.freedesktop.Notifications. MRX only takes the name when nobody owns it,
 //! so an existing notification daemon is never replaced.
 
-use mrx_core::notifications::{NotificationStore, CLOSED_BY_CALL};
 use crate::publication::SnapshotSignal;
+use mrx_core::notifications::{NotificationStore, CLOSED_BY_CALL};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -109,10 +109,7 @@ fn expire_notifications(
     closed
 }
 
-fn run(
-    store: Arc<Mutex<NotificationStore>>,
-    signal: Arc<SnapshotSignal>,
-) -> zbus::Result<()> {
+fn run(store: Arc<Mutex<NotificationStore>>, signal: Arc<SnapshotSignal>) -> zbus::Result<()> {
     let connection = zbus::blocking::connection::Builder::session()?
         .serve_at(
             PATH,
@@ -174,14 +171,13 @@ mod tests {
         let store = Arc::new(Mutex::new(NotificationStore::default()));
         let signal = SnapshotSignal::default();
         let now = Instant::now();
-        let id = store.lock().unwrap().notify(0, "app", "short", "", 1, 10, now);
+        let id = store
+            .lock()
+            .unwrap()
+            .notify(0, "app", "short", "", 1, 10, now);
         let before = signal.generation();
 
-        let closed = expire_notifications(
-            &store,
-            &signal,
-            now + Duration::from_millis(20),
-        );
+        let closed = expire_notifications(&store, &signal, now + Duration::from_millis(20));
 
         assert_eq!(closed, vec![(id, CLOSED_EXPIRED)]);
         assert!(store.lock().unwrap().list().is_empty());
@@ -193,14 +189,13 @@ mod tests {
         let store = Arc::new(Mutex::new(NotificationStore::default()));
         let signal = SnapshotSignal::default();
         let now = Instant::now();
-        store.lock().unwrap().notify(0, "app", "later", "", 1, 1000, now);
+        store
+            .lock()
+            .unwrap()
+            .notify(0, "app", "later", "", 1, 1000, now);
         let before = signal.generation();
 
-        let closed = super::expire_notifications(
-            &store,
-            &signal,
-            now + Duration::from_millis(10),
-        );
+        let closed = super::expire_notifications(&store, &signal, now + Duration::from_millis(10));
 
         assert!(closed.is_empty());
         assert_eq!(signal.generation(), before);

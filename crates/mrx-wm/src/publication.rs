@@ -68,6 +68,42 @@ mod tests {
     }
 
     #[test]
+    fn rapid_changes_are_coalesced_to_the_latest_generation() {
+        let signal = SnapshotSignal::default();
+        let observed = signal.generation();
+        signal.notify();
+        signal.notify();
+        signal.notify();
+        assert_eq!(
+            signal.wait_for_change(observed, Duration::from_millis(1)),
+            observed.wrapping_add(3)
+        );
+    }
+
+    #[test]
+    fn one_change_wakes_multiple_subscribers() {
+        use std::sync::Barrier;
+
+        let signal = Arc::new(SnapshotSignal::default());
+        let observed = signal.generation();
+        let barrier = Arc::new(Barrier::new(3));
+        let mut subscribers = Vec::new();
+        for _ in 0..2 {
+            let signal = Arc::clone(&signal);
+            let barrier = Arc::clone(&barrier);
+            subscribers.push(thread::spawn(move || {
+                barrier.wait();
+                signal.wait_for_change(observed, Duration::from_secs(1))
+            }));
+        }
+        barrier.wait();
+        signal.notify();
+        for subscriber in subscribers {
+            assert_ne!(subscriber.join().unwrap(), observed);
+        }
+    }
+
+    #[test]
     fn timeout_preserves_generation() {
         let signal = SnapshotSignal::default();
         let observed = signal.generation();

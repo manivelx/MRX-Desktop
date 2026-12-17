@@ -1888,6 +1888,21 @@ impl Renderer {
                 let entry = self.make_a8(&data, bw, bh)?;
                 self.conn
                     .render_set_picture_filter(entry.0, b"bilinear", &[])?;
+                let scale = 65536 / FX_SCALE;
+                self.conn.render_set_picture_transform(
+                    entry.0,
+                    render::Transform {
+                        matrix11: scale,
+                        matrix12: 0,
+                        matrix13: 0,
+                        matrix21: 0,
+                        matrix22: scale,
+                        matrix23: 0,
+                        matrix31: 0,
+                        matrix32: 0,
+                        matrix33: 65536,
+                    },
+                )?;
                 self.shadows.insert((w, h), entry);
             }
         }
@@ -1950,21 +1965,6 @@ impl Renderer {
                 green: 0,
                 blue: 0,
                 alpha: (SHADOW_ALPHA * fade.clamp(0.0, 1.0) * 65535.0) as u16,
-            },
-        )?;
-        let s = 65536 / FX_SCALE;
-        self.conn.render_set_picture_transform(
-            *mask,
-            render::Transform {
-                matrix11: s,
-                matrix12: 0,
-                matrix13: 0,
-                matrix21: 0,
-                matrix22: s,
-                matrix23: 0,
-                matrix31: 0,
-                matrix32: 0,
-                matrix33: 65536,
             },
         )?;
         let (sx, sy) = (area.x - SHADOW_SPREAD, area.y - SHADOW_SPREAD + SHADOW_DROP);

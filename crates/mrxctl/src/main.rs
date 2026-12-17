@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use mrx_core::{Request, RequestEnvelope, Response, IPC_PROTOCOL_VERSION};
+use x11rb::{connection::Connection, protocol::xproto::ConnectionExt as XprotoConnectionExt};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
@@ -135,11 +136,31 @@ fn subscribe() -> Result<()> {
     }
 }
 
+fn compositor_owner() -> Result<()> {
+    let (conn, screen_num) = x11rb::connect(None)
+        .context("connect to X11 to inspect compositor selection")?;
+    let selection_name = format!("_NET_WM_CM_S{screen_num}");
+    let selection = conn
+        .intern_atom(false, selection_name.as_bytes())?
+        .reply()?
+        .atom;
+    let owner = conn.get_selection_owner(selection)?.reply()?.owner;
+    if owner == 0 {
+        println!("selection={selection_name} owner=none");
+    } else {
+        println!("selection={selection_name} owner={owner:#x}");
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let command = args.next().unwrap_or_else(|| "help".into());
     if command == "subscribe" {
         return subscribe();
+    }
+    if command == "compositor-owner" {
+        return compositor_owner();
     }
 
     let request = match command.as_str() {
@@ -209,7 +230,7 @@ fn main() -> Result<()> {
         }
         _ => {
             println!(
-                "mrxctl snapshot|subscribe|apps|search-apps <query>|launch-app <desktop-file-id>|processes|ping|health|shutdown|operation <id>|workspace <1-9|next|previous> [monitor]|focus <xid>|close <xid>|move <xid> <workspace>|move-monitor <xid> <monitor> <workspace>|set <key> <json-value>|reload|undo|reset|profile import|export <name>"
+                "mrxctl snapshot|subscribe|compositor-owner|apps|search-apps <query>|launch-app <desktop-file-id>|processes|ping|health|shutdown|operation <id>|workspace <1-9|next|previous> [monitor]|focus <xid>|close <xid>|move <xid> <workspace>|move-monitor <xid> <monitor> <workspace>|set <key> <json-value>|reload|undo|reset|profile import|export <name>"
             );
             return Ok(());
         }

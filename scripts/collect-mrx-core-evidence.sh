@@ -94,7 +94,8 @@ gpu_csv="$out/gpu-performance.csv"
     echo
     echo "=== X11 outputs and compositor ownership ==="
     xrandr --listmonitors 2>&1 || true
-    xprop -root _NET_SUPPORTING_WM_CHECK _NET_WM_CM_S0 2>&1 || true
+    xprop -root _NET_SUPPORTING_WM_CHECK 2>&1 || true
+    mrxctl compositor-owner 2>&1 || true
     echo
     echo "=== MRX IPC health ==="
     mrxctl health 2>&1 || true
@@ -130,6 +131,7 @@ mapfile -t pids < <(
     {
         pgrep -u "$(id -u)" -x mrx-wm 2>/dev/null || true
         pgrep -u "$(id -u)" -x mrx-wm-supervisor 2>/dev/null || true
+        pgrep -u "$(id -u)" -x mrx-shell 2>/dev/null || true
         pgrep -u "$(id -u)" -x qs 2>/dev/null || true
         pgrep -u "$(id -u)" -f '[m]rx-qtquick-probe' 2>/dev/null || true
         pgrep -u "$(id -u)" -f '[m]rx-compositor' 2>/dev/null || true

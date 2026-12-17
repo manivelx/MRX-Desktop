@@ -18,10 +18,8 @@ jobs:
       - name: Install X11 build dependencies
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrender-dev libxcb1-dev libxcb-randr0-dev libxcb-xfixes0-dev libxcb-composite0-dev libxcomposite-dev libxcb-damage0-dev libxcb-present-dev libxcb-glx0-dev pkg-config xvfb x11-utils x11-xserver-utils xfonts-base xserver-xephyr xcompmgr jq libarchive-tools
       - uses: Swatinem/rust-cache@v2
-      - name: Format and check Rust workspace
-        run: |
-          cargo fmt --all
-          cargo fmt --all -- --check
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build --workspace
@@ -59,7 +57,6 @@ jobs:
           components: rustfmt, clippy
       - name: Verify Arch Rust toolchain
         run: rustc --version && cargo --version && rustfmt --version && cargo clippy --version
-      - run: cargo fmt --all
       - run: cargo fmt --all -- --check
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings

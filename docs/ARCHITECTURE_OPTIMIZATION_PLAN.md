@@ -28,10 +28,10 @@ The following changes are implemented and committed; they do not close the large
 
 - IPC subscriptions use a shared `SnapshotSignal` generation/condition variable. WM actions, X11 events, shell requests, notification insertion/replacement/close/expiry and IPC notification actions wake subscribers. Complete snapshots are structurally compared and serialized only on change. A 100 ms timed wait remains for idle disconnect detection, not snapshot polling.
 - Snapshot construction aggregates tiled-window counts once rather than rescanning every client for every monitor/workspace pair; the pure IPC projection now lives in `crates/mrx-wm/src/snapshot.rs`, separate from X11/state ownership.
-- Pure ICCCM size-constraint and maximize-geometry helpers have been extracted to `crates/mrx-wm/src/geometry.rs`, with static checks updated to follow the module boundary.
+- Pure ICCCM size-constraint and maximize-geometry helpers have been extracted to `crates/mrx-wm/src/geometry.rs`; pure window-center-to-monitor selection lives in `crates/mrx-wm/src/monitor.rs`, with focused fallback tests and static checks for both module boundaries.
 - Compositor ownership is now documented accurately: the integrated `mrx-wm` compositor is the default production path; `mrx-compositor` is a separate prototype/diagnostic binary.
 
-Still outstanding: measured before/after performance baselines, notification-expiry stress tests, further WM modularization beyond the extracted snapshot/geometry/workarea projections, deeper Qt Quick idle-work profiling and physical GT 740/NVIDIA 470xx acceptance.
+Still outstanding: measured before/after performance baselines, notification-expiry stress tests, further WM modularization beyond the extracted snapshot/geometry/monitor/workarea projections, deeper Qt Quick idle-work profiling and physical GT 740/NVIDIA 470xx acceptance.
 
 The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATION-AUDIT.md`. It maps the snapshot contract, WM/X11 mutation families, IPC notification actions, the independent D-Bus notification/expiry thread, subscription lifecycle, sequence semantics and race conditions, and records the shared publication implementation.
 

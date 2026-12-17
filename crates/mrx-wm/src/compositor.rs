@@ -91,6 +91,13 @@ impl Area {
         let bottom = (self.y + self.height).min(other.y + other.height);
         Self::new(x, y, (right - x).max(0), (bottom - y).max(0))
     }
+    /// True when `inner` lies completely inside this area.
+    fn holds(self, inner: Self) -> bool {
+        inner.x >= self.x
+            && inner.y >= self.y
+            && inner.x + inner.width <= self.x + self.width
+            && inner.y + inner.height <= self.y + self.height
+    }
     fn rectangle(self) -> xproto::Rectangle {
         xproto::Rectangle {
             x: self.x as i16,
@@ -1584,6 +1591,46 @@ impl Renderer {
         }
     }
 
+    /// The part of a window that certainly hides everything below it, when it is drawn at rest
+    /// and fully opaque; `None` for anything that is translucent, moving, not yet painted or
+    /// recapturing. Windows with rounded corners give up a corner-sized border.
+    fn opaque_cover(&self, t: &Tracked) -> Option<Area> {
+        let surface = t.surface.as_ref()?;
+        if t.alpha
+            || t.opacity != u32::MAX
+            || t.input_only
+            || t.unpainted.is_some()
+            || t.recapture.is_some()
+            || t.glide.is_some()
+        {
+            return None;
+        }
+        let pose = Self::pose(t);
+        let area = t.area();
+        let at_rest = pose.fade >= 1.0
+            && pose.x == f64::from(area.x)
+            && pose.y == f64::from(area.y)
+            && pose.width == f64::from(surface.width)
+            && pose.height == f64::from(surface.height)
+            && area.width == surface.width
+            && area.height == surface.height;
+        if !at_rest {
+            return None;
+        }
+        let inset = if self.managed(t) && self.effects.radius > 0 {
+            self.effects.radius
+        } else {
+            0
+        };
+        let cover = Area::new(
+            area.x + inset,
+            area.y + inset,
+            area.width - 2 * inset,
+            area.height - 2 * inset,
+        );
+        (!cover.is_empty()).then_some(cover)
+    }
+
     fn needs_blur(&self, t: &Tracked) -> bool {
         self.effects.blur && t.mapped && self.managed(t) && (t.alpha || t.opacity != u32::MAX)
     }
@@ -2486,22 +2533,55 @@ impl Renderer {
         let on_top = |w: &Window, t: &Tracked| {
             slide.is_some_and(|s| s.above.contains(w) || t.override_redirect)
         };
+        // Opaque windows at rest, with their place in the stacking order: a window below one of
+        // these that has nothing visible in the repainted region is not drawn at all.
+        let covers: Vec<(usize, Area)> = self
+            .order
+            .iter()
+            .enumerate()
+            .filter_map(|(index, window)| {
+                let tracked = self.windows.get(window)?;
+                if !tracked.mapped || moving(window) || on_top(window, tracked) {
+                    return None;
+                }
+                self.opaque_cover(tracked).map(|cover| (index, cover))
+            })
+            .collect();
+        let skipped = std::cell::Cell::new(0u64);
         let still = |top: bool| -> Result<()> {
-            for window in &self.order {
+            for (index, window) in self.order.iter().enumerate() {
                 let Some(tracked) = self.windows.get(window) else {
                     continue;
                 };
-                if !tracked.mapped
-                    || moving(window)
-                    || on_top(window, tracked) != top
-                    || !region.touches(Self::bounds(Self::pose(tracked)).union(
-                        if self.effects.shadows && self.managed(tracked) {
-                            Self::zone(tracked.area())
-                        } else {
-                            tracked.area()
-                        },
-                    ))
+                if !tracked.mapped || moving(window) || on_top(window, tracked) != top {
+                    continue;
+                }
+                let extent = Self::bounds(Self::pose(tracked)).union(
+                    if self.effects.shadows && self.managed(tracked) {
+                        Self::zone(tracked.area())
+                    } else {
+                        tracked.area()
+                    },
+                );
+                if !region.touches(extent) {
+                    continue;
+                }
+                // Only a window that is drawn as a plain picture can be skipped; one that is
+                // recapturing or not yet painted draws something else (or nothing).
+                if !top
+                    && tracked.recapture.is_none()
+                    && tracked.unpainted.is_none()
+                    && region.rects().iter().all(|r| {
+                        let part = r.intersect(extent);
+                        part.is_empty()
+                            || covers
+                                .iter()
+                                .any(|(at, cover)| *at > index && cover.holds(part))
+                    })
                 {
+                    skipped.set(skipped.get() + 1);
+                    continue;
+                }
                     continue;
                 }
                 if let Some(surface) = &tracked.surface {
@@ -2658,6 +2738,7 @@ impl Renderer {
         }
         self.conn.flush()?;
         if self.stats.enabled() {
+            self.stats.culled(skipped.get());
             let drawn = self.windows.values().filter(|t| t.mapped).count();
             self.stats
                 .paint(started.elapsed(), region.pixels(), drawn, region.len, {
@@ -2813,6 +2894,16 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_area_holds_only_rectangles_fully_inside() {
+        let cover = Area::new(10, 10, 100, 50);
+        assert!(cover.holds(Area::new(10, 10, 100, 50)));
+        assert!(cover.holds(Area::new(20, 20, 10, 10)));
+        assert!(!cover.holds(Area::new(5, 20, 10, 10)));
+        assert!(!cover.holds(Area::new(20, 20, 100, 10)));
+        assert!(!cover.holds(Area::new(20, 55, 10, 10)));
+    }
 
     #[test]
     fn slide_starts_in_place_and_ends_swapped() {

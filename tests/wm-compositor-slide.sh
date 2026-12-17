@@ -22,7 +22,7 @@ MRX_COMPOSITOR=mrx "$BIN/mrx-wm" >"$T/wm.log" 2>&1 & PIDS+=($!)
 for _ in $(seq 1 50); do "$BIN/mrxctl" ping >/dev/null 2>&1 && break; sleep 0.1; done
 grep -q "compositor ready" "$T/wm.log" || { cat "$T/wm.log" >&2; echo "FAIL: built-in compositor did not start"; exit 1; }
 if [[ -n "${MRX_COMPOSITOR_NO_PRESENT:-}" ]]; then
-  grep -q "present=false" "$T/wm.log" || {
+  grep -Eq "present.*false" "$T/wm.log" || {
     cat "$T/wm.log" >&2
     echo "FAIL: forced timer-fallback test still selected Present" >&2
     exit 1

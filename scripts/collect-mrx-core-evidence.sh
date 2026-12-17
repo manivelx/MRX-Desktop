@@ -67,7 +67,7 @@ gpu_csv="$out/gpu-performance.csv"
     else
         echo "Source repository: not detected (run from the MRX checkout to record its commit)"
     fi
-    for tool in mrx-wm mrxctl qs; do
+    for tool in mrx-wm mrxctl mrx-shell qs; do
         tool_path="$(command -v "$tool" 2>/dev/null || true)"
         if [[ -n "$tool_path" ]]; then
             echo "$tool executable: $tool_path"

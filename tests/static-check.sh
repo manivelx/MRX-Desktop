@@ -259,6 +259,7 @@ if bash scripts/collect-mrx-core-evidence.sh --label '../unsafe' >/dev/null 2>&1
 grep -Fq 'Source commit:' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence does not record the source commit'
 grep -Fq 'sha256sum' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence does not record executable hashes'
 grep -Fq 'pgrep -u "$(id -u)" -x mrx-shell' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence collector omits the shell process from sampling'
+grep -Fq 'for tool in mrx-wm mrxctl mrx-shell qs; do' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence collector omits the shell executable identity'
 grep -Fq 'mrxctl compositor-owner' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence collector does not query the X11 compositor selection owner'
 grep -Fq 'compositor-owner' crates/mrxctl/src/main.rs || fail 'mrxctl compositor selection-owner diagnostic is missing'
 grep -Fq 'pub struct SnapshotSignal' crates/mrx-wm/src/publication.rs || fail 'IPC snapshot publication signal is missing'

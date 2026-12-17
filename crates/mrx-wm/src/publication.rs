@@ -132,6 +132,18 @@ pub fn drag_snapshot_publish_due(
     drag_active && now.duration_since(last_published) >= Duration::from_millis(16)
 }
 
+/// A throttled drag update must still publish after the pointer pauses.
+/// The caller invokes this on its bounded event-loop wakeup, so no further
+/// MotionNotify event is required to release the pending snapshot.
+pub fn drag_snapshot_pending_publish_due(
+    drag_active: bool,
+    pending: bool,
+    last_published: std::time::Instant,
+    now: std::time::Instant,
+) -> bool {
+    pending && drag_snapshot_publish_due(drag_active, last_published, now)
+}
+
 #[cfg(test)]
 mod tests {
     use super::SnapshotSignal;
@@ -259,6 +271,37 @@ mod tests {
             false,
             last,
             last + Duration::from_millis(20)
+        ));
+    }
+
+    #[test]
+    fn throttled_drag_update_is_published_after_pointer_pause() {
+        let last = std::time::Instant::now();
+        // The update was skipped by the 16 ms publication throttle. The
+        // event loop wakes after its bounded wait even if no new motion arrives.
+        assert!(!super::drag_snapshot_pending_publish_due(
+            true,
+            true,
+            last,
+            last + Duration::from_millis(15)
+        ));
+        assert!(super::drag_snapshot_pending_publish_due(
+            true,
+            true,
+            last,
+            last + Duration::from_millis(100)
+        ));
+        assert!(!super::drag_snapshot_pending_publish_due(
+            true,
+            false,
+            last,
+            last + Duration::from_millis(100)
+        ));
+        assert!(!super::drag_snapshot_pending_publish_due(
+            false,
+            true,
+            last,
+            last + Duration::from_millis(100)
         ));
     }
 }

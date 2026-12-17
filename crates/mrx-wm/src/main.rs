@@ -4568,9 +4568,12 @@ fn main() -> Result<()> {
             }
             drag_publish_pending = false;
             snapshot_signal.notify();
-        } else if drag_publish_pending
-            && publication::drag_snapshot_publish_due(true, last_drag_publish, Instant::now())
-        {
+        } else if publication::drag_snapshot_pending_publish_due(
+            drag.is_some(),
+            drag_publish_pending,
+            last_drag_publish,
+            Instant::now(),
+        ) {
             drag_publish_pending = false;
             last_drag_publish = Instant::now();
             snapshot_signal.notify();

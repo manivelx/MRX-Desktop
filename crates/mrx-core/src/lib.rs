@@ -648,6 +648,23 @@ pub struct HealthReport {
     pub operations_queued: usize,
     pub operations_succeeded: usize,
     pub operations_failed: usize,
+    /// Cumulative internal snapshot publication diagnostics (additive to IPC v3).
+    #[serde(default)]
+    pub snapshot_signal_generation: u64,
+    #[serde(default)]
+    pub snapshot_builds: u64,
+    #[serde(default)]
+    pub snapshot_build_time_us_total: u64,
+    #[serde(default)]
+    pub snapshot_build_time_us_max: u64,
+    #[serde(default)]
+    pub snapshot_serializations: u64,
+    #[serde(default)]
+    pub snapshot_serialization_bytes: u64,
+    #[serde(default)]
+    pub snapshot_serialization_time_us_total: u64,
+    #[serde(default)]
+    pub snapshot_wait_timeouts: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

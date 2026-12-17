@@ -39,12 +39,10 @@ The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATI
 
 ### P0 — Establish a reliable baseline
 
-- Record a reproducible benchmark environment and commit SHA.
-- Add opt-in structured metrics for startup, idle CPU, RSS/PSS, snapshot serialization time/bytes, compositor frame time, damage area and X11 resource counts.
-- Keep instrumentation disabled by default in production.
-- Add tests that exercise rapid map/unmap/configure/destroy and slow/disconnecting IPC subscribers.
+A read-only live-session collector is now available at `scripts/collect-mrx-core-evidence.sh`. It records OS/kernel/GPU/driver/GLX/XRandR state, MRX IPC health and snapshot summary, compositor/shell logs, per-process CPU deltas, RSS/PSS/private-dirty memory and optional NVIDIA utilization/memory/power samples. It writes one evidence directory and does not restart services or change settings.
 
-Acceptance: benchmark outputs are machine-readable, reproducible and distinguish virtual display results from physical hardware results.
+Use separate idle and active captures on the same machine/build to compare the effect of subscriber activity and desktop workloads. The script is syntax-checked in the static CI gate. It does not replace a controlled benchmark or physical acceptance; measurements must be collected on the target session.
+
 
 ### P0 — Event-driven IPC state publication
 
@@ -82,6 +80,7 @@ Acceptance: behaviour-preserving refactor with unchanged IPC contract and full i
 ### P1 — Qt Quick lifecycle and idle work
 
 - Inventory every native QQuickView and explain why it needs a separate X11 surface.
+- Timer audit confirms the 80 ms hover timer and 20 ms outside-click timer are active only while their popup modes are open; the 0 ms input-region timer is single-shot and event-triggered; the 5-second performance reporter is opt-in. The 400 ms opaque-fallback panel-shape timer now checks panel visibility before walking the QQuickItem surface tree.
 - Centralize surface creation/destruction and monitor hotplug handling where practical.
 - Audit timers so hidden surfaces do not perform unnecessary work.
 - Preserve input regions, popup grabs, panel struts, per-monitor behaviour and software-renderer fallback.

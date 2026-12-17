@@ -564,7 +564,9 @@ fn stream_ipc_snapshots(
     probe.set_read_timeout(Some(Duration::from_millis(1)))?;
     let mut previous: Option<Snapshot> = None;
     loop {
+        let build_started = Instant::now();
         let current = snapshot(&state.lock().unwrap());
+        signal.record_snapshot_build(build_started.elapsed());
         if previous.as_ref() != Some(&current) {
             let sequence = {
                 let mut state = state.lock().unwrap();
@@ -575,7 +577,9 @@ fn stream_ipc_snapshots(
             event.request_id = Some(request_id);
             event.snapshot = Some(current.clone());
             event.sequence = Some(sequence);
+            let serialization_started = Instant::now();
             let mut frame = serde_json::to_vec(&event)?;
+            signal.record_snapshot_serialization(serialization_started.elapsed(), frame.len());
             frame.push(b'\n');
             let started = Instant::now();
             let result = stream.write_all(&frame).and_then(|_| stream.flush());
@@ -590,7 +594,11 @@ fn stream_ipc_snapshots(
 
         // Snapshot construction is event-driven. The bounded timeout remains
         // solely to detect an idle peer disconnect without blocking publication.
+        let before_wait = observed;
         observed = signal.wait_for_change(observed, Duration::from_millis(100));
+        if observed == before_wait {
+            signal.record_wait_timeout();
+        }
         let mut incoming = [0u8; 1];
         match probe.read(&mut incoming) {
             Ok(0) => return Ok(()),
@@ -692,6 +700,7 @@ fn handle_ipc_connection(
                             .values()
                             .filter(|op| op.status == OperationStatus::Failed)
                             .count();
+                        let snapshot_metrics = signal.metrics();
                         Response::with_health(HealthReport {
                             pid: std::process::id(),
                             uptime_ms: state
@@ -715,6 +724,14 @@ fn handle_ipc_connection(
                             operations_queued,
                             operations_succeeded,
                             operations_failed,
+                            snapshot_signal_generation: snapshot_metrics.generation,
+                            snapshot_builds: snapshot_metrics.snapshot_builds,
+                            snapshot_build_time_us_total: snapshot_metrics.snapshot_build_time_us_total,
+                            snapshot_build_time_us_max: snapshot_metrics.snapshot_build_time_us_max,
+                            snapshot_serializations: snapshot_metrics.snapshot_serializations,
+                            snapshot_serialization_bytes: snapshot_metrics.snapshot_serialization_bytes,
+                            snapshot_serialization_time_us_total: snapshot_metrics.snapshot_serialization_time_us_total,
+                            snapshot_wait_timeouts: snapshot_metrics.wait_timeouts,
                         })
                     }
                     Request::Shutdown => enqueue_operation(state, tx, "shutdown", Action::Shutdown),
@@ -786,7 +803,9 @@ fn handle_ipc_connection(
                     }
                     Request::Snapshot => {
                         let mut response = Response::ok("snapshot");
+                        let started = Instant::now();
                         response.snapshot = Some(snapshot(&state.lock().unwrap()));
+                        signal.record_snapshot_build(started.elapsed());
                         response
                     }
                     Request::Subscribe => Response::ok("subscription started"),

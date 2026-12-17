@@ -130,8 +130,8 @@ Before implementation, compare a shared Condvar, `watch` channel and bounded bro
 - A mutation between subscriber registration and initial snapshot is not lost.
 - Multiple rapid mutations may coalesce, but the latest state is delivered.
 - A mutation after a subscriber begins waiting wakes it promptly.
-- Two subscribers independently receive current state and monotonically increasing per-stream sequence values.
-- Notification insertion, replacement, dismissal and expiry wake subscribers.
+- Two subscribers independently receive current state and monotonically increasing per-stream sequence values; the IPC smoke test drives a workspace change and verifies both receive the latest snapshot.
+- Notification insertion, replacement and dismissal wake subscribers; expiry wakeup and no-op expiry are covered by unit tests.
 - Shell request changes wake subscribers.
 - A no-op event does not publish a duplicate snapshot.
 - A slow reader is dropped without blocking the WM event loop or other subscribers.
@@ -139,6 +139,8 @@ Before implementation, compare a shared Condvar, `watch` channel and bounded bro
 - Subscriber cleanup decrements active metrics exactly once.
 - Direct `Request::Snapshot` remains correct during concurrent changes.
 - Existing IPC v3 framing, request IDs and response schema remain unchanged.
+
+The IPC protocol smoke test also verifies additive snapshot performance fields in `Request::Health`, including direct and streamed snapshot builds/serializations.
 
 ## 7. Performance baseline to collect
 

@@ -133,6 +133,42 @@ assert event.get("sequence",0)>0, event
 client.close()
 print("PASS: subscription acknowledgement precedes its initial correlated snapshot")
 
+# Two independent subscribers must both receive the latest state after a WM action.
+def subscribe(request_id):
+    stream=socket.socket(socket.AF_UNIX)
+    stream.settimeout(3)
+    stream.connect(path)
+    stream.sendall(envelope(3,request_id,"subscribe"))
+    pending=bytearray()
+    def read():
+        while NL not in pending:
+            chunk=stream.recv(4096)
+            if not chunk:
+                raise AssertionError("subscriber disconnected before expected update")
+            pending.extend(chunk)
+        index=pending.index(NL)
+        frame=bytes(pending[:index])
+        del pending[:index+1]
+        return json.loads(frame)
+    acknowledgement=read()
+    assert acknowledgement["ok"] and acknowledgement["request_id"]==request_id, acknowledgement
+    initial=read()
+    assert initial.get("snapshot") and initial.get("request_id")==request_id, initial
+    return stream,read,initial
+
+subscribers=[subscribe(4211),subscribe(4212)]
+subprocess.run(
+    [os.environ["MRX_TEST_CTL"],"workspace","2"],
+    check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True
+)
+for stream,read,initial in subscribers:
+    update=read()
+    assert update.get("request_id") in (4211,4212), update
+    assert update.get("sequence",0)>initial.get("sequence",0), update
+    assert update.get("snapshot",{}).get("active_workspace")==2, update
+    stream.close()
+print("PASS: multiple IPC subscribers receive the latest event-driven workspace snapshot")
+
 health_response=json.loads(subprocess.check_output(
     [os.environ["MRX_TEST_CTL"], "health"], text=True
 ))

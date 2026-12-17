@@ -679,6 +679,8 @@ public:
             popup_->setMouseGrabEnabled(false);
             popup_->setKeyboardGrabEnabled(false);
             popup_->hide();
+            if (outsideTimer_)
+                outsideTimer_->stop(); // no pointer queries once no popup is open
             activeMonitor_.clear();
             qInfo().noquote() << "[MRX-POPUP] dismissed=" << reason;
         });
@@ -865,6 +867,7 @@ public:
             if (hoverOpened_ && page == QStringLiteral("control")) {
                 hoverOpened_ = false; // a click keeps a hover-opened panel open
                 popup_->requestActivate();
+                startOutsideWatch(); // now only a click away can close the pinned panel
                 return;
             }
             popup_->dismiss("toggle");
@@ -988,7 +991,9 @@ private:
                         popup_->requestActivate();
                 });
             }
-            startOutsideWatch();
+            // Hover cards close on pointer leave; only pinned popups need outside-click polling.
+            if (!hover)
+                startOutsideWatch();
         }
         if (popup_->rootObject())
             QMetaObject::invokeMethod(popup_->rootObject(), "reveal");
@@ -1492,24 +1497,8 @@ int main(int argc, char **argv) {
                 delete panel;
                 return nullptr;
             }
-            // Islands grow and shrink (now playing, workspaces): keep the shape in step.
-            auto *shapeTimer = new QTimer(panel);
-            shapeTimer->setInterval(400);
-            QObject::connect(shapeTimer, &QTimer::timeout, panel, [panel, &x11, last = QVector<QRect>()]() mutable {
-                // Hidden monitor panels have no visible shape to maintain. Check
-                // visibility before walking the complete QQuickItem surface tree.
-                if (!panel->isVisible())
-                    return;
-                const QVector<Surface> now = collectSurfaces(panel);
-                QVector<QRect> rects;
-                for (const Surface &surface : now)
-                    rects.append(surface.rect);
-                if (rects == last)
-                    return;
-                last = rects;
-                x11.setSurfaceShape(panel->winId(), now);
-            });
-            shapeTimer->start();
+            // Island size changes are announced by controlsMoved(); updatePanelInputRegion()
+            // refreshes the shape and input region without a periodic tree walk.
         }
         qInfo() << "[MRX-STARTUP] panel native window created monitor="
                 << monitorName << "geometry=" << geometry << "@" << g_startupClock.elapsed() << "ms";

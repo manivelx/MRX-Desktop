@@ -3154,7 +3154,7 @@ fn main() -> Result<()> {
                         .iter()
                         .find(|m| m.name == assigned_monitor)
                         .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
-                        .map(|area| centered_rect_of(area, g.width as u32, g.height as u32))
+                        .map(|area| window::centered_rect_of(area, g.width as u32, g.height as u32))
                 } else {
                     None
                 };
@@ -3430,7 +3430,7 @@ fn main() -> Result<()> {
                 if let Some(window) = managed {
                     if window.floating
                         && !window.fullscreen
-                        && is_mirror(&window.class, &window.title)
+                        && window::is_mirror(&window.class, &window.title)
                     {
                         let mut s = state.lock().unwrap();
                         let area = s
@@ -3557,7 +3557,7 @@ fn main() -> Result<()> {
                                         }
                                     }
                                     None => {
-                                        if is_floating_class(class) {
+                                        if window::is_floating_class(class) {
                                             window::expect_floating_window();
                                         }
                                         shortcuts::run_args(program, args)

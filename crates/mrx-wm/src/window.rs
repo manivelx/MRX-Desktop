@@ -71,7 +71,7 @@ pub(super) fn centered_float_rect(area: mrx_core::layout::Rect) -> mrx_core::lay
 }
 
 /// A window of its own size, centred in the work area (dialogs and pop-up windows).
-fn centered_rect_of(
+pub(super) fn centered_rect_of(
     area: mrx_core::layout::Rect,
     width: u32,
     height: u32,

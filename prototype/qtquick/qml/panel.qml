@@ -387,6 +387,7 @@ Item {
         id: statusIsland
         x: root.width - 10 - width
         width: statusRow.width + 24
+        onWidthChanged: root.scheduleRegion()
         Accessible.role: Accessible.Button
         Accessible.name: root.mrxIpc.connected ? "System Center" : "System Center, offline"
 

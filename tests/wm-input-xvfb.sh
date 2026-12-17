@@ -126,6 +126,8 @@ sleep 0.1
 xdotool mouseup 3 keyup super; settle
 read -r fx3 fy3 fw3 fh3 <<<"$(geom "$FID")"
 [[ "$(field "$FID" width)" == "$fw3" && "$(field "$FID" height)" == "$fh3" ]] || fail "floating resize left stale IPC dimensions"
+xdotool key super+shift+space; settle
+[[ "$(field "$FID" floating)" == "False" ]] || fail "could not restore the test window to tiling"
 echo "PASS: floating move and resize keep IPC geometry synchronized"
 
 # A tap of the Super key asks the shell for the launcher; Super+T does not.

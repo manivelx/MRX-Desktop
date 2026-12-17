@@ -1761,8 +1761,9 @@ impl Renderer {
 
     /// Fill the corner and shadow caches before drawing (drawing itself only borrows).
     fn prepare_fx(&mut self, region: Area) -> Result<()> {
-        let mut radii = Vec::new();
-        let mut sizes = Vec::new();
+        let mut radii = HashSet::new();
+        let mut sizes = HashSet::new();
+        let mut moving_shapes = HashSet::new();
         for window in &self.order {
             let Some(t) = self.windows.get(window) else {
                 continue;
@@ -1770,65 +1771,106 @@ impl Renderer {
             let sliding = self.running.as_ref().is_some_and(|r| {
                 r.slide.incoming.contains(window) || r.slide.outgoing.contains(window)
             });
-            if !sliding && (!t.mapped || Self::zone(t.area()).intersect(region).is_empty())
+            if (!sliding && (!t.mapped || Self::zone(t.area()).intersect(region).is_empty()))
                 || !self.managed(t)
             {
                 continue;
             }
             let (w, h) = (t.width, t.height);
-            radii.push(self.effects.radius.min(w.min(h) / 2));
-            sizes.push((w, h));
+            sizes.insert((w, h));
+            let radius = self.effects.radius.min(w.min(h) / 2);
+            radii.insert(radius);
+            let moving = t.appeared.is_some() || t.glide.is_some();
+            if moving
+                && t.mapped
+                && radius > 1
+                && i64::from(w) * i64::from(h) <= 4_000_000
+            {
+                moving_shapes.insert((w, h, radius));
+            }
         }
-        if self.effects.radius > 0 {
-            if self.shapes.len() > 16 {
-                for (_, (picture, pixmap)) in self.shapes.drain() {
-                    let _ = self.conn.render_free_picture(picture);
-                    let _ = self.conn.free_pixmap(pixmap);
-                }
+
+        // Keep only resources needed by the current scene. Clearing an entire cache
+        // after an arbitrary count makes every animation frame rebuild all active masks
+        // once a desktop has enough differently-sized windows.
+        let stale_shapes: Vec<_> = self
+            .shapes
+            .keys()
+            .filter(|key| !moving_shapes.contains(key))
+            .copied()
+            .collect();
+        for key in stale_shapes {
+            if let Some((picture, pixmap)) = self.shapes.remove(&key) {
+                let _ = self.conn.render_free_picture(picture);
+                let _ = self.conn.free_pixmap(pixmap);
             }
-            for window in &self.order {
-                let Some(t) = self.windows.get(window) else {
-                    continue;
-                };
-                let moving = t.appeared.is_some() || t.glide.is_some();
-                let r = self.effects.radius.min(t.width.min(t.height) / 2);
-                if !moving
-                    || !t.mapped
-                    || !self.managed(t)
-                    || r <= 1
-                    || t.width * t.height > 4_000_000
-                    || self.shapes.contains_key(&(t.width, t.height, r))
-                {
-                    continue;
-                }
-                let data = crate::fx::rounded_rect(t.width, t.height, r);
-                let entry = self.make_a8(&data, t.width as usize, t.height as usize)?;
-                self.shapes.insert((t.width, t.height, r), entry);
+        }
+
+        let live_corners: HashSet<(i32, u8)> = if self.effects.radius > 0 {
+            radii
+                .iter()
+                .filter(|radius| **radius > 1)
+                .flat_map(|radius| (0..4).map(move |corner| (*radius, corner)))
+                .collect()
+        } else {
+            HashSet::new()
+        };
+        let stale_corners: Vec<_> = self
+            .corners
+            .keys()
+            .filter(|key| !live_corners.contains(key))
+            .copied()
+            .collect();
+        for key in stale_corners {
+            if let Some((picture, pixmap)) = self.corners.remove(&key) {
+                let _ = self.conn.render_free_picture(picture);
+                let _ = self.conn.free_pixmap(pixmap);
             }
-            for r in radii.into_iter().filter(|r| *r > 1) {
+        }
+
+        for (w, h, radius) in moving_shapes {
+            if self.shapes.contains_key(&(w, h, radius)) {
+                continue;
+            }
+            let data = crate::fx::rounded_rect(w, h, radius);
+            let entry = self.make_a8(&data, w as usize, h as usize)?;
+            self.shapes.insert((w, h, radius), entry);
+        }
+        for radius in radii {
+            if radius > 1 {
                 for corner in 0..4 {
-                    self.corner_mask(r, corner)?;
+                    self.corner_mask(radius, corner)?;
                 }
             }
         }
-        if self.effects.shadows {
-            if self.shadows.len() > 24 {
-                for (_, (picture, pixmap)) in self.shadows.drain() {
-                    let _ = self.conn.render_free_picture(picture);
-                    let _ = self.conn.free_pixmap(pixmap);
-                }
+
+        let live_shadows = if self.effects.shadows {
+            sizes
+        } else {
+            HashSet::new()
+        };
+        let stale_shadows: Vec<_> = self
+            .shadows
+            .keys()
+            .filter(|key| !live_shadows.contains(key))
+            .copied()
+            .collect();
+        for key in stale_shadows {
+            if let Some((picture, pixmap)) = self.shadows.remove(&key) {
+                let _ = self.conn.render_free_picture(picture);
+                let _ = self.conn.free_pixmap(pixmap);
             }
-            for (w, h) in sizes {
-                if w < 8 || h < 8 || self.shadows.contains_key(&(w, h)) {
-                    continue;
-                }
-                let (data, bw, bh) =
-                    crate::fx::shadow_alpha(w, h, self.effects.radius, SHADOW_SPREAD, FX_SCALE);
-                let entry = self.make_a8(&data, bw, bh)?;
-                self.conn
-                    .render_set_picture_filter(entry.0, b"bilinear", &[])?;
-                self.shadows.insert((w, h), entry);
+        }
+        for (w, h) in live_shadows {
+            if w < 8 || h < 8 || self.shadows.contains_key(&(w, h)) {
+                continue;
             }
+            let (data, bw, bh) =
+                crate::fx::shadow_alpha(w, h, self.effects.radius, SHADOW_SPREAD, FX_SCALE);
+            let entry = self.make_a8(&data, bw, bh)?;
+            self.conn
+                .render_set_picture_filter(entry.0, b"bilinear", &[])?;
+            self.shadows.insert((w, h), entry);
         }
         Ok(())
     }

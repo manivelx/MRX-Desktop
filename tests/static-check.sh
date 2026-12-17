@@ -245,6 +245,10 @@ grep -Fq 'mrxctl", "subscribe' shell/services/MRXBackend.qml || fail 'Quickshell
 grep -Fq 'SplitParser' shell/services/MRXBackend.qml || fail 'Quickshell cannot parse newline-delimited subscription events'
 grep -Fq 'persistent IPC subscription emits initial and changed snapshots' tests/xvfb-smoke.sh || fail 'Xvfb smoke test omits subscription event validation'
 grep -Fq 'probe.read(&mut incoming)' crates/mrx-wm/src/main.rs || fail 'IPC subscriptions do not detect disconnected clients'
+grep -Fq 'pub struct SnapshotSignal' crates/mrx-wm/src/publication.rs || fail 'IPC snapshot publication signal is missing'
+grep -Fq 'signal.wait_for_change(observed' crates/mrx-wm/src/main.rs || fail 'IPC snapshots are not waiting for state-change notifications'
+grep -Fq 'snapshot_signal.notify();' crates/mrx-wm/src/main.rs || fail 'WM state transitions do not wake snapshot subscribers'
+grep -Fq 'self.signal.notify();' crates/mrx-wm/src/notifications.rs || fail 'D-Bus notification mutations do not wake snapshot subscribers'
 
 grep -Fq 'fn maximized_rect' crates/mrx-wm/src/geometry.rs || fail 'EWMH maximize geometry helper is missing from geometry module'
 grep -Fq 'net_wm_state_maximized_horz' crates/mrx-wm/src/main.rs || fail 'horizontal EWMH maximize state is missing'

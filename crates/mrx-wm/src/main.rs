@@ -2973,14 +2973,14 @@ fn main() -> Result<()> {
                 let mut s = state.lock().unwrap();
                 let width = s.root_width.min(u16::MAX as u32) as u16;
                 let height = s.root_height.min(u16::MAX as u32) as u16;
-                refresh_monitor_state(&conn, root, &mut s, width, height);
+                monitor::refresh_monitor_state(&conn, root, &mut s, width, height);
                 if let Err(error) = publish_workarea(&conn, root, net_workarea, &s) {
                     warn!(%error,"failed to refresh workarea after RandR resource change");
                 }
             }
             Some(Event::RandrScreenChangeNotify(event)) => {
                 let mut s = state.lock().unwrap();
-                refresh_monitor_state(&conn, root, &mut s, event.width, event.height);
+                monitor::refresh_monitor_state(&conn, root, &mut s, event.width, event.height);
                 if let Err(error) = publish_workarea(&conn, root, net_workarea, &s) {
                     warn!(%error,"failed to refresh workarea after screen resize");
                 }
@@ -4789,7 +4789,7 @@ fn main() -> Result<()> {
             let mut s = state.lock().unwrap();
             let width = s.root_width.min(u16::MAX as u32) as u16;
             let height = s.root_height.min(u16::MAX as u32) as u16;
-            if refresh_monitor_state(&conn, root, &mut s, width, height) {
+            if monitor::refresh_monitor_state(&conn, root, &mut s, width, height) {
                 snapshot_signal.notify();
             }
             last_monitor_refresh = std::time::Instant::now();
@@ -4822,76 +4822,6 @@ fn main() -> Result<()> {
     let _ = std::fs::remove_file(runtime_dir().join("mrx.sock"));
     info!("MRX X11 window manager stopped cleanly");
     Ok(())
-}
-fn refresh_monitor_state(
-    conn: &RustConnection,
-    root: Window,
-    state: &mut State,
-    width: u16,
-    height: u16,
- ) -> bool {
-    state.root_width = width as u32;
-    state.root_height = height as u32;
-    let discovered = monitor::discover_monitors(conn, root, width, height);
-    let changed = discovered.len() != state.monitors.len()
-        || discovered.iter().zip(&state.monitors).any(|(a, b)| {
-            a.name != b.name
-                || a.x != b.x
-                || a.y != b.y
-                || a.width != b.width
-                || a.height != b.height
-        });
-    if !changed {
-        return false;
-    }
-    let old_focus = focused_monitor_name(state);
-    let old_active = state.active_by_monitor.clone();
-    let mut next = discovered;
-    let mut active = BTreeMap::new();
-    for monitor in &mut next {
-        let id = old_active
-            .get(&monitor.name)
-            .copied()
-            .unwrap_or(1)
-            .clamp(1, state.settings.workspace.count.max(1) as u32);
-        monitor.active_workspace = id;
-        active.insert(monitor.name.clone(), id);
-    }
-    let names: std::collections::BTreeSet<String> = next.iter().map(|m| m.name.clone()).collect();
-    let fallback = next
-        .iter()
-        .find(|m| m.name == old_focus)
-        .or_else(|| next.iter().find(|m| m.focused))
-        .or_else(|| next.first())
-        .cloned()
-        .unwrap_or_default();
-    for window in state.clients.values_mut() {
-        if !names.contains(&window.monitor) {
-            window.monitor = fallback.name.clone();
-            window.workspace = active.get(&fallback.name).copied().unwrap_or(1);
-            if window.floating {
-                let max_x = fallback.x + fallback.width.saturating_sub(window.width) as i32;
-                let max_y = fallback.y + fallback.height.saturating_sub(window.height) as i32;
-                window.x = window.x.clamp(fallback.x, max_x.max(fallback.x));
-                window.y = window.y.clamp(fallback.y, max_y.max(fallback.y));
-                let _ = conn.configure_window(
-                    window.id,
-                    &ConfigureWindowAux::new().x(window.x).y(window.y),
-                );
-            }
-        }
-    }
-    state.monitors = next;
-    state.active_by_monitor = active;
-    let focus = if names.contains(&old_focus) {
-        old_focus
-    } else {
-        fallback.name.clone()
-    };
-    set_focused_monitor(state, &focus);
-    info!(count=state.monitors.len(),names=?state.monitors.iter().map(|m|m.name.as_str()).collect::<Vec<_>>(),"RandR monitor topology refreshed");
-    arrange(conn, root, state);
-    true
 }
 
 fn switch_monitor_workspace(

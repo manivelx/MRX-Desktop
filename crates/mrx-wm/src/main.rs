@@ -1,14 +1,24 @@
 use anyhow::{Context, Result};
 mod compositor;
+#[cfg(test)]
+mod main_tests;
 mod fx;
+mod geometry;
 mod input;
+mod layout;
+mod locker;
 mod notifications;
+mod monitor;
+mod publication;
 mod shortcuts;
+mod snapshot;
 mod stats;
 mod wait;
+mod workarea;
+mod window;
 use mrx_core::{
     HealthReport, MonitorInfo, OperationError, OperationResult, OperationStatus, Request,
-    RequestEnvelope, Response, Settings, Snapshot, WindowInfo, WorkspaceInfo, IPC_PROTOCOL_VERSION,
+    RequestEnvelope, Response, Settings, Snapshot, WindowInfo, IPC_PROTOCOL_VERSION,
 };
 use std::{
     collections::BTreeMap,
@@ -28,6 +38,10 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tracing::{debug, info, warn};
+use workarea::{monitor_workarea, DockStrut};
+use monitor::monitor_for_geometry;
+use publication::SnapshotSignal;
+use snapshot::{build as build_snapshot, SnapshotView};
 use x11rb::{
     connection::{Connection, RequestConnection},
     properties::{WmHints, WmSizeHints},
@@ -123,6 +137,21 @@ enum Action {
 }
 // Runs systemctl as the session user; logind and polkit decide whether it is allowed.
 // MRX_SYSTEMCTL exists for tests.
+const BAR_SHADOW_PX: u32 = 6;
+
+/// A Super+mouse move or resize in progress.
+struct PointerDrag {
+    window: u32,
+    button: u8,
+    tiled: bool,
+    start_x: i16,
+    start_y: i16,
+    origin: (i16, i16, u16, u16),
+    ratio: f32,
+    /// Dwindle: the window's split tree as it was when the drag began, and which tree it is.
+    bsp_before: Option<((String, u32), mrx_core::layout::Bsp)>,
+}
+
 fn power(action: mrx_core::PowerAction) -> Response {
     let program = std::env::var_os("MRX_SYSTEMCTL").unwrap_or_else(|| "systemctl".into());
     match Command::new(program).arg(action.verb()).spawn() {
@@ -141,102 +170,6 @@ fn power(action: mrx_core::PowerAction) -> Response {
             format!("could not run systemctl: {error}"),
             false,
         ),
-    }
-}
-
-// The screen locker is MRX's own `mrx-lock`; MRX_LOCK_COMMAND replaces it.
-// MRX_LOCK_COMMAND overrides the default. It is run directly, without a shell.
-fn lock_program() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("MRX_LOCK_COMMAND") {
-        return (!path.is_empty()).then(|| PathBuf::from(path));
-    }
-    // MRX's own full-screen locker, found on PATH.
-    Some(PathBuf::from("mrx-lock"))
-}
-
-// `mrx-lock` keeps this marker file while the screen is locked and removes it
-// only after the password is accepted.
-fn lock_marker_exists() -> bool {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .map(|dir| PathBuf::from(dir).join("mrx").join("locked").exists())
-        .unwrap_or(false)
-}
-
-// A locker started by someone else (xss-lock on idle) is not our child, so the
-// pid it recorded is the only way to know it is still alive. Starting another one
-// every half second would spawn and kill a client on the grabbed display.
-const BAR_SHADOW_PX: u32 = 6;
-
-/// A Super+mouse move or resize in progress.
-struct PointerDrag {
-    window: u32,
-    button: u8,
-    tiled: bool,
-    start_x: i16,
-    start_y: i16,
-    origin: (i16, i16, u16, u16),
-    ratio: f32,
-    /// Dwindle: the window's split tree as it was when the drag began, and which tree it is.
-    bsp_before: Option<((String, u32), mrx_core::layout::Bsp)>,
-}
-
-fn locker_process_alive() -> bool {
-    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
-        return false;
-    };
-    let Ok(text) = std::fs::read_to_string(PathBuf::from(dir).join("mrx").join("lock.pid")) else {
-        return false;
-    };
-    text.lines()
-        .next()
-        .and_then(|line| line.trim().parse::<u32>().ok())
-        .is_some_and(|pid| {
-            std::fs::read_to_string(format!("/proc/{pid}/comm"))
-                .is_ok_and(|name| name.trim().starts_with("mrx-lock"))
-        })
-}
-
-fn should_restart_locker(marker_present: bool, since_last_start: Duration) -> bool {
-    marker_present && since_last_start >= Duration::from_millis(500)
-}
-
-fn clear_lock_marker() {
-    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
-        let _ = std::fs::remove_file(PathBuf::from(dir).join("mrx").join("locked"));
-    }
-}
-
-/// Short name of an X event, for the slow-event log.
-fn event_kind(event: &Event) -> &'static str {
-    match event {
-        Event::MapRequest(_) => "MapRequest",
-        Event::ConfigureRequest(_) => "ConfigureRequest",
-        Event::KeyPress(_) => "KeyPress",
-        Event::UnmapNotify(_) => "UnmapNotify",
-        Event::DestroyNotify(_) => "DestroyNotify",
-        Event::PropertyNotify(_) => "PropertyNotify",
-        Event::EnterNotify(_) => "EnterNotify",
-        Event::RandrNotify(_) | Event::RandrScreenChangeNotify(_) => "Randr",
-        _ => "other",
-    }
-}
-
-fn lock_screen(running: &mut Option<Child>) {
-    if locker_process_alive() {
-        return;
-    }
-    if let Some(child) = running {
-        if matches!(child.try_wait(), Ok(None)) {
-            return;
-        }
-    }
-    let Some(program) = lock_program() else {
-        warn!("screen locking is disabled: MRX_LOCK_COMMAND is empty or HOME is unset");
-        return;
-    };
-    match Command::new(&program).spawn() {
-        Ok(child) => *running = Some(child),
-        Err(error) => warn!(program=%program.display(),%error,"could not start the screen locker"),
     }
 }
 
@@ -287,15 +220,22 @@ fn grab_key_with(conn: &RustConnection, root: Window, modifiers: ModMask, key: u
     }
 }
 
-fn request_shell(state: &Arc<Mutex<State>>, action: &str) {
-    let mut s = state.lock().unwrap();
-    let serial = s.shell_request.as_ref().map_or(1, |r| r.serial + 1);
-    let monitor = focused_monitor_name(&s);
-    s.shell_request = Some(mrx_core::ShellRequest {
-        serial,
-        action: action.into(),
-        monitor,
-    });
+fn request_shell(
+    state: &Arc<Mutex<State>>,
+    signal: &SnapshotSignal,
+    action: &str,
+) {
+    {
+        let mut s = state.lock().unwrap();
+        let serial = s.shell_request.as_ref().map_or(1, |r| r.serial + 1);
+        let monitor = focused_monitor_name(&s);
+        s.shell_request = Some(mrx_core::ShellRequest {
+            serial,
+            action: action.into(),
+            monitor,
+        });
+    }
+    signal.notify();
 }
 
 fn runtime_dir() -> PathBuf {
@@ -420,69 +360,17 @@ fn set_focused_monitor(s: &mut State, name: &str) {
 
 fn snapshot(s: &State) -> Snapshot {
     let focused = focused_monitor_name(s);
-    let active = active_workspace_for(s, &focused);
-    let mut workspaces = Vec::new();
-    for monitor in &s.monitors {
-        let monitor_active = active_workspace_for(s, &monitor.name);
-        for id in 1..=s.settings.workspace.count as u32 {
-            workspaces.push(WorkspaceInfo {
-                id,
-                monitor: monitor.name.clone(),
-                name: s
-                    .settings
-                    .workspace
-                    .names
-                    .get((id - 1) as usize)
-                    .cloned()
-                    .unwrap_or_else(|| id.to_string()),
-                active: id == monitor_active,
-                windows: s
-                    .clients
-                    .values()
-                    .filter(|w| w.workspace == id && w.monitor == monitor.name && !w.dock)
-                    .count(),
-            });
-        }
-    }
-    let mut monitors = s.monitors.clone();
-    for monitor in &mut monitors {
-        monitor.active_workspace = active_workspace_for(s, &monitor.name);
-        monitor.focused = monitor.name == focused;
-    }
-    Snapshot {
-        sequence: None,
-        protocol_version: mrx_core::IPC_PROTOCOL_VERSION,
-        compositor: "mrx-x11".into(),
-        active_workspace: active,
-        workspaces,
-        windows: s.clients.values().cloned().collect(),
-        settings: s.settings.clone(),
-        monitors,
-        notifications: s.notifications.lock().unwrap().list(),
+    let notifications = s.notifications.lock().unwrap().list();
+    build_snapshot(SnapshotView {
+        clients: &s.clients,
+        settings: &s.settings,
+        monitors: &s.monitors,
+        active_by_monitor: &s.active_by_monitor,
+        focused_monitor: &focused,
+        active_workspace: active_workspace_for(s, &focused),
+        notifications,
         shell_request: s.shell_request.clone(),
-    }
-}
-fn monitor_for_geometry(
-    monitors: &[MonitorInfo],
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-) -> String {
-    let center_x = x + (width / 2) as i32;
-    let center_y = y + (height / 2) as i32;
-    monitors
-        .iter()
-        .find(|m| {
-            center_x >= m.x
-                && center_x < m.x + m.width as i32
-                && center_y >= m.y
-                && center_y < m.y + m.height as i32
-        })
-        .or_else(|| monitors.iter().find(|m| m.focused))
-        .or_else(|| monitors.first())
-        .map(|m| m.name.clone())
-        .unwrap_or_default()
+    })
 }
 
 struct SubscriptionGuard {
@@ -527,6 +415,7 @@ fn record_subscription_write(
 fn stream_ipc_snapshots(
     mut stream: UnixStream,
     state: &Arc<Mutex<State>>,
+    signal: &Arc<SnapshotSignal>,
     request_id: u64,
 ) -> Result<()> {
     // A subscription owns one bounded IPC worker. Slow readers are disconnected
@@ -534,7 +423,6 @@ fn stream_ipc_snapshots(
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
 
     // Confirm subscription establishment before streaming the first snapshot.
-    // Both the Qt client and mrxctl correlate this acknowledgement by request ID.
     let mut acknowledgement = Response::ok("subscription started");
     acknowledgement.request_id = Some(request_id);
     let mut acknowledgement_frame = serde_json::to_vec(&acknowledgement)?;
@@ -549,45 +437,93 @@ fn stream_ipc_snapshots(
             state: Arc::clone(state),
         }
     };
+
+    // Build once initially. Thereafter a generation change triggers publication;
+    // the 100 ms timeout only probes the peer socket and never builds a snapshot.
+    // A 2 s safety reconciliation detects missing notify() calls without hiding
+    // them behind a constant rebuild loop.
+    let mut observed = signal.generation();
     let mut probe = stream.try_clone()?;
-    probe.set_read_timeout(Some(Duration::from_millis(100)))?;
-    let mut previous = String::new();
+    probe.set_read_timeout(Some(Duration::from_millis(1)))?;
+    let mut previous: Option<Snapshot> = None;
+    let mut last_safety_check = Instant::now();
+
     loop {
-        let (current, encoded, sequence) = {
-            let mut state = state.lock().unwrap();
-            let current = snapshot(&state);
-            let encoded = serde_json::to_string(&current)?;
-            if encoded == previous {
-                (None, encoded, None)
+        let now = Instant::now();
+        let generation_before_build = signal.generation();
+        let safety_due = now.duration_since(last_safety_check) >= Duration::from_secs(2);
+        let rebuild_due = publication::snapshot_rebuild_due(
+            previous.is_some(),
+            observed,
+            generation_before_build,
+            last_safety_check,
+            now,
+        );
+
+        if rebuild_due {
+            let build_started = Instant::now();
+            let current = snapshot(&state.lock().unwrap());
+            signal.record_snapshot_build(build_started.elapsed());
+
+            let generation_after_build = signal.generation();
+            let safety_recovered_missing_notification = safety_due
+                && generation_before_build == observed
+                && generation_after_build == generation_before_build
+                && previous.as_ref().is_some_and(|previous| previous != &current);
+            if safety_recovered_missing_notification {
+                warn!("snapshot safety reconciliation caught an unnotified state change");
+                // Wake every other subscriber. Account for our own generation bump
+                // locally so this worker does not rebuild the same snapshot again.
+                signal.notify();
+            }
+
+            // Preserve any generation that advanced during snapshot construction.
+            // If this worker itself repaired a missed notification, consume only
+            // that one bump; a concurrent producer bump remains observable.
+            observed = if safety_recovered_missing_notification {
+                generation_before_build.wrapping_add(1)
             } else {
-                state.snapshot_sequence = state.snapshot_sequence.saturating_add(1);
-                (Some(current), encoded, Some(state.snapshot_sequence))
+                generation_before_build
+            };
+            last_safety_check = now;
+
+            if previous.as_ref() != Some(&current) {
+                let sequence = {
+                    let mut state = state.lock().unwrap();
+                    state.snapshot_sequence = state.snapshot_sequence.saturating_add(1);
+                    state.snapshot_sequence
+                };
+                let mut event = Response::ok("snapshot event");
+                event.request_id = Some(request_id);
+                event.snapshot = Some(current.clone());
+                event.sequence = Some(sequence);
+                let serialization_started = Instant::now();
+                let mut frame = serde_json::to_vec(&event)?;
+                signal.record_snapshot_serialization(serialization_started.elapsed(), frame.len());
+                frame.push(b'\n');
+                let started = Instant::now();
+                let result = stream.write_all(&frame).and_then(|_| stream.flush());
+                let elapsed = started.elapsed();
+                let error = result.as_ref().err().map(|error| error.kind());
+                record_subscription_write(&mut state.lock().unwrap(), frame.len(), elapsed, error);
+                if let Err(error) = result {
+                    return Err(error.into());
+                }
+                previous = Some(current);
             }
-        };
-        if let (Some(current), Some(sequence)) = (current, sequence) {
-            let mut event = Response::ok("snapshot event");
-            event.request_id = Some(request_id);
-            event.snapshot = Some(current);
-            event.sequence = Some(sequence);
-            let mut frame = serde_json::to_vec(&event)?;
-            frame.push(b'\n');
-            let started = Instant::now();
-            let result = stream.write_all(&frame).and_then(|_| stream.flush());
-            let elapsed = started.elapsed();
-            let error = result.as_ref().err().map(|error| error.kind());
-            record_subscription_write(&mut state.lock().unwrap(), frame.len(), elapsed, error);
-            if let Err(error) = result {
-                return Err(error.into());
-            }
-            previous = encoded;
         }
 
-        // Probe for disconnects even when no state changes occur.
+        let before_wait = observed;
+        observed = signal.wait_for_change(observed, Duration::from_millis(100));
+        if observed == before_wait {
+            signal.record_wait_timeout();
+        }
+
+        // The bounded timeout exists only to detect a disconnected idle peer.
         let mut incoming = [0u8; 1];
         match probe.read(&mut incoming) {
             Ok(0) => return Ok(()),
             Ok(_) => anyhow::bail!("unexpected client data on snapshot subscription"),
-            // A signal (such as a child exiting) interrupts the read; that is not a disconnect.
             Err(error)
                 if matches!(
                     error.kind(),
@@ -604,6 +540,7 @@ fn handle_ipc_connection(
     mut stream: UnixStream,
     state: &Arc<Mutex<State>>,
     tx: &mpsc::Sender<Action>,
+    signal: &Arc<SnapshotSignal>,
     active_clients: &Arc<AtomicUsize>,
 ) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
@@ -622,9 +559,10 @@ fn handle_ipc_connection(
     let request: Result<RequestEnvelope, _> = serde_json::from_str(&line);
     if let Ok(envelope) = request.as_ref() {
         if envelope.validate().is_ok() && matches!(&envelope.request, Request::Subscribe) {
-            return stream_ipc_snapshots(stream, state, envelope.request_id);
+            return stream_ipc_snapshots(stream, state, signal, envelope.request_id);
         }
     }
+    let mut snapshot_response = false;
     let response = match request {
         Err(error) => Response::err_code(
             "invalid_request",
@@ -683,6 +621,7 @@ fn handle_ipc_connection(
                             .values()
                             .filter(|op| op.status == OperationStatus::Failed)
                             .count();
+                        let snapshot_metrics = signal.metrics();
                         Response::with_health(HealthReport {
                             pid: std::process::id(),
                             uptime_ms: state
@@ -706,6 +645,14 @@ fn handle_ipc_connection(
                             operations_queued,
                             operations_succeeded,
                             operations_failed,
+                            snapshot_signal_generation: snapshot_metrics.generation,
+                            snapshot_builds: snapshot_metrics.snapshot_builds,
+                            snapshot_build_time_us_total: snapshot_metrics.snapshot_build_time_us_total,
+                            snapshot_build_time_us_max: snapshot_metrics.snapshot_build_time_us_max,
+                            snapshot_serializations: snapshot_metrics.snapshot_serializations,
+                            snapshot_serialization_bytes: snapshot_metrics.snapshot_serialization_bytes,
+                            snapshot_serialization_time_us_total: snapshot_metrics.snapshot_serialization_time_us_total,
+                            snapshot_wait_timeouts: snapshot_metrics.wait_timeouts,
                         })
                     }
                     Request::Shutdown => enqueue_operation(state, tx, "shutdown", Action::Shutdown),
@@ -776,8 +723,11 @@ fn handle_ipc_connection(
                         Response::with_processes(state.processes.values().cloned().collect())
                     }
                     Request::Snapshot => {
+                        snapshot_response = true;
                         let mut response = Response::ok("snapshot");
+                        let started = Instant::now();
                         response.snapshot = Some(snapshot(&state.lock().unwrap()));
+                        signal.record_snapshot_build(started.elapsed());
                         response
                     }
                     Request::Subscribe => Response::ok("subscription started"),
@@ -836,6 +786,7 @@ fn handle_ipc_connection(
                             .unwrap()
                             .close(id, mrx_core::notifications::CLOSED_DISMISSED);
                         if closed {
+                            signal.notify();
                             Response::ok("notification dismissed")
                         } else {
                             Response::err_code(
@@ -849,6 +800,7 @@ fn handle_ipc_connection(
                         let store = Arc::clone(&state.lock().unwrap().notifications);
                         let ok = store.lock().unwrap().invoke(id, &key);
                         if ok {
+                            signal.notify();
                             Response::ok("notification action sent")
                         } else {
                             Response::err_code("unknown_notification", "no such action", false)
@@ -878,11 +830,20 @@ fn handle_ipc_connection(
         }
     };
 
-    writeln!(stream, "{}", serde_json::to_string(&response)?)?;
+    let serialization_started = Instant::now();
+    let serialized = serde_json::to_string(&response)?;
+    if snapshot_response {
+        signal.record_snapshot_serialization(serialization_started.elapsed(), serialized.len());
+    }
+    writeln!(stream, "{serialized}")?;
     Ok(())
 }
 
-fn serve_ipc(state: Arc<Mutex<State>>, tx: mpsc::Sender<Action>) -> Result<()> {
+fn serve_ipc(
+    state: Arc<Mutex<State>>,
+    tx: mpsc::Sender<Action>,
+    signal: Arc<SnapshotSignal>,
+) -> Result<()> {
     let dir = runtime_dir();
     std::fs::create_dir_all(&dir)?;
     // Only chmod the private fallback directory; never change the caller's
@@ -929,6 +890,7 @@ fn serve_ipc(state: Arc<Mutex<State>>, tx: mpsc::Sender<Action>) -> Result<()> {
                         Ok(_) => {
                             let client_state = Arc::clone(&state);
                             let client_tx = tx.clone();
+                            let client_signal = Arc::clone(&signal);
                             let client_count = Arc::clone(&active_clients);
                             let spawn = thread::Builder::new().name("mrx-ipc-client".into()).spawn(
                                 move || {
@@ -936,6 +898,7 @@ fn serve_ipc(state: Arc<Mutex<State>>, tx: mpsc::Sender<Action>) -> Result<()> {
                                         stream,
                                         &client_state,
                                         &client_tx,
+                                        &client_signal,
                                         &client_count,
                                     ) {
                                         warn!(error = %error, "IPC client request failed");
@@ -960,157 +923,6 @@ fn serve_ipc(state: Arc<Mutex<State>>, tx: mpsc::Sender<Action>) -> Result<()> {
 }
 fn intern(conn: &RustConnection, name: &str) -> Result<u32> {
     Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom)
-}
-
-/// Query RandR 1.5 monitor objects. Fall back to the X screen geometry when
-/// RandR is unavailable or the server does not expose monitor objects.
-fn include_randr_monitor_object(automatic: bool, has_explicit_monitors: bool) -> bool {
-    // RandR servers may expose an automatic root/output fallback alongside
-    // user-defined monitor objects. Once explicit monitor objects exist, they
-    // define the layout and the overlapping automatic fallback must be ignored.
-    !has_explicit_monitors || !automatic
-}
-
-fn discard_synthetic_screen_monitor(monitors: &mut Vec<MonitorInfo>) {
-    // Some RandR servers expose the root framebuffer as a synthetic
-    // "screen" monitor alongside explicitly configured output monitors.
-    // Drop that overlapping fallback once real monitor objects are present.
-    if monitors.iter().any(|monitor| monitor.name != "screen") {
-        monitors.retain(|monitor| monitor.name != "screen");
-    }
-}
-
-fn discover_monitors(
-    conn: &RustConnection,
-    root: Window,
-    width: u16,
-    height: u16,
-) -> Vec<MonitorInfo> {
-    let mut monitors = Vec::new();
-    // RandR 1.5 exposes monitor objects independently from physical outputs.
-    // Probe the server version first: some X servers advertise the extension
-    // but do not implement GetMonitors (notably minimal/virtual servers).
-    let randr_available = conn
-        .extension_information(randr::X11_EXTENSION_NAME)
-        .ok()
-        .flatten()
-        .is_some();
-    let randr_version = if randr_available {
-        conn.randr_query_version(1, 5)
-            .ok()
-            .and_then(|cookie| cookie.reply().ok())
-    } else {
-        None
-    };
-    let supports_monitor_objects = randr_version
-        .as_ref()
-        .is_some_and(|version| (version.major_version, version.minor_version) >= (1, 5));
-    if supports_monitor_objects {
-        match conn.randr_get_monitors(root, false) {
-            Ok(cookie) => match cookie.reply() {
-                Ok(reply) => {
-                    let has_explicit_monitors =
-                        reply.monitors.iter().any(|monitor| !monitor.automatic);
-                    for monitor in reply.monitors {
-                        if !include_randr_monitor_object(monitor.automatic, has_explicit_monitors) {
-                            continue;
-                        }
-                        if monitor.width == 0 || monitor.height == 0 {
-                            continue;
-                        }
-                        let name = conn
-                            .get_atom_name(monitor.name)
-                            .ok()
-                            .and_then(|cookie| cookie.reply().ok())
-                            .map(|atom| String::from_utf8_lossy(&atom.name).into_owned())
-                            .unwrap_or_else(|| format!("monitor-{}", monitor.name));
-                        monitors.push(MonitorInfo {
-                            name,
-                            x: monitor.x as i32,
-                            y: monitor.y as i32,
-                            width: monitor.width as u32,
-                            height: monitor.height as u32,
-                            focused: monitor.primary,
-                            active_workspace: 1,
-                        });
-                    }
-                }
-                Err(error) => {
-                    warn!(%error, "RandR GetMonitors reply failed; using active CRTC outputs")
-                }
-            },
-            Err(error) => {
-                warn!(%error, "RandR GetMonitors request failed; using active CRTC outputs")
-            }
-        }
-    }
-
-    discard_synthetic_screen_monitor(&mut monitors);
-
-    // Compatibility fallback: construct monitor rectangles from active CRTCs.
-    // This still supports legacy RandR 1.2 servers and Xvfb configurations
-    // where a root-screen has several attached output regions.
-    if monitors.is_empty() && randr_available {
-        if let Ok(resources_cookie) = conn.randr_get_screen_resources_current(root) {
-            if let Ok(resources) = resources_cookie.reply() {
-                let mut crtcs = Vec::new();
-                for crtc_id in resources.crtcs {
-                    let Ok(info_cookie) =
-                        conn.randr_get_crtc_info(crtc_id, resources.config_timestamp)
-                    else {
-                        continue;
-                    };
-                    let Ok(info) = info_cookie.reply() else {
-                        continue;
-                    };
-                    if info.mode == 0 || info.width == 0 || info.height == 0 {
-                        continue;
-                    }
-                    let names = info
-                        .outputs
-                        .iter()
-                        .filter_map(|output_id| {
-                            conn.randr_get_output_info(*output_id, resources.config_timestamp)
-                                .ok()
-                                .and_then(|cookie| cookie.reply().ok())
-                                .map(|output| String::from_utf8_lossy(&output.name).into_owned())
-                        })
-                        .filter(|name| !name.is_empty())
-                        .collect::<Vec<_>>();
-                    let name = if names.is_empty() {
-                        format!("CRTC-{crtc_id}")
-                    } else {
-                        names.join("+")
-                    };
-                    crtcs.push(MonitorInfo {
-                        name,
-                        x: info.x as i32,
-                        y: info.y as i32,
-                        width: info.width as u32,
-                        height: info.height as u32,
-                        focused: false,
-                        active_workspace: 1,
-                    });
-                }
-                crtcs.sort_by(|a, b| (a.x, a.y, &a.name).cmp(&(b.x, b.y, &b.name)));
-                monitors = crtcs;
-            }
-        }
-    }
-    if monitors.is_empty() {
-        monitors.push(MonitorInfo {
-            name: "screen-0".into(),
-            x: 0,
-            y: 0,
-            width: width as u32,
-            height: height as u32,
-            focused: true,
-            active_workspace: 1,
-        });
-    } else if !monitors.iter().any(|monitor| monitor.focused) {
-        monitors[0].focused = true;
-    }
-    monitors
 }
 
 /// Request a polite ICCCM close. Only force-kill clients that do not advertise
@@ -1157,380 +969,7 @@ fn has_fixed_size(hints: Option<&WmSizeHints>) -> bool {
         .is_some_and(|(min, max)| min == max && min.0 > 0 && min.1 > 0)
 }
 
-/// Fit one axis to ICCCM min/max/base/increment constraints without
-/// introducing zero-sized client geometry.
-fn fit_size_axis(
-    available: u32,
-    minimum: Option<i32>,
-    maximum: Option<i32>,
-    base: Option<i32>,
-    increment: Option<i32>,
-) -> u32 {
-    let min = minimum.filter(|v| *v > 0).unwrap_or(1) as u32;
-    let max = maximum
-        .filter(|v| *v > 0)
-        .map(|v| (v as u32).max(min))
-        .unwrap_or(u32::MAX);
-    let target = available.max(min).min(max);
-    let step = increment.filter(|v| *v > 0).unwrap_or(1) as u32;
-    let origin = base.filter(|v| *v >= 0).unwrap_or(min as i32) as u32;
-    let quantized = if target >= origin {
-        origin.saturating_add(((target - origin) / step).saturating_mul(step))
-    } else {
-        origin
-    };
-    quantized.clamp(min, max)
-}
-
-/// Apply ICCCM min/max/base/increment and aspect hints to a tiled cell.
-/// The resulting client is centered in the original cell after constraints.
-fn constrain_rect(
-    rect: mrx_core::layout::Rect,
-    hints: Option<&WmSizeHints>,
-) -> mrx_core::layout::Rect {
-    let Some(hints) = hints else {
-        return rect;
-    };
-    // A tile always wins over a client's minimum size. Firefox and other toolkit windows ask for
-    // 400-500 px minimums; honouring them in a small tile made the client spill over its
-    // neighbours (the "windows overlap when many are open" bug). The client is told its tile
-    // size and clips or scrolls its own content.
-    let min = hints.min_size.unwrap_or((1, 1));
-    let min = (
-        min.0.min(rect.width.min(i32::MAX as u32) as i32),
-        min.1.min(rect.height.min(i32::MAX as u32) as i32),
-    );
-    let max = hints.max_size.unwrap_or((0, 0));
-    let base = hints.base_size.unwrap_or(min);
-    let increment = hints.size_increment.unwrap_or((1, 1));
-    let min_w = min.0.max(1) as u32;
-    let min_h = min.1.max(1) as u32;
-    let mut width = fit_size_axis(
-        rect.width,
-        Some(min.0),
-        (max.0 > 0).then_some(max.0),
-        Some(base.0),
-        Some(increment.0),
-    );
-    let mut height = fit_size_axis(
-        rect.height,
-        Some(min.1),
-        (max.1 > 0).then_some(max.1),
-        Some(base.1),
-        Some(increment.1),
-    );
-
-    if let Some((minimum_aspect, maximum_aspect)) = hints.aspect {
-        if minimum_aspect.numerator > 0
-            && minimum_aspect.denominator > 0
-            && (width as i64) * (minimum_aspect.denominator as i64)
-                < (height as i64) * (minimum_aspect.numerator as i64)
-        {
-            let candidate = ((width as i64) * (minimum_aspect.denominator as i64)
-                / (minimum_aspect.numerator as i64))
-                .max(1) as u32;
-            if candidate >= min_h {
-                height = candidate.min(height);
-            } else {
-                let candidate = ((height as i64) * (minimum_aspect.numerator as i64)
-                    + minimum_aspect.denominator as i64
-                    - 1)
-                    / minimum_aspect.denominator as i64;
-                width = width.max(candidate as u32);
-            }
-        }
-        if maximum_aspect.numerator > 0
-            && maximum_aspect.denominator > 0
-            && (width as i64) * (maximum_aspect.denominator as i64)
-                > (height as i64) * (maximum_aspect.numerator as i64)
-        {
-            let candidate = ((height as i64) * (maximum_aspect.numerator as i64)
-                / (maximum_aspect.denominator as i64))
-                .max(1) as u32;
-            if candidate >= min_w {
-                width = candidate.min(width);
-            } else {
-                let candidate = ((width as i64) * (maximum_aspect.denominator as i64)
-                    + maximum_aspect.numerator as i64
-                    - 1)
-                    / maximum_aspect.numerator as i64;
-                height = height.max(candidate as u32);
-            }
-        }
-    }
-
-    // Whatever the hints said, never leave the cell.
-    width = width.min(rect.width.max(1));
-    height = height.min(rect.height.max(1));
-    let dx = (rect.width as i64 - width as i64) / 2;
-    let dy = (rect.height as i64 - height as i64) / 2;
-    let x = (rect.x as i64 + dx).clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-    let y = (rect.y as i64 + dy).clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-    mrx_core::layout::Rect {
-        x,
-        y,
-        width,
-        height,
-    }
-}
-
-/// Compute an EWMH maximize rectangle from the pre-maximize geometry. Each
-/// axis is independent so horizontal-only and vertical-only requests restore
-/// the untouched axis exactly.
-fn maximized_rect(
-    original: mrx_core::layout::Rect,
-    workarea: mrx_core::layout::Rect,
-    horizontal: bool,
-    vertical: bool,
-) -> mrx_core::layout::Rect {
-    mrx_core::layout::Rect {
-        x: if horizontal { workarea.x } else { original.x },
-        y: if vertical { workarea.y } else { original.y },
-        width: if horizontal {
-            workarea.width
-        } else {
-            original.width
-        },
-        height: if vertical {
-            workarea.height
-        } else {
-            original.height
-        },
-    }
-}
-
-/// The window class from WM_CLASS ("instance\0class\0"). The class is used
-/// to find the application's icon; the instance is the fallback.
-/// Windows of these classes always float, centred at a comfortable size: the Super+B system
-/// monitor behaves like a utility window instead of taking a tile.
-/// Image viewers float too: a tile would resize every photo to a sliver or a strip.
-const FLOATING_CLASSES: &[&str] = &[
-    "mrx-btop",
-    "mrx-mirror",
-    "gthumb",
-    "eog",
-    "ristretto",
-    "viewnior",
-    "feh",
-    "imv",
-    "gwenview",
-    "nomacs",
-    "org.gnome.loupe",
-    "loupe",
-    "shotwell-viewer",
-    "sxiv",
-    "nsxiv",
-];
-/// The phone mirror (scrcpy started by MRX Connect). It keeps its own phone-shaped size and is
-/// placed beside MRX Connect. scrcpy builds that ignore the window class still set this title.
-const MIRROR_CLASS: &str = "mrx-mirror";
-const MIRROR_TITLE_PREFIX: &str = "MRX Mirror - ";
-
-fn is_floating_class(class: &str) -> bool {
-    FLOATING_CLASSES
-        .iter()
-        .any(|c| c.eq_ignore_ascii_case(class))
-}
-
-/// Windows that float for a reason their X properties do not show (their class, a shell
-/// window, or the user's float toggle). Later property changes must not tile them again.
-static FORCED_FLOAT: std::sync::Mutex<std::collections::BTreeSet<u32>> =
-    std::sync::Mutex::new(std::collections::BTreeSet::new());
-
-fn force_float(window: u32, on: bool) {
-    let mut set = FORCED_FLOAT.lock().unwrap();
-    if on {
-        set.insert(window);
-    } else {
-        set.remove(&window);
-    }
-}
-
-fn float_forced(window: u32) -> bool {
-    FORCED_FLOAT.lock().unwrap().contains(&window)
-}
-
-/// 58% x 64% of the work area, centred: a compact floating window.
-fn centered_float_rect(area: mrx_core::layout::Rect) -> mrx_core::layout::Rect {
-    let width = (area.width as u64 * 58 / 100).max(480) as u32;
-    let height = (area.height as u64 * 64 / 100).max(320) as u32;
-    let width = width.min(area.width.max(1));
-    let height = height.min(area.height.max(1));
-    mrx_core::layout::Rect {
-        x: area.x + ((area.width - width) / 2) as i32,
-        y: area.y + ((area.height - height) / 2) as i32,
-        width,
-        height,
-    }
-}
-
-/// A window of its own size, centred in the work area (dialogs and pop-up windows).
-fn centered_rect_of(
-    area: mrx_core::layout::Rect,
-    width: u32,
-    height: u32,
-) -> mrx_core::layout::Rect {
-    let width = width.min(area.width.max(1));
-    let height = height.min(area.height.max(1));
-    mrx_core::layout::Rect {
-        x: area.x + ((area.width - width) / 2) as i32,
-        y: area.y + ((area.height - height) / 2) as i32,
-        width,
-        height,
-    }
-}
-
-fn is_mirror(class: &str, title: &str) -> bool {
-    class.eq_ignore_ascii_case(MIRROR_CLASS) || title.starts_with(MIRROR_TITLE_PREFIX)
-}
-
-fn is_mirror_window(conn: &RustConnection, window: Window) -> bool {
-    let read = |property: u32, kind: u32| -> Option<String> {
-        let reply = conn
-            .get_property(false, window, property, kind, 0, 256)
-            .ok()?
-            .reply()
-            .ok()?;
-        (!reply.value.is_empty()).then(|| String::from_utf8_lossy(&reply.value).into_owned())
-    };
-    let atom = |name: &[u8]| Some(conn.intern_atom(false, name).ok()?.reply().ok()?.atom);
-    let title = atom(b"_NET_WM_NAME")
-        .zip(atom(b"UTF8_STRING"))
-        .and_then(|(name, utf8)| read(name, utf8))
-        .or_else(|| read(AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
-        .unwrap_or_default();
-    is_mirror(&read_wm_class(conn, window), &title)
-}
-
-/// Where the mirror opens: at its own size (shrunk, keeping its shape, when taller or wider
-/// than 95% of the work area) and, when MRX Connect is on screen, right beside it. The second
-/// value is where MRX Connect has to move so that the two sit side by side.
-fn mirror_placement(
-    area: mrx_core::layout::Rect,
-    width: u32,
-    height: u32,
-    beside: Option<mrx_core::layout::Rect>,
-    gap: u32,
-) -> (mrx_core::layout::Rect, Option<mrx_core::layout::Rect>) {
-    let (mut w, mut h) = (u64::from(width.max(1)), u64::from(height.max(1)));
-    let max_h = (u64::from(area.height) * 95 / 100).max(1);
-    let max_w = (u64::from(area.width) * 95 / 100).max(1);
-    if h > max_h {
-        w = (w * max_h / h).max(1);
-        h = max_h;
-    }
-    if w > max_w {
-        h = (h * max_w / w).max(1);
-        w = max_w;
-    }
-    let mut mirror = centered_rect_of(area, w as u32, h as u32);
-    let Some(mut other) = beside else {
-        return (mirror, None);
-    };
-    let right = area.x + area.width as i32 - gap as i32;
-    let pair = other.width.saturating_add(gap).saturating_add(mirror.width);
-    if pair.saturating_add(gap * 2) <= area.width {
-        other.x = area.x + ((area.width - pair) / 2) as i32;
-        mirror.x = other.x + (other.width + gap) as i32;
-        (mirror, Some(other))
-    } else {
-        // Not enough room for both: MRX Connect goes to the left edge, the mirror to the right.
-        other.x = area.x + gap as i32;
-        mirror.x = right - mirror.width as i32;
-        (mirror, Some(other))
-    }
-}
-
-/// A size change asked for by the mirror itself (the phone rotated) keeps its centre. Its
-/// position requests are ignored: the window manager has already placed it.
-fn mirror_resized(
-    area: mrx_core::layout::Rect,
-    old: mrx_core::layout::Rect,
-    width: u32,
-    height: u32,
-) -> mrx_core::layout::Rect {
-    let (mut new, _) = mirror_placement(area, width, height, None, 0);
-    let centre_x = old.x + old.width as i32 / 2;
-    let centre_y = old.y + old.height as i32 / 2;
-    let max_x = (area.x + area.width as i32 - new.width as i32).max(area.x);
-    let max_y = (area.y + area.height as i32 - new.height as i32).max(area.y);
-    new.x = (centre_x - new.width as i32 / 2).clamp(area.x, max_x);
-    new.y = (centre_y - new.height as i32 / 2).clamp(area.y, max_y);
-    new
-}
-
-fn read_wm_class(conn: &RustConnection, window: Window) -> String {
-    let Ok(cookie) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
-    else {
-        return String::new();
-    };
-    match cookie.reply() {
-        Ok(reply) => parse_wm_class(&reply.value),
-        Err(_) => String::new(),
-    }
-}
-
-/// True when either the instance or the class half of WM_CLASS is a floating class, so
-/// toolkits that only set one of the two (kitty --name/--class) still float.
-static PENDING_FLOAT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
-
-/// A floating app was just started by a toggle key (Super+B): for a few seconds the terminal that
-/// maps next floats too, even when the terminal did not honour --class (single-instance kitty).
-fn expect_floating_window() {
-    *PENDING_FLOAT.lock().unwrap() = Some(Instant::now());
-}
-
-fn float_expected_for(class_parts: &[String]) -> bool {
-    let pending = *PENDING_FLOAT.lock().unwrap();
-    pending.is_some_and(|at| at.elapsed() < Duration::from_secs(4))
-        && class_parts
-            .iter()
-            .any(|part| part.eq_ignore_ascii_case("kitty"))
-}
-
-fn wm_class_floats(conn: &RustConnection, window: Window) -> bool {
-    let Ok(cookie) = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
-    else {
-        return false;
-    };
-    match cookie.reply() {
-        Ok(reply) => {
-            let parts: Vec<String> = reply
-                .value
-                .split(|byte| *byte == 0)
-                .map(|part| String::from_utf8_lossy(part).into_owned())
-                .collect();
-            parts.iter().any(|part| is_floating_class(part)) || float_expected_for(&parts)
-        }
-        Err(_) => false,
-    }
-}
-
-/// Either half of WM_CLASS equals `name`.
-fn has_class(conn: &RustConnection, window: Window, name: &str) -> bool {
-    conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
-        .ok()
-        .and_then(|cookie| cookie.reply().ok())
-        .is_some_and(|reply| {
-            reply
-                .value
-                .split(|byte| *byte == 0)
-                .any(|part| part.eq_ignore_ascii_case(name.as_bytes()))
-        })
-}
-
-fn parse_wm_class(raw: &[u8]) -> String {
-    let mut parts = raw
-        .split(|byte| *byte == 0)
-        .map(|part| String::from_utf8_lossy(part).into_owned());
-    let instance = parts.next().unwrap_or_default();
-    let class = parts.next().unwrap_or_default();
-    if class.is_empty() {
-        instance
-    } else {
-        class
-    }
-}
+use geometry::{constrain_rect, maximized_rect};
 
 /// Ask for every button press on a client, so a click anywhere in it can
 /// focus and raise it. The press is replayed to the client afterwards.
@@ -1581,7 +1020,7 @@ fn activate_client(
     if raise {
         s.client_order.retain(|id| *id != target);
         s.client_order.push(target);
-        restack_managed_clients(conn, s);
+        layout::restack_managed_clients(conn, s);
     }
     Ok(())
 }
@@ -1879,25 +1318,7 @@ fn read_cardinal(
         .next()
 }
 
-/// Publish EWMH client lists with their required ordering semantics.
-/// `_NET_CLIENT_LIST` follows initial map order; `_NET_CLIENT_LIST_STACKING`
-/// follows the X server's bottom-to-top child stacking order.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct DockStrut {
-    left: u32,
-    right: u32,
-    top: u32,
-    bottom: u32,
-    left_start_y: u32,
-    left_end_y: u32,
-    right_start_y: u32,
-    right_end_y: u32,
-    top_start_x: u32,
-    top_end_x: u32,
-    bottom_start_x: u32,
-    bottom_end_x: u32,
-}
-
+/// Read the EWMH partial dock strut, falling back to the legacy four-edge property.
 fn read_dock_strut(
     conn: &RustConnection,
     window: Window,
@@ -1944,68 +1365,6 @@ fn read_dock_strut(
         bottom: v[3],
         ..Default::default()
     })
-}
-
-fn dock_strut_intersects_monitor(strut: &DockStrut, monitor: &MonitorInfo) -> bool {
-    let mx0 = monitor.x.max(0) as u32;
-    let my0 = monitor.y.max(0) as u32;
-    let mx1 = mx0.saturating_add(monitor.width);
-    let my1 = my0.saturating_add(monitor.height);
-    let x_intersects = |start: u32, end: u32| end == 0 || (start < mx1 && end >= mx0);
-    let y_intersects = |start: u32, end: u32| end == 0 || (start < my1 && end >= my0);
-    (strut.left > 0 && y_intersects(strut.left_start_y, strut.left_end_y))
-        || (strut.right > 0 && y_intersects(strut.right_start_y, strut.right_end_y))
-        || (strut.top > 0 && x_intersects(strut.top_start_x, strut.top_end_x))
-        || (strut.bottom > 0 && x_intersects(strut.bottom_start_x, strut.bottom_end_x))
-}
-
-fn monitor_workarea(
-    monitor: &MonitorInfo,
-    docks: &BTreeMap<u32, DockStrut>,
-    root_width: u32,
-    root_height: u32,
-) -> mrx_core::layout::Rect {
-    let mx0 = monitor.x.max(0) as u32;
-    let my0 = monitor.y.max(0) as u32;
-    let mx1 = mx0.saturating_add(monitor.width);
-    let my1 = my0.saturating_add(monitor.height);
-    let mut left = 0u32;
-    let mut right = 0u32;
-    let mut top = 0u32;
-    let mut bottom = 0u32;
-    for strut in docks
-        .values()
-        .filter(|s| dock_strut_intersects_monitor(s, monitor))
-    {
-        left = left.max(strut.left.saturating_sub(mx0).min(monitor.width));
-        let right_edge = root_width.saturating_sub(strut.right);
-        if right_edge < mx1 {
-            right = right.max(mx1.saturating_sub(right_edge.max(mx0)));
-        }
-        top = top.max(strut.top.saturating_sub(my0).min(monitor.height));
-        let bottom_edge = root_height.saturating_sub(strut.bottom);
-        if bottom_edge < my1 {
-            bottom = bottom.max(my1.saturating_sub(bottom_edge.max(my0)));
-        }
-    }
-    left = left.min(monitor.width.saturating_sub(1));
-    right = right.min(monitor.width.saturating_sub(left).saturating_sub(1));
-    top = top.min(monitor.height.saturating_sub(1));
-    bottom = bottom.min(monitor.height.saturating_sub(top).saturating_sub(1));
-    mrx_core::layout::Rect {
-        x: monitor.x.saturating_add(left as i32),
-        y: monitor.y.saturating_add(top as i32),
-        width: monitor
-            .width
-            .saturating_sub(left)
-            .saturating_sub(right)
-            .max(1),
-        height: monitor
-            .height
-            .saturating_sub(top)
-            .saturating_sub(bottom)
-            .max(1),
-    }
 }
 
 fn publish_workarea(
@@ -2134,6 +1493,21 @@ fn lower_window(conn: &RustConnection, window: Window) {
         &ConfigureWindowAux::new().stack_mode(xproto::StackMode::BELOW),
     );
 }
+/// Short name of an X event, for the slow-event log.
+fn event_kind(event: &Event) -> &'static str {
+    match event {
+        Event::MapRequest(_) => "MapRequest",
+        Event::ConfigureRequest(_) => "ConfigureRequest",
+        Event::KeyPress(_) => "KeyPress",
+        Event::UnmapNotify(_) => "UnmapNotify",
+        Event::DestroyNotify(_) => "DestroyNotify",
+        Event::PropertyNotify(_) => "PropertyNotify",
+        Event::EnterNotify(_) => "EnterNotify",
+        Event::RandrNotify(_) | Event::RandrScreenChangeNotify(_) => "Randr",
+        _ => "other",
+    }
+}
+
 fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter("info").init();
     let (conn, screen_num) = x11rb::connect(None).context("cannot connect to X11 display")?;
@@ -2257,7 +1631,7 @@ fn main() -> Result<()> {
     )?;
     conn.change_property8(xproto::PropMode::REPLACE, check, name, utf8, b"MRX Desktop")?;
     let mut monitors =
-        discover_monitors(&conn, root, screen.width_in_pixels, screen.height_in_pixels);
+        monitor::discover_monitors(&conn, root, screen.width_in_pixels, screen.height_in_pixels);
     let primary = monitors
         .iter()
         .find(|m| m.focused)
@@ -2281,7 +1655,11 @@ fn main() -> Result<()> {
         started_at: Some(Instant::now()),
         ..Default::default()
     }));
-    notifications::start(Arc::clone(&state.lock().unwrap().notifications));
+    let snapshot_signal = Arc::new(SnapshotSignal::default());
+    notifications::start(
+        Arc::clone(&state.lock().unwrap().notifications),
+        Arc::clone(&snapshot_signal),
+    );
     let (waker, wakeup) = wait::pair()?;
     wait::install(waker);
     {
@@ -2390,7 +1768,7 @@ fn main() -> Result<()> {
             let size_hints = read_size_hints(&conn, window);
             let dock = is_dock_window(&conn, window, net_wm_window_type, net_wm_window_type_dock);
             let transient_for = read_transient_for(&conn, window).unwrap_or(0);
-            let class_floats = wm_class_floats(&conn, window) || is_mirror_window(&conn, window);
+            let class_floats = window::wm_class_floats(&conn, window) || window::is_mirror_window(&conn, window);
             let floating =
                 dock || transient_for != 0 || has_fixed_size(size_hints.as_ref()) || class_floats;
             let title = String::from_utf8_lossy(&title).into_owned();
@@ -2440,10 +1818,10 @@ fn main() -> Result<()> {
             let maximized_horz = existing_states.contains(&net_wm_state_maximized_horz);
             let maximized_vert = existing_states.contains(&net_wm_state_maximized_vert);
             // Windows of the MRX shell (edge panels, popups) always float above clients.
-            let shell_window = read_wm_class(&conn, window).contains("mrx-qtquick-probe");
+            let shell_window = window::read_wm_class(&conn, window).contains("mrx-qtquick-probe");
             let above = existing_states.contains(&net_wm_state_above) || shell_window;
             let floating = floating || shell_window;
-            force_float(window, class_floats || shell_window);
+            window::force_float(window, class_floats || shell_window);
             let below = existing_states.contains(&net_wm_state_below) && !above;
             let modal = existing_states.contains(&net_wm_state_modal);
             s.clients.insert(
@@ -2451,7 +1829,7 @@ fn main() -> Result<()> {
                 WindowInfo {
                     id: window,
                     title,
-                    class: read_wm_class(&conn, window),
+                    class: window::read_wm_class(&conn, window),
                     workspace,
                     monitor: assigned_monitor,
                     x: geometry.x as i32,
@@ -2549,7 +1927,7 @@ fn main() -> Result<()> {
             let _ = set_atom_state(&conn, window, net_wm_state, net_wm_state_below, below);
         }
         // Restore the requested EWMH layer ordering after adoption.
-        restack_managed_clients(&conn, &s);
+        layout::restack_managed_clients(&conn, &s);
         if let Some(topmost) = preferred_focus_client(&s) {
             if let Some(monitor) = s.clients.get(&topmost).map(|client| client.monitor.clone()) {
                 set_focused_monitor(&mut s, &monitor);
@@ -2573,8 +1951,9 @@ fn main() -> Result<()> {
     let (tx, rx) = mpsc::channel();
     let key_tx = tx.clone();
     let ipc_state = state.clone();
+    let ipc_signal = Arc::clone(&snapshot_signal);
     thread::spawn(move || {
-        if let Err(e) = serve_ipc(ipc_state, tx) {
+        if let Err(e) = serve_ipc(ipc_state, tx, ipc_signal) {
             warn!(error=%e,"IPC server stopped")
         }
     });
@@ -2634,9 +2013,10 @@ fn main() -> Result<()> {
     let mut rail_hover = false;
     let mut rail_inside = false;
     let mut drag: Option<PointerDrag> = None;
+    let mut last_drag_publish = Instant::now() - Duration::from_millis(16);
     let mut locker: Option<Child> = None;
     // A marker left by an earlier session must not lock this one.
-    clear_lock_marker();
+    locker::clear_lock_marker();
     let mut last_lock_start = Instant::now();
     conn.change_property32(
         xproto::PropMode::REPLACE,
@@ -2649,18 +2029,13 @@ fn main() -> Result<()> {
     conn.flush()?;
     info!("MRX X11 window manager started");
     let mut last_monitor_refresh = std::time::Instant::now();
-    // Slow-event log: an event that keeps this single-threaded loop busy for a long time is
-    // written to the (RAM) log once, with its kind. Nothing is written while the loop is fast.
+    // Log only unusually slow event handling; the session routes wm.log to RAM.
     let mut handling: Option<(Instant, &'static str)> = None;
     loop {
         if let Some((started, kind)) = handling.take() {
             let took = started.elapsed();
             if took >= Duration::from_millis(250) {
-                warn!(
-                    kind,
-                    took_ms = took.as_millis() as u64,
-                    "slow window manager event"
-                );
+                warn!(kind, took_ms = took.as_millis() as u64, "slow window manager event");
             }
         }
         let mut should_shutdown = false;
@@ -2752,7 +2127,7 @@ fn main() -> Result<()> {
                             }
                             s.client_order.retain(|w| *w != id);
                             s.client_order.push(id);
-                            restack_managed_clients(&conn, &s);
+                            layout::restack_managed_clients(&conn, &s);
                             if let Err(error) = focus_client(&conn, id, wm_protocols, wm_take_focus)
                             {
                                 failure = Some(OperationError {
@@ -3321,7 +2696,7 @@ fn main() -> Result<()> {
                             if let Some(w) = s.clients.get_mut(&id) {
                                 w.floating = !was_floating;
                             }
-                            force_float(id, !was_floating);
+                            window::force_float(id, !was_floating);
                             if !was_floating {
                                 // Floating windows start centred at about two thirds of the work area.
                                 let area = s
@@ -3358,7 +2733,7 @@ fn main() -> Result<()> {
                             }
                             s.client_order.retain(|w| *w != id);
                             s.client_order.push(id);
-                            restack_managed_clients(&conn, &s);
+                            layout::restack_managed_clients(&conn, &s);
                             arrange(&conn, root, &s);
                             let _ = publish_client_lists(
                                 &conn,
@@ -3407,35 +2782,55 @@ fn main() -> Result<()> {
                     }
                 }
             }
+            // The action has completed its complete logical state transition.
+            snapshot_signal.notify();
         }
         if should_shutdown {
             info!("orderly shutdown requested over IPC");
             break;
         }
-        let polled = conn.poll_for_event()?;
-        if let Some(event) = &polled {
+        let event = conn.poll_for_event()?;
+        if let Some(event) = &event {
             handling = Some((Instant::now(), event_kind(event)));
         }
-        match polled {
+        // Do not rebuild snapshots for high-rate pointer/rail noise. Pointer
+        // motion and release matter only during a managed drag; key release
+        // publishes through request_shell when it actually changes shell state.
+        let mut publishes_drag_motion = false;
+        let publishes_event = match &event {
+            Some(Event::MotionNotify(_)) => {
+                publishes_drag_motion = publication::drag_snapshot_publish_due(
+                    drag.is_some(),
+                    last_drag_publish,
+                    Instant::now(),
+                );
+                publishes_drag_motion
+            }
+            Some(Event::ButtonRelease(_)) => drag.is_some(),
+            Some(Event::LeaveNotify(_)) | Some(Event::KeyRelease(_)) => false,
+            Some(_) => true,
+            None => false,
+        };
+        match event {
             Some(Event::RandrNotify(_)) => {
                 let mut s = state.lock().unwrap();
                 let width = s.root_width.min(u16::MAX as u32) as u16;
                 let height = s.root_height.min(u16::MAX as u32) as u16;
-                refresh_monitor_state(&conn, root, &mut s, width, height);
+                monitor::refresh_monitor_state(&conn, root, &mut s, width, height);
                 if let Err(error) = publish_workarea(&conn, root, net_workarea, &s) {
                     warn!(%error,"failed to refresh workarea after RandR resource change");
                 }
             }
             Some(Event::RandrScreenChangeNotify(event)) => {
                 let mut s = state.lock().unwrap();
-                refresh_monitor_state(&conn, root, &mut s, event.width, event.height);
+                monitor::refresh_monitor_state(&conn, root, &mut s, event.width, event.height);
                 if let Err(error) = publish_workarea(&conn, root, net_workarea, &s) {
                     warn!(%error,"failed to refresh workarea after screen resize");
                 }
             }
             Some(Event::PropertyNotify(e)) => {
                 if e.atom == u32::from(AtomEnum::WM_CLASS) {
-                    let class = read_wm_class(&conn, e.window);
+                    let class = window::read_wm_class(&conn, e.window);
                     let mut s = state.lock().unwrap();
                     if let Some(window) = s.clients.get_mut(&e.window) {
                         window.class = class;
@@ -3508,7 +2903,7 @@ fn main() -> Result<()> {
                             window.floating = window.dock
                                 || parent
                                 || fixed
-                                || float_forced(window.id)
+                                || window::float_forced(window.id)
                                 || window.fullscreen
                                 || window.maximized_horz
                                 || window.maximized_vert;
@@ -3571,7 +2966,7 @@ fn main() -> Result<()> {
                             window.floating = dock
                                 || transient
                                 || fixed
-                                || float_forced(window.id)
+                                || window::float_forced(window.id)
                                 || window.fullscreen
                                 || window.maximized_horz
                                 || window.maximized_vert;
@@ -3690,10 +3085,10 @@ fn main() -> Result<()> {
                 let transient_for = read_transient_for(&conn, e.window).unwrap_or(0);
                 let initial_states = read_atom_list(&conn, e.window, net_wm_state);
                 let modal = initial_states.contains(&net_wm_state_modal);
-                let shell_window = read_wm_class(&conn, e.window).contains("mrx-qtquick-probe");
-                let mirror = !dock && !shell_window && is_mirror_window(&conn, e.window);
-                let class_floats = mirror || wm_class_floats(&conn, e.window);
-                force_float(e.window, class_floats || shell_window);
+                let shell_window = window::read_wm_class(&conn, e.window).contains("mrx-qtquick-probe");
+                let mirror = !dock && !shell_window && window::is_mirror_window(&conn, e.window);
+                let class_floats = mirror || window::wm_class_floats(&conn, e.window);
+                window::force_float(e.window, class_floats || shell_window);
                 let mut floating = dock
                     || shell_window
                     || transient_for != 0
@@ -3758,7 +3153,7 @@ fn main() -> Result<()> {
                 // already has windows it opens as a floating window instead.
                 let connect_floats = !dock
                     && !shell_window
-                    && has_class(&conn, e.window, "mrx-connect")
+                    && window::has_class(&conn, e.window, "mrx-connect")
                     // Its send and transfer dialog has a fixed size and keeps it.
                     && !has_fixed_size(size_hints.as_ref())
                     && s.clients.values().any(|c| {
@@ -3770,11 +3165,11 @@ fn main() -> Result<()> {
                             && c.monitor == assigned_monitor
                     });
                 if connect_floats {
-                    force_float(e.window, true);
+                    window::force_float(e.window, true);
                     floating = true;
                 }
                 let class_floats =
-                    connect_floats || (!dock && !shell_window && wm_class_floats(&conn, e.window));
+                    connect_floats || (!dock && !shell_window && window::wm_class_floats(&conn, e.window));
                 let placed = if mirror {
                     let area = s
                         .monitors
@@ -3785,7 +3180,7 @@ fn main() -> Result<()> {
                         .clients
                         .values()
                         .find(|c| {
-                            has_class(&conn, c.id, "mrx-connect")
+                            window::has_class(&conn, c.id, "mrx-connect")
                                 && c.floating
                                 && !c.minimized
                                 && !c.fullscreen
@@ -3802,7 +3197,7 @@ fn main() -> Result<()> {
                             (c.id, rect)
                         });
                     area.map(|area| {
-                        let (rect, moved) = mirror_placement(
+                        let (rect, moved) = window::mirror_placement(
                             area,
                             u32::from(g.width),
                             u32::from(g.height),
@@ -3822,7 +3217,7 @@ fn main() -> Result<()> {
                         .iter()
                         .find(|m| m.name == assigned_monitor)
                         .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
-                        .map(centered_float_rect)
+                        .map(window::centered_float_rect)
                 } else if floating
                     && !dock
                     && !shell_window
@@ -3834,7 +3229,7 @@ fn main() -> Result<()> {
                         .iter()
                         .find(|m| m.name == assigned_monitor)
                         .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
-                        .map(|area| centered_rect_of(area, g.width as u32, g.height as u32))
+                        .map(|area| window::centered_rect_of(area, g.width as u32, g.height as u32))
                 } else {
                     None
                 };
@@ -3859,7 +3254,7 @@ fn main() -> Result<()> {
                     WindowInfo {
                         id: e.window,
                         title,
-                        class: read_wm_class(&conn, e.window),
+                        class: window::read_wm_class(&conn, e.window),
                         workspace: ws,
                         monitor: assigned_monitor,
                         x: initial.x,
@@ -3974,7 +3369,7 @@ fn main() -> Result<()> {
                         &[ws - 1],
                     );
                 }
-                restack_managed_clients(&conn, &s);
+                layout::restack_managed_clients(&conn, &s);
                 if let Err(error) =
                     publish_client_lists(&conn, root, clientlist, clientlist_stacking, &s)
                 {
@@ -4053,7 +3448,7 @@ fn main() -> Result<()> {
                     });
                 if removed {
                     s.clients.remove(&e.window);
-                    force_float(e.window, false);
+                    window::force_float(e.window, false);
                     s.slots.remove(&e.window);
                     s.size_hints.remove(&e.window);
                     s.restore_geometry.remove(&e.window);
@@ -4073,7 +3468,7 @@ fn main() -> Result<()> {
                         net_active_window,
                     );
                 }
-                restack_managed_clients(&conn, &s);
+                layout::restack_managed_clients(&conn, &s);
                 if dock_removed {
                     let _ = publish_workarea(&conn, root, net_workarea, &s);
                 }
@@ -4102,7 +3497,7 @@ fn main() -> Result<()> {
                     wm_take_focus,
                     net_active_window,
                 );
-                restack_managed_clients(&conn, &s);
+                layout::restack_managed_clients(&conn, &s);
                 arrange(&conn, root, &s);
             }
             Some(Event::ConfigureRequest(e)) => {
@@ -4110,7 +3505,7 @@ fn main() -> Result<()> {
                 if let Some(window) = managed {
                     if window.floating
                         && !window.fullscreen
-                        && is_mirror(&window.class, &window.title)
+                        && window::is_mirror(&window.class, &window.title)
                     {
                         let mut s = state.lock().unwrap();
                         let area = s
@@ -4136,7 +3531,7 @@ fn main() -> Result<()> {
                         };
                         let rect = match area {
                             Some(area) if (width, height) != (old.width, old.height) => {
-                                mirror_resized(area, old, width, height)
+                                window::mirror_resized(area, old, width, height)
                             }
                             _ => old,
                         };
@@ -4157,7 +3552,7 @@ fn main() -> Result<()> {
                             client.width = rect.width;
                             client.height = rect.height;
                         }
-                        restack_managed_clients(&conn, &s);
+                        layout::restack_managed_clients(&conn, &s);
                     } else if window.floating && !window.fullscreen {
                         let aux = ConfigureWindowAux::from_configure_request(&e);
                         let _ = conn.configure_window(e.window, &aux);
@@ -4177,7 +3572,7 @@ fn main() -> Result<()> {
                                 client.height = e.height.into();
                             }
                         }
-                        restack_managed_clients(&conn, &s);
+                        layout::restack_managed_clients(&conn, &s);
                     } else {
                         send_configure_notify(&conn, e.window);
                         let s = state.lock().unwrap();
@@ -4216,8 +3611,8 @@ fn main() -> Result<()> {
                         }
                         match action {
                             KeyAction::Terminal => shortcuts::open_terminal(),
-                            KeyAction::Launcher => request_shell(&state, "launcher"),
-                            KeyAction::Shell(name) => request_shell(&state, name),
+                            KeyAction::Launcher => request_shell(&state, &snapshot_signal, "launcher"),
+                            KeyAction::Shell(name) => request_shell(&state, &snapshot_signal, name),
                             KeyAction::Run(program) => shortcuts::run(program),
                             KeyAction::RunArgs(program, args) => shortcuts::run_args(program, args),
                             KeyAction::Toggle(class, program, args) => {
@@ -4237,8 +3632,8 @@ fn main() -> Result<()> {
                                         }
                                     }
                                     None => {
-                                        if is_floating_class(class) {
-                                            expect_floating_window();
+                                        if window::is_floating_class(class) {
+                                            window::expect_floating_window();
                                         }
                                         shortcuts::run_args(program, args)
                                     }
@@ -4254,7 +3649,7 @@ fn main() -> Result<()> {
                             }
                             KeyAction::Lock => {
                                 last_lock_start = Instant::now();
-                                lock_screen(&mut locker)
+                                locker::lock_screen(&mut locker)
                             }
                             KeyAction::Workspace(n) => {
                                 let mut s = state.lock().unwrap();
@@ -4339,7 +3734,7 @@ fn main() -> Result<()> {
                 if keymap.is_super(e.detail) && super_tap.release(Instant::now()) {
                     let _ = conn.ungrab_keyboard(CURRENT_TIME);
                     let _ = conn.flush();
-                    request_shell(&state, "launcher");
+                    request_shell(&state, &snapshot_signal, "launcher");
                     wait::wake();
                 }
             }
@@ -4363,6 +3758,7 @@ fn main() -> Result<()> {
                             Some(delta),
                             workspace_atoms,
                         );
+                        snapshot_signal.notify();
                     }
                     let _ = conn.allow_events(xproto::Allow::ASYNC_POINTER, CURRENT_TIME);
                     let _ = conn.flush();
@@ -4505,12 +3901,12 @@ fn main() -> Result<()> {
                         // Dwindle: move just the edge(s) nearest to where the grab began.
                         let s = state.lock().unwrap();
                         if let Some((key, before)) = d.bsp_before.as_ref() {
-                            let area = tiling_area_for(&s, &key.0);
+                            let area = layout::tiling_area_for(&s, &key.0);
                             let gap = s.settings.appearance.gaps;
                             let left = i32::from(d.start_x) < i32::from(ox) + i32::from(ow) / 2;
                             let top = i32::from(d.start_y) < i32::from(oy) + i32::from(oh) / 2;
                             let mut tree = before.clone();
-                            tree.resize(d.window, bsp_area(area, gap), gap, (left, top), (dx, dy));
+                            tree.resize(d.window, layout::bsp_area(area, gap), gap, (left, top), (dx, dy));
                             s.bsp.borrow_mut().insert(key.clone(), tree);
                         }
                         arrange(&conn, root, &s);
@@ -4638,7 +4034,7 @@ fn main() -> Result<()> {
                             let _ = conn.map_window(target);
                             s.client_order.retain(|id| *id != target);
                             s.client_order.push(target);
-                            restack_managed_clients(&conn, &s);
+                            layout::restack_managed_clients(&conn, &s);
                             if let Err(error) =
                                 focus_client(&conn, target, wm_protocols, wm_take_focus)
                             {
@@ -4874,7 +4270,7 @@ fn main() -> Result<()> {
                                     &ConfigureWindowAux::new().stack_mode(xproto::StackMode::BELOW),
                                 );
                             }
-                            restack_managed_clients(&conn, &s);
+                            layout::restack_managed_clients(&conn, &s);
                             let _ = publish_client_lists(
                                 &conn,
                                 root,
@@ -5056,7 +4452,7 @@ fn main() -> Result<()> {
                                         net_wm_state_fullscreen,
                                         enable,
                                     );
-                                    restack_managed_clients(&conn, &s);
+                                    layout::restack_managed_clients(&conn, &s);
                                     arrange(&conn, root, &s);
                                 }
                             }
@@ -5147,6 +4543,12 @@ fn main() -> Result<()> {
                 wakeup.drain();
             }
         }
+        if publishes_event {
+            if publishes_drag_motion {
+                last_drag_publish = Instant::now();
+            }
+            snapshot_signal.notify();
+        }
         if let Some(child) = locker.as_mut() {
             if !matches!(child.try_wait(), Ok(None)) {
                 locker = None;
@@ -5154,11 +4556,11 @@ fn main() -> Result<()> {
         }
         // A locker that died while the marker file exists did not unlock: start it again.
         if locker.is_none()
-            && should_restart_locker(lock_marker_exists(), last_lock_start.elapsed())
-            && !locker_process_alive()
+            && locker::should_restart_locker(locker::lock_marker_exists(), last_lock_start.elapsed())
+            && !locker::locker_process_alive()
         {
             last_lock_start = Instant::now();
-            lock_screen(&mut locker);
+            locker::lock_screen(&mut locker);
         }
         // Reap launched applications without blocking the WM event loop. Child
         // handles are polled alongside X11 events and completed records are bounded.
@@ -5233,7 +4635,9 @@ fn main() -> Result<()> {
             let mut s = state.lock().unwrap();
             let width = s.root_width.min(u16::MAX as u32) as u16;
             let height = s.root_height.min(u16::MAX as u32) as u16;
-            refresh_monitor_state(&conn, root, &mut s, width, height);
+            if monitor::refresh_monitor_state(&conn, root, &mut s, width, height) {
+                snapshot_signal.notify();
+            }
             last_monitor_refresh = std::time::Instant::now();
         }
         conn.flush()?;
@@ -5264,75 +4668,6 @@ fn main() -> Result<()> {
     let _ = std::fs::remove_file(runtime_dir().join("mrx.sock"));
     info!("MRX X11 window manager stopped cleanly");
     Ok(())
-}
-fn refresh_monitor_state(
-    conn: &RustConnection,
-    root: Window,
-    state: &mut State,
-    width: u16,
-    height: u16,
-) {
-    state.root_width = width as u32;
-    state.root_height = height as u32;
-    let discovered = discover_monitors(conn, root, width, height);
-    let changed = discovered.len() != state.monitors.len()
-        || discovered.iter().zip(&state.monitors).any(|(a, b)| {
-            a.name != b.name
-                || a.x != b.x
-                || a.y != b.y
-                || a.width != b.width
-                || a.height != b.height
-        });
-    if !changed {
-        return;
-    }
-    let old_focus = focused_monitor_name(state);
-    let old_active = state.active_by_monitor.clone();
-    let mut next = discovered;
-    let mut active = BTreeMap::new();
-    for monitor in &mut next {
-        let id = old_active
-            .get(&monitor.name)
-            .copied()
-            .unwrap_or(1)
-            .clamp(1, state.settings.workspace.count.max(1) as u32);
-        monitor.active_workspace = id;
-        active.insert(monitor.name.clone(), id);
-    }
-    let names: std::collections::BTreeSet<String> = next.iter().map(|m| m.name.clone()).collect();
-    let fallback = next
-        .iter()
-        .find(|m| m.name == old_focus)
-        .or_else(|| next.iter().find(|m| m.focused))
-        .or_else(|| next.first())
-        .cloned()
-        .unwrap_or_default();
-    for window in state.clients.values_mut() {
-        if !names.contains(&window.monitor) {
-            window.monitor = fallback.name.clone();
-            window.workspace = active.get(&fallback.name).copied().unwrap_or(1);
-            if window.floating {
-                let max_x = fallback.x + fallback.width.saturating_sub(window.width) as i32;
-                let max_y = fallback.y + fallback.height.saturating_sub(window.height) as i32;
-                window.x = window.x.clamp(fallback.x, max_x.max(fallback.x));
-                window.y = window.y.clamp(fallback.y, max_y.max(fallback.y));
-                let _ = conn.configure_window(
-                    window.id,
-                    &ConfigureWindowAux::new().x(window.x).y(window.y),
-                );
-            }
-        }
-    }
-    state.monitors = next;
-    state.active_by_monitor = active;
-    let focus = if names.contains(&old_focus) {
-        old_focus
-    } else {
-        fallback.name.clone()
-    };
-    set_focused_monitor(state, &focus);
-    info!(count=state.monitors.len(),names=?state.monitors.iter().map(|m|m.name.as_str()).collect::<Vec<_>>(),"RandR monitor topology refreshed");
-    arrange(conn, root, state);
 }
 
 fn switch_monitor_workspace(
@@ -5571,7 +4906,7 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
         }
         let rects = if layout == LayoutKind::Dwindle {
             let gap = s.settings.appearance.gaps;
-            let inner = bsp_area(area, gap);
+            let inner = layout::bsp_area(area, gap);
             let ids: Vec<u32> = visible.iter().map(|w| w.id).collect();
             let key = (monitor.name.clone(), active_workspace_for(s, &monitor.name));
             let mut trees = s.bsp.borrow_mut();
@@ -5607,89 +4942,6 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
 }
 
 /// The tiling area inside the outer gap, as the other layouts compute it.
-fn bsp_area(area: mrx_core::layout::Rect, gap: u32) -> mrx_core::layout::Rect {
-    let g = gap
-        .min(area.width.saturating_sub(1) / 2)
-        .min(area.height.saturating_sub(1) / 2);
-    mrx_core::layout::Rect {
-        x: area.x.saturating_add(g as i32),
-        y: area.y.saturating_add(g as i32),
-        width: area.width.saturating_sub(g * 2).max(1),
-        height: area.height.saturating_sub(g * 2).max(1),
-    }
-}
-
-/// The tiling work area of the monitor a window is on, before the outer gap.
-fn tiling_area_for(s: &State, monitor_name: &str) -> mrx_core::layout::Rect {
-    let monitor = s
-        .monitors
-        .iter()
-        .find(|m| m.name == monitor_name)
-        .or_else(|| s.monitors.iter().find(|m| m.focused))
-        .or_else(|| s.monitors.first())
-        .cloned()
-        .unwrap_or_default();
-    let mut area = monitor_workarea(&monitor, &s.docks, s.root_width, s.root_height);
-    if area.y > monitor.y + BAR_SHADOW_PX as i32 {
-        area.y -= BAR_SHADOW_PX as i32;
-        area.height += BAR_SHADOW_PX;
-    }
-    area
-}
-
-/// Stable managed-client order with protocol layer precedence:
-/// BELOW < normal < ABOVE < dock < fullscreen. Within each layer, retain
-/// the WM's client insertion order.
-fn stacking_order(state: &State) -> Vec<u32> {
-    let layer = |id: &u32| -> u8 {
-        let Some(window) = state.clients.get(id) else {
-            return 1;
-        };
-        // Tiled windows sit under floating ones, so a clicked tiled window
-        // (monocle) never covers a dialog.
-        if window.fullscreen {
-            5
-        } else if window.dock {
-            4
-        } else if window.above {
-            3
-        } else if window.below {
-            0
-        } else if window.floating {
-            2
-        } else {
-            1
-        }
-    };
-    let mut ids: Vec<u32> = state
-        .client_order
-        .iter()
-        .copied()
-        .filter(|id| state.clients.contains_key(id))
-        .collect();
-    ids.sort_by_key(|id| layer(id));
-    ids
-}
-
-/// Reconcile the X server's managed-client order with EWMH layer requests.
-/// Sibling-relative operations preserve the first managed client's relation
-/// to unmanaged/override-redirect windows while enforcing the managed order.
-fn restack_managed_clients(conn: &RustConnection, state: &State) {
-    let order = stacking_order(state);
-    for pair in order.windows(2) {
-        let below = pair[0];
-        let above = pair[1];
-        if let Err(error) = conn.configure_window(
-            above,
-            &ConfigureWindowAux::new()
-                .sibling(below)
-                .stack_mode(xproto::StackMode::ABOVE),
-        ) {
-            warn!(window=above,sibling=below,%error,"failed to reconcile managed window stacking");
-        }
-    }
-}
-
 fn sync_effects(s: &State) {
     if let Some(handle) = &s.compositor {
         handle.set_effects(compositor::Effects {
@@ -5767,933 +5019,3 @@ fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<(
     Ok(())
 }
 
-#[cfg(test)]
-mod monitor_tests {
-    use super::*;
-
-    fn focus_test_state(enabled: bool) -> State {
-        State {
-            settings: Settings {
-                window: mrx_core::WindowSettings {
-                    focus_follows_pointer: enabled,
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-            monitors: monitors(),
-            focused_monitor: "DP-1".into(),
-            active_by_monitor: BTreeMap::from([("DP-1".into(), 1)]),
-            ..Default::default()
-        }
-    }
-
-    fn monitors() -> Vec<MonitorInfo> {
-        vec![
-            MonitorInfo {
-                name: "DP-1".into(),
-                x: 0,
-                y: 0,
-                width: 1920,
-                height: 1080,
-                focused: true,
-                active_workspace: 1,
-            },
-            MonitorInfo {
-                name: "HDMI-1".into(),
-                x: 1920,
-                y: 0,
-                width: 2560,
-                height: 1440,
-                focused: false,
-                active_workspace: 1,
-            },
-            MonitorInfo {
-                name: "DP-2".into(),
-                x: -1280,
-                y: 0,
-                width: 1280,
-                height: 1024,
-                focused: false,
-                active_workspace: 1,
-            },
-        ]
-    }
-
-    #[test]
-    fn focus_follows_pointer_can_be_disabled() {
-        let mut state = focus_test_state(false);
-        state.clients.insert(
-            42,
-            WindowInfo {
-                id: 42,
-                monitor: "DP-1".into(),
-                workspace: 1,
-                ..Default::default()
-            },
-        );
-        assert_eq!(pointer_focus_target(&state, 42), None);
-    }
-
-    #[test]
-    fn focus_follows_pointer_targets_visible_non_dock_windows() {
-        let mut state = focus_test_state(true);
-        state.clients.insert(
-            42,
-            WindowInfo {
-                id: 42,
-                monitor: "DP-1".into(),
-                workspace: 1,
-                ..Default::default()
-            },
-        );
-        assert_eq!(pointer_focus_target(&state, 42), Some(42));
-        state.clients.get_mut(&42).unwrap().dock = true;
-        assert_eq!(pointer_focus_target(&state, 42), None);
-        state.clients.get_mut(&42).unwrap().dock = false;
-        state.clients.get_mut(&42).unwrap().minimized = true;
-        assert_eq!(pointer_focus_target(&state, 42), None);
-        state.clients.get_mut(&42).unwrap().minimized = false;
-        state.clients.get_mut(&42).unwrap().workspace = 2;
-        assert_eq!(pointer_focus_target(&state, 42), None);
-    }
-
-    #[test]
-    fn focus_follows_pointer_redirects_parent_to_visible_modal_descendant() {
-        let mut state = focus_test_state(true);
-        state.clients.insert(
-            42,
-            WindowInfo {
-                id: 42,
-                monitor: "DP-1".into(),
-                workspace: 1,
-                ..Default::default()
-            },
-        );
-        state.clients.insert(
-            43,
-            WindowInfo {
-                id: 43,
-                monitor: "DP-1".into(),
-                workspace: 1,
-                transient_for: 42,
-                modal: true,
-                ..Default::default()
-            },
-        );
-        state.client_order = vec![42, 43];
-        assert_eq!(pointer_focus_target(&state, 42), Some(43));
-        state.clients.get_mut(&43).unwrap().minimized = true;
-        assert_eq!(pointer_focus_target(&state, 42), Some(42));
-    }
-
-    #[test]
-    fn window_center_selects_the_monitor_it_occupies() {
-        let monitors = monitors();
-        assert_eq!(
-            monitor_for_geometry(&monitors, 2100, 100, 800, 600),
-            "HDMI-1"
-        );
-        assert_eq!(
-            monitor_for_geometry(&monitors, -1200, 100, 800, 600),
-            "DP-2"
-        );
-    }
-
-    #[test]
-    fn offscreen_windows_fall_back_to_the_focused_monitor() {
-        assert_eq!(
-            monitor_for_geometry(&monitors(), 6000, 4000, 800, 600),
-            "DP-1"
-        );
-    }
-
-    #[test]
-    fn normal_size_hints_apply_minimum_and_maximum_constraints() {
-        let hints = WmSizeHints {
-            min_size: Some((400, 300)),
-            max_size: Some((900, 700)),
-            ..Default::default()
-        };
-        let rect = constrain_rect(
-            mrx_core::layout::Rect {
-                x: 0,
-                y: 0,
-                width: 1200,
-                height: 900,
-            },
-            Some(&hints),
-        );
-        assert_eq!((rect.width, rect.height), (900, 700));
-    }
-
-    #[test]
-    fn the_system_monitor_class_floats_and_is_centred() {
-        assert!(is_floating_class("mrx-btop"));
-        assert!(is_floating_class("mrx-mirror"));
-        assert!(is_mirror("SDL_App", "MRX Mirror - Moto"));
-        assert!(!is_mirror("plain", "Mirror"));
-        let screen = mrx_core::layout::Rect {
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1040,
-        };
-        let connect = centered_float_rect(screen);
-        let (mirror, moved) = mirror_placement(screen, 450, 1000, Some(connect), 10);
-        let moved = moved.unwrap();
-        assert_eq!(mirror.x, moved.x + moved.width as i32 + 10);
-        assert_eq!(mirror.height, 988);
-        assert!(mirror.x + mirror.width as i32 <= 1920);
-        let turned = mirror_resized(screen, mirror, 1000, 450);
-        assert_eq!((turned.width, turned.height), (1000, 450));
-        assert!(!is_floating_class("kitty"));
-        let area = mrx_core::layout::Rect {
-            x: 0,
-            y: 42,
-            width: 1920,
-            height: 1038,
-        };
-        let rect = centered_float_rect(area);
-        assert!(rect.width < area.width && rect.height < area.height);
-        assert!((rect.x as i64 * 2 + rect.width as i64 - area.width as i64).abs() <= 1);
-    }
-
-    #[test]
-    fn a_tile_smaller_than_the_minimum_size_never_overflows_its_cell() {
-        let hints = WmSizeHints {
-            min_size: Some((500, 400)),
-            ..Default::default()
-        };
-        let cell = mrx_core::layout::Rect {
-            x: 100,
-            y: 50,
-            width: 300,
-            height: 250,
-        };
-        let rect = constrain_rect(cell, Some(&hints));
-        assert!(rect.width <= cell.width && rect.height <= cell.height);
-        assert!(rect.x >= cell.x && rect.y >= cell.y);
-    }
-
-    #[test]
-    fn normal_size_hints_apply_resize_increments() {
-        let hints = WmSizeHints {
-            min_size: Some((100, 80)),
-            size_increment: Some((64, 32)),
-            base_size: Some((0, 0)),
-            ..Default::default()
-        };
-        let rect = constrain_rect(
-            mrx_core::layout::Rect {
-                x: 0,
-                y: 0,
-                width: 850,
-                height: 650,
-            },
-            Some(&hints),
-        );
-        assert_eq!((rect.width, rect.height), (832, 640));
-    }
-
-    #[test]
-    fn fixed_size_hints_are_detected_for_floating_policy() {
-        let hints = WmSizeHints {
-            min_size: Some((320, 200)),
-            max_size: Some((320, 200)),
-            ..Default::default()
-        };
-        assert!(has_fixed_size(Some(&hints)));
-        assert!(!has_fixed_size(None));
-    }
-
-    #[test]
-    fn normal_size_hints_apply_aspect_ratio_bounds() {
-        use x11rb::properties::AspectRatio;
-        let min_aspect = AspectRatio::new(4, 3);
-        let max_aspect = AspectRatio::new(16, 9);
-        let hints = WmSizeHints {
-            aspect: Some((min_aspect, max_aspect)),
-            ..Default::default()
-        };
-        let narrow = constrain_rect(
-            mrx_core::layout::Rect {
-                x: 0,
-                y: 0,
-                width: 400,
-                height: 500,
-            },
-            Some(&hints),
-        );
-        assert_eq!((narrow.width, narrow.height), (400, 300));
-        let wide = constrain_rect(
-            mrx_core::layout::Rect {
-                x: 0,
-                y: 0,
-                width: 1000,
-                height: 400,
-            },
-            Some(&hints),
-        );
-        assert_eq!((wide.width, wide.height), (711, 400));
-    }
-
-    #[test]
-    fn slow_subscription_socket_write_records_backpressure_and_latency() {
-        let (mut writer, _reader) = UnixStream::pair().unwrap();
-        writer
-            .set_write_timeout(Some(Duration::from_millis(10)))
-            .unwrap();
-        let payload = vec![0u8; 4 * 1024 * 1024];
-        let started = Instant::now();
-        let result = writer.write_all(&payload);
-        assert!(result.as_ref().is_err_and(|error| matches!(
-            error.kind(),
-            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-        )));
-        let elapsed = started.elapsed();
-        let error = result.err().map(|error| error.kind());
-        let mut state = State::default();
-        record_subscription_write(&mut state, 0, elapsed, error);
-        assert_eq!(state.subscription_write_timeouts, 1);
-        assert_eq!(state.subscription_slow_clients_dropped, 1);
-        assert!(state.subscription_max_write_latency_ms > 0);
-    }
-
-    #[test]
-    fn modal_focus_redirects_to_deepest_visible_transient_descendant() {
-        let mut state = State {
-            monitors: monitors(),
-            focused_monitor: "DP-1".into(),
-            ..Default::default()
-        };
-        state.client_order = vec![10, 11, 12];
-        state.clients.insert(
-            10,
-            WindowInfo {
-                id: 10,
-                workspace: 1,
-                monitor: "DP-1".into(),
-                ..Default::default()
-            },
-        );
-        state.clients.insert(
-            11,
-            WindowInfo {
-                id: 11,
-                workspace: 1,
-                monitor: "DP-1".into(),
-                transient_for: 10,
-                modal: true,
-                floating: true,
-                ..Default::default()
-            },
-        );
-        state.clients.insert(
-            12,
-            WindowInfo {
-                id: 12,
-                workspace: 1,
-                monitor: "DP-1".into(),
-                transient_for: 11,
-                modal: true,
-                floating: true,
-                ..Default::default()
-            },
-        );
-        assert_eq!(modal_focus_target(&state, 10), 12);
-        assert_eq!(preferred_focus_client(&state), Some(12));
-        state.clients.get_mut(&12).unwrap().minimized = true;
-        assert_eq!(modal_focus_target(&state, 10), 11);
-        assert_eq!(preferred_focus_client(&state), Some(11));
-    }
-
-    #[test]
-    fn managed_stacking_order_respects_protocol_layers_and_stability() {
-        let mut state = State {
-            client_order: vec![1, 2, 3, 4, 5, 6],
-            ..Default::default()
-        };
-        state.clients.insert(
-            1,
-            WindowInfo {
-                id: 1,
-                ..Default::default()
-            },
-        );
-        state.clients.insert(
-            2,
-            WindowInfo {
-                id: 2,
-                above: true,
-                ..Default::default()
-            },
-        );
-        state.clients.insert(
-            3,
-            WindowInfo {
-                id: 3,
-                below: true,
-                ..Default::default()
-            },
-        );
-        state.clients.insert(
-            4,
-            WindowInfo {
-                id: 4,
-                dock: true,
-                ..Default::default()
-            },
-        );
-        state.clients.insert(
-            5,
-            WindowInfo {
-                id: 5,
-                fullscreen: true,
-                ..Default::default()
-            },
-        );
-        state.clients.insert(
-            6,
-            WindowInfo {
-                id: 6,
-                ..Default::default()
-            },
-        );
-        assert_eq!(stacking_order(&state), vec![3, 1, 6, 2, 4, 5]);
-    }
-
-    #[test]
-    fn explicit_randr_monitor_objects_replace_automatic_fallbacks() {
-        assert!(!include_randr_monitor_object(true, true));
-        assert!(include_randr_monitor_object(false, true));
-        assert!(include_randr_monitor_object(true, false));
-    }
-
-    #[test]
-    fn synthetic_screen_monitor_is_removed_when_real_outputs_exist() {
-        let mut list = vec![
-            MonitorInfo {
-                name: "screen".into(),
-                x: 0,
-                y: 0,
-                width: 1920,
-                height: 1080,
-                focused: true,
-                active_workspace: 1,
-            },
-            MonitorInfo {
-                name: "DP-1".into(),
-                x: 0,
-                y: 0,
-                width: 960,
-                height: 1080,
-                focused: false,
-                active_workspace: 1,
-            },
-            MonitorInfo {
-                name: "HDMI-1".into(),
-                x: 960,
-                y: 0,
-                width: 960,
-                height: 1080,
-                focused: false,
-                active_workspace: 1,
-            },
-        ];
-        discard_synthetic_screen_monitor(&mut list);
-        assert_eq!(
-            list.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),
-            vec!["DP-1", "HDMI-1"]
-        );
-    }
-
-    #[test]
-    fn synthetic_screen_monitor_is_kept_as_the_only_fallback() {
-        let mut list = vec![MonitorInfo {
-            name: "screen".into(),
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1080,
-            focused: true,
-            active_workspace: 1,
-        }];
-        discard_synthetic_screen_monitor(&mut list);
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].name, "screen");
-    }
-
-    #[test]
-    fn monitor_workspace_ids_are_independent() {
-        let mut state = State {
-            settings: Settings::default(),
-            monitors: monitors(),
-            ..Default::default()
-        };
-        state.active_by_monitor.insert("DP-1".into(), 2);
-        state.active_by_monitor.insert("HDMI-1".into(), 3);
-        set_focused_monitor(&mut state, "HDMI-1");
-        assert_eq!(active_workspace_for(&state, "DP-1"), 2);
-        assert_eq!(active_workspace_for(&state, "HDMI-1"), 3);
-        assert_eq!(state.active, 3);
-    }
-
-    #[test]
-    fn snapshot_emits_monitor_scoped_workspace_instances() {
-        let mut state = State {
-            settings: Settings::default(),
-            monitors: monitors(),
-            ..Default::default()
-        };
-        state.active_by_monitor.insert("DP-1".into(), 2);
-        state.active_by_monitor.insert("HDMI-1".into(), 3);
-        state.clients.insert(
-            10,
-            WindowInfo {
-                id: 10,
-                workspace: 2,
-                monitor: "DP-1".into(),
-                ..Default::default()
-            },
-        );
-        state.clients.insert(
-            11,
-            WindowInfo {
-                id: 11,
-                workspace: 3,
-                monitor: "HDMI-1".into(),
-                ..Default::default()
-            },
-        );
-        set_focused_monitor(&mut state, "DP-1");
-        let initial_snapshot = snapshot(&state);
-        assert_eq!(
-            initial_snapshot.workspaces.len(),
-            state.monitors.len() * state.settings.workspace.count
-        );
-        assert!(initial_snapshot
-            .workspaces
-            .iter()
-            .any(|w| w.monitor == "DP-1" && w.id == 2 && w.active && w.windows == 1));
-        assert!(initial_snapshot
-            .workspaces
-            .iter()
-            .any(|w| w.monitor == "HDMI-1" && w.id == 3 && w.active && w.windows == 1));
-        state.clients.insert(
-            12,
-            WindowInfo {
-                id: 12,
-                workspace: 2,
-                monitor: "DP-1".into(),
-                dock: true,
-                ..Default::default()
-            },
-        );
-        let dock_snapshot = snapshot(&state);
-        assert!(dock_snapshot
-            .windows
-            .iter()
-            .any(|window| window.id == 12 && window.dock));
-        assert!(dock_snapshot
-            .workspaces
-            .iter()
-            .any(|workspace| workspace.monitor == "DP-1"
-                && workspace.id == 2
-                && workspace.windows == 1));
-        assert_eq!(initial_snapshot.active_workspace, 2);
-    }
-
-    #[test]
-    fn dock_strut_reserves_top_edge_from_workarea() {
-        let monitor = MonitorInfo {
-            name: "DP-1".into(),
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1080,
-            focused: true,
-            active_workspace: 1,
-        };
-        let strut = DockStrut {
-            top: 48,
-            top_start_x: 0,
-            top_end_x: 1919,
-            ..Default::default()
-        };
-        let docks = BTreeMap::from([(99, strut)]);
-        let area = monitor_workarea(&monitor, &docks, 1920, 1080);
-        assert_eq!(
-            (area.x, area.y, area.width, area.height),
-            (0, 48, 1920, 1032)
-        );
-    }
-
-    #[test]
-    fn adjacent_monitor_local_top_struts_reserve_each_monitor_independently() {
-        let left = MonitorInfo {
-            name: "MRX-LEFT".into(),
-            x: 0,
-            y: 0,
-            width: 960,
-            height: 1080,
-            focused: true,
-            active_workspace: 1,
-        };
-        let right = MonitorInfo {
-            name: "MRX-RIGHT".into(),
-            x: 960,
-            y: 0,
-            width: 960,
-            height: 1080,
-            focused: false,
-            active_workspace: 1,
-        };
-        let docks = BTreeMap::from([
-            (
-                1,
-                DockStrut {
-                    top: 76,
-                    top_start_x: 0,
-                    top_end_x: 959,
-                    ..Default::default()
-                },
-            ),
-            (
-                2,
-                DockStrut {
-                    top: 76,
-                    top_start_x: 960,
-                    top_end_x: 1919,
-                    ..Default::default()
-                },
-            ),
-        ]);
-        let left_area = monitor_workarea(&left, &docks, 1920, 1080);
-        let right_area = monitor_workarea(&right, &docks, 1920, 1080);
-        assert_eq!(
-            (left_area.x, left_area.y, left_area.width, left_area.height),
-            (0, 76, 960, 1004)
-        );
-        assert_eq!(
-            (
-                right_area.x,
-                right_area.y,
-                right_area.width,
-                right_area.height
-            ),
-            (960, 76, 960, 1004)
-        );
-    }
-
-    #[test]
-    fn multiple_docks_on_same_and_intersecting_edges_use_maximum_reservations() {
-        let monitor = MonitorInfo {
-            name: "DP-1".into(),
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1080,
-            focused: true,
-            active_workspace: 1,
-        };
-        let docks = BTreeMap::from([
-            (
-                1,
-                DockStrut {
-                    top: 48,
-                    top_start_x: 0,
-                    top_end_x: 1919,
-                    ..Default::default()
-                },
-            ),
-            (
-                2,
-                DockStrut {
-                    top: 64,
-                    top_start_x: 0,
-                    top_end_x: 1919,
-                    ..Default::default()
-                },
-            ),
-            (
-                3,
-                DockStrut {
-                    left: 72,
-                    left_start_y: 0,
-                    left_end_y: 1079,
-                    ..Default::default()
-                },
-            ),
-            (
-                4,
-                DockStrut {
-                    left: 56,
-                    left_start_y: 0,
-                    left_end_y: 1079,
-                    ..Default::default()
-                },
-            ),
-        ]);
-        let area = monitor_workarea(&monitor, &docks, 1920, 1080);
-        assert_eq!(
-            (area.x, area.y, area.width, area.height),
-            (72, 64, 1848, 1016)
-        );
-    }
-
-    #[test]
-    fn mixed_resolution_monitor_applies_only_intersecting_edge_struts() {
-        let monitor = MonitorInfo {
-            name: "HDMI-1".into(),
-            x: 1920,
-            y: 0,
-            width: 1280,
-            height: 1080,
-            focused: false,
-            active_workspace: 1,
-        };
-        let docks = BTreeMap::from([
-            (
-                1,
-                DockStrut {
-                    top: 48,
-                    top_start_x: 0,
-                    top_end_x: 3199,
-                    ..Default::default()
-                },
-            ),
-            (
-                2,
-                DockStrut {
-                    bottom: 40,
-                    bottom_start_x: 1920,
-                    bottom_end_x: 3199,
-                    ..Default::default()
-                },
-            ),
-            (
-                3,
-                DockStrut {
-                    left: 72,
-                    left_start_y: 0,
-                    left_end_y: 1079,
-                    ..Default::default()
-                },
-            ),
-            (
-                4,
-                DockStrut {
-                    right: 80,
-                    right_start_y: 0,
-                    right_end_y: 1079,
-                    ..Default::default()
-                },
-            ),
-        ]);
-        let area = monitor_workarea(&monitor, &docks, 3200, 1080);
-        assert_eq!(
-            (area.x, area.y, area.width, area.height),
-            (1920, 48, 1200, 992)
-        );
-    }
-
-    #[test]
-    fn right_and_bottom_struts_use_root_edge_distances() {
-        let monitor = MonitorInfo {
-            name: "DP-2".into(),
-            x: 1280,
-            y: 0,
-            width: 640,
-            height: 1080,
-            focused: false,
-            active_workspace: 1,
-        };
-        let strut = DockStrut {
-            right: 100,
-            bottom: 80,
-            right_start_y: 0,
-            right_end_y: 1079,
-            bottom_start_x: 0,
-            bottom_end_x: 1919,
-            ..Default::default()
-        };
-        let area = monitor_workarea(&monitor, &BTreeMap::from([(2, strut)]), 1920, 1080);
-        assert_eq!(
-            (area.x, area.y, area.width, area.height),
-            (1280, 0, 540, 1000)
-        );
-    }
-
-    #[test]
-    fn right_strut_does_not_shrink_non_intersecting_left_monitor() {
-        let monitor = MonitorInfo {
-            name: "DP-1".into(),
-            x: 0,
-            y: 0,
-            width: 1280,
-            height: 720,
-            focused: true,
-            active_workspace: 1,
-        };
-        let strut = DockStrut {
-            right: 100,
-            right_start_y: 0,
-            right_end_y: 719,
-            ..Default::default()
-        };
-        let area = monitor_workarea(&monitor, &BTreeMap::from([(3, strut)]), 1920, 1080);
-        assert_eq!((area.x, area.y, area.width, area.height), (0, 0, 1280, 720));
-    }
-
-    #[test]
-    fn dock_strut_is_ignored_when_partial_range_misses_monitor() {
-        let monitor = MonitorInfo {
-            name: "HDMI-1".into(),
-            x: 1920,
-            y: 0,
-            width: 1280,
-            height: 720,
-            focused: false,
-            active_workspace: 1,
-        };
-        let strut = DockStrut {
-            top: 50,
-            top_start_x: 0,
-            top_end_x: 1000,
-            ..Default::default()
-        };
-        let docks = BTreeMap::from([(100, strut)]);
-        let area = monitor_workarea(&monitor, &docks, 3200, 1080);
-        assert_eq!(
-            (area.x, area.y, area.width, area.height),
-            (1920, 0, 1280, 720)
-        );
-    }
-
-    #[test]
-    fn oversized_dock_struts_never_make_empty_workareas() {
-        let monitor = MonitorInfo {
-            name: "DP-1".into(),
-            x: 0,
-            y: 0,
-            width: 100,
-            height: 80,
-            focused: true,
-            active_workspace: 1,
-        };
-        let strut = DockStrut {
-            left: 500,
-            top: 500,
-            right: 500,
-            bottom: 500,
-            ..Default::default()
-        };
-        let area = monitor_workarea(&monitor, &BTreeMap::from([(1, strut)]), 100, 80);
-        assert!(area.width >= 1 && area.height >= 1);
-    }
-
-    #[test]
-    fn ewmh_maximize_axes_preserve_unrequested_geometry() {
-        let original = mrx_core::layout::Rect {
-            x: 120,
-            y: 90,
-            width: 800,
-            height: 600,
-        };
-        let workarea = mrx_core::layout::Rect {
-            x: 0,
-            y: 48,
-            width: 1920,
-            height: 1032,
-        };
-        let horizontal = maximized_rect(original, workarea, true, false);
-        assert_eq!(
-            (
-                horizontal.x,
-                horizontal.y,
-                horizontal.width,
-                horizontal.height
-            ),
-            (0, 90, 1920, 600)
-        );
-        let vertical = maximized_rect(original, workarea, false, true);
-        assert_eq!(
-            (vertical.x, vertical.y, vertical.width, vertical.height),
-            (120, 48, 800, 1032)
-        );
-        let both = maximized_rect(original, workarea, true, true);
-        assert_eq!(both, workarea);
-        let restored = maximized_rect(original, workarea, false, false);
-        assert_eq!(restored, original);
-    }
-
-    #[test]
-    fn empty_monitor_registry_is_safe() {
-        assert_eq!(monitor_for_geometry(&[], 0, 0, 800, 600), "");
-    }
-}
-
-#[cfg(test)]
-mod input_and_stacking_tests {
-    #[test]
-    fn locker_is_restarted_only_while_locked_and_not_in_a_tight_loop() {
-        use std::time::Duration;
-        assert!(super::should_restart_locker(true, Duration::from_secs(2)));
-        assert!(!super::should_restart_locker(false, Duration::from_secs(2)));
-        assert!(!super::should_restart_locker(
-            true,
-            Duration::from_millis(100)
-        ));
-    }
-    use super::*;
-
-    #[test]
-    fn wm_class_prefers_the_class_over_the_instance() {
-        assert_eq!(parse_wm_class(b"alacritty\0Alacritty\0"), "Alacritty");
-        assert_eq!(parse_wm_class(b"kitty\0kitty\0"), "kitty");
-        assert_eq!(parse_wm_class(b"only-instance\0"), "only-instance");
-        assert_eq!(parse_wm_class(b""), "");
-    }
-
-    #[test]
-    fn stacking_puts_floating_over_tiled_and_docks_over_both() {
-        let mut state = State::default();
-        let add = |state: &mut State, id: u32, floating: bool, dock: bool| {
-            state.clients.insert(
-                id,
-                WindowInfo {
-                    id,
-                    floating,
-                    dock,
-                    ..Default::default()
-                },
-            );
-            state.client_order.push(id);
-        };
-        add(&mut state, 1, true, true);
-        add(&mut state, 2, true, false);
-        add(&mut state, 3, false, false);
-        assert_eq!(stacking_order(&state), vec![3, 2, 1]);
-        state.client_order.retain(|id| *id != 3);
-        state.client_order.push(3);
-        assert_eq!(stacking_order(&state), vec![3, 2, 1]);
-    }
-
-    #[test]
-    fn raising_a_window_puts_it_last_within_its_layer() {
-        let mut state = State::default();
-        for id in [10u32, 11, 12] {
-            state.clients.insert(
-                id,
-                WindowInfo {
-                    id,
-                    ..Default::default()
-                },
-            );
-            state.client_order.push(id);
-        }
-        state.client_order.retain(|id| *id != 10);
-        state.client_order.push(10);
-        assert_eq!(stacking_order(&state), vec![11, 12, 10]);
-    }
-}

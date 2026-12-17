@@ -44,17 +44,20 @@ Items are marked complete only when implementation and relevant automated valida
 - [x] Add a session WM supervisor with health-gated startup, capped exponential crash-restart backoff, clean-shutdown detection and Xvfb crash-recovery coverage.
 - [x] Add structured asynchronous operation results.
 - [x] Add monotonic snapshot event sequence numbers, subscriber lifecycle/traffic metrics, slow-client timeout/drop accounting and high-rate Xvfb subscription tests.
+- [x] Publish complete IPC snapshots from a shared state-change generation; 100 ms disconnect probes do not rebuild snapshots, a two-second safety reconciliation logs and signals missed notifications, and X11/action, shell and notification producers are covered.
+- [x] Add idle-subscriber regression coverage proving no builds across 600 ms of disconnect probes (only the two-second safety checks rebuild), and throttle drag snapshot publication to 16 ms while preserving final button-release state.
 
 ## Phase 3 — Graphics and animations
 
-- [x] Prototype isolated XComposite named-pixmap capture and XDamage event tracking on Xvfb/Xephyr; production WM redirection remains disabled until a renderer owns the compositor role.
-- [x] Validate off-screen XRender composition of captured pixmaps on Xvfb/Xephyr; managed-client/root overlay rendering remains a separate production milestone.
-- [x] Start optional Picom from the MRX session when installed, without replacing an existing compositor or changing the preserved user configuration.
-- [ ] Validate Picom GLX and XRender/no-compositor fallback on the target GT 740/470xx hardware.
-- [ ] Build/validate a production renderer with a no-animation fallback.
-- [ ] Add workspace transitions with correct input/focus handoff.
-- [ ] Verify GLX/Present behavior on supported hardware.
-- [ ] Measure frame pacing, CPU/GPU use, memory and recovery from renderer failure.
+- [x] Prototype isolated XComposite named-pixmap capture and XDamage event tracking on Xvfb/Xephyr.
+- [x] Validate the standalone XRender prototype's selection ownership, manual redirection, overlay rendering and pointer passthrough on Xvfb; it remains a separate diagnostic binary, not the session compositor.
+- [x] Integrate the production XRender compositor into `mrx-wm`; it starts by default, owns the compositor selection and has a no-effects WM fallback if initialization fails.
+- [x] Add workspace-slide compositor integration and Xvfb smoke coverage.
+- [x] Keep the MRX session from starting a competing Picom/standalone compositor or changing the user's Picom configuration.
+- [x] Add basic integrated-compositor Xvfb lifecycle stress (24 map/resize/unmap/destroy cycles, eight geometry changes per window, WM liveness and stale managed-window cleanup).
+- [ ] Complete deeper compositor resource stress: blur-cache eviction, pixmap/picture leak checks, surface recapture races and Present timeout/fallback.
+- [ ] Validate actual renderer/acceleration, XRender fallback, frame pacing, CPU/GPU use and memory on the target GT 740/470xx hardware.
+- [ ] Validate long-running compositor recovery and multi-monitor hotplug on physical Xorg hardware.
 
 ## Phase 4 — Quickshell integration and visual system
 
@@ -91,3 +94,30 @@ MRX remains experimental until all of the following are true:
 5. Hardware claims have recorded results for each supported GPU/output path.
 
 A virtual Xvfb monitor test is not a substitute for physical multi-monitor validation. A successful Rust build is not evidence that the full desktop session is stable.
+## Phase 6 — Architecture optimization and resource efficiency
+
+- [x] Reduce redundant IPC work by comparing snapshots structurally and serializing only changed snapshots.
+- [x] Replace periodic full-snapshot construction with shared event-driven state-change publication; retain only a bounded 100 ms idle peer-disconnect probe.
+- [x] Aggregate workspace window counts once per snapshot instead of rescanning all clients for every monitor/workspace pair.
+- [x] Extract pure ICCCM size-constraint and maximize-geometry helpers into `crates/mrx-wm/src/geometry.rs`.
+- [x] Document the integrated `mrx-wm` compositor as the default production path and classify `mrx-compositor` as a separate prototype/diagnostic binary.
+- [x] Add a read-only MRX core evidence collector for GLX/driver state, IPC health, per-process CPU deltas, RSS/PSS/private-dirty memory and NVIDIA telemetry.
+- [x] Expose IPC snapshot build/serialization counts, timings, byte totals, signal generation and idle wait timeouts through `mrxctl health`, with smoke-test coverage.
+- [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.
+- [x] Replace periodic full-snapshot sampling with shared state-change notifications while preserving IPC v3 framing, sequence assignment, request correlation and disconnect handling.
+- [x] Add integrated-compositor Xvfb stress for 24 map/resize/unmap/destroy cycles (eight geometry changes per window), WM liveness and stale managed-window cleanup.
+- [ ] Add dedicated blur-cache eviction, pixmap/picture leak and Present timeout/fallback stress coverage.
+- [x] Verify multiple IPC subscribers receive workspace-change events and notification expiry wakes subscribers without no-op expiry wakeups.
+- [x] Move the existing WM unit-test modules out of `main.rs` into `crates/mrx-wm/src/main_tests.rs` without changing their assertions.
+- [x] Extract screen-locker process supervision and restart policy into `crates/mrx-wm/src/locker.rs`.
+- [x] Extract RandR monitor discovery, explicit/automatic monitor filtering and synthetic-screen fallback handling into `crates/mrx-wm/src/monitor.rs`, retaining both startup and topology-refresh call sites.
+- [x] Move monitor topology reconciliation, removed-monitor window migration/clamping, workspace preservation and focused-monitor fallback into `monitor.rs` while keeping authoritative WM state in the root `State`.
+- [x] Extract WM_CLASS parsing, floating-class policy, forced-float tracking, mirror-window detection and MRX Connect mirror placement/resizing into `crates/mrx-wm/src/window.rs`; preserve existing unit tests.
+- [ ] Extract further WM responsibilities into cohesive modules without changing authoritative state ownership or IPC behaviour.
+- [x] Audit recurring Qt Quick timers and make the opaque-fallback panel shape refresh skip hidden panel surface-tree scans.
+- [ ] Audit Qt Quick native surface count and ensure hidden surfaces/timers do not perform unnecessary work.
+- [ ] Validate GT 740 / NVIDIA 470xx rendering and multi-monitor behaviour on physical hardware; attach measured evidence.
+
+See [docs/ARCHITECTURE_OPTIMIZATION_PLAN.md](docs/ARCHITECTURE_OPTIMIZATION_PLAN.md) for confirmed observations, acceptance criteria and remaining implementation constraints.
+
+For the current branch checkpoint, continuation rules, verified CI evidence and copy-ready new-chat prompt, see [docs/PROJECT-CONTINUATION.md](docs/PROJECT-CONTINUATION.md).

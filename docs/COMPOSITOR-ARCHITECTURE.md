@@ -1,55 +1,34 @@
 # MRX X11 compositor architecture
 
-## Status
+## Production path: compositor integrated into mrx-wm
 
-The repository contains an independent mrx-compositor process with an initial XRender composition backend. Its rendering/lifecycle Xvfb smoke passed both Arch and Rust jobs in [CI #1247](https://github.com/manivelx/MRX-Desktop/actions/runs/47283196218) on commit `db96c892eb3763c70309e3d1630bb74f398b8f5f`. This is a functioning software-server baseline, not a production-complete or hardware-accepted compositor.
+`crates/mrx-wm/src/compositor.rs` is the production compositor path used by the MRX X11 session. `mrx-wm` starts it by default during WM initialization. It can be disabled for test sessions with `MRX_COMPOSITOR=off` or `MRX_COMPOSITOR=none`; it is not an opt-in backend in normal session startup.
 
-## Built-in compositor in mrx-wm
+The compositor has its own X11 connection and owns the screen-specific `_NET_WM_CM_Sn` selection, manual root-subwindow redirection, Composite Overlay Window, XRender pictures, named pixmaps and damage resources. It verifies selection ownership before redirecting. The overlay input shape is emptied for pointer passthrough. It supports damage-driven redraw, cached blur/shadow/corner resources, animation transitions and Present-aware pacing with a timer fallback. The WM continues managing windows without effects if compositor startup fails or the compositor exits.
 
-Since alpha.12 the WM can run an XRender compositor in-process (`crates/mrx-wm/src/compositor.rs`), selected with `compositor.backend = "mrx"`. It is separate from the standalone `mrx-compositor` below and is off by default. Verified on Xvfb only (`tests/wm-compositor-slide.sh`); hardware acceptance on the GT 740 / NVIDIA 470 is pending. Details are in the README.
+The settings backend defaults to `mrx`. The legacy `picom` value is still accepted by settings validation for compatibility but is not a request to start Picom; both values use the built-in MRX compositor. The session does not start a separate Picom process or rewrite the user's Picom configuration.
 
-## Ownership and conflict safety
+Automated validation includes `tests/wm-compositor-slide.sh` and the relevant Xvfb integration coverage. These tests establish virtual X-server behavior, not physical GPU acceleration. Hardware acceptance on CachyOS with the GT 740/NVIDIA 470xx driver is still pending.
 
-- The compositor claims the screen-specific _NET_WM_CM_Sn selection and verifies ownership before redirecting any root subwindows.
-- It sends the ICCCM MANAGER announcement.
-- It refuses to start if another compositor already owns the selection.
-- It requests XComposite manual subwindow redirection only after ownership succeeds.
-- The Composite Overlay Window is reserved for final output. Its input shape is explicitly set to an empty XFixes `ShapeInput` region so it cannot intercept pointer events; this behavior is covered by the pointer-child Xvfb assertion. The process does not alter Picom configuration or auto-start from the session.
-- When the X connection closes, the X server releases the selection, redirection and overlay reference. An orderly SelectionClear path performs explicit cleanup.
+## Separate prototype: mrx-compositor
 
-## Capture and composition pipeline
+`crates/mrx-compositor` builds an independent standalone XRender compositor process. It is retained as a prototype/diagnostic implementation and is not started by `session/mrx-session`. Its historical Xvfb smoke test validated selection ownership, manual redirection, overlay rendering and pointer passthrough. That result is not evidence of hardware acceptance and does not make this binary the production session path.
 
-1. Negotiate XComposite, XDamage and XRender.
-2. Obtain the screen's Composite Overlay Window and set its XFixes `ShapeInput` region to empty for pointer passthrough.
-3. Create XRender pictures for the root drawable and overlay.
-4. Enumerate root children in server stacking order.
-5. For each viewable InputOutput client, name its redirected window pixmap, create a picture using the window visual's XRender format and attach an XDamage tracker.
-6. On map/configure/unmap/destroy/circulate/damage/expose events, update the resource set and/or stacking order.
-7. Render the root background first, then composite client pictures bottom-to-top with PictOp::OVER.
-8. Flush the completed frame to the overlay.
+Do not launch the standalone binary alongside the integrated `mrx-wm` compositor, Picom or any other compositor on the same X screen. Do not delete or consolidate this prototype until its remaining unique behavior and tests have been compared against the integrated implementation.
 
-The initial renderer redraws the complete screen after relevant events. This is deliberately simple and correctness-oriented; damage-region partial repaint, GLX texture-from-pixmap, vblank/presentation scheduling and effects are follow-up work.
+## Ownership and failure invariants
 
-## Lifecycle and failure handling
+- Exactly one compositor may own `_NET_WM_CM_Sn` for a given X screen.
+- The integrated compositor verifies selection ownership before requesting manual subwindow redirection.
+- The compositor overlay has an empty XFixes input shape so pointer events pass through.
+- The WM and compositor have separate X11 connections; compositor connection teardown lets the X server release compositor-owned redirection and overlay resources.
+- A compositor failure must not terminate WM window management. The session can continue without shadows, blur, rounded corners and animations.
+- The session must not mutate SDDM, the user's Picom configuration, lock-screen setup or unrelated desktop configuration.
 
-- Map: capture the newly viewable client.
-- Configure: release the old picture/damage/pixmap resources and capture the resized client.
-- Unmap/destroy: destroy damage tracking and release picture/pixmap resources.
-- Damage: subtract the accumulated damage and schedule a composition pass.
-- Stacking: refresh from the root's authoritative child order.
-- SelectionClear: stop composing and release resources.
-- Connection loss or process termination: rely on X server client teardown to release server-owned resources and undo manual redirection; the server-owned overlay and its input shape are released with the client connection.
+## Remaining validation
 
-Race conditions with windows being destroyed during enumeration are treated as normal lifecycle races; such windows are skipped rather than crashing the compositor.
-
-## Rendering backend roadmap
-
-- Implemented and CI-validated baseline: XRender composition of named pixmaps onto the Composite Overlay Window, with explicit empty input shape and pointer passthrough.
-- Next: visual/pixel tests for map/unmap/destroy/resize, alpha visuals, translucent client surfaces, stacking and clipping.
-- Next: GLX renderer using the target NVIDIA 470-compatible GLX path, with a tested XRender fallback.
-- Later: damage-region partial repaint, frame pacing/presentation, opacity, shadows, blur, shape support and effect capability negotiation.
-- Hardware gate: real CachyOS Xorg testing on the GT 740/NVIDIA 470 target, including renderer/version, sustained stability, frame times, CPU and memory.
-
-## Safety and deployment
-
-Do not run mrx-compositor alongside Picom or another compositor. The installer makes the binary available but does not start it. Do not enable it in the session autostart until GLX/hardware acceptance, compositor recovery and integration tests pass. The user's Picom configuration and current desktop session remain untouched.
+- Add lifecycle stress coverage for rapid map/unmap/configure/destroy, pixmap recapture, blur-cache eviction and Present timeout/fallback.
+- Verify alpha visuals, translucent surfaces, stacking and clipping under representative real applications.
+- Measure startup, idle/active CPU, memory, damage area and frame-time distributions.
+- Validate actual renderer/version, acceleration, sustained stability, output hotplug and fallback on physical GT 740/NVIDIA 470xx hardware.
+- Keep Xvfb/Xephyr results explicitly separate from physical hardware results.

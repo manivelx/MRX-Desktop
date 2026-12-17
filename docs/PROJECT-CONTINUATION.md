@@ -201,7 +201,7 @@ Copy the following general prompt into a new ChatGPT chat:
 
 
 ### 2026-12-17 late — independent audit preparation
-- Rechecked live branch comparison: `claude/integration` is 29 commits ahead and 0 behind `claude/ui-foundation`; preserve both roles. The optimization branch remains separately preserved.
+- Rechecked live branch comparison: `claude/integration` is 31 commits ahead and 0 behind `claude/ui-foundation`; preserve both roles. The optimization branch remains separately preserved.
 - Verified newer full CI run #1565 / run ID `50118121764` passed both Rust and Arch Linux jobs on docs-only commit `1067433d7faaee6720c6d566066d3f9a028e83eb`. The substantive code checkpoint remains `148abaa`; this later CI run revalidated it.
 - Inspected production compositor source paths for surface capture/free, unmap/destroy, blur-cache invalidation, effect-cache eviction, Present completion and timer pacing. This was a source review only, not a code modification or hardware test.
 - Added `docs/INDEPENDENT-AUDIT-HANDOFF.md` with verified branch/CI context, focused source-review observations and a concrete independent verification checklist. No unverified bug is labelled confirmed.

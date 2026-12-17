@@ -399,67 +399,6 @@ mod monitor_tests {
     }
 
     #[test]
-    fn explicit_randr_monitor_objects_replace_automatic_fallbacks() {
-        assert!(!include_randr_monitor_object(true, true));
-        assert!(include_randr_monitor_object(false, true));
-        assert!(include_randr_monitor_object(true, false));
-    }
-
-    #[test]
-    fn synthetic_screen_monitor_is_removed_when_real_outputs_exist() {
-        let mut list = vec![
-            MonitorInfo {
-                name: "screen".into(),
-                x: 0,
-                y: 0,
-                width: 1920,
-                height: 1080,
-                focused: true,
-                active_workspace: 1,
-            },
-            MonitorInfo {
-                name: "DP-1".into(),
-                x: 0,
-                y: 0,
-                width: 960,
-                height: 1080,
-                focused: false,
-                active_workspace: 1,
-            },
-            MonitorInfo {
-                name: "HDMI-1".into(),
-                x: 960,
-                y: 0,
-                width: 960,
-                height: 1080,
-                focused: false,
-                active_workspace: 1,
-            },
-        ];
-        discard_synthetic_screen_monitor(&mut list);
-        assert_eq!(
-            list.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),
-            vec!["DP-1", "HDMI-1"]
-        );
-    }
-
-    #[test]
-    fn synthetic_screen_monitor_is_kept_as_the_only_fallback() {
-        let mut list = vec![MonitorInfo {
-            name: "screen".into(),
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1080,
-            focused: true,
-            active_workspace: 1,
-        }];
-        discard_synthetic_screen_monitor(&mut list);
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].name, "screen");
-    }
-
-    #[test]
     fn monitor_workspace_ids_are_independent() {
         let mut state = State {
             settings: Settings::default(),

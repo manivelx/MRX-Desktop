@@ -7,6 +7,7 @@ import MRX.Probe 1.0
 // second while playing and re-syncs whenever the player reports a position.
 Item {
     id: root
+    readonly property bool awake: visible && Window.window !== null && Window.window.visible
     required property var mpris
     property color inkOn: DsTheme.ink
     property color inkOff: DsTheme.inkFaint
@@ -43,7 +44,7 @@ Item {
     Timer {
         interval: 1000
         repeat: true
-        running: root.visible && root.m.playing === true && root.len > 0
+        running: root.awake && root.m.playing === true && root.len > 0
         onTriggered: {
             root.shown = Math.min(root.len, root.shown + 1)
             if (++root.beats % 10 === 0 && root.mpris) root.mpris.refreshPosition()

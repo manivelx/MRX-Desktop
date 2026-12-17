@@ -1,7 +1,7 @@
 //! org.freedesktop.Notifications. MRX only takes the name when nobody owns it,
 //! so an existing notification daemon is never replaced.
 
-use mrx_core::notifications::{NotificationStore, CLOSED_BY_CALL, CLOSED_EXPIRED};
+use mrx_core::notifications::{NotificationStore, CLOSED_BY_CALL};
 use crate::publication::SnapshotSignal;
 use std::{
     collections::HashMap,

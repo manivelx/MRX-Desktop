@@ -109,6 +109,14 @@ impl Area {
     }
 }
 
+/// Incoming windows with a fresh replacement capture no longer need their old retained pixmap.
+fn retained_windows_to_release(
+    incoming: impl Iterator<Item = Window>,
+    fresh: &HashSet<Window>,
+) -> Vec<Window> {
+    incoming.filter(|window| fresh.contains(window)).collect()
+}
+
 /// Select stale cache entries only when the soft size limit is exceeded. Live entries
 /// may temporarily take the cache over the limit; evicting them every frame would cause
 /// animation-time resource churn.
@@ -2553,6 +2561,31 @@ impl Renderer {
         if finished {
             if let Some(running) = self.running.take() {
                 self.damaged = self.damaged.union(running.slide.area);
+                // Incoming windows may have been remapped with a fresh capture while their
+                // previous pixmap was retained for the slide. Once the transition is over,
+                // release that superseded capture instead of keeping one extra pixmap per
+                // visible window until its next unmap or destroy.
+                let fresh: HashSet<Window> = running
+                    .slide
+                    .incoming
+                    .iter()
+                    .filter(|window| {
+                        self.windows.get(window).is_some_and(|tracked| {
+                            tracked.mapped
+                                && tracked.surface.is_some()
+                                && tracked.recapture.is_none()
+                        })
+                    })
+                    .copied()
+                    .collect();
+                for window in retained_windows_to_release(
+                    running.slide.incoming.iter().copied(),
+                    &fresh,
+                ) {
+                    if let Some(surface) = self.retained.remove(&window) {
+                        self.free(surface);
+                    }
+                }
             }
         }
         if let Some(running) = &self.running {
@@ -2983,6 +3016,13 @@ mod tests {
         let stale = stale_cache_keys(keys.into_iter(), &live, 5, 3);
         assert_eq!(stale.len(), 2);
         assert!(stale.iter().all(|key| !live.contains(key)));
+    }
+
+    #[test]
+    fn completed_slide_releases_only_incoming_windows_with_fresh_captures() {
+        let fresh = HashSet::from([10u32, 30]);
+        let release = retained_windows_to_release([10, 20, 30].into_iter(), &fresh);
+        assert_eq!(release, vec![10, 30]);
     }
 
     #[test]

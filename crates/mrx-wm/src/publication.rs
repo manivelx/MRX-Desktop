@@ -208,3 +208,35 @@ mod tests {
         );
     }
 }
+/// Return whether a subscriber should construct a snapshot. The ordinary wait
+/// timeout is deliberately absent: only a new generation or the slow safety
+/// reconciliation interval can trigger a rebuild after the initial snapshot.
+pub fn snapshot_rebuild_due(
+    has_previous: bool,
+    observed_generation: u64,
+    current_generation: u64,
+    last_safety_check: std::time::Instant,
+    now: std::time::Instant,
+) -> bool {
+    !has_previous
+        || current_generation != observed_generation
+        || now.duration_since(last_safety_check) >= Duration::from_secs(2)
+}
+
+    #[test]
+    fn idle_timeout_does_not_schedule_a_snapshot_rebuild() {
+        let now = std::time::Instant::now();
+        assert!(!super::snapshot_rebuild_due(
+            true, 7, 7, now, now + Duration::from_millis(100)
+        ));
+        assert!(super::snapshot_rebuild_due(
+            true, 7, 7, now, now + Duration::from_secs(2)
+        ));
+        assert!(super::snapshot_rebuild_due(
+            true, 7, 8, now, now + Duration::from_millis(100)
+        ));
+        assert!(super::snapshot_rebuild_due(
+            false, 7, 7, now, now + Duration::from_millis(1)
+        ));
+    }
+

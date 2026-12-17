@@ -423,11 +423,10 @@ fn stream_ipc_snapshots(
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
 
     // Confirm subscription establishment before streaming the first snapshot.
-    // Both the Qt client and mrxctl correlate this acknowledgement by request ID.
     let mut acknowledgement = Response::ok("subscription started");
     acknowledgement.request_id = Some(request_id);
     let mut acknowledgement_frame = serde_json::to_vec(&acknowledgement)?;
-    acknowledgement_frame.push(b'\n');
+    acknowledgement_frame.push(b'\\n');
     stream.write_all(&acknowledgement_frame)?;
     stream.flush()?;
 
@@ -438,54 +437,82 @@ fn stream_ipc_snapshots(
             state: Arc::clone(state),
         }
     };
-    // Read the generation before the initial snapshot. If a mutation races
-    // with snapshot construction, wait_for_change observes it and forces a
-    // fresh snapshot rather than losing the update.
+
+    // Build once initially. Thereafter a generation change triggers publication;
+    // the 100 ms timeout only probes the peer socket and never builds a snapshot.
+    // A 2 s safety reconciliation detects missing notify() calls without hiding
+    // them behind a constant rebuild loop.
     let mut observed = signal.generation();
     let mut probe = stream.try_clone()?;
     probe.set_read_timeout(Some(Duration::from_millis(1)))?;
     let mut previous: Option<Snapshot> = None;
+    let mut last_safety_check = Instant::now();
+
     loop {
-        let build_started = Instant::now();
-        let current = snapshot(&state.lock().unwrap());
-        signal.record_snapshot_build(build_started.elapsed());
-        if previous.as_ref() != Some(&current) {
-            let sequence = {
-                let mut state = state.lock().unwrap();
-                state.snapshot_sequence = state.snapshot_sequence.saturating_add(1);
-                state.snapshot_sequence
-            };
-            let mut event = Response::ok("snapshot event");
-            event.request_id = Some(request_id);
-            event.snapshot = Some(current.clone());
-            event.sequence = Some(sequence);
-            let serialization_started = Instant::now();
-            let mut frame = serde_json::to_vec(&event)?;
-            signal.record_snapshot_serialization(serialization_started.elapsed(), frame.len());
-            frame.push(b'\n');
-            let started = Instant::now();
-            let result = stream.write_all(&frame).and_then(|_| stream.flush());
-            let elapsed = started.elapsed();
-            let error = result.as_ref().err().map(|error| error.kind());
-            record_subscription_write(&mut state.lock().unwrap(), frame.len(), elapsed, error);
-            if let Err(error) = result {
-                return Err(error.into());
+        let now = Instant::now();
+        let generation_before_build = signal.generation();
+        let safety_due = now.duration_since(last_safety_check) >= Duration::from_secs(2);
+        let rebuild_due = previous.is_none()
+            || generation_before_build != observed
+            || safety_due;
+
+        if rebuild_due {
+            let build_started = Instant::now();
+            let current = snapshot(&state.lock().unwrap());
+            signal.record_snapshot_build(build_started.elapsed());
+
+            if safety_due
+                && generation_before_build == observed
+                && previous.as_ref().is_some_and(|previous| previous != &current)
+            {
+                warn!("snapshot safety reconciliation caught an unnotified state change");
+                // Wake every other subscriber and leave this subscriber's observed
+                // generation behind so it will also process the newly published generation.
+                signal.notify();
             }
-            previous = Some(current);
+
+            // Preserve the generation captured before construction. A mutation
+            // during snapshot() must remain visible to the next wait, not be lost.
+            observed = generation_before_build;
+            last_safety_check = now;
+
+            if previous.as_ref() != Some(&current) {
+                let sequence = {
+                    let mut state = state.lock().unwrap();
+                    state.snapshot_sequence = state.snapshot_sequence.saturating_add(1);
+                    state.snapshot_sequence
+                };
+                let mut event = Response::ok("snapshot event");
+                event.request_id = Some(request_id);
+                event.snapshot = Some(current.clone());
+                event.sequence = Some(sequence);
+                let serialization_started = Instant::now();
+                let mut frame = serde_json::to_vec(&event)?;
+                signal.record_snapshot_serialization(serialization_started.elapsed(), frame.len());
+                frame.push(b'\\n');
+                let started = Instant::now();
+                let result = stream.write_all(&frame).and_then(|_| stream.flush());
+                let elapsed = started.elapsed();
+                let error = result.as_ref().err().map(|error| error.kind());
+                record_subscription_write(&mut state.lock().unwrap(), frame.len(), elapsed, error);
+                if let Err(error) = result {
+                    return Err(error.into());
+                }
+                previous = Some(current);
+            }
         }
 
-        // Snapshot construction is event-driven. The bounded timeout remains
-        // solely to detect an idle peer disconnect without blocking publication.
         let before_wait = observed;
         observed = signal.wait_for_change(observed, Duration::from_millis(100));
         if observed == before_wait {
             signal.record_wait_timeout();
         }
+
+        // The bounded timeout exists only to detect a disconnected idle peer.
         let mut incoming = [0u8; 1];
         match probe.read(&mut incoming) {
             Ok(0) => return Ok(()),
             Ok(_) => anyhow::bail!("unexpected client data on snapshot subscription"),
-            // A signal (such as a child exiting) interrupts the read; that is not a disconnect.
             Err(error)
                 if matches!(
                     error.kind(),

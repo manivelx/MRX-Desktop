@@ -56,6 +56,7 @@ pub struct Stats {
     blur_hits: Cell<u64>,
     blur_misses: Cell<u64>,
     shell_repaints: Cell<u64>,
+    windows_culled: Cell<u64>,
     /// Damage events per window: (count, total pixels). Shows which window keeps repainting.
     damage: RefCell<std::collections::HashMap<u32, (u64, u64)>>,
 }
@@ -182,6 +183,13 @@ impl Stats {
         entry.1 += u64::from(width) * u64::from(height);
     }
 
+    /// Windows left out of one paint because an opaque window above them hid the repainted area.
+    pub fn culled(&self, windows: u64) {
+        if self.on {
+            self.windows_culled.set(self.windows_culled.get() + windows);
+        }
+    }
+
     /// A repaint was queued by damage from one of the shell's own windows.
     pub fn shell_repaint(&self) {
         if self.on {
@@ -233,7 +241,7 @@ impl Stats {
             "frames={} p50_ms={:.1} p95_ms={:.1} p99_ms={:.1} gaps_over_50ms={} ust_step_min_ms={:.2} \
              ust_step_max_ms={:.2} msc_jumps={} paints={paints} paint_avg_ms={:.2} paint_max_ms={:.2} \
              avg_pixels={} avg_bbox_pixels={} avg_rects={:.1} avg_windows={} present_timeouts={} sync_replies_animating={} \
-             sync_replies_idle={} blur_hits={} blur_misses={} shell_repaints={} damage_top={top}",
+             sync_replies_idle={} blur_hits={} blur_misses={} shell_repaints={} windows_culled={} damage_top={top}",
             intervals.len(),
             percentile(&intervals, 0.50),
             percentile(&intervals, 0.95),
@@ -254,6 +262,7 @@ impl Stats {
             self.blur_hits.take(),
             self.blur_misses.take(),
             self.shell_repaints.take(),
+            self.windows_culled.take(),
         );
         write_to_ram(&line);
     }

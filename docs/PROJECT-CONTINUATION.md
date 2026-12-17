@@ -5,7 +5,7 @@ Repository: https://github.com/manivelx/MRX-Desktop
 **Current active integration branch: `claude/integration`.** This supersedes the earlier optimization-only handoff below for the current continuation session.
 **Claude UI source branch: `claude/ui-foundation` — preserve it; do not rewrite or force-push it.**
 **Preserved optimization branch: `mrx/architecture-optimization` — leave intact unless explicitly requested.**
-Latest verified full CI checkpoint for the active integration branch: commit `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`, [run #1562 / run ID 50075895008](https://github.com/manivelx/MRX-Desktop/actions/runs/50075895008). Both Rust and Arch Linux jobs succeeded. Always fetch live branch HEAD and CI before continuing; this is a dated checkpoint, not a substitute for checking GitHub.
+Latest verified full CI checkpoint for the active integration branch: commit `1067433d7faaee6720c6d566066d3f9a028e83eb`, [run #1565 / run ID 50118121764](https://github.com/manivelx/MRX-Desktop/actions/runs/50118121764). Both Rust and Arch Linux jobs succeeded. The last substantive code checkpoint remains `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`; `1067433` is the later documentation-only commit, so the passing CI revalidated the same code plus documentation. Always fetch live branch HEAD and CI before continuing; this is a dated checkpoint, not a substitute for checking GitHub.
 
 This file is the handover entry point for future ChatGPT/Codex/Claude sessions. Read it together with `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and `docs/PERFORMANCE-BASELINE.md` before proposing or making changes. The repository at the current branch HEAD is the source of truth; this document is a dated checkpoint, not a substitute for re-verifying live GitHub state.
 
@@ -25,7 +25,7 @@ This file is the handover entry point for future ChatGPT/Codex/Claude sessions. 
 
 ## 2. Verified current checkpoint
 
-The latest verified full-validation checkpoint for the active integration branch is `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02` (short SHA `148abaa`). It includes the earlier optimization work plus the current window-geometry/IPC consistency fixes, hot-layout-path clone reduction, compositor effect-cache policy improvements, cached shadow transform setup, and CI coverage for both Present and forced timer-fallback rendering paths. CI run #1562 / run ID `50075895008` passed on this checkpoint.
+The latest verified full-validation run on the active integration branch is CI #1565 / run ID `50118121764`, on documentation-only commit `1067433d7faaee6720c6d566066d3f9a028e83eb`; both Rust and Arch Linux jobs passed. The latest substantive code checkpoint remains `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02` (short SHA `148abaa`). It includes the earlier optimization work plus the current window-geometry/IPC consistency fixes, hot-layout-path clone reduction, compositor effect-cache policy improvements, cached shadow transform setup, and CI coverage for both Present and forced timer-fallback rendering paths. CI run #1562 / run ID `50075895008` passed on this checkpoint.
 
 The earlier optimization-only checkpoint `c6344e0` / CI #1532 remains useful historical evidence for the generation-driven IPC publisher, two-second safety reconciliation and 16 ms drag throttle. Do not treat it as the current active branch head.
 
@@ -198,3 +198,11 @@ Copy the following general prompt into a new ChatGPT chat:
 - Added soft cache-eviction unit tests and updated architecture documentation.
 - CI run #1562 / run ID `50075895008` passed both Rust and Arch Linux jobs on tested commit `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`: https://github.com/manivelx/MRX-Desktop/actions/runs/50075895008
 - Still outstanding: dedicated blur invalidation/resource leak/missed-Present stress, physical GT 740/NVIDIA 470 validation, remaining WM edge cases and final Claude UI patch integration.
+
+
+### 2026-12-17 late — independent audit preparation
+- Rechecked live branch comparison: `claude/integration` is 26 commits ahead and 0 behind `claude/ui-foundation`; preserve both roles. The optimization branch remains separately preserved.
+- Verified newer full CI run #1565 / run ID `50118121764` passed both Rust and Arch Linux jobs on docs-only commit `1067433d7faaee6720c6d566066d3f9a028e83eb`. The substantive code checkpoint remains `148abaa`; this later CI run revalidated it.
+- Inspected production compositor source paths for surface capture/free, unmap/destroy, blur-cache invalidation, effect-cache eviction, Present completion and timer pacing. This was a source review only, not a code modification or hardware test.
+- Added `docs/INDEPENDENT-AUDIT-HANDOFF.md` with verified branch/CI context, focused source-review observations and a concrete independent verification checklist. No unverified bug is labelled confirmed.
+- Next: have independent reviewer validate the compositor timeout semantics and resource lifecycle under stress; then fix only reproduced defects with regression tests. Physical GT 740/NVIDIA 470 and real-session acceptance remain user-hardware gates.

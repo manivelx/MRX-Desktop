@@ -4128,7 +4128,7 @@ fn main() -> Result<()> {
                 if keymap.is_super(e.detail) && super_tap.release(Instant::now()) {
                     let _ = conn.ungrab_keyboard(CURRENT_TIME);
                     let _ = conn.flush();
-                    request_shell(&state, "launcher");
+                    request_shell(&state, &snapshot_signal, "launcher");
                     wait::wake();
                 }
             }

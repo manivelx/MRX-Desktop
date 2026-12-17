@@ -5,7 +5,7 @@ Repository: https://github.com/manivelx/MRX-Desktop
 **Current active integration branch: `claude/integration`.** This supersedes the earlier optimization-only handoff below for the current continuation session.
 **Claude UI source branch: `claude/ui-foundation` — preserve it; do not rewrite or force-push it.**
 **Preserved optimization branch: `mrx/architecture-optimization` — leave intact unless explicitly requested.**
-Latest verified full CI checkpoint for the active integration branch: commit `1067433d7faaee6720c6d566066d3f9a028e83eb`, [run #1565 / run ID 50118121764](https://github.com/manivelx/MRX-Desktop/actions/runs/50118121764). Both Rust and Arch Linux jobs succeeded. The last substantive code checkpoint remains `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`; `1067433` is the later documentation-only commit, so the passing CI revalidated the same code plus documentation. Always fetch live branch HEAD and CI before continuing; this is a dated checkpoint, not a substitute for checking GitHub.
+Latest verified full CI checkpoint for the active integration branch: commit `2e4e7424325563fd7e53aba5398311c1e6e55603`, [run #1581 / run ID 50122013244](https://github.com/manivelx/MRX-Desktop/actions/runs/50122013244). Both Rust and Arch Linux jobs succeeded. This includes the blur-cache invalidation policy tests and workspace-slide retained-surface cleanup. Always fetch live branch HEAD and CI before continuing; this is a dated checkpoint, not a substitute for checking GitHub.
 
 This file is the handover entry point for future ChatGPT/Codex/Claude sessions. Read it together with `ROADMAP.md`, `docs/ARCHITECTURE_OPTIMIZATION_PLAN.md`, `docs/IPC-STATE-PUBLICATION-AUDIT.md` and `docs/PERFORMANCE-BASELINE.md` before proposing or making changes. The repository at the current branch HEAD is the source of truth; this document is a dated checkpoint, not a substitute for re-verifying live GitHub state.
 
@@ -25,7 +25,7 @@ This file is the handover entry point for future ChatGPT/Codex/Claude sessions. 
 
 ## 2. Verified current checkpoint
 
-The latest verified full-validation run on the active integration branch is CI #1565 / run ID `50118121764`, on documentation-only commit `1067433d7faaee6720c6d566066d3f9a028e83eb`; both Rust and Arch Linux jobs passed. The latest substantive code checkpoint remains `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02` (short SHA `148abaa`). It includes the earlier optimization work plus the current window-geometry/IPC consistency fixes, hot-layout-path clone reduction, compositor effect-cache policy improvements, cached shadow transform setup, and CI coverage for both Present and forced timer-fallback rendering paths. CI run #1562 / run ID `50075895008` passed on this checkpoint.
+The latest verified full-validation run on the active integration branch is CI #1581 / run ID `50122013244`, on commit `2e4e7424325563fd7e53aba5398311c1e6e55603`; both Rust and Arch Linux jobs passed. It includes the earlier optimization work plus the current window-geometry/IPC consistency fixes, hot-layout-path clone reduction, compositor effect-cache policy improvements, cached shadow transform setup, and CI coverage for both Present and forced timer-fallback rendering paths. CI run #1562 / run ID `50075895008` passed on this checkpoint.
 
 The earlier optimization-only checkpoint `c6344e0` / CI #1532 remains useful historical evidence for the generation-driven IPC publisher, two-second safety reconciliation and 16 ms drag throttle. Do not treat it as the current active branch head.
 
@@ -213,3 +213,11 @@ Copy the following general prompt into a new ChatGPT chat:
 - Code commit: `9928a013133d04211c9f450bf160199bbc6df8c1`.
 - GitHub Actions CI #1575 / run ID `50121589407` was queued when this handoff was written; do not treat the change as validated until both Rust and Arch Linux jobs finish successfully.
 - This is policy-level unit coverage only. Translucent-window/XDamage integration, actual X resource accounting, recapture races and missed-Present stress remain outstanding.
+
+
+### 2026-12-17 — compositor cache and retained-surface hardening
+- Added a pure blur-cache invalidation selector with tests for live cache retention outside dirty regions, dirty-region intersection invalidation and dead source pixmap removal (`9928a013133d04211c9f450bf160199bbc6df8c1`).
+- Fixed workspace-slide completion to release a superseded retained pixmap/picture once the incoming window has a fresh replacement capture; added a focused selection-policy unit test (`4b134c975c2a74d685d354cd7940f46d15e9f37f`).
+- Applied rustfmt correction in `2e4e7424325563fd7e53aba5398311c1e6e55603` after CI #1580 caught formatting only.
+- Full CI #1581 / run ID `50122013244` passed both Rust and Arch Linux jobs: https://github.com/manivelx/MRX-Desktop/actions/runs/50122013244. Rust passed formatting, workspace tests, Clippy, debug/release builds, Xvfb/Xephyr, compositor Present and forced timer fallback, IPC and packaging. Arch passed formatting, tests, Clippy, debug/release builds, Qt Quick/QML, Xvfb/Xephyr, compositor, Quickshell smoke and packaging.
+- Remaining: actual X server resource-count/leak assertions, translucent-window/XDamage integration stress, controlled missed-Present-completion test and physical GT 740/NVIDIA 470 acceptance. Do not claim hardware validation from CI.

@@ -192,9 +192,9 @@ grep -Fq 'hasUrgentWindows' shell/modules/ii/bar/ActiveWindow.qml || fail 'Quick
 grep -Fq 'WmSizeHints::get_normal_hints' crates/mrx-wm/src/main.rs || fail 'WM does not parse WM_NORMAL_HINTS'
 grep -Fq 'wm_normal_hints' crates/mrx-wm/src/main.rs || fail 'WM does not subscribe to WM_NORMAL_HINTS property changes'
 grep -Fq 'constrain_rect' crates/mrx-wm/src/main.rs || fail 'tiled placement does not apply ICCCM size constraints'
-grep -Fq 'normal_size_hints_apply_minimum_and_maximum_constraints' crates/mrx-wm/src/main.rs || fail 'WM_NORMAL_HINTS min/max regression test missing'
-grep -Fq 'normal_size_hints_apply_resize_increments' crates/mrx-wm/src/main.rs || fail 'WM_NORMAL_HINTS resize-increment regression test missing'
-grep -Fq 'normal_size_hints_apply_aspect_ratio_bounds' crates/mrx-wm/src/main.rs || fail 'WM_NORMAL_HINTS aspect-ratio regression test missing'
+grep -Fq 'normal_size_hints_apply_minimum_and_maximum_constraints' crates/mrx-wm/src/main_tests.rs || fail 'WM_NORMAL_HINTS min/max regression test missing'
+grep -Fq 'normal_size_hints_apply_resize_increments' crates/mrx-wm/src/main_tests.rs || fail 'WM_NORMAL_HINTS resize-increment regression test missing'
+grep -Fq 'normal_size_hints_apply_aspect_ratio_bounds' crates/mrx-wm/src/main_tests.rs || fail 'WM_NORMAL_HINTS aspect-ratio regression test missing'
 grep -Fq 's.size_hints.remove(&e.window)' crates/mrx-wm/src/main.rs || fail 'window size-hint cache is not cleared on client removal'
 
 grep -Fq 'function switchWorkspaceOnMonitor' shell/services/WM.qml || fail 'monitor-specific workspace action missing'
@@ -239,7 +239,7 @@ grep -Fq 'simultaneous top and vertical dock struts reserve intersecting edges' 
 grep -Fq 'removing a dock restores the remaining top-only workarea' tests/xvfb-smoke.sh || fail 'Xvfb smoke test omits dock-removal workarea restoration'
 grep -Fq 'name: "root-workarea"' crates/mrx-wm/src/main.rs || fail 'EWMH workarea is not computed against the root screen'
 grep -Fq 'EWMH dock partial strut reduces usable workarea' tests/xvfb-smoke.sh || fail 'Xvfb smoke test omits dock strut reservation validation'
-grep -Fq 'right_and_bottom_struts_use_root_edge_distances' crates/mrx-wm/src/main.rs || fail 'dock strut root-edge geometry tests missing'
+grep -Fq 'right_and_bottom_struts_use_root_edge_distances' crates/mrx-wm/src/main_tests.rs || fail 'dock strut root-edge geometry tests missing'
 
 grep -Fq 'pub const IPC_PROTOCOL_VERSION: u32 = 3' crates/mrx-core/src/lib.rs || fail 'IPC protocol version was not advanced for subscriptions'
 grep -Fq '    Subscribe,' crates/mrx-core/src/lib.rs || fail 'IPC protocol has no subscription request'
@@ -260,7 +260,7 @@ grep -Fq 'self.signal.notify();' crates/mrx-wm/src/notifications.rs || fail 'D-B
 grep -Fq 'fn maximized_rect' crates/mrx-wm/src/geometry.rs || fail 'EWMH maximize geometry helper is missing from geometry module'
 grep -Fq 'net_wm_state_maximized_horz' crates/mrx-wm/src/main.rs || fail 'horizontal EWMH maximize state is missing'
 grep -Fq 'net_wm_state_maximized_vert' crates/mrx-wm/src/main.rs || fail 'vertical EWMH maximize state is missing'
-grep -Fq 'ewmh_maximize_axes_preserve_unrequested_geometry' crates/mrx-wm/src/main.rs || fail 'maximize axis geometry regression test is missing'
+grep -Fq 'ewmh_maximize_axes_preserve_unrequested_geometry' crates/mrx-wm/src/main_tests.rs || fail 'maximize axis geometry regression test is missing'
 grep -Fq 'EWMH maximize/restore round-trip preserves original geometry' tests/xvfb-smoke.sh || fail 'Xvfb smoke test omits maximize/restore round-trip'
 [[ -f tests/send-net-wm-state.c ]] || fail 'EWMH state ClientMessage test helper is missing'
 
@@ -282,7 +282,7 @@ grep -Fq 'STARTUP_ADOPTED' tests/xvfb-smoke.sh || fail 'Xvfb startup adoption te
 
 grep -Fq 'fn stacking_order' crates/mrx-wm/src/main.rs || fail 'managed EWMH stacking order is missing'
 grep -Fq 'fn restack_managed_clients' crates/mrx-wm/src/main.rs || fail 'managed X11 restack reconciliation is missing'
-grep -Fq 'managed_stacking_order_respects_protocol_layers_and_stability' crates/mrx-wm/src/main.rs || fail 'managed stacking layer unit test is missing'
+grep -Fq 'managed_stacking_order_respects_protocol_layers_and_stability' crates/mrx-wm/src/main_tests.rs || fail 'managed stacking layer unit test is missing'
 
 grep -Fq 'pub transient_for: u32' crates/mrx-core/src/lib.rs || fail 'ICCCM transient parent is missing from window snapshots'
 grep -Fq 'pub modal: bool' crates/mrx-core/src/lib.rs || fail 'EWMH modal state is missing from window snapshots'
@@ -325,5 +325,5 @@ grep -Fq 'supervisor restarts crashed WM child' tests/xvfb-smoke.sh || fail 'Xvf
 grep -Fq 'pub subscription_slow_clients_dropped' crates/mrx-core/src/lib.rs || fail 'subscription backpressure health metrics are missing'
 grep -Fq 'pub sequence: Option<u64>' crates/mrx-core/src/lib.rs || fail 'snapshot event sequence numbers are missing'
 grep -Fq 'fn record_subscription_write' crates/mrx-wm/src/main.rs || fail 'subscription write metrics recorder is missing'
-grep -Fq 'slow_subscription_socket_write_records_backpressure_and_latency' crates/mrx-wm/src/main.rs || fail 'slow subscriber backpressure unit test is missing'
+grep -Fq 'slow_subscription_socket_write_records_backpressure_and_latency' crates/mrx-wm/src/main_tests.rs || fail 'slow subscriber backpressure unit test is missing'
 grep -Fq 'snapshot subscriptions report monotonic sequence' tests/xvfb-smoke.sh || fail 'Xvfb subscription sequence/metrics acceptance test is missing'

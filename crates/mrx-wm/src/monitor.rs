@@ -1,4 +1,4 @@
-//! Pure monitor-selection helpers for window geometry.
+//! RandR monitor discovery and pure monitor-selection helpers.
 use mrx_core::MonitorInfo;
 use tracing::warn;
 use x11rb::{

@@ -1486,6 +1486,21 @@ fn lower_window(conn: &RustConnection, window: Window) {
         &ConfigureWindowAux::new().stack_mode(xproto::StackMode::BELOW),
     );
 }
+/// Short name of an X event, for the slow-event log.
+fn event_kind(event: &Event) -> &'static str {
+    match event {
+        Event::MapRequest(_) => "MapRequest",
+        Event::ConfigureRequest(_) => "ConfigureRequest",
+        Event::KeyPress(_) => "KeyPress",
+        Event::UnmapNotify(_) => "UnmapNotify",
+        Event::DestroyNotify(_) => "DestroyNotify",
+        Event::PropertyNotify(_) => "PropertyNotify",
+        Event::EnterNotify(_) => "EnterNotify",
+        Event::RandrNotify(_) | Event::RandrScreenChangeNotify(_) => "Randr",
+        _ => "other",
+    }
+}
+
 fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter("info").init();
     let (conn, screen_num) = x11rb::connect(None).context("cannot connect to X11 display")?;
@@ -2006,7 +2021,15 @@ fn main() -> Result<()> {
     conn.flush()?;
     info!("MRX X11 window manager started");
     let mut last_monitor_refresh = std::time::Instant::now();
+    // Log only unusually slow event handling; the session routes wm.log to RAM.
+    let mut handling: Option<(Instant, &'static str)> = None;
     loop {
+        if let Some((started, kind)) = handling.take() {
+            let took = started.elapsed();
+            if took >= Duration::from_millis(250) {
+                warn!(kind, took_ms = took.as_millis() as u64, "slow window manager event");
+            }
+        }
         let mut should_shutdown = false;
         while let Ok(received) = rx.try_recv() {
             let (operation_id, action) = match received {
@@ -2759,6 +2782,9 @@ fn main() -> Result<()> {
             break;
         }
         let event = conn.poll_for_event()?;
+        if let Some(event) = &event {
+            handling = Some((Instant::now(), event_kind(event)));
+        }
         // Do not rebuild snapshots for high-rate pointer/rail noise. Pointer
         // motion and release matter only during a managed drag; key release
         // publishes through request_shell when it actually changes shell state.

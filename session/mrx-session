@@ -62,6 +62,19 @@ fi
 
 # Start our own window manager and wait until its IPC socket answers.
 mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/mrx"
+# Growing session logs live in the runtime directory (normally tmpfs); cache paths stay stable.
+RAM_LOGS=""
+if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" && -w "$XDG_RUNTIME_DIR" ]]; then
+  RAM_LOGS="$XDG_RUNTIME_DIR/mrx-logs"
+  { mkdir -p "$RAM_LOGS" && chmod 700 "$RAM_LOGS"; } 2>/dev/null || RAM_LOGS=""
+fi
+ram_log() {
+  [[ -n "$RAM_LOGS" ]] || return 0
+  { : > "$RAM_LOGS/$1" && ln -sfn "$RAM_LOGS/$1" "${XDG_CACHE_HOME:-$HOME/.cache}/mrx/$1"; } 2>/dev/null || true
+}
+ram_log startup-timing.log
+ram_log wm.log
+ram_log shell.log
 # Where the time goes between login and a usable desktop: one line per stage in
 # ~/.cache/mrx/startup-timing.log (seconds since the session script began).
 TIMING_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/startup-timing.log"

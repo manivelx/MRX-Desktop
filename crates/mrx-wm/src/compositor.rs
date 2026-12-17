@@ -2578,10 +2578,9 @@ impl Renderer {
                     })
                     .copied()
                     .collect();
-                for window in retained_windows_to_release(
-                    running.slide.incoming.iter().copied(),
-                    &fresh,
-                ) {
+                for window in
+                    retained_windows_to_release(running.slide.incoming.iter().copied(), &fresh)
+                {
                     if let Some(surface) = self.retained.remove(&window) {
                         self.free(surface);
                     }

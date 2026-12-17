@@ -926,6 +926,14 @@ mod tests {
             operations_queued: 1,
             operations_succeeded: 4,
             operations_failed: 2,
+            snapshot_signal_generation: 5,
+            snapshot_builds: 8,
+            snapshot_build_time_us_total: 120,
+            snapshot_build_time_us_max: 40,
+            snapshot_serializations: 6,
+            snapshot_serialization_bytes: 4096,
+            snapshot_serialization_time_us_total: 75,
+            snapshot_wait_timeouts: 12,
         };
         let response = Response::with_health(health.clone());
         assert!(response.ok);

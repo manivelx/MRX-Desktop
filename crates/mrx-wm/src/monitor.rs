@@ -1,5 +1,14 @@
 //! Pure monitor-selection helpers for window geometry.
 use mrx_core::MonitorInfo;
+use tracing::warn;
+use x11rb::{
+    connection::Connection,
+    protocol::{
+        randr::{self, ConnectionExt as RandrConnectionExt},
+        xproto::{ConnectionExt as XprotoConnectionExt, Window},
+    },
+    rust_connection::RustConnection,
+};
 
 pub(super) fn monitor_for_geometry(
     monitors: &[MonitorInfo],

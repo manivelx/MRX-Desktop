@@ -63,6 +63,7 @@ for _ in $(seq 1 100); do
 done
 [[ "$ready" == 1 ]] || { cat "$RUNTIME/wm.log" >&2; echo "WM IPC did not become ready" >&2; exit 1; }
 [[ -S "$XDG_RUNTIME_DIR/mrx.sock" ]] || { echo "Stale socket was not replaced" >&2; exit 1; }
+"$CTL" snapshot >/dev/null
 
 python3 - "$XDG_RUNTIME_DIR/mrx.sock" <<'PY'
 import json, os, socket, subprocess, sys, time
@@ -149,8 +150,9 @@ for key in (
     'snapshot_wait_timeouts',
 ):
     assert key in health, (key,health)
-assert health['snapshot_builds'] >= 1, health
-assert health['snapshot_serializations'] >= 1, health
+assert health['snapshot_builds'] >= 2, health
+assert health['snapshot_serializations'] >= 2, health
+assert health['snapshot_serialization_bytes'] > 0, health
 print('PASS: IPC health exposes snapshot build and serialization metrics')
 PY
 

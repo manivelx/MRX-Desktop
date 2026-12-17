@@ -1496,11 +1496,15 @@ int main(int argc, char **argv) {
             auto *shapeTimer = new QTimer(panel);
             shapeTimer->setInterval(400);
             QObject::connect(shapeTimer, &QTimer::timeout, panel, [panel, &x11, last = QVector<QRect>()]() mutable {
+                // Hidden monitor panels have no visible shape to maintain. Check
+                // visibility before walking the complete QQuickItem surface tree.
+                if (!panel->isVisible())
+                    return;
                 const QVector<Surface> now = collectSurfaces(panel);
                 QVector<QRect> rects;
                 for (const Surface &surface : now)
                     rects.append(surface.rect);
-                if (rects == last || !panel->isVisible())
+                if (rects == last)
                     return;
                 last = rects;
                 x11.setSurfaceShape(panel->winId(), now);

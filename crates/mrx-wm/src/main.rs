@@ -3142,7 +3142,7 @@ fn main() -> Result<()> {
                         .iter()
                         .find(|m| m.name == assigned_monitor)
                         .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
-                        .map(centered_float_rect)
+                        .map(window::centered_float_rect)
                 } else if floating
                     && !dock
                     && !shell_window

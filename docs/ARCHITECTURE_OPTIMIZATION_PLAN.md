@@ -33,6 +33,8 @@ The following changes are implemented and committed; they do not close the large
 
 Still outstanding: reproducible performance baselines, typed event-driven IPC publication, lifecycle stress tests, broader WM modularization, Qt Quick idle-work profiling and physical GT 740/NVIDIA 470xx acceptance.
 
+The source-driven IPC publication audit is recorded in `docs/IPC-STATE-PUBLICATION-AUDIT.md`. It maps the snapshot contract, WM/X11 mutation families, IPC notification actions, the independent D-Bus notification/expiry thread, subscription lifecycle, sequence semantics and race conditions. The audit explicitly blocks a partial revision-counter implementation until all snapshot-visible writers share a safe publication primitive.
+
 ## Priority work packages
 
 ### P0 — Establish a reliable baseline

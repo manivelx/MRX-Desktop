@@ -55,7 +55,7 @@ Items are marked complete only when implementation and relevant automated valida
 - [x] Add workspace-slide compositor integration and Xvfb smoke coverage.
 - [x] Keep the MRX session from starting a competing Picom/standalone compositor or changing the user's Picom configuration.
 - [x] Add basic integrated-compositor Xvfb lifecycle stress (24 map/resize/unmap/destroy cycles, eight geometry changes per window, WM liveness and stale managed-window cleanup).
-- [ ] Complete deeper compositor resource stress: blur-cache eviction, pixmap/picture leak checks, surface recapture races and Present timeout/fallback.
+- [ ] Complete deeper compositor resource stress: translucent-window blur-cache invalidation, pixmap/picture leak checks, surface recapture races and controlled missed-Present-completion timeout stress. Basic cache-policy unit tests and normal/forced timer-fallback slide CI are now present, but do not close these deeper resource/pacing gates.
 - [ ] Validate actual renderer/acceleration, XRender fallback, frame pacing, CPU/GPU use and memory on the target GT 740/470xx hardware.
 - [ ] Validate long-running compositor recovery and multi-monitor hotplug on physical Xorg hardware.
 
@@ -106,7 +106,8 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.
 - [x] Replace periodic full-snapshot sampling with shared state-change notifications while preserving IPC v3 framing, sequence assignment, request correlation and disconnect handling.
 - [x] Add integrated-compositor Xvfb stress for 24 map/resize/unmap/destroy cycles (eight geometry changes per window), WM liveness and stale managed-window cleanup.
-- [ ] Add dedicated blur-cache eviction, pixmap/picture leak and Present timeout/fallback stress coverage.
+- [x] Add soft effect-cache eviction policy unit tests and run workspace-slide integration in both Present and forced timer-fallback modes.
+- [ ] Add dedicated translucent-window blur-cache invalidation, pixmap/picture leak/resource-release, surface recapture race and controlled missed-Present-completion stress coverage.
 - [x] Verify multiple IPC subscribers receive workspace-change events and notification expiry wakes subscribers without no-op expiry wakeups.
 - [x] Move the existing WM unit-test modules out of `main.rs` into `crates/mrx-wm/src/main_tests.rs` without changing their assertions.
 - [x] Extract screen-locker process supervision and restart policy into `crates/mrx-wm/src/locker.rs`.
@@ -121,3 +122,9 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 See [docs/ARCHITECTURE_OPTIMIZATION_PLAN.md](docs/ARCHITECTURE_OPTIMIZATION_PLAN.md) for confirmed observations, acceptance criteria and remaining implementation constraints.
 
 For the current branch checkpoint, continuation rules, verified CI evidence and copy-ready new-chat prompt, see [docs/PROJECT-CONTINUATION.md](docs/PROJECT-CONTINUATION.md).
+
+## Latest continuation checkpoint — 2026-12-17
+
+The active core/integration branch for the current work is `claude/integration`; Claude continues UI implementation independently on `claude/ui-foundation`. Preserve both branch roles and keep `mrx/architecture-optimization` intact. The dated handoff, branch rules, completed work, exact CI evidence, remaining tasks and copy-ready new-chat prompt are in [docs/PROJECT-CONTINUATION.md](docs/PROJECT-CONTINUATION.md).
+
+Latest recorded full CI for this integration checkpoint: [run #1562](https://github.com/manivelx/MRX-Desktop/actions/runs/50075895008), tested commit `148abaa4ba8d3c5a92ba31efbf7ad08b94889e02`; Rust and Arch Linux jobs both succeeded. Recent completed work includes paused-drag/floating geometry snapshot consistency, reduced layout-path metadata cloning, live effect-cache retention, cached shadow transform setup, cache-policy unit tests and forced timer-fallback compositor CI. Physical CachyOS/GT 740/NVIDIA 470 validation and deeper compositor resource tests remain pending.

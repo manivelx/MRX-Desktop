@@ -44,6 +44,7 @@ Items are marked complete only when implementation and relevant automated valida
 - [x] Add a session WM supervisor with health-gated startup, capped exponential crash-restart backoff, clean-shutdown detection and Xvfb crash-recovery coverage.
 - [x] Add structured asynchronous operation results.
 - [x] Add monotonic snapshot event sequence numbers, subscriber lifecycle/traffic metrics, slow-client timeout/drop accounting and high-rate Xvfb subscription tests.
+- [x] Publish complete IPC snapshots from a shared state-change generation; wake on WM/X11 transitions, shell requests and notification insertion/replacement/close/expiry while preserving IPC v3 framing and bounded disconnect detection.
 
 ## Phase 3 — Graphics and animations
 
@@ -93,12 +94,13 @@ MRX remains experimental until all of the following are true:
 A virtual Xvfb monitor test is not a substitute for physical multi-monitor validation. A successful Rust build is not evidence that the full desktop session is stable.
 ## Phase 6 — Architecture optimization and resource efficiency
 
-- [x] Reduce redundant IPC work by comparing snapshots structurally and serializing only changed snapshots; the 100 ms sampling loop remains.
+- [x] Reduce redundant IPC work by comparing snapshots structurally and serializing only changed snapshots.
+- [x] Replace periodic full-snapshot construction with shared event-driven state-change publication; retain only a bounded 100 ms idle peer-disconnect probe.
 - [x] Aggregate workspace window counts once per snapshot instead of rescanning all clients for every monitor/workspace pair.
 - [x] Extract pure ICCCM size-constraint and maximize-geometry helpers into `crates/mrx-wm/src/geometry.rs`.
 - [x] Document the integrated `mrx-wm` compositor as the default production path and classify `mrx-compositor` as a separate prototype/diagnostic binary.
 - [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.
-- [ ] Replace periodic full-snapshot sampling with typed state-change notifications while preserving IPC v3 ordering and disconnect handling.
+- [x] Replace periodic full-snapshot sampling with shared state-change notifications while preserving IPC v3 framing, sequence assignment, request correlation and disconnect handling.
 - [ ] Add compositor surface/resource lifecycle stress tests (rapid resize, destroy, remap, blur-cache eviction and Present fallback).
 - [ ] Extract further WM responsibilities into cohesive modules without changing authoritative state ownership or IPC behaviour.
 - [ ] Audit Qt Quick native surface count and ensure hidden surfaces/timers do not perform unnecessary work.

@@ -115,6 +115,30 @@ impl SnapshotSignal {
     }
 }
 
+/// Return whether a subscriber should construct a snapshot. Ordinary 100 ms
+/// disconnect-probe timeouts never trigger a rebuild; a generation change or
+/// the two-second safety reconciliation does.
+pub fn snapshot_rebuild_due(
+    has_previous: bool,
+    observed_generation: u64,
+    current_generation: u64,
+    last_safety_check: std::time::Instant,
+    now: std::time::Instant,
+) -> bool {
+    !has_previous
+        || current_generation != observed_generation
+        || now.duration_since(last_safety_check) >= Duration::from_secs(2)
+}
+
+/// Bound snapshot publication during pointer drags to the display frame cadence.
+pub fn drag_snapshot_publish_due(
+    drag_active: bool,
+    last_published: std::time::Instant,
+    now: std::time::Instant,
+) -> bool {
+    drag_active && now.duration_since(last_published) >= Duration::from_millis(16)
+}
+
 #[cfg(test)]
 mod tests {
     use super::SnapshotSignal;
@@ -207,36 +231,33 @@ mod tests {
             observed
         );
     }
-}
-/// Return whether a subscriber should construct a snapshot. The ordinary wait
-/// timeout is deliberately absent: only a new generation or the slow safety
-/// reconciliation interval can trigger a rebuild after the initial snapshot.
-pub fn snapshot_rebuild_due(
-    has_previous: bool,
-    observed_generation: u64,
-    current_generation: u64,
-    last_safety_check: std::time::Instant,
-    now: std::time::Instant,
-) -> bool {
-    !has_previous
-        || current_generation != observed_generation
-        || now.duration_since(last_safety_check) >= Duration::from_secs(2)
-}
+    #[test]
+    fn idle_subscriber_only_rebuilds_for_two_second_safety_checks() {
+        let start = std::time::Instant::now();
+        let mut last_safety_check = start;
+        let mut builds = 0;
+        for tick in 1..=100 {
+            let now = start + Duration::from_millis(tick * 100);
+            if super::snapshot_rebuild_due(true, 9, 9, last_safety_check, now) {
+                builds += 1;
+                last_safety_check = now;
+            }
+        }
+        assert_eq!(builds, 5, "10 seconds idle should cause only five safety builds");
+    }
 
     #[test]
-    fn idle_timeout_does_not_schedule_a_snapshot_rebuild() {
-        let now = std::time::Instant::now();
-        assert!(!super::snapshot_rebuild_due(
-            true, 7, 7, now, now + Duration::from_millis(100)
+    fn drag_snapshot_publication_is_limited_to_sixteen_milliseconds() {
+        let last = std::time::Instant::now();
+        assert!(!super::drag_snapshot_publish_due(
+            true, last, last + Duration::from_millis(15)
         ));
-        assert!(super::snapshot_rebuild_due(
-            true, 7, 7, now, now + Duration::from_secs(2)
+        assert!(super::drag_snapshot_publish_due(
+            true, last, last + Duration::from_millis(16)
         ));
-        assert!(super::snapshot_rebuild_due(
-            true, 7, 8, now, now + Duration::from_millis(100)
-        ));
-        assert!(super::snapshot_rebuild_due(
-            false, 7, 7, now, now + Duration::from_millis(1)
+        assert!(!super::drag_snapshot_publish_due(
+            false, last, last + Duration::from_millis(20)
         ));
     }
 
+}

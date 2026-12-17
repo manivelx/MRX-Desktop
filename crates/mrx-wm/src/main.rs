@@ -2006,6 +2006,7 @@ fn main() -> Result<()> {
     let mut rail_hover = false;
     let mut rail_inside = false;
     let mut drag: Option<PointerDrag> = None;
+    let mut last_drag_publish = Instant::now() - Duration::from_millis(16);
     let mut locker: Option<Child> = None;
     // A marker left by an earlier session must not lock this one.
     locker::clear_lock_marker();
@@ -2788,8 +2789,17 @@ fn main() -> Result<()> {
         // Do not rebuild snapshots for high-rate pointer/rail noise. Pointer
         // motion and release matter only during a managed drag; key release
         // publishes through request_shell when it actually changes shell state.
+        let mut publishes_drag_motion = false;
         let publishes_event = match &event {
-            Some(Event::MotionNotify(_)) | Some(Event::ButtonRelease(_)) => drag.is_some(),
+            Some(Event::MotionNotify(_)) => {
+                publishes_drag_motion = publication::drag_snapshot_publish_due(
+                    drag.is_some(),
+                    last_drag_publish,
+                    Instant::now(),
+                );
+                publishes_drag_motion
+            }
+            Some(Event::ButtonRelease(_)) => drag.is_some(),
             Some(Event::LeaveNotify(_)) | Some(Event::KeyRelease(_)) => false,
             Some(_) => true,
             None => false,
@@ -4527,6 +4537,9 @@ fn main() -> Result<()> {
             }
         }
         if publishes_event {
+            if publishes_drag_motion {
+                last_drag_publish = Instant::now();
+            }
             snapshot_signal.notify();
         }
         if let Some(child) = locker.as_mut() {

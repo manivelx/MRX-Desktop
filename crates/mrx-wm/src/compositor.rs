@@ -2582,8 +2582,6 @@ impl Renderer {
                     skipped.set(skipped.get() + 1);
                     continue;
                 }
-                    continue;
-                }
                 if let Some(surface) = &tracked.surface {
                     self.draw_posed(tracked, surface)?;
                 }

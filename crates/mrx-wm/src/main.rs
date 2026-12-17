@@ -4,6 +4,7 @@ mod fx;
 mod geometry;
 mod input;
 mod notifications;
+mod publication;
 mod shortcuts;
 mod stats;
 mod wait;
@@ -31,6 +32,7 @@ use std::{
 };
 use tracing::{debug, info, warn};
 use workarea::{monitor_workarea, DockStrut};
+use publication::SnapshotSignal;
 use x11rb::{
     connection::{Connection, RequestConnection},
     properties::{WmHints, WmSizeHints},
@@ -275,15 +277,22 @@ fn grab_key_with(conn: &RustConnection, root: Window, modifiers: ModMask, key: u
     }
 }
 
-fn request_shell(state: &Arc<Mutex<State>>, action: &str) {
-    let mut s = state.lock().unwrap();
-    let serial = s.shell_request.as_ref().map_or(1, |r| r.serial + 1);
-    let monitor = focused_monitor_name(&s);
-    s.shell_request = Some(mrx_core::ShellRequest {
-        serial,
-        action: action.into(),
-        monitor,
-    });
+fn request_shell(
+    state: &Arc<Mutex<State>>,
+    signal: &SnapshotSignal,
+    action: &str,
+) {
+    {
+        let mut s = state.lock().unwrap();
+        let serial = s.shell_request.as_ref().map_or(1, |r| r.serial + 1);
+        let monitor = focused_monitor_name(&s);
+        s.shell_request = Some(mrx_core::ShellRequest {
+            serial,
+            action: action.into(),
+            monitor,
+        });
+    }
+    signal.notify();
 }
 
 fn runtime_dir() -> PathBuf {
@@ -524,6 +533,7 @@ fn record_subscription_write(
 fn stream_ipc_snapshots(
     mut stream: UnixStream,
     state: &Arc<Mutex<State>>,
+    signal: &Arc<SnapshotSignal>,
     request_id: u64,
 ) -> Result<()> {
     // A subscription owns one bounded IPC worker. Slow readers are disconnected
@@ -546,24 +556,21 @@ fn stream_ipc_snapshots(
             state: Arc::clone(state),
         }
     };
+    // Read the generation before the initial snapshot. If a mutation races
+    // with snapshot construction, wait_for_change observes it and forces a
+    // fresh snapshot rather than losing the update.
+    let mut observed = signal.generation();
     let mut probe = stream.try_clone()?;
-    probe.set_read_timeout(Some(Duration::from_millis(100)))?;
+    probe.set_read_timeout(Some(Duration::from_millis(1)))?;
     let mut previous: Option<Snapshot> = None;
     loop {
-        // Snapshot equality is structural (Snapshot and its members implement
-        // PartialEq). Avoid JSON-encoding the entire desktop state on every
-        // disconnect-probe tick; serialize only when a real state change is sent.
-        let (current, sequence) = {
-            let mut state = state.lock().unwrap();
-            let current = snapshot(&state);
-            if previous.as_ref() == Some(&current) {
-                (None, None)
-            } else {
+        let current = snapshot(&state.lock().unwrap());
+        if previous.as_ref() != Some(&current) {
+            let sequence = {
+                let mut state = state.lock().unwrap();
                 state.snapshot_sequence = state.snapshot_sequence.saturating_add(1);
-                (Some(current), Some(state.snapshot_sequence))
-            }
-        };
-        if let (Some(current), Some(sequence)) = (current, sequence) {
+                state.snapshot_sequence
+            };
             let mut event = Response::ok("snapshot event");
             event.request_id = Some(request_id);
             event.snapshot = Some(current.clone());
@@ -581,7 +588,9 @@ fn stream_ipc_snapshots(
             previous = Some(current);
         }
 
-        // Probe for disconnects even when no state changes occur.
+        // Snapshot construction is event-driven. The bounded timeout remains
+        // solely to detect an idle peer disconnect without blocking publication.
+        observed = signal.wait_for_change(observed, Duration::from_millis(100));
         let mut incoming = [0u8; 1];
         match probe.read(&mut incoming) {
             Ok(0) => return Ok(()),
@@ -603,6 +612,7 @@ fn handle_ipc_connection(
     mut stream: UnixStream,
     state: &Arc<Mutex<State>>,
     tx: &mpsc::Sender<Action>,
+    signal: &Arc<SnapshotSignal>,
     active_clients: &Arc<AtomicUsize>,
 ) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
@@ -621,7 +631,7 @@ fn handle_ipc_connection(
     let request: Result<RequestEnvelope, _> = serde_json::from_str(&line);
     if let Ok(envelope) = request.as_ref() {
         if envelope.validate().is_ok() && matches!(&envelope.request, Request::Subscribe) {
-            return stream_ipc_snapshots(stream, state, envelope.request_id);
+            return stream_ipc_snapshots(stream, state, signal, envelope.request_id);
         }
     }
     let response = match request {
@@ -835,6 +845,7 @@ fn handle_ipc_connection(
                             .unwrap()
                             .close(id, mrx_core::notifications::CLOSED_DISMISSED);
                         if closed {
+                            signal.notify();
                             Response::ok("notification dismissed")
                         } else {
                             Response::err_code(
@@ -848,6 +859,7 @@ fn handle_ipc_connection(
                         let store = Arc::clone(&state.lock().unwrap().notifications);
                         let ok = store.lock().unwrap().invoke(id, &key);
                         if ok {
+                            signal.notify();
                             Response::ok("notification action sent")
                         } else {
                             Response::err_code("unknown_notification", "no such action", false)
@@ -881,7 +893,11 @@ fn handle_ipc_connection(
     Ok(())
 }
 
-fn serve_ipc(state: Arc<Mutex<State>>, tx: mpsc::Sender<Action>) -> Result<()> {
+fn serve_ipc(
+    state: Arc<Mutex<State>>,
+    tx: mpsc::Sender<Action>,
+    signal: Arc<SnapshotSignal>,
+) -> Result<()> {
     let dir = runtime_dir();
     std::fs::create_dir_all(&dir)?;
     // Only chmod the private fallback directory; never change the caller's
@@ -928,6 +944,7 @@ fn serve_ipc(state: Arc<Mutex<State>>, tx: mpsc::Sender<Action>) -> Result<()> {
                         Ok(_) => {
                             let client_state = Arc::clone(&state);
                             let client_tx = tx.clone();
+                            let client_signal = Arc::clone(&signal);
                             let client_count = Arc::clone(&active_clients);
                             let spawn = thread::Builder::new().name("mrx-ipc-client".into()).spawn(
                                 move || {
@@ -935,6 +952,7 @@ fn serve_ipc(state: Arc<Mutex<State>>, tx: mpsc::Sender<Action>) -> Result<()> {
                                         stream,
                                         &client_state,
                                         &client_tx,
+                                        &client_signal,
                                         &client_count,
                                     ) {
                                         warn!(error = %error, "IPC client request failed");
@@ -2060,7 +2078,11 @@ fn main() -> Result<()> {
         started_at: Some(Instant::now()),
         ..Default::default()
     }));
-    notifications::start(Arc::clone(&state.lock().unwrap().notifications));
+    let snapshot_signal = Arc::new(SnapshotSignal::default());
+    notifications::start(
+        Arc::clone(&state.lock().unwrap().notifications),
+        Arc::clone(&snapshot_signal),
+    );
     let (waker, wakeup) = wait::pair()?;
     wait::install(waker);
     {
@@ -2352,8 +2374,9 @@ fn main() -> Result<()> {
     let (tx, rx) = mpsc::channel();
     let key_tx = tx.clone();
     let ipc_state = state.clone();
+    let ipc_signal = Arc::clone(&snapshot_signal);
     thread::spawn(move || {
-        if let Err(e) = serve_ipc(ipc_state, tx) {
+        if let Err(e) = serve_ipc(ipc_state, tx, ipc_signal) {
             warn!(error=%e,"IPC server stopped")
         }
     });
@@ -3173,12 +3196,16 @@ fn main() -> Result<()> {
                     }
                 }
             }
+            // The action has completed its complete logical state transition.
+            snapshot_signal.notify();
         }
         if should_shutdown {
             info!("orderly shutdown requested over IPC");
             break;
         }
-        match conn.poll_for_event()? {
+        let event = conn.poll_for_event()?;
+        let had_event = event.is_some();
+        match event {
             Some(Event::RandrNotify(_)) => {
                 let mut s = state.lock().unwrap();
                 let width = s.root_width.min(u16::MAX as u32) as u16;
@@ -3978,8 +4005,8 @@ fn main() -> Result<()> {
                         }
                         match action {
                             KeyAction::Terminal => shortcuts::open_terminal(),
-                            KeyAction::Launcher => request_shell(&state, "launcher"),
-                            KeyAction::Shell(name) => request_shell(&state, name),
+                            KeyAction::Launcher => request_shell(&state, &snapshot_signal, "launcher"),
+                            KeyAction::Shell(name) => request_shell(&state, &snapshot_signal, name),
                             KeyAction::Run(program) => shortcuts::run(program),
                             KeyAction::RunArgs(program, args) => shortcuts::run_args(program, args),
                             KeyAction::Toggle(class, program, args) => {
@@ -4909,6 +4936,9 @@ fn main() -> Result<()> {
                 wakeup.drain();
             }
         }
+        if had_event {
+            snapshot_signal.notify();
+        }
         if let Some(child) = locker.as_mut() {
             if !matches!(child.try_wait(), Ok(None)) {
                 locker = None;
@@ -4995,7 +5025,9 @@ fn main() -> Result<()> {
             let mut s = state.lock().unwrap();
             let width = s.root_width.min(u16::MAX as u32) as u16;
             let height = s.root_height.min(u16::MAX as u32) as u16;
-            refresh_monitor_state(&conn, root, &mut s, width, height);
+            if refresh_monitor_state(&conn, root, &mut s, width, height) {
+                snapshot_signal.notify();
+            }
             last_monitor_refresh = std::time::Instant::now();
         }
         conn.flush()?;
@@ -5033,7 +5065,7 @@ fn refresh_monitor_state(
     state: &mut State,
     width: u16,
     height: u16,
-) {
+ ) -> bool {
     state.root_width = width as u32;
     state.root_height = height as u32;
     let discovered = discover_monitors(conn, root, width, height);
@@ -5046,7 +5078,7 @@ fn refresh_monitor_state(
                 || a.height != b.height
         });
     if !changed {
-        return;
+        return false;
     }
     let old_focus = focused_monitor_name(state);
     let old_active = state.active_by_monitor.clone();
@@ -5095,6 +5127,7 @@ fn refresh_monitor_state(
     set_focused_monitor(state, &focus);
     info!(count=state.monitors.len(),names=?state.monitors.iter().map(|m|m.name.as_str()).collect::<Vec<_>>(),"RandR monitor topology refreshed");
     arrange(conn, root, state);
+    true
 }
 
 fn switch_monitor_workspace(

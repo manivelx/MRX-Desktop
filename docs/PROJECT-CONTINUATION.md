@@ -221,3 +221,15 @@ Copy the following general prompt into a new ChatGPT chat:
 - Applied rustfmt correction in `2e4e7424325563fd7e53aba5398311c1e6e55603` after CI #1580 caught formatting only.
 - Full CI #1581 / run ID `50122013244` passed both Rust and Arch Linux jobs: https://github.com/manivelx/MRX-Desktop/actions/runs/50122013244. Rust passed formatting, workspace tests, Clippy, debug/release builds, Xvfb/Xephyr, compositor Present and forced timer fallback, IPC and packaging. Arch passed formatting, tests, Clippy, debug/release builds, Qt Quick/QML, Xvfb/Xephyr, compositor, Quickshell smoke and packaging.
 - Remaining: actual X server resource-count/leak assertions, translucent-window/XDamage integration stress, controlled missed-Present-completion test and physical GT 740/NVIDIA 470 acceptance. Do not claim hardware validation from CI.
+
+
+### 2026-12-18 — Claude Qt Quick shell performance patches integrated
+- Integrated the three supplied patch files, originally based on 7f16a3c (verified as ancestor of claude/integration), into the active branch. The seven target files matched the expected patch-base content before modification.
+- Updated prototype/qtquick/qml/design/DsGlyph.qml: replaced unconditional/rapid repaint polling with dot-key refresh, scheduled matrix-face blink, and animation timers only for modes that need frames.
+- Updated DsControl.qml, DsProcesses.qml, DsSeekBand.qml and DsSettingsApp.qml to gate their recurring timers on the pooled popup window's visibility.
+- Updated prototype/qtquick/main.cpp to stop outside-pointer polling on dismissal, start it only for pinned popups (including hover-to-pinned transition), and remove the 400 ms opaque-shape scan timer. Updated panel.qml to schedule region/shape refresh on status-island width changes.
+- Seven sequential commits were pushed to claude/integration; final commit: 9e91e0f94628a866f6a9ea1e9b508b5a3897b8da. The branch is 54 commits ahead of the verified patch base; seven Qt Quick files are changed by this patch series.
+- GitHub Actions CI #1593 / run ID 50138469308 was pending when this entry was written: https://github.com/manivelx/MRX-Desktop/actions/runs/50138469308. Do not call the patches build-verified until the run finishes and its job steps are inspected.
+- No local Qt/C++ compilation or runtime measurements were performed during integration. Claude must independently compile the Qt Quick prototype, parse/load the affected QML, run functional tests and inspect regressions. User-side baseline/after compositor stats and fast-window-shaking ghost-text observations remain required.
+- Known review focus: initial/resumed face blink after popup hide/show; whether every relevant timer/helper is truly suspended while hidden; hover-open versus pinned outside-click semantics; status-island input-region/shape correctness when widths change; QML binding/runtime warnings; C++ compile/link errors; CPU wakeups/process spawn rate and wallpaper repaint frequency.
+- Preserve claude/ui-foundation and mrx/architecture-optimization; no changes were made to those branches. Physical CachyOS/GT 740/NVIDIA 470 acceptance remains a separate user-hardware gate.

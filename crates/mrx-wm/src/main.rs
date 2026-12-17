@@ -452,9 +452,13 @@ fn stream_ipc_snapshots(
         let now = Instant::now();
         let generation_before_build = signal.generation();
         let safety_due = now.duration_since(last_safety_check) >= Duration::from_secs(2);
-        let rebuild_due = previous.is_none()
-            || generation_before_build != observed
-            || safety_due;
+        let rebuild_due = publication::snapshot_rebuild_due(
+            previous.is_some(),
+            observed,
+            generation_before_build,
+            last_safety_check,
+            now,
+        );
 
         if rebuild_due {
             let build_started = Instant::now();

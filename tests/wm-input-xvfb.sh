@@ -19,6 +19,8 @@ Xvfb -displayfd 3 -screen 0 1920x1080x24 -nolisten tcp -ac >"$RUNTIME/xvfb.log" 
 PIDS+=($!)
 for _ in $(seq 1 50); do [[ -s "$RUNTIME/display" ]] && break; sleep 0.1; done
 export DISPLAY=":$(cat "$RUNTIME/display")"
+source "$(dirname "${BASH_SOURCE[0]}")/xvfb-randr-fit.sh"
+mrx_xvfb_fit_randr_mode
 "$WM" >"$RUNTIME/wm.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 1 50); do "$CTL" ping >/dev/null 2>&1 && break; sleep 0.1; done

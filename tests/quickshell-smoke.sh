@@ -90,6 +90,8 @@ for _ in $(seq 1 50); do
   sleep 0.1
 done
 xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 || fail "Xvfb did not become ready"
+source "$(dirname "${BASH_SOURCE[0]}")/xvfb-randr-fit.sh"
+mrx_xvfb_fit_randr_mode
 
 MRX_BIN_DIR="$ROOT/target/debug" bash "$ROOT/install.sh" >"$TMP/install.log" 2>&1 || {
   cat "$TMP/install.log" >&2

@@ -346,3 +346,8 @@ for page in DsControl DsSettingsApp DsProcesses DsSeekBand; do
         fail "$page has a timer gated on root.visible instead of root.awake"
     fi
 done
+
+
+grep -Fq 'running: root.visible && Window.window !== null && Window.window.visible' \
+    "$ROOT/prototype/qtquick/qml/design/DsNotifications.qml" || fail 'notifications timer is not gated on popup window visibility'
+grep -Fq 'if (hover && outsideTimer_)' "$ROOT/prototype/qtquick/main.cpp" || fail 'hover popup does not stop pinned outside-click polling'

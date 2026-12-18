@@ -558,7 +558,11 @@ print("PASS: QML workspace chip sends a monitor-targeted MRX IPC command")
 PY
 
 # The System control is near the right edge of the 1920px Xvfb panel.
-xdotool mousemove --window "$right_panel_id" 895 21 click 2
+echo "DEBUG: right panel before popup click: $right_panel_id" >&2
+xwininfo -id "$right_panel_id" | grep -E 'Absolute upper-left|Width:|Height:' >&2
+xdotool mousemove --sync --window "$right_panel_id" 895 21
+xdotool getmouselocation --shell >&2
+xdotool click 2
 wait_for_log "[MRX-POPUP] shown mode= popup"
 wait_for_log "[MRX-POPUP] grabs pointer= true"
 

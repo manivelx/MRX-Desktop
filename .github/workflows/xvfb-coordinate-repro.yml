@@ -52,6 +52,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Build Rust workspace required by the smoke test
+        run: cargo build --workspace
       - name: Build Qt Quick prototype
         run: |
           cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release

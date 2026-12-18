@@ -1,0 +1,60 @@
+name: Xvfb Coordinate Regression Reproduction
+
+on:
+  push:
+    branches:
+      - ci/xvfb-coordinate-repro
+    paths:
+      - .github/workflows/xvfb-coordinate-repro.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xvfb-coordinate-repro
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Qt Quick smoke on Xorg ${{ matrix.server }}
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - server: current
+            downgrade: false
+          - server: 21.1.26-1
+            downgrade: true
+    steps:
+      - name: Install Arch dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel git curl pkgconf jq python \
+            libx11 libxcb libxrandr libxfixes libxcomposite libxdamage libxrender libxext libxinerama libxpresent \
+            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth xdotool xcompmgr mesa xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms libxkbcommon-x11 \
+            quickshell dbus procps-ng qt6-5compat qt6-positioning qt6-base qt6-declarative qt6-shadertools cmake ninja syntax-highlighting
+      - name: Pin Xorg server to the previously passing version
+        if: matrix.downgrade
+        run: |
+          mkdir -p /tmp/xorg-archive
+          cd /tmp/xorg-archive
+          for package in xorg-server-common xorg-server-xvfb xorg-server-xephyr; do
+            curl --fail --location --retry 3 --output "${package}.pkg.tar.zst" \
+              "https://archive.archlinux.org/packages/x/${package}/${package}-21.1.26-1-x86_64.pkg.tar.zst"
+          done
+          pacman -U --noconfirm ./*.pkg.tar.zst
+      - name: Record exact graphics and input package versions
+        run: |
+          pacman -Q xorg-server-common xorg-server-xvfb xorg-server-xephyr qt6-base qt6-declarative mesa xdotool
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Build Qt Quick prototype
+        run: |
+          cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/qtquick-probe --parallel
+      - name: Run unchanged full Qt Quick Xvfb smoke test
+        run: bash ./tests/qtquick-prototype-smoke.sh

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Window
 import MRX.Probe 1.0
 
 // Notification centre: grouped by app, newest first. Each card shows the app icon, summary,

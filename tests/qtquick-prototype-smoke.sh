@@ -1207,7 +1207,11 @@ done
 
 # A separate popup interaction must still be processed while the command socket is stalled.
 stalled_popup_shows_before="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove --sync --window "$(for candidate in $(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel
+right_panel_id=""
+while IFS= read -r candidate; do
+    panel_at="$(xwininfo -id "$candidate" | awk '/Absolute upper-left X:/ { x=$4 } /Absolute upper-left Y:/ { print x "," $4; exit }')"
+    if [[ "$panel_at" == "960,180" ]]; then right_panel_id="$candidate"; break; fi
+done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((stalled_popup_shows_before + 1))"
 wait_for_log "[MRX-IPC] MRX IPC command timed out"
 kill -0 "$qt_pid"
@@ -1422,7 +1426,9 @@ fi
 
 echo "Qt Quick + MRX IPC + X11/Xvfb smoke passed (OpenGL/llvmpipe and Qt software API; not GT 740 validation)."
 MRX_SMOKE_SCRIPT
- 2>/dev/null); do [[ "$(xwininfo -id "$candidate" 2>/dev/null | awk '/Absolute upper-left X:/ { x=$4 } /Absolute upper-left Y:/ { print x "," $4; exit }')" == "960,180" ]] && { printf "%s" "$candidate"; break; }; done)" 895 21 click 1
+ 2>/dev/null || true)
+[[ -n "$right_panel_id" ]] || { echo "Could not reacquire right panel after WM restart" >&2; exit 1; }
+xdotool mousemove --sync --window "$right_panel_id" 895 21 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((stalled_popup_shows_before + 1))"
 wait_for_log "[MRX-IPC] MRX IPC command timed out"
 kill -0 "$qt_pid"

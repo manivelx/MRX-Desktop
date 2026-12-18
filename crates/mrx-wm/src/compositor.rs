@@ -117,6 +117,23 @@ fn retained_windows_to_release(
     incoming.filter(|window| fresh.contains(window)).collect()
 }
 
+/// Select retained captures superseded by a fresh mapped surface once no slide uses them.
+fn retained_windows_to_release_when_idle(
+    retained: &HashSet<Window>,
+    tracked: impl Iterator<Item = (Window, bool, bool, bool)>,
+    slide_running: bool,
+) -> Vec<Window> {
+    if slide_running {
+        return Vec::new();
+    }
+    tracked
+        .filter_map(|(window, mapped, has_surface, recapturing)| {
+            (retained.contains(&window) && mapped && has_surface && !recapturing)
+                .then_some(window)
+        })
+        .collect()
+}
+
 /// Select stale cache entries only when the soft size limit is exceeded. Live entries
 /// may temporarily take the cache over the limit; evicting them every frame would cause
 /// animation-time resource churn.
@@ -1125,6 +1142,22 @@ impl Renderer {
     fn free(&self, surface: Surface) {
         let _ = self.conn.render_free_picture(surface.picture);
         let _ = self.conn.free_pixmap(surface.pixmap);
+    }
+
+    fn release_ready_retained(&mut self) {
+        let retained: HashSet<Window> = self.retained.keys().copied().collect();
+        let ready = retained_windows_to_release_when_idle(
+            &retained,
+            self.windows.iter().map(|(&window, tracked)| {
+                (window, tracked.mapped, tracked.surface.is_some(), tracked.recapture.is_some())
+            }),
+            self.running.is_some(),
+        );
+        for window in ready {
+            if let Some(surface) = self.retained.remove(&window) {
+                self.free(surface);
+            }
+        }
     }
 
     fn map(&mut self, window: Window) -> Result<()> {
@@ -2593,6 +2626,8 @@ impl Renderer {
         let mut region = self.damaged.intersect(self.screen);
         self.damaged = Damage::default();
         if region.is_empty() {
+            self.release_ready_retained();
+            self.conn.flush()?;
             return Ok(());
         }
         self.expire_blur_cache();
@@ -2841,6 +2876,7 @@ impl Renderer {
             }
             self.waiting_since = Some(Instant::now());
         }
+        self.release_ready_retained();
         self.conn.flush()?;
         if self.stats.enabled() {
             self.stats.culled(skipped.get());
@@ -3022,6 +3058,29 @@ mod tests {
         let fresh = HashSet::from([10u32, 30]);
         let release = retained_windows_to_release([10, 20, 30].into_iter(), &fresh);
         assert_eq!(release, vec![10, 30]);
+    }
+
+    #[test]
+    fn idle_cleanup_releases_only_mapped_windows_with_fresh_surfaces() {
+        let retained = HashSet::from([10u32, 20, 30, 40, 50]);
+        let tracked = [
+            (10, true, true, false),
+            (20, false, true, false),
+            (30, true, false, false),
+            (40, true, true, true),
+            (60, true, true, false),
+        ];
+        assert_eq!(
+            retained_windows_to_release_when_idle(&retained, tracked.into_iter(), false),
+            vec![10]
+        );
+    }
+
+    #[test]
+    fn idle_cleanup_preserves_retained_surfaces_during_a_slide() {
+        let retained = HashSet::from([10u32]);
+        let tracked = [(10, true, true, false)];
+        assert!(retained_windows_to_release_when_idle(&retained, tracked.into_iter(), true).is_empty());
     }
 
     #[test]

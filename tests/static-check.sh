@@ -258,6 +258,10 @@ if bash scripts/collect-mrx-core-evidence.sh --duration 0 >/dev/null 2>&1; then 
 if bash scripts/collect-mrx-core-evidence.sh --label '../unsafe' >/dev/null 2>&1; then fail 'MRX core evidence collector accepted an unsafe label'; fi
 grep -Fq 'Source commit:' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence does not record the source commit'
 grep -Fq 'sha256sum' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence does not record executable hashes'
+grep -Fq 'pgrep -u "$(id -u)" -x mrx-shell' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence collector omits the shell process from sampling'
+grep -Fq 'for tool in mrx-wm mrxctl mrx-shell qs; do' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence collector omits the shell executable identity'
+grep -Fq 'mrxctl compositor-owner' scripts/collect-mrx-core-evidence.sh || fail 'MRX evidence collector does not query the X11 compositor selection owner'
+grep -Fq 'compositor-owner' crates/mrxctl/src/main.rs || fail 'mrxctl compositor selection-owner diagnostic is missing'
 grep -Fq 'pub struct SnapshotSignal' crates/mrx-wm/src/publication.rs || fail 'IPC snapshot publication signal is missing'
 grep -Fq 'record_snapshot_build' crates/mrx-wm/src/publication.rs || fail 'snapshot build metrics are missing'
 grep -Fq 'snapshot_serialization_bytes: u64' crates/mrx-core/src/lib.rs || fail 'IPC health omits serialized snapshot byte metrics'
@@ -335,3 +339,10 @@ grep -Fq 'pub sequence: Option<u64>' crates/mrx-core/src/lib.rs || fail 'snapsho
 grep -Fq 'fn record_subscription_write' crates/mrx-wm/src/main.rs || fail 'subscription write metrics recorder is missing'
 grep -Fq 'slow_subscription_socket_write_records_backpressure_and_latency' crates/mrx-wm/src/main_tests.rs || fail 'slow subscriber backpressure unit test is missing'
 grep -Fq 'snapshot subscriptions report monotonic sequence' tests/xvfb-smoke.sh || fail 'Xvfb subscription sequence/metrics acceptance test is missing'
+
+# Hidden pooled popup pages must gate recurring timers on the popup window, not item visibility.
+for page in DsControl DsSettingsApp DsProcesses DsSeekBand; do
+    if grep -nE '^\s*running:.*root\.visible' "$ROOT/prototype/qtquick/qml/design/$page.qml"; then
+        fail "$page has a timer gated on root.visible instead of root.awake"
+    fi
+done

@@ -11,6 +11,7 @@ use anyhow::{bail, Context, Result};
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
+    hash::Hash,
     os::fd::AsRawFd,
     sync::mpsc,
     thread,
@@ -106,6 +107,48 @@ impl Area {
             height: self.height.max(0) as u16,
         }
     }
+}
+
+/// Incoming windows with a fresh replacement capture no longer need their old retained pixmap.
+fn retained_windows_to_release(
+    incoming: impl Iterator<Item = Window>,
+    fresh: &HashSet<Window>,
+) -> Vec<Window> {
+    incoming.filter(|window| fresh.contains(window)).collect()
+}
+
+/// Select stale cache entries only when the soft size limit is exceeded. Live entries
+/// may temporarily take the cache over the limit; evicting them every frame would cause
+/// animation-time resource churn.
+fn stale_cache_keys<K>(
+    keys: impl Iterator<Item = K>,
+    live: &HashSet<K>,
+    cache_len: usize,
+    soft_limit: usize,
+) -> Vec<K>
+where
+    K: Copy + Eq + Hash,
+{
+    if cache_len <= soft_limit {
+        return Vec::new();
+    }
+    keys.filter(|key| !live.contains(key))
+        .take(cache_len - soft_limit)
+        .collect()
+}
+
+/// Select cached blur backdrops that are no longer backed by a live source pixmap or
+/// whose sampled area intersects damage behind them.
+fn stale_blur_cache_keys(
+    entries: impl Iterator<Item = (u32, Area)>,
+    live: &HashSet<u32>,
+    dirty: Area,
+) -> Vec<u32> {
+    entries
+        .filter_map(|(key, area)| {
+            (!live.contains(&key) || !area.intersect(dirty).is_empty()).then_some(key)
+        })
+        .collect()
 }
 
 /// The changed parts of the screen, kept as a few separate rectangles instead of one bounding
@@ -1578,11 +1621,11 @@ impl Renderer {
             .filter_map(|t| t.surface.as_ref().map(|s| s.pixmap))
             .collect();
         let mut cache = self.blur_cache.borrow_mut();
-        let dead: Vec<u32> = cache
-            .iter()
-            .filter(|(key, entry)| !live.contains(key) || !entry.2.intersect(dirty).is_empty())
-            .map(|(key, _)| *key)
-            .collect();
+        let dead = stale_blur_cache_keys(
+            cache.iter().map(|(key, entry)| (*key, entry.2)),
+            &live,
+            dirty,
+        );
         for key in dead {
             if let Some((picture, pixmap, _)) = cache.remove(&key) {
                 let _ = self.conn.render_free_picture(picture);
@@ -1761,8 +1804,11 @@ impl Renderer {
 
     /// Fill the corner and shadow caches before drawing (drawing itself only borrows).
     fn prepare_fx(&mut self, region: Area) -> Result<()> {
-        let mut radii = Vec::new();
-        let mut sizes = Vec::new();
+        let mut radii = HashSet::new();
+        let mut sizes = HashSet::new();
+        let mut live_sizes = HashSet::new();
+        let mut moving_shapes = HashSet::new();
+        let mut live_shapes = HashSet::new();
         for window in &self.order {
             let Some(t) = self.windows.get(window) else {
                 continue;
@@ -1770,52 +1816,89 @@ impl Renderer {
             let sliding = self.running.as_ref().is_some_and(|r| {
                 r.slide.incoming.contains(window) || r.slide.outgoing.contains(window)
             });
-            if !sliding && (!t.mapped || Self::zone(t.area()).intersect(region).is_empty())
-                || !self.managed(t)
-            {
+            if (!t.mapped && !sliding) || !self.managed(t) {
                 continue;
             }
             let (w, h) = (t.width, t.height);
-            radii.push(self.effects.radius.min(w.min(h) / 2));
-            sizes.push((w, h));
+            let radius = self.effects.radius.min(w.min(h) / 2);
+            live_sizes.insert((w, h));
+            if radius > 1 && i64::from(w) * i64::from(h) <= 4_000_000 {
+                live_shapes.insert((w, h, radius));
+            }
+            if !sliding && Self::zone(t.area()).intersect(region).is_empty() {
+                continue;
+            }
+            sizes.insert((w, h));
+            radii.insert(radius);
+            if (t.appeared.is_some() || t.glide.is_some())
+                && t.mapped
+                && radius > 1
+                && i64::from(w) * i64::from(h) <= 4_000_000
+            {
+                moving_shapes.insert((w, h, radius));
+            }
         }
-        if self.effects.radius > 0 {
-            if self.shapes.len() > 16 {
-                for (_, (picture, pixmap)) in self.shapes.drain() {
+
+        // Keep active scene resources even when there are many differently-sized
+        // windows. The old all-or-nothing caps rebuilt every active mask on every
+        // animation frame once the cache crossed its threshold.
+        if self.effects.radius <= 0 {
+            for (_, (picture, pixmap)) in self.shapes.drain() {
+                let _ = self.conn.render_free_picture(picture);
+                let _ = self.conn.free_pixmap(pixmap);
+            }
+            for (_, (picture, pixmap)) in self.corners.drain() {
+                let _ = self.conn.render_free_picture(picture);
+                let _ = self.conn.free_pixmap(pixmap);
+            }
+        } else if self.shapes.len() > 16 {
+            let stale = stale_cache_keys(
+                self.shapes.keys().copied(),
+                &live_shapes,
+                self.shapes.len(),
+                16,
+            );
+            for key in stale {
+                if let Some((picture, pixmap)) = self.shapes.remove(&key) {
                     let _ = self.conn.render_free_picture(picture);
                     let _ = self.conn.free_pixmap(pixmap);
                 }
             }
-            for window in &self.order {
-                let Some(t) = self.windows.get(window) else {
-                    continue;
-                };
-                let moving = t.appeared.is_some() || t.glide.is_some();
-                let r = self.effects.radius.min(t.width.min(t.height) / 2);
-                if !moving
-                    || !t.mapped
-                    || !self.managed(t)
-                    || r <= 1
-                    || t.width * t.height > 4_000_000
-                    || self.shapes.contains_key(&(t.width, t.height, r))
-                {
-                    continue;
-                }
-                let data = crate::fx::rounded_rect(t.width, t.height, r);
-                let entry = self.make_a8(&data, t.width as usize, t.height as usize)?;
-                self.shapes.insert((t.width, t.height, r), entry);
+        }
+        for (w, h, radius) in moving_shapes {
+            if self.shapes.contains_key(&(w, h, radius)) {
+                continue;
             }
-            for r in radii.into_iter().filter(|r| *r > 1) {
+            let data = crate::fx::rounded_rect(w, h, radius);
+            let entry = self.make_a8(&data, w as usize, h as usize)?;
+            self.shapes.insert((w, h, radius), entry);
+        }
+        for radius in radii {
+            if radius > 1 {
                 for corner in 0..4 {
-                    self.corner_mask(r, corner)?;
+                    self.corner_mask(radius, corner)?;
                 }
             }
         }
-        if self.effects.shadows {
+
+        if !self.effects.shadows {
+            for (_, (picture, pixmap)) in self.shadows.drain() {
+                let _ = self.conn.render_free_picture(picture);
+                let _ = self.conn.free_pixmap(pixmap);
+            }
+        } else {
             if self.shadows.len() > 24 {
-                for (_, (picture, pixmap)) in self.shadows.drain() {
-                    let _ = self.conn.render_free_picture(picture);
-                    let _ = self.conn.free_pixmap(pixmap);
+                let stale = stale_cache_keys(
+                    self.shadows.keys().copied(),
+                    &live_sizes,
+                    self.shadows.len(),
+                    24,
+                );
+                for key in stale {
+                    if let Some((picture, pixmap)) = self.shadows.remove(&key) {
+                        let _ = self.conn.render_free_picture(picture);
+                        let _ = self.conn.free_pixmap(pixmap);
+                    }
                 }
             }
             for (w, h) in sizes {
@@ -1827,6 +1910,21 @@ impl Renderer {
                 let entry = self.make_a8(&data, bw, bh)?;
                 self.conn
                     .render_set_picture_filter(entry.0, b"bilinear", &[])?;
+                let scale = 65536 / FX_SCALE;
+                self.conn.render_set_picture_transform(
+                    entry.0,
+                    render::Transform {
+                        matrix11: scale,
+                        matrix12: 0,
+                        matrix13: 0,
+                        matrix21: 0,
+                        matrix22: scale,
+                        matrix23: 0,
+                        matrix31: 0,
+                        matrix32: 0,
+                        matrix33: 65536,
+                    },
+                )?;
                 self.shadows.insert((w, h), entry);
             }
         }
@@ -1889,21 +1987,6 @@ impl Renderer {
                 green: 0,
                 blue: 0,
                 alpha: (SHADOW_ALPHA * fade.clamp(0.0, 1.0) * 65535.0) as u16,
-            },
-        )?;
-        let s = 65536 / FX_SCALE;
-        self.conn.render_set_picture_transform(
-            *mask,
-            render::Transform {
-                matrix11: s,
-                matrix12: 0,
-                matrix13: 0,
-                matrix21: 0,
-                matrix22: s,
-                matrix23: 0,
-                matrix31: 0,
-                matrix32: 0,
-                matrix33: 65536,
             },
         )?;
         let (sx, sy) = (area.x - SHADOW_SPREAD, area.y - SHADOW_SPREAD + SHADOW_DROP);
@@ -2478,6 +2561,30 @@ impl Renderer {
         if finished {
             if let Some(running) = self.running.take() {
                 self.damaged = self.damaged.union(running.slide.area);
+                // Incoming windows may have been remapped with a fresh capture while their
+                // previous pixmap was retained for the slide. Once the transition is over,
+                // release that superseded capture instead of keeping one extra pixmap per
+                // visible window until its next unmap or destroy.
+                let fresh: HashSet<Window> = running
+                    .slide
+                    .incoming
+                    .iter()
+                    .filter(|window| {
+                        self.windows.get(window).is_some_and(|tracked| {
+                            tracked.mapped
+                                && tracked.surface.is_some()
+                                && tracked.recapture.is_none()
+                        })
+                    })
+                    .copied()
+                    .collect();
+                for window in
+                    retained_windows_to_release(running.slide.incoming.iter().copied(), &fresh)
+                {
+                    if let Some(surface) = self.retained.remove(&window) {
+                        self.free(surface);
+                    }
+                }
             }
         }
         if let Some(running) = &self.running {
@@ -2892,6 +2999,64 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effect_cache_keeps_live_entries_above_soft_limit() {
+        let keys = [1u32, 2, 3, 4];
+        let live = HashSet::from(keys);
+        let stale = stale_cache_keys(keys.into_iter(), &live, 4, 2);
+        assert!(stale.is_empty());
+    }
+
+    #[test]
+    fn effect_cache_evicts_only_stale_entries_needed_for_soft_limit() {
+        let keys = [1u32, 2, 3, 4, 5];
+        let live = HashSet::from([1u32, 2, 3]);
+        let stale = stale_cache_keys(keys.into_iter(), &live, 5, 3);
+        assert_eq!(stale.len(), 2);
+        assert!(stale.iter().all(|key| !live.contains(key)));
+    }
+
+    #[test]
+    fn completed_slide_releases_only_incoming_windows_with_fresh_captures() {
+        let fresh = HashSet::from([10u32, 30]);
+        let release = retained_windows_to_release([10, 20, 30].into_iter(), &fresh);
+        assert_eq!(release, vec![10, 30]);
+    }
+
+    #[test]
+    fn blur_cache_keeps_live_entries_outside_backdrop_damage() {
+        let live = HashSet::from([10u32, 20]);
+        let entries = [
+            (10, Area::new(0, 0, 100, 100)),
+            (20, Area::new(300, 0, 100, 100)),
+        ];
+        let stale = stale_blur_cache_keys(entries.into_iter(), &live, Area::new(150, 0, 20, 20));
+        assert!(stale.is_empty());
+    }
+
+    #[test]
+    fn blur_cache_invalidates_only_entries_intersecting_backdrop_damage() {
+        let live = HashSet::from([10u32, 20, 30]);
+        let entries = [
+            (10, Area::new(0, 0, 100, 100)),
+            (20, Area::new(90, 90, 100, 100)),
+            (30, Area::new(300, 0, 100, 100)),
+        ];
+        let stale = stale_blur_cache_keys(entries.into_iter(), &live, Area::new(95, 95, 10, 10));
+        assert_eq!(stale, vec![10, 20]);
+    }
+
+    #[test]
+    fn blur_cache_removes_entries_whose_source_pixmap_is_no_longer_live() {
+        let live = HashSet::from([20u32]);
+        let entries = [
+            (10, Area::new(0, 0, 100, 100)),
+            (20, Area::new(300, 0, 100, 100)),
+        ];
+        let stale = stale_blur_cache_keys(entries.into_iter(), &live, Area::default());
+        assert_eq!(stale, vec![10]);
+    }
 
     #[test]
     fn an_area_holds_only_rectangles_fully_inside() {

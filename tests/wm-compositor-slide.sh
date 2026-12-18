@@ -15,12 +15,21 @@ cc "$ROOT/tests/x11-root-pixel-check.c" -o "$T/pixel" -lXcomposite -lX11
 Xvfb -displayfd 3 -screen 0 1280x720x24 -nolisten tcp -ac >"$T/xvfb.log" 2>&1 3>"$T/display" & PIDS+=($!)
 for _ in $(seq 1 50); do [[ -s "$T/display" ]] && break; sleep 0.1; done
 export DISPLAY=":$(cat "$T/display")" XDG_RUNTIME_DIR="$T" HOME="$T" XDG_CONFIG_HOME="$T/cfg"
+source "$(dirname "${BASH_SOURCE[0]}")/xvfb-randr-fit.sh"
+mrx_xvfb_fit_randr_mode
 for _ in $(seq 1 50); do xdpyinfo >/dev/null 2>&1 && break; sleep 0.1; done
 mkdir -p "$T/cfg/mrx"
 printf '[animation]\nworkspace_duration_ms = 1000\n' >"$T/cfg/mrx/settings.toml"
 MRX_COMPOSITOR=mrx "$BIN/mrx-wm" >"$T/wm.log" 2>&1 & PIDS+=($!)
 for _ in $(seq 1 50); do "$BIN/mrxctl" ping >/dev/null 2>&1 && break; sleep 0.1; done
 grep -q "compositor ready" "$T/wm.log" || { cat "$T/wm.log" >&2; echo "FAIL: built-in compositor did not start"; exit 1; }
+if [[ -n "${MRX_COMPOSITOR_NO_PRESENT:-}" ]]; then
+  grep -Eq "present.*false" "$T/wm.log" || {
+    cat "$T/wm.log" >&2
+    echo "FAIL: forced timer-fallback test still selected Present" >&2
+    exit 1
+  }
+fi
 [[ -e "$T/mrx-compositor.active" ]] || { echo "FAIL: active marker missing"; exit 1; }
 "$T/client" slide-test >"$T/id" 2>/dev/null & PIDS+=($!)
 sleep 1.5

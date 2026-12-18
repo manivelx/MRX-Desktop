@@ -1948,7 +1948,7 @@ fn main() -> Result<()> {
         }
         publish_workarea(&conn, root, net_workarea, &s)?;
         publish_client_lists(&conn, root, clientlist, clientlist_stacking, &s)?;
-        arrange(&conn, root, &s);
+        arrange(&conn, root, &mut s);
     }
     let (tx, rx) = mpsc::channel();
     let key_tx = tx.clone();
@@ -2256,7 +2256,7 @@ fn main() -> Result<()> {
                                 net_active_window,
                             );
                         }
-                        arrange(&conn, root, &s);
+                        arrange(&conn, root, &mut s);
                     }
                 }
                 Action::MoveMonitor(id, monitor_name, workspace) => {
@@ -2459,7 +2459,7 @@ fn main() -> Result<()> {
                                 );
                             }
                         }
-                        arrange(&conn, root, &s);
+                        arrange(&conn, root, &mut s);
                     }
                 }
                 Action::Set(key, value) => {
@@ -2482,7 +2482,7 @@ fn main() -> Result<()> {
                                     .border_width(s.settings.appearance.border_width),
                             );
                         }
-                        arrange(&conn, root, &s);
+                        arrange(&conn, root, &mut s);
                     }
                 }
                 Action::UndoSettings => {
@@ -2492,7 +2492,7 @@ fn main() -> Result<()> {
                                 s.settings_history.pop();
                                 s.settings = previous;
                                 sync_effects(&s);
-                                arrange(&conn, root, &s);
+                                arrange(&conn, root, &mut s);
                             }
                             Err(error) => {
                                 failure = Some(OperationError {
@@ -2520,7 +2520,7 @@ fn main() -> Result<()> {
                             }
                             s.settings = defaults;
                             sync_effects(&s);
-                            arrange(&conn, root, &s);
+                            arrange(&conn, root, &mut s);
                         }
                         Err(error) => {
                             failure = Some(OperationError {
@@ -2547,7 +2547,7 @@ fn main() -> Result<()> {
                             push_settings_history(&mut s, previous);
                             s.settings = imported;
                             sync_effects(&s);
-                            arrange(&conn, root, &s);
+                            arrange(&conn, root, &mut s);
                         }
                         Err(error) => {
                             failure = Some(OperationError {
@@ -2569,7 +2569,7 @@ fn main() -> Result<()> {
                     Ok(settings) => {
                         s.settings = settings;
                         sync_effects(&s);
-                        arrange(&conn, root, &s);
+                        arrange(&conn, root, &mut s);
                     }
                     Err(error) => {
                         failure = Some(OperationError {
@@ -2743,7 +2743,7 @@ fn main() -> Result<()> {
                             s.client_order.retain(|w| *w != id);
                             s.client_order.push(id);
                             layout::restack_managed_clients(&conn, &s);
-                            arrange(&conn, root, &s);
+                            arrange(&conn, root, &mut s);
                             let _ = publish_client_lists(
                                 &conn,
                                 root,
@@ -2762,7 +2762,7 @@ fn main() -> Result<()> {
                         .unwrap_or(0);
                     let next = order[(current + 1) % order.len()];
                     match apply_setting(&mut s, "window.layout", serde_json::json!(next)) {
-                        Ok(()) => arrange(&conn, root, &s),
+                        Ok(()) => arrange(&conn, root, &mut s),
                         Err(error) => {
                             failure = Some(OperationError {
                                 code: "setting_failed".into(),
@@ -3012,7 +3012,7 @@ fn main() -> Result<()> {
                             warn!(%error,"failed to update EWMH workarea after dock change");
                         }
                     }
-                    arrange(&conn, root, &s);
+                    arrange(&conn, root, &mut s);
                 }
             }
             Some(Event::EnterNotify(e)) if !edge_windows.contains(&e.event) => {
@@ -3386,7 +3386,7 @@ fn main() -> Result<()> {
                 {
                     warn!(%error,"failed to publish EWMH client lists");
                 }
-                arrange(&conn, root, &s);
+                arrange(&conn, root, &mut s);
                 if let Err(error) = conn.map_window(e.window) {
                     warn!(window=e.window,%error,"failed to map requested client");
                 }
@@ -3483,7 +3483,7 @@ fn main() -> Result<()> {
                 if dock_removed {
                     let _ = publish_workarea(&conn, root, net_workarea, &s);
                 }
-                arrange(&conn, root, &s);
+                arrange(&conn, root, &mut s);
             }
             Some(Event::DestroyNotify(e)) => {
                 info!(window = e.window, "received X11 DestroyNotify");
@@ -3509,7 +3509,7 @@ fn main() -> Result<()> {
                     net_active_window,
                 );
                 layout::restack_managed_clients(&conn, &s);
-                arrange(&conn, root, &s);
+                arrange(&conn, root, &mut s);
             }
             Some(Event::ConfigureRequest(e)) => {
                 let managed = state.lock().unwrap().clients.get(&e.window).cloned();
@@ -3586,8 +3586,8 @@ fn main() -> Result<()> {
                         layout::restack_managed_clients(&conn, &s);
                     } else {
                         send_configure_notify(&conn, e.window);
-                        let s = state.lock().unwrap();
-                        arrange(&conn, root, &s);
+                        let mut s = state.lock().unwrap();
+                        arrange(&conn, root, &mut s);
                     }
                 } else {
                     let aux = ConfigureWindowAux::from_configure_request(&e);
@@ -3903,16 +3903,22 @@ fn main() -> Result<()> {
                     let (ox, oy, ow, oh) = d.origin;
                     if d.button == 1 {
                         // Follow the pointer; a tile returns to its slot when dropped.
+                        let x = i32::from(ox) + dx;
+                        let y = i32::from(oy) + dy;
                         let _ = conn.configure_window(
                             d.window,
                             &ConfigureWindowAux::new()
-                                .x(i32::from(ox) + dx)
-                                .y(i32::from(oy) + dy)
+                                .x(x)
+                                .y(y)
                                 .stack_mode(xproto::StackMode::ABOVE),
                         );
+                        if let Some(client) = state.lock().unwrap().clients.get_mut(&d.window) {
+                            client.x = x;
+                            client.y = y;
+                        }
                     } else if d.tiled && d.bsp_before.is_some() {
                         // Dwindle: move just the edge(s) nearest to where the grab began.
-                        let s = state.lock().unwrap();
+                        let mut s = state.lock().unwrap();
                         if let Some((key, before)) = d.bsp_before.as_ref() {
                             let area = layout::tiling_area_for(&s, &key.0);
                             let gap = s.settings.appearance.gaps;
@@ -3928,7 +3934,7 @@ fn main() -> Result<()> {
                             );
                             s.bsp.borrow_mut().insert(key.clone(), tree);
                         }
-                        arrange(&conn, root, &s);
+                        arrange(&conn, root, &mut s);
                     } else if d.tiled {
                         let mut s = state.lock().unwrap();
                         let width = s
@@ -3939,14 +3945,18 @@ fn main() -> Result<()> {
                             .max(1) as f32;
                         s.settings.window.master_ratio =
                             (d.ratio + dx as f32 / width).clamp(0.2, 0.8);
-                        arrange(&conn, root, &s);
+                        arrange(&conn, root, &mut s);
                     } else {
+                        let width = (i32::from(ow) + dx).max(80) as u32;
+                        let height = (i32::from(oh) + dy).max(60) as u32;
                         let _ = conn.configure_window(
                             d.window,
-                            &ConfigureWindowAux::new()
-                                .width((i32::from(ow) + dx).max(80) as u32)
-                                .height((i32::from(oh) + dy).max(60) as u32),
+                            &ConfigureWindowAux::new().width(width).height(height),
                         );
+                        if let Some(client) = state.lock().unwrap().clients.get_mut(&d.window) {
+                            client.width = width;
+                            client.height = height;
+                        }
                     }
                     let _ = conn.flush();
                 }
@@ -3958,18 +3968,18 @@ fn main() -> Result<()> {
                     if d.button != 1 && !d.tiled {
                         // The last pointer position always lands, even if it was throttled.
                         let (_, _, ow, oh) = d.origin;
+                        let width = (i32::from(ow) + i32::from(e.root_x) - i32::from(d.start_x))
+                            .max(80) as u32;
+                        let height = (i32::from(oh) + i32::from(e.root_y) - i32::from(d.start_y))
+                            .max(60) as u32;
                         let _ = conn.configure_window(
                             d.window,
-                            &ConfigureWindowAux::new()
-                                .width(
-                                    (i32::from(ow) + i32::from(e.root_x) - i32::from(d.start_x))
-                                        .max(80) as u32,
-                                )
-                                .height(
-                                    (i32::from(oh) + i32::from(e.root_y) - i32::from(d.start_y))
-                                        .max(60) as u32,
-                                ),
+                            &ConfigureWindowAux::new().width(width).height(height),
                         );
+                        if let Some(client) = s.clients.get_mut(&d.window) {
+                            client.width = width;
+                            client.height = height;
+                        }
                     }
                     if d.button == 1 && d.tiled {
                         // The tile under the pointer, other than the dragged one.
@@ -4013,7 +4023,7 @@ fn main() -> Result<()> {
                             }
                         }
                     }
-                    arrange(&conn, root, &s);
+                    arrange(&conn, root, &mut s);
                     let _ = conn.flush();
                 }
             }
@@ -4104,7 +4114,7 @@ fn main() -> Result<()> {
                         let _ =
                             set_atom_state(&conn, target, net_wm_state, net_wm_state_hidden, true);
                     }
-                    arrange(&conn, root, &s);
+                    arrange(&conn, root, &mut s);
                 } else if e.type_ == net_wm_state {
                     // EWMH action: 0=remove, 1=add, 2=toggle. State atoms are adopted
                     // before mapping and then updated through this client-message path.
@@ -4236,7 +4246,7 @@ fn main() -> Result<()> {
                                 net_wm_state_maximized_vert,
                                 next_v,
                             );
-                            arrange(&conn, root, &s);
+                            arrange(&conn, root, &mut s);
                         } else if atom == net_wm_state_above || atom == net_wm_state_below {
                             let mut s = state.lock().unwrap();
                             let Some(client) = s.clients.get(&e.window) else {
@@ -4408,7 +4418,7 @@ fn main() -> Result<()> {
                                         true,
                                     );
                                 }
-                                arrange(&conn, root, &s);
+                                arrange(&conn, root, &mut s);
                             }
                         } else if atom == net_wm_state_fullscreen {
                             let geometry = conn
@@ -4472,7 +4482,7 @@ fn main() -> Result<()> {
                                         enable,
                                     );
                                     layout::restack_managed_clients(&conn, &s);
-                                    arrange(&conn, root, &s);
+                                    arrange(&conn, root, &mut s);
                                 }
                             }
                         }
@@ -4537,7 +4547,7 @@ fn main() -> Result<()> {
                                 );
                             }
                         }
-                        arrange(&conn, root, &s);
+                        arrange(&conn, root, &mut s);
                     }
                 } else if e.type_ == current {
                     let id = data[0].saturating_add(1);
@@ -4568,9 +4578,12 @@ fn main() -> Result<()> {
             }
             drag_publish_pending = false;
             snapshot_signal.notify();
-        } else if drag_publish_pending
-            && publication::drag_snapshot_publish_due(true, last_drag_publish, Instant::now())
-        {
+        } else if publication::drag_snapshot_pending_publish_due(
+            drag.is_some(),
+            drag_publish_pending,
+            last_drag_publish,
+            Instant::now(),
+        ) {
             drag_publish_pending = false;
             last_drag_publish = Instant::now();
             snapshot_signal.notify();
@@ -4889,7 +4902,7 @@ fn switch_focused_workspace(
     switch_monitor_workspace(conn, root, state, &monitor, id, atoms);
 }
 
-fn arrange(conn: &RustConnection, _root: Window, s: &State) {
+fn arrange(conn: &RustConnection, _root: Window, s: &mut State) {
     LAST_LAYOUT_MS.store(now_ms(), std::sync::atomic::Ordering::Relaxed);
     use mrx_core::layout::{arrange as calculate, LayoutKind};
     let layout = LayoutKind::parse(&s.settings.window.layout).unwrap_or(LayoutKind::Dwindle);
@@ -4906,7 +4919,9 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
         s.monitors.clone()
     };
     for monitor in &monitors {
-        let visible: Vec<&WindowInfo> = s
+        // Keep only IDs in the hot layout path; cloning full WindowInfo values
+        // here would copy titles/classes on every drag/resize frame.
+        let mut visible: Vec<u32> = s
             .clients
             .values()
             .filter(|w| {
@@ -4919,12 +4934,12 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
                     && !w.maximized_vert
                     && (w.monitor == monitor.name || (w.monitor.is_empty() && monitor.focused))
             })
+            .map(|w| w.id)
             .collect();
         if visible.is_empty() {
             continue;
         }
-        let mut visible = visible;
-        visible.sort_by_key(|w| (s.slots.get(&w.id).copied().unwrap_or(u64::from(w.id)), w.id));
+        visible.sort_by_key(|id| (s.slots.get(id).copied().unwrap_or(u64::from(*id)), *id));
         let mut area = monitor_workarea(monitor, &s.docks, s.root_width, s.root_height);
         // The bar window is taller than the islands drawn in it (they float 6 px below the
         // screen edge). Tile from the visible edge of the bar so the gap under it matches
@@ -4936,14 +4951,14 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
         let rects = if layout == LayoutKind::Dwindle {
             let gap = s.settings.appearance.gaps;
             let inner = layout::bsp_area(area, gap);
-            let ids: Vec<u32> = visible.iter().map(|w| w.id).collect();
             let key = (monitor.name.clone(), active_workspace_for(s, &monitor.name));
             let mut trees = s.bsp.borrow_mut();
             let tree = trees.entry(key).or_default();
-            tree.sync(&ids, s.bsp_hint.get(), inner, gap);
+            tree.sync(&visible, s.bsp_hint.get(), inner, gap);
             let placed: BTreeMap<u32, mrx_core::layout::Rect> =
                 tree.rects(inner, gap).into_iter().collect();
-            ids.iter()
+            visible
+                .iter()
                 .map(|id| placed.get(id).copied().unwrap_or(inner))
                 .collect()
         } else {
@@ -4955,16 +4970,23 @@ fn arrange(conn: &RustConnection, _root: Window, s: &State) {
                 s.settings.appearance.gaps,
             )
         };
-        for (window, rect) in visible.iter().zip(rects.iter()) {
-            let constrained = constrain_rect(*rect, s.size_hints.get(&window.id));
+        for (window_id, rect) in visible.iter().zip(rects.iter()) {
+            let constrained = constrain_rect(*rect, s.size_hints.get(window_id));
             let aux = ConfigureWindowAux::new()
                 .x(constrained.x)
                 .y(constrained.y)
                 .width(constrained.width)
                 .height(constrained.height)
                 .border_width(s.settings.appearance.border_width);
-            if let Err(error) = conn.configure_window(window.id, &aux) {
-                warn!(window = window.id, %error, "failed to apply window geometry");
+            if let Err(error) = conn.configure_window(*window_id, &aux) {
+                warn!(window = *window_id, %error, "failed to apply window geometry");
+            } else if let Some(client) = s.clients.get_mut(window_id) {
+                // IPC snapshots use the WM-owned geometry cache; keep it aligned
+                // with every successful layout publication, not only X11 itself.
+                client.x = constrained.x;
+                client.y = constrained.y;
+                client.width = constrained.width;
+                client.height = constrained.height;
             }
         }
     }

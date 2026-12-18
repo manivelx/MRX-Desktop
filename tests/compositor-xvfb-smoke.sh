@@ -35,6 +35,8 @@ XVFB_PID=$!
 for _ in $(seq 1 50); do [[ -s "$RUNTIME/display-number" ]] && break; sleep 0.1; done
 [[ -s "$RUNTIME/display-number" ]] || { cat "$RUNTIME/xvfb.log" >&2; exit 1; }
 export DISPLAY=":$(cat "$RUNTIME/display-number")"
+source "$(dirname "${BASH_SOURCE[0]}")/xvfb-randr-fit.sh"
+mrx_xvfb_fit_randr_mode
 for _ in $(seq 1 50); do xdpyinfo >/dev/null 2>&1 && break; sleep 0.1; done
 xdpyinfo >/dev/null || { cat "$RUNTIME/xvfb.log" >&2; exit 1; }
 

@@ -8,3 +8,4 @@ license.workspace = true
 mrx-core = { path = "../mrx-core" }
 anyhow.workspace = true
 serde_json.workspace = true
+x11rb.workspace = true

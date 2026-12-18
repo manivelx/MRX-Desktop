@@ -6,6 +6,7 @@ import MRX.Probe 1.0
 // programs can be ended; the session's and the system's are listed but protected.
 Item {
     id: root
+    readonly property bool awake: visible && Window.window !== null && Window.window.visible
     required property var tools
     property bool byMemory: true
     readonly property var table: tools.processTable
@@ -18,7 +19,7 @@ Item {
 
     Timer {
         interval: 2000
-        running: root.visible
+        running: root.awake
         repeat: true
         triggeredOnStart: true
         onTriggered: root.tools.refreshProcessTable()

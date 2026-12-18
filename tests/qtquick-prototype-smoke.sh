@@ -161,6 +161,12 @@ done
 # 1.5 monitor objects after WM startup so RESOURCE_CHANGE reaches the live loop.
 xrandr --version
 xrandr --query
+# Xorg 26.1 exposes a 1280x1024 CRTC mode even when Xvfb's root framebuffer
+# is 1920x1080. Add and select a matching output mode before creating monitors.
+xrandr --newmode "1920x1080_60.00" 148.50 1920 2008 2052 2200 1080 1084 1089 1125 +HSync +VSync 2>/dev/null || true
+xrandr --addmode screen "1920x1080_60.00" 2>/dev/null || true
+xrandr --output screen --mode "1920x1080_60.00"
+xrandr --query
 xrandr --setmonitor MRX-LEFT 960/254x1080/286+0+0 none
 xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
 xrandr --listmonitors
@@ -557,6 +563,9 @@ assert snapshot["active_workspace"] == 2, snapshot
 print("PASS: QML workspace chip sends a monitor-targeted MRX IPC command")
 PY
 
+# Record output modes and monitor topology immediately before the right-panel click.
+xrandr --query
+xrandr --listmonitors
 # The System control is near the right edge of the 1920px Xvfb panel.
 xdotool mousemove --window "$right_panel_id" 895 21 click 2
 wait_for_log "[MRX-POPUP] shown mode= popup"
@@ -1207,7 +1216,7 @@ done
 
 # A separate popup interaction must still be processed while the command socket is stalled.
 stalled_popup_shows_before="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove --window "$panel_id" 895 21 click 1
+xdotool mousemove --sync --window "$panel_id" 895 21 click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((stalled_popup_shows_before + 1))"
 wait_for_log "[MRX-IPC] MRX IPC command timed out"
 kill -0 "$qt_pid"

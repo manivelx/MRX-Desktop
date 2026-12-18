@@ -19,6 +19,8 @@ Xvfb -displayfd 3 -screen 0 1920x1080x24 -nolisten tcp -ac >"$RUNTIME/xvfb.log" 
 PIDS+=($!)
 for _ in $(seq 1 50); do [[ -s "$RUNTIME/display" ]] && break; sleep 0.1; done
 export DISPLAY=":$(cat "$RUNTIME/display")"
+source "$(dirname "${BASH_SOURCE[0]}")/xvfb-randr-fit.sh"
+mrx_xvfb_fit_randr_mode
 "$WM" >"$RUNTIME/wm.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 1 50); do "$CTL" ping >/dev/null 2>&1 && break; sleep 0.1; done
@@ -110,6 +112,26 @@ xdotool key super+shift+space; settle
 [[ "$(field "$FID" floating)" == "False" ]] || fail "second Super+Shift+Space did not tile the window"
 echo "PASS: floating toggles on and off"
 
+# Floating move/resize must update the same geometry cache used by IPC snapshots.
+xdotool key super+shift+space; settle
+[[ "$(field "$FID" floating)" == "True" ]] || fail "could not float the window for geometry-cache checks"
+read -r fx fy fw fh <<<"$(geom "$FID")"
+xdotool mousemove $((fx+fw/2)) $((fy+fh/2)); settle
+xdotool keydown super mousedown 1 mousemove $((fx+fw/2+90)) $((fy+fh/2+60))
+sleep 0.1
+xdotool mouseup 1 keyup super; settle
+read -r fx2 fy2 fw2 fh2 <<<"$(geom "$FID")"
+[[ "$(field "$FID" x)" == "$fx2" && "$(field "$FID" y)" == "$fy2" ]] || fail "floating move left stale IPC coordinates"
+xdotool mousemove $((fx2+fw2/2)) $((fy2+fh2/2)); settle
+xdotool keydown super mousedown 3 mousemove $((fx2+fw2/2+100)) $((fy2+fh2/2+80))
+sleep 0.1
+xdotool mouseup 3 keyup super; settle
+read -r fx3 fy3 fw3 fh3 <<<"$(geom "$FID")"
+[[ "$(field "$FID" width)" == "$fw3" && "$(field "$FID" height)" == "$fh3" ]] || fail "floating resize left stale IPC dimensions"
+xdotool key super+shift+space; settle
+[[ "$(field "$FID" floating)" == "False" ]] || fail "could not restore the test window to tiling"
+echo "PASS: floating move and resize keep IPC geometry synchronized"
+
 # A tap of the Super key asks the shell for the launcher; Super+T does not.
 before="$(snap | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d.get("snapshot",d);print((d.get("shell_request") or {}).get("serial",0))')"
 xdotool keydown super; sleep 0.1; xdotool keyup super; settle
@@ -127,9 +149,45 @@ xdotool keydown super mousedown 1 mousemove $((ax+aw/2+40)) $((ay+ah/2)) mousemo
 read -r ax2 ay2 aw2 ah2 <<<"$(geom "$A")"; read -r bx2 by2 bw2 bh2 <<<"$(geom "$B")"
 (( ax2 > bx2 )) || fail "Super+drag did not swap the tiles (A $ax2, B $bx2)"
 echo "PASS: dragging a tile onto another swaps them"
+# Subscribe before the resize drag. Keep the pointer button held during the
+# pause and require the subscriber to receive the final geometry before release.
+DRAG_EVENTS="$RUNTIME/drag-events.jsonl"
+"$CTL" subscribe >"$DRAG_EVENTS" 2>"$RUNTIME/drag-subscribe.log" & PIDS+=($!)
+DRAG_INITIAL=0
+for _ in $(seq 1 30); do
+  [[ -s "$DRAG_EVENTS" ]] && { DRAG_INITIAL=1; break; }
+  sleep 0.1
+done
+[[ "$DRAG_INITIAL" == 1 ]] || fail "drag geometry subscription did not emit its initial snapshot"
 xdotool mousemove $((bx2+bw2/2)) $((by2+bh2/2)); settle
-xdotool keydown super mousedown 3 mousemove $((bx2+bw2/2+120)) $((by2+bh2/2)) mouseup 3 keyup super; settle
-read -r bx3 by3 bw3 bh3 <<<"$(geom "$B")"
-(( bw3 > bw2 + 60 )) || fail "Super+right-drag did not widen the tile (before $bw2, after $bw3)"
-echo "PASS: Super+right-drag resizes a tile"
+xdotool keydown super
+xdotool mousedown 3
+xdotool mousemove $((bx2+bw2/2+120)) $((by2+bh2/2))
+sleep 0.2 # Hold the drag still: no further MotionNotify should be needed.
+DRAG_PUBLISHED=0
+for _ in $(seq 1 30); do
+  read -r bx3 by3 bw3 bh3 <<<"$(geom "$B")"
+  if (( bw3 > bw2 + 60 )) && python3 - "$DRAG_EVENTS" "$B" "$bw3" <<'PY'
+import json, sys
+events = []
+for line in open(sys.argv[1], encoding="utf-8"):
+    try:
+        events.append(json.loads(line))
+    except json.JSONDecodeError:
+        pass
+if not events:
+    raise SystemExit(1)
+window_id, actual_width = int(sys.argv[2]), int(sys.argv[3])
+window = next((w for w in events[-1].get("windows", []) if int(w["id"]) == window_id), None)
+raise SystemExit(0 if window and int(window["width"]) == actual_width else 1)
+PY
+  then DRAG_PUBLISHED=1; break; fi
+  sleep 0.1
+done
+[[ "$DRAG_PUBLISHED" == 1 ]] || fail "subscriber did not receive the resized window's final geometry while the drag was paused"
+xdotool mouseup 3
+xdotool keyup super
+settle
+kill "$!" 2>/dev/null || true
+echo "PASS: Super+right-drag resizes a tile and publishes final geometry while held"
 echo "PASS: WM input and tiling behaviour test complete"

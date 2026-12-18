@@ -83,6 +83,11 @@ for _ in $(seq 1 100); do
 done
 [[ "$ready" == 1 ]] || { cat "$wm_log" >&2; echo "MRX WM IPC did not become ready" >&2; exit 1; }
 
+# Xorg 26.1 Xvfb exposes a 1280x1024 CRTC mode even with a 1920x1080 root
+# framebuffer, which clamps the pointer. Select a matching mode first.
+xrandr --newmode "1920x1080_60.00" 148.50 1920 2008 2052 2200 1080 1084 1089 1125 +HSync +VSync 2>/dev/null || true
+xrandr --addmode screen "1920x1080_60.00" 2>/dev/null || true
+xrandr --output screen --mode "1920x1080_60.00"
 xrandr --setmonitor MRX-LEFT 960/254x1080/286+0+0 none
 xrandr --setmonitor MRX-RIGHT 960/254x1080/286+960+0 none
 monitors_ready=0

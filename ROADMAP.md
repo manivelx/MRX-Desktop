@@ -55,7 +55,9 @@ Items are marked complete only when implementation and relevant automated valida
 - [x] Add workspace-slide compositor integration and Xvfb smoke coverage.
 - [x] Keep the MRX session from starting a competing Picom/standalone compositor or changing the user's Picom configuration.
 - [x] Add basic integrated-compositor Xvfb lifecycle stress (24 map/resize/unmap/destroy cycles, eight geometry changes per window, WM liveness and stale managed-window cleanup).
-- [ ] Complete deeper compositor resource stress: blur-cache eviction, pixmap/picture leak checks, surface recapture races and Present timeout/fallback.
+- [x] Add pure blur-cache invalidation-policy unit tests for live-source retention, dirty-region intersection and dead-source removal.
+- [x] Release superseded retained window captures after a completed workspace slide when the incoming window has a fresh replacement capture; add a focused selection-policy unit test.
+- [ ] Complete deeper compositor resource stress: translucent-window/XDamage blur-cache invalidation integration, pixmap/picture leak checks, surface recapture races and controlled missed-Present-completion timeout stress. The new policy tests, basic effect-cache tests and normal/forced timer-fallback slide CI do not close these deeper resource/pacing gates.
 - [ ] Validate actual renderer/acceleration, XRender fallback, frame pacing, CPU/GPU use and memory on the target GT 740/470xx hardware.
 - [ ] Validate long-running compositor recovery and multi-monitor hotplug on physical Xorg hardware.
 
@@ -106,7 +108,10 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.
 - [x] Replace periodic full-snapshot sampling with shared state-change notifications while preserving IPC v3 framing, sequence assignment, request correlation and disconnect handling.
 - [x] Add integrated-compositor Xvfb stress for 24 map/resize/unmap/destroy cycles (eight geometry changes per window), WM liveness and stale managed-window cleanup.
-- [ ] Add dedicated blur-cache eviction, pixmap/picture leak and Present timeout/fallback stress coverage.
+- [x] Add soft effect-cache eviction policy unit tests and run workspace-slide integration in both Present and forced timer-fallback modes.
+- [x] Add unit tests for blur-cache invalidation selection (live source, dirty-region overlap and dead source).
+- [x] Release superseded retained captures after completed workspace slides when fresh replacement surfaces are available.
+- [ ] Add dedicated translucent-window blur-cache invalidation integration, pixmap/picture leak/resource-release, surface recapture race and controlled missed-Present-completion stress coverage.
 - [x] Verify multiple IPC subscribers receive workspace-change events and notification expiry wakes subscribers without no-op expiry wakeups.
 - [x] Move the existing WM unit-test modules out of `main.rs` into `crates/mrx-wm/src/main_tests.rs` without changing their assertions.
 - [x] Extract screen-locker process supervision and restart policy into `crates/mrx-wm/src/locker.rs`.
@@ -121,3 +126,23 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 See [docs/ARCHITECTURE_OPTIMIZATION_PLAN.md](docs/ARCHITECTURE_OPTIMIZATION_PLAN.md) for confirmed observations, acceptance criteria and remaining implementation constraints.
 
 For the current branch checkpoint, continuation rules, verified CI evidence and copy-ready new-chat prompt, see [docs/PROJECT-CONTINUATION.md](docs/PROJECT-CONTINUATION.md).
+
+## Latest continuation checkpoint — 2026-12-17
+
+The active core/integration branch for the current work is `claude/integration`; Claude continues UI implementation independently on `claude/ui-foundation`. Preserve both branch roles and keep `mrx/architecture-optimization` intact. The dated handoff, branch rules, completed work, exact CI evidence, remaining tasks and copy-ready new-chat prompt are in [docs/PROJECT-CONTINUATION.md](docs/PROJECT-CONTINUATION.md).
+
+Latest full CI revalidation: [run #1581](https://github.com/manivelx/MRX-Desktop/actions/runs/50122013244), on commit `2e4e7424325563fd7e53aba5398311c1e6e55603`; Rust and Arch Linux jobs both succeeded. This run includes blur-cache invalidation policy coverage and retained-surface cleanup after workspace slides. Recent completed work includes paused-drag/floating geometry snapshot consistency, reduced layout-path metadata cloning, live effect-cache retention, cached shadow transform setup, cache-policy unit tests and forced timer-fallback compositor CI. Physical CachyOS/GT 740/NVIDIA 470 validation and deeper compositor resource tests remain pending.
+
+
+Independent verification preparation: see [docs/INDEPENDENT-AUDIT-HANDOFF.md](docs/INDEPENDENT-AUDIT-HANDOFF.md) for branch safety, verified CI evidence, source-review observations and the remaining audit checklist.
+
+
+## Qt Quick shell performance integration — 2026-12-18
+- [x] Integrate Claude's three supplied performance patches into claude/integration (seven files; final commit 9e91e0f94628a866f6a9ea1e9b508b5a3897b8da).
+- [ ] Verify CI #1593 and inspect all job steps: https://github.com/manivelx/MRX-Desktop/actions/runs/50138469308
+- [ ] Build and link the Qt Quick prototype, including main.cpp; QML parsing alone is insufficient.
+- [ ] Runtime-test popup hide/show, hover-to-pinned transition, outside-click dismissal, status-island width/shape/input-region updates and glyph blink resume.
+- [ ] Audit every recurring timer/helper and confirm hidden pooled popup pages do not spawn subprocesses or poll.
+- [ ] Measure idle CPU, context switches, process spawn rate, memory and repaint rate before/after on the target session.
+- [ ] Reproduce the fast-window-shaking ghost-text scenario and record exact old/new text observations.
+- [ ] Fix only reproduced regressions, add focused tests, and rerun full CI.

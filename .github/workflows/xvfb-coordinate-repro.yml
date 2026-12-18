@@ -50,6 +50,8 @@ jobs:
         run: |
           pacman -Q xorg-server-common xorg-server-xvfb xorg-server-xephyr qt6-base qt6-declarative mesa xdotool
       - uses: actions/checkout@v4
+      - name: Validate Qt Quick smoke script syntax
+        run: bash -n ./tests/qtquick-prototype-smoke.sh
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

@@ -1207,10 +1207,241 @@ done
 
 # A separate popup interaction must still be processed while the command socket is stalled.
 stalled_popup_shows_before="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
+# The WM restart above may have caused the Qt host to recreate its panel windows.
+# Reacquire the visible right-hand panel instead of using the pre-restart XID.
+right_panel_id=""
+for _ in $(seq 1 50); do
+    while IFS= read -r candidate; do
+        panel_at="$(xwininfo -id "$candidate" | awk '/Absolute upper-left X:/ { x=$4 } /Absolute upper-left Y:/ { print x "," $4; exit }')"
+        if [[ "$panel_at" == 960,* ]]; then right_panel_id="$candidate"; break; fi
+    done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel
+wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((stalled_popup_shows_before + 1))"
+wait_for_log "[MRX-IPC] MRX IPC command timed out"
+kill -0 "$qt_pid"
+echo "PASS: stalled command response times out while Qt remains interactive and renders"
+
+snapshots_before_restore="$(grep -F -c "[MRX-IPC] snapshot" "$qt_log" 2>/dev/null || true)"
+kill "$fake_ipc_pid" 2>/dev/null || true
+wait "$fake_ipc_pid" 2>/dev/null || true
+fake_ipc_pid=""
+
+# Restore the real WM and ensure the live Qt client recovers from the fake peer.
+"$wm" >>"$wm_log" 2>&1 &
+wm_pid=$!
+wm_ready=0
+for _ in $(seq 1 100); do
+    if "$ctl" ping >/dev/null 2>&1; then
+        wm_ready=1
+        break
+    fi
+    if ! kill -0 "$wm_pid" 2>/dev/null; then
+        cat "$wm_log" >&2
+        echo "MRX WM failed to recover after stalled-command test" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+[[ "$wm_ready" == 1 ]] || { echo "MRX WM IPC did not recover after stalled-command test" >&2; exit 1; }
+real_snapshot_ready=0
+for _ in $(seq 1 100); do
+    current_snapshots="$(grep -F -c "[MRX-IPC] snapshot" "$qt_log" 2>/dev/null || true)"
+    if (( current_snapshots > snapshots_before_restore )); then
+        real_snapshot_ready=1
+        break
+    fi
+    if ! kill -0 "$wm_pid" 2>/dev/null; then
+        break
+    fi
+    sleep 0.1
+done
+[[ "$real_snapshot_ready" == 1 ]] || {
+    print_qt_diagnostics "$qt_log" "$qt_pid"
+    echo "Qt did not receive a fresh snapshot after restoring the real WM" >&2
+    exit 1
+}
+echo "PASS: Qt IPC subscription recovers from stalled peer back to real WM"
+
+if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
+    cat "$qt_log"
+    echo "QML runtime warning/error detected" >&2
+    exit 1
+fi
+if grep -E '\[MRX-IPC\].*(protocol.*mismatch|request ID mismatch|frame exceeded|event exceeded|response exceeded|Invalid MRX IPC)' "$qt_log"; then
+    cat "$qt_log"
+    echo "MRX IPC client reported a protocol or transport failure" >&2
+    exit 1
+fi
+
+# Exercise the non-grab utility fallback as an interactive popup mode.
+# It must activate, dismiss on focus loss, and still honour Escape.
+kill "$qt_pid" 2>/dev/null || true
+wait "$qt_pid" 2>/dev/null || true
+qt_pid=""
+qt_log="$runtime/qt-utility.log"
+"$binary" --render-loop=basic --popup-mode=utility >"$qt_log" 2>&1 &
+qt_pid=$!
+wait_for_log "[MRX-GL]"
+wait_for_log "[MRX-IPC] snapshot"
+wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 2
+wait_for_log_count "[MRX-X11] panel input region snapshot-ready monitor=" 2
+right_panel_id=""
+for _ in $(seq 1 50); do
+    while IFS= read -r panel_id; do
+        panel_x="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+        if [[ "$panel_x" == 960 ]]; then right_panel_id="$panel_id"; break; fi
+    done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+    [[ -n "$right_panel_id" ]] && break
+    sleep 0.1
+done
+[[ -n "$right_panel_id" ]] || { echo "Could not locate the right-hand MRX panel" >&2; exit 1; }
+xdotool mousemove --window "$right_panel_id" 895 21
+sleep 0.1
+xdotool click 1
+
+wait_for_log "[MRX-POPUP] shown mode= utility"
+mapfile -t utility_popup_ids < <(timeout 5s xdotool search --sync --onlyvisible --name "^MRX Qt Quick Prototype Popup$")
+[[ "${#utility_popup_ids[@]}" -eq 1 ]] || { echo "Expected exactly one utility popup window" >&2; exit 1; }
+utility_popup_id="${utility_popup_ids[0]}"
+xwininfo -id "$utility_popup_id" | grep -q "Override Redirect State: no" || {
+    xwininfo -id "$utility_popup_id"
+    echo "Utility fallback unexpectedly created an override-redirect popup" >&2
+    exit 1
+}
+if grep -Fq "[MRX-POPUP] grabs pointer=" "$qt_log"; then
+    echo "Utility fallback must not attempt popup pointer/keyboard grabs" >&2
+    exit 1
+fi
+# The popup is dismissed only after it has been active, so make sure it was.
+xdotool windowfocus --sync "$utility_popup_id" 2>/dev/null || true
+sleep 0.5
+xdotool windowfocus --sync "$probe_id"
+wait_for_log "[MRX-POPUP] dismissed= focus-out"
+if xdotool search --onlyvisible --name "^MRX Qt Quick Prototype Popup$" >/dev/null 2>&1; then
+    echo "Utility popup remained visible after focus moved to another X11 window" >&2
+    exit 1
+fi
+echo "PASS: utility fallback dismisses when focus leaves the popup"
+right_panel_id=""
+for _ in $(seq 1 50); do
+    while IFS= read -r panel_id; do
+        panel_x="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+        if [[ "$panel_x" == 960 ]]; then right_panel_id="$panel_id"; break; fi
+    done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+    [[ -n "$right_panel_id" ]] && break
+    sleep 0.1
+done
+[[ -n "$right_panel_id" ]] || { echo "Could not locate the right-hand MRX panel" >&2; exit 1; }
+xdotool mousemove --window "$right_panel_id" 895 21
+sleep 0.1
+xdotool click 1
+
+wait_for_log_count "[MRX-POPUP] shown mode= utility" 2
+xdotool key Escape
+wait_for_log "[MRX-POPUP] dismissed= escape"
+echo "PASS: utility fallback remains keyboard-dismissible without explicit grabs"
+
+# Exercise a real competing keyboard grab after utility-mode coverage so the
+# failed grab cannot contaminate the utility fallback acceptance test.
+kill "$qt_pid" 2>/dev/null || true
+wait "$qt_pid" 2>/dev/null || true
+qt_pid=""
+qt_log="$runtime/qt-grab-failure.log"
+"$binary" --render-loop=basic --popup-mode=popup >"$qt_log" 2>&1 &
+qt_pid=$!
+wait_for_log "[MRX-GL]"
+wait_for_log "[MRX-IPC] snapshot"
+wait_for_log_count "[MRX-STARTUP] panel shown monitor=" 2
+wait_for_log_count "[MRX-X11] panel input region snapshot-ready monitor=" 2
+grab_log="$runtime/keyboard-grab.log"
+"$grab_probe" >"$grab_log" 2>&1 &
+grab_pid=$!
+grab_ready=0
+for _ in $(seq 1 50); do
+    if grep -q "^KEYBOARD_GRAB_READY$" "$grab_log"; then
+        grab_ready=1
+        break
+    fi
+    if ! kill -0 "$grab_pid" 2>/dev/null; then
+        cat "$grab_log" >&2
+        echo "Keyboard-grab helper exited before acquiring the X11 keyboard" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+[[ "$grab_ready" == 1 ]] || { cat "$grab_log" >&2; echo "Timed out waiting for X11 keyboard grab" >&2; exit 1; }
+right_panel_id=""
+for _ in $(seq 1 50); do
+    while IFS= read -r panel_id; do
+        panel_x="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+        if [[ "$panel_x" == 960 ]]; then right_panel_id="$panel_id"; break; fi
+    done < <(xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Panel$' 2>/dev/null || true)
+    [[ -n "$right_panel_id" ]] && break
+    sleep 0.1
+done
+[[ -n "$right_panel_id" ]] || { echo "Could not locate the right-hand MRX panel" >&2; exit 1; }
+xdotool mousemove --window "$right_panel_id" 895 21
+sleep 0.1
+xdotool click 1
+
+wait_for_regex '\[MRX-POPUP\] grabs pointer=[[:space:]]+true[[:space:]]+keyboard=[[:space:]]+false'
+wait_for_log "[MRX-POPUP] dismissed= grab-failed"
+kill "$grab_pid" 2>/dev/null || true
+wait "$grab_pid" 2>/dev/null || true
+grab_pid=""
+if xdotool search --onlyvisible --name '^MRX Qt Quick Prototype Popup$' >/dev/null 2>&1; then
+    echo "Popup remained visible after the keyboard-grab failure path" >&2
+    exit 1
+fi
+# Retry normal popup activation after the competing client releases its keyboard grab.
+# This proves the failed attempt did not leave a stale pointer grab behind.
+grab_attempts_before_retry="$(grep -F -c "[MRX-POPUP] grabs pointer=" "$qt_log" 2>/dev/null || true)"
+shown_before_retry="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
+xdotool mousemove --window "$right_panel_id" 895 21
+sleep 0.1
+xdotool click 1
+wait_for_log_count "[MRX-POPUP] grabs pointer=" "$((grab_attempts_before_retry + 1))"
+wait_for_regex '\[MRX-POPUP\] grabs pointer=[[:space:]]+true[[:space:]]+keyboard=[[:space:]]+true'
+wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((shown_before_retry + 1))"
+xdotool key Escape
+wait_for_log "[MRX-POPUP] dismissed= escape"
+
+echo "PASS: pointer grab succeeds, competing keyboard grab fails, and popup closes safely"
+
+# Re-run the same QML against Qt Quick's built-in software graphics API.
+kill "$qt_pid" 2>/dev/null || true
+wait "$qt_pid" 2>/dev/null || true
+qt_pid=""
+qt_log="$runtime/qt-software.log"
+"$binary" --graphics-api=software --render-loop=basic --popup-mode=utility >"$qt_log" 2>&1 &
+qt_pid=$!
+wait_for_log "[MRX-RENDERER] API= Software"
+wait_for_log "[MRX-IPC] snapshot"
+if grep -E 'ReferenceError|TypeError|Unable to assign|is not a type|QML .*Warning' "$qt_log"; then
+    cat "$qt_log"
+    echo "QML runtime warning/error detected in software mode" >&2
+    exit 1
+fi
+if grep -E '\[MRX-IPC\].*(mismatch|exceeded|Invalid|disconnected|reset)' "$qt_log"; then
+    cat "$qt_log"
+    echo "MRX IPC failed in software mode" >&2
+    exit 1
+fi
+
+echo "Qt Quick + MRX IPC + X11/Xvfb smoke passed (OpenGL/llvmpipe and Qt software API; not GT 740 validation)."
+MRX_SMOKE_SCRIPT
+ 2>/dev/null || true)
+    [[ -n "$right_panel_id" ]] && break
+    sleep 0.1
+done
+[[ -n "$right_panel_id" ]] || {
+    echo "Could not reacquire the right panel after the WM restart" >&2
+    exit 1
+}
+panel_id="$right_panel_id"
 panel_origin_x="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"
 panel_origin_y="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
 [[ "$panel_origin_x" =~ ^-?[0-9]+$ && "$panel_origin_y" =~ ^-?[0-9]+$ ]] || {
-    echo "Could not determine the right panel's absolute origin for the stalled-IPC popup check" >&2
+    echo "Could not determine the current right panel's absolute origin for the stalled-IPC popup check" >&2
     exit 1
 }
 xdotool mousemove --sync "$((panel_origin_x + 895))" "$((panel_origin_y + 21))" click 1

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Window
 import MRX.Probe 1.0
 
 // Notification centre: grouped by app, newest first. Each card shows the app icon, summary,
@@ -13,7 +14,12 @@ Item {
     property var expanded: ({})
     property int tick: 0
 
-    Timer { interval: 30000; running: root.visible; repeat: true; onTriggered: root.tick++ }
+    Timer {
+        interval: 30000
+        running: root.visible && Window.window !== null && Window.window.visible
+        repeat: true
+        onTriggered: root.tick++
+    }
 
     function ago(stamp) {
         root.tick

@@ -4565,9 +4565,14 @@ fn main() -> Result<()> {
                 // Sleep until X or an action wakes us; the timeout covers child
                 // reaping, the locker check and the monitor safety-net refresh.
                 conn.flush()?;
+                let timeout = if drag_publish_pending {
+                    publication::drag_snapshot_wait_timeout(last_drag_publish, Instant::now())
+                } else {
+                    Duration::from_millis(100)
+                };
                 wait::readable(
                     &[std::os::fd::AsRawFd::as_raw_fd(conn.stream()), wakeup.fd()],
-                    Some(Duration::from_millis(100)),
+                    Some(timeout),
                 );
                 wakeup.drain();
             }

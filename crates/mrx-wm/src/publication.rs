@@ -144,6 +144,14 @@ pub fn drag_snapshot_pending_publish_due(
     pending && drag_snapshot_publish_due(drag_active, last_published, now)
 }
 
+/// Bound the event-loop wait by the remaining 16 ms drag publication interval.
+pub fn drag_snapshot_wait_timeout(
+    last_published: std::time::Instant,
+    now: std::time::Instant,
+) -> Duration {
+    Duration::from_millis(16).saturating_sub(now.saturating_duration_since(last_published))
+}
+
 #[cfg(test)]
 mod tests {
     use super::SnapshotSignal;
@@ -272,6 +280,19 @@ mod tests {
             last,
             last + Duration::from_millis(20)
         ));
+    }
+
+    #[test]
+    fn pending_drag_wait_is_capped_to_the_remaining_frame_interval() {
+        let last = std::time::Instant::now();
+        assert_eq!(
+            super::drag_snapshot_wait_timeout(last, last + Duration::from_millis(11)),
+            Duration::from_millis(5)
+        );
+        assert_eq!(
+            super::drag_snapshot_wait_timeout(last, last + Duration::from_millis(16)),
+            Duration::ZERO
+        );
     }
 
     #[test]

@@ -1207,7 +1207,13 @@ done
 
 # A separate popup interaction must still be processed while the command socket is stalled.
 stalled_popup_shows_before="$(grep -F -c "[MRX-POPUP] shown mode= popup" "$qt_log" 2>/dev/null || true)"
-xdotool mousemove --window "$panel_id" 895 21 click 1
+panel_origin_x="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left X:/ { print $4; exit }')"
+panel_origin_y="$(xwininfo -id "$panel_id" | awk '/Absolute upper-left Y:/ { print $4; exit }')"
+[[ "$panel_origin_x" =~ ^-?[0-9]+$ && "$panel_origin_y" =~ ^-?[0-9]+$ ]] || {
+    echo "Could not determine the right panel's absolute origin for the stalled-IPC popup check" >&2
+    exit 1
+}
+xdotool mousemove --sync "$((panel_origin_x + 895))" "$((panel_origin_y + 21))" click 1
 wait_for_log_count "[MRX-POPUP] shown mode= popup" "$((stalled_popup_shows_before + 1))"
 wait_for_log "[MRX-IPC] MRX IPC command timed out"
 kill -0 "$qt_pid"

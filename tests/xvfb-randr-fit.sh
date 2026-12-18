@@ -16,8 +16,8 @@ mrx_xvfb_fit_randr_mode() {
     mode="mrx_${w}x${h}"
     local clock=$(( (w + 160) * (h + 30) * 60 / 1000000 + 1 ))
     xrandr --newmode "$mode" "$clock" "$w" $((w + 48)) $((w + 80)) $((w + 160)) \
-        "$h" $((h + 3)) $((h + 8)) $((h + 30)) +HSync +VSync 2>/dev/null || true
-    xrandr --addmode "$out" "$mode" 2>/dev/null || true
-    xrandr --output "$out" --mode "$mode" 2>/dev/null \
-        || echo "WARN: could not select ${w}x${h} RandR mode on $out" >&2
+        "$h" $((h + 3)) $((h + 8)) $((h + 30)) +HSync +VSync || echo "WARN: xrandr --newmode failed" >&2
+    xrandr --addmode "$out" "$mode" || echo "WARN: xrandr --addmode failed" >&2
+    xrandr --output "$out" --mode "$mode" \
+        || { echo "WARN: could not select ${w}x${h} RandR mode on $out" >&2; xrandr --query >&2; }
 }

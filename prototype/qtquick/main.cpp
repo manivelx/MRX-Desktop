@@ -921,6 +921,8 @@ private:
             qWarning().noquote() << "[MRX-POPUP] no visible panel for monitor" << monitorName;
             return;
         }
+        if (hover && outsideTimer_)
+            outsideTimer_->stop(); // hover cards do not use pinned-popup outside-click polling
         activeMonitor_ = monitorName;
         if (popup_->rootObject()) {
             popup_->rootObject()->setProperty("monitorName", monitorName);

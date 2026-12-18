@@ -6,6 +6,7 @@ on:
       - ci/xvfb-coordinate-repro
     paths:
       - .github/workflows/xvfb-coordinate-repro.yml
+      - tests/qtquick-prototype-smoke.sh
 
 permissions:
   contents: read

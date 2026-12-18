@@ -35,6 +35,17 @@ use x11rb::{
     CURRENT_TIME, NONE,
 };
 
+/// On when `MRX_KEEP_REDIRECTED` is set, or the file `~/.config/mrx/keep-redirected` exists.
+/// A full-screen window is then composited like any other instead of being unredirected,
+/// which avoids the flash seen when a video player's controls hide. Read once at start.
+fn keep_redirected() -> bool {
+    let flag = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))
+        .is_some_and(|dir| dir.join("mrx/keep-redirected").exists());
+    flag || std::env::var_os("MRX_KEEP_REDIRECTED").is_some_and(|v| v != "0" && !v.is_empty())
+}
+
 /// Visual effects drawn by the compositor.
 #[derive(Clone, Copy, Debug)]
 pub struct Effects {
@@ -513,6 +524,8 @@ struct Renderer {
     stats: Stats,
     /// A full-screen opaque window is drawn by the server directly.
     unredirected: bool,
+    /// Never hand a full-screen window to the server (test switch, see `keep_redirected`).
+    keep_redirected: bool,
     stopped: bool,
     effects: Effects,
     paint_region: Damage,
@@ -713,6 +726,7 @@ impl Renderer {
             waiting_since: None,
             stats: Stats::from_env(),
             unredirected: false,
+            keep_redirected: keep_redirected(),
             stopped: false,
             effects: Effects {
                 shadows: effects.shadows && a8_format != NONE,
@@ -1515,7 +1529,8 @@ impl Renderer {
             .rev()
             .filter_map(|w| self.windows.get(w))
             .find(|t| t.mapped && !t.input_only);
-        let covered = self.running.is_none()
+        let covered = !self.keep_redirected
+            && self.running.is_none()
             && top.is_some_and(|t| {
                 !t.alpha
                     && !t.override_redirect

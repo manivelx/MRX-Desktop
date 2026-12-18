@@ -263,6 +263,33 @@ mod tests {
     }
 
     #[test]
+    fn notification_wakes_waiter_and_rebuild_stays_due_until_built() {
+        // Regression: the subscriber loop used to store the wake-up generation as
+        // "observed", so the following rebuild check saw no change and the update
+        // waited for the 2 s safety reconciliation (slow Super-key popups).
+        let signal = std::sync::Arc::new(super::SnapshotSignal::default());
+        let observed = signal.generation();
+        let producer = std::sync::Arc::clone(&signal);
+        let started = std::time::Instant::now();
+        let handle = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(10));
+            producer.notify();
+        });
+        let woke_at = signal.wait_for_change(observed, Duration::from_millis(500));
+        handle.join().unwrap();
+        assert_ne!(woke_at, observed, "notify must wake the waiter");
+        assert!(
+            started.elapsed() < Duration::from_millis(250),
+            "wake-up must be prompt, not safety-check paced"
+        );
+        let now = std::time::Instant::now();
+        assert!(
+            super::snapshot_rebuild_due(true, observed, signal.generation(), now, now),
+            "an unbuilt generation must trigger a rebuild immediately"
+        );
+    }
+
+    #[test]
     fn drag_snapshot_publication_is_limited_to_sixteen_milliseconds() {
         let last = std::time::Instant::now();
         assert!(!super::drag_snapshot_publish_due(

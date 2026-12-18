@@ -511,9 +511,11 @@ fn stream_ipc_snapshots(
             }
         }
 
-        let before_wait = observed;
-        observed = signal.wait_for_change(observed, Duration::from_millis(100));
-        if observed == before_wait {
+        // `observed` must stay at the last generation that was *built*. Storing the
+        // wake-up generation here would make the next loop iteration think nothing
+        // changed and swallow the notification until the 2 s safety check.
+        let woke_at = signal.wait_for_change(observed, Duration::from_millis(100));
+        if woke_at == observed {
             signal.record_wait_timeout();
         }
 

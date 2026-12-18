@@ -128,8 +128,7 @@ fn retained_windows_to_release_when_idle(
     }
     tracked
         .filter_map(|(window, mapped, has_surface, recapturing)| {
-            (retained.contains(&window) && mapped && has_surface && !recapturing)
-                .then_some(window)
+            (retained.contains(&window) && mapped && has_surface && !recapturing).then_some(window)
         })
         .collect()
 }
@@ -1149,7 +1148,12 @@ impl Renderer {
         let ready = retained_windows_to_release_when_idle(
             &retained,
             self.windows.iter().map(|(&window, tracked)| {
-                (window, tracked.mapped, tracked.surface.is_some(), tracked.recapture.is_some())
+                (
+                    window,
+                    tracked.mapped,
+                    tracked.surface.is_some(),
+                    tracked.recapture.is_some(),
+                )
             }),
             self.running.is_some(),
         );
@@ -3080,7 +3084,9 @@ mod tests {
     fn idle_cleanup_preserves_retained_surfaces_during_a_slide() {
         let retained = HashSet::from([10u32]);
         let tracked = [(10, true, true, false)];
-        assert!(retained_windows_to_release_when_idle(&retained, tracked.into_iter(), true).is_empty());
+        assert!(
+            retained_windows_to_release_when_idle(&retained, tracked.into_iter(), true).is_empty()
+        );
     }
 
     #[test]

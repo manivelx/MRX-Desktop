@@ -22,10 +22,12 @@ Window {
     readonly property var dev: Backend.selected
     readonly property bool hasDevice: Backend.selectedId !== ""
     // Pages that do not depend on a paired device.
-    // "settings" is the selected device's own settings (plugins, phone network watch, unpair);
-    // "appsettings" is this PC and the app (name shown to other devices, appearance, about).
-    readonly property bool appScope: page === "appsettings"
-    readonly property bool standalone: appScope || page === "screen"
+    // "settings" (the tab) is the selected device's own settings: plugins, phone network watch, unpair.
+    // This PC and the app (name, appearance, about) open as a dialog over the window instead, so
+    // the device and its tabs stay where they are.
+    property bool appSettingsOpen: false
+    property real railW: Prefs.sidebarWidth   // sidebar width in unscaled units, dragged by its right edge
+    readonly property bool standalone: page === "settings" || page === "screen"
     readonly property bool usable: hasDevice && dev.paired === true && dev.reachable === true
 
     width: StartPopup ? DsTheme.px(460) : DsTheme.px(1040)
@@ -54,8 +56,8 @@ Window {
     // Full labels only when they all fit; otherwise icons, with the label kept on the selected tab.
     readonly property real labelsWidth: { let w = 0; for (const p of pages) w += p.label.length * DsTheme.px(6.8) + DsTheme.px(52); return w }
     readonly property bool iconsOnly: labelsWidth > content.width - DsTheme.px(56)
-    function go(id) { page = id }
-    function pageFile(id) { if (id === "appsettings") return "SettingsPage.qml"; return id.charAt(0).toUpperCase() + id.slice(1) + "Page.qml" }
+    function go(id) { if (id === "appsettings") appSettingsOpen = true; else page = id }
+    function pageFile(id) { return id.charAt(0).toUpperCase() + id.slice(1) + "Page.qml" }
 
     Binding { target: DsTheme; property: "mode"; value: Prefs.mode }
     Binding { target: DsTheme; property: "accent"; value: Prefs.accent }
@@ -96,20 +98,46 @@ Window {
     onActiveChanged: if (active) Backend.refresh()
     Component.onCompleted: {
         Backend.setActive(visible)
+        if (page === "appsettings") { page = "overview"; appSettingsOpen = true }
         if (StartSend.length > 0) transferWindow.pick(StartSend)
     }
 
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Escape"; enabled: StartPopup || StartHidden; onActivated: win.hide() }
+    Shortcut { sequence: "Escape"; enabled: win.appSettingsOpen; onActivated: win.appSettingsOpen = false }
+    Shortcut { sequence: "Escape"; enabled: (StartPopup || StartHidden) && !win.appSettingsOpen; onActivated: win.hide() }
 
     // ---- device rail (wide) / device strip (compact) ----------------------------
     Rectangle {
         id: rail
         visible: !win.compact
-        width: DsTheme.px(272)
+        width: DsTheme.px(win.railW)
         height: parent.height
         color: DsTheme.surface
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: DsTheme.outline }
+        // Drag the right edge to make the device list wider or narrower; double-click puts it back.
+        MouseArea {
+            id: railGrip
+            z: 10
+            x: parent.width - DsTheme.px(5); width: DsTheme.px(10); height: parent.height
+            hoverEnabled: true
+            cursorShape: Qt.SizeHorCursor
+            property real startX: 0
+            property real startW: 0
+            onPressed: (m) => { startX = mapToItem(null, m.x, 0).x; startW = win.railW }
+            onPositionChanged: (m) => {
+                if (!pressed) return
+                const dx = (mapToItem(null, m.x, 0).x - startX) / Math.max(0.1, DsTheme.scale)
+                win.railW = Math.max(200, Math.min(440, Math.round(startW + dx)))
+            }
+            onReleased: Prefs.sidebarWidth = win.railW   // saved once, when the drag ends
+            onDoubleClicked: { win.railW = 272; Prefs.sidebarWidth = 272 }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 2; height: parent.height
+                color: DsTheme.accent
+                opacity: railGrip.pressed ? 0.8 : (railGrip.containsMouse ? 0.45 : 0)
+            }
+        }
 
         Column {
             id: brand
@@ -212,7 +240,7 @@ Window {
             width: rail.width - DsTheme.px(24)
             spacing: DsTheme.px(8)
             CButton { width: (parent.width - parent.spacing) / 2; icon: "refresh"; label: "Rescan"; onClicked: Backend.refresh() }
-            CButton { width: (parent.width - parent.spacing) / 2; icon: "gear"; label: "Settings"; primary: win.page === "appsettings"; onClicked: win.go("appsettings") }
+            CButton { width: (parent.width - parent.spacing) / 2; icon: "gear"; label: "Settings"; primary: win.appSettingsOpen; onClicked: win.appSettingsOpen = true }
         }
     }
 
@@ -247,7 +275,7 @@ Window {
         // Header
         Item {
             id: header
-            visible: (win.hasDevice || win.appScope) && Backend.online
+            visible: win.hasDevice && Backend.online
             x: DsTheme.px(28); y: DsTheme.px(22)
             width: parent.width - DsTheme.px(56)
             height: DsTheme.px(58)
@@ -256,15 +284,15 @@ Window {
                 Rectangle {
                     width: DsTheme.px(52); height: width; radius: width / 2; color: DsTheme.surface2
                     anchors.verticalCenter: parent.verticalCenter
-                    DsIcon { anchors.centerIn: parent; name: win.appScope ? "laptop" : win.iconFor(win.dev.type); size: DsTheme.px(24); color: DsTheme.ink }
+                    DsIcon { anchors.centerIn: parent; name: win.iconFor(win.dev.type); size: DsTheme.px(24); color: DsTheme.ink }
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: DsTheme.px(4)
-                    Text { text: win.appScope ? "MRX Connect" : (win.dev.name || ""); color: DsTheme.ink; font.pixelSize: DsTheme.px(24); font.weight: Font.DemiBold }
+                    Text { text: win.dev.name || ""; color: DsTheme.ink; font.pixelSize: DsTheme.px(24); font.weight: Font.DemiBold }
                     Text {
-                        text: win.appScope ? "This PC and the app" : win.stateLabel(win.dev.state || "") + (win.netLive ? "  ·  " + NetWatch.generation : (win.dev.cellType ? "  ·  " + win.dev.cellType : ""))
-                        color: (win.usable || win.appScope) ? DsTheme.ink : DsTheme.inkDim
+                        text: win.stateLabel(win.dev.state || "") + (win.netLive ? "  ·  " + NetWatch.generation : (win.dev.cellType ? "  ·  " + win.dev.cellType : ""))
+                        color: win.usable ? DsTheme.ink : DsTheme.inkDim
                         font.family: DsTheme.monoFamily
                         font.pixelSize: DsTheme.textSmall
                         font.letterSpacing: 1.4
@@ -273,7 +301,7 @@ Window {
                 }
             }
             Row {
-                visible: !win.appScope && win.usable && (win.dev.battery >= 0 || win.netLive)
+                visible: win.usable && (win.dev.battery >= 0 || win.netLive)
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: DsTheme.px(10)
@@ -286,7 +314,7 @@ Window {
         // Tabs
         Flickable {
             id: tabs
-            visible: !win.appScope && (win.usable || win.standalone)
+            visible: win.usable || win.standalone
             x: DsTheme.px(28); y: header.y + header.height + DsTheme.px(16)
             width: parent.width - DsTheme.px(56)
             height: DsTheme.px(34)
@@ -331,13 +359,6 @@ Window {
                 anchors.fill: parent
                 active: win.standalone || (Backend.online && win.hasDevice && win.usable && win.pageOk)
                 source: win.pageFile(win.page)
-            }
-            // The settings page is one file shown in two scopes.
-            Binding {
-                target: pageLoader.item
-                property: "scope"
-                value: win.appScope ? "app" : "device"
-                when: pageLoader.item !== null && pageLoader.item.objectName === "settingsPage"
             }
             Connections {
                 target: pageLoader.item
@@ -505,6 +526,52 @@ Window {
             if (n.pick) {
                 picker.title = "Send files to Pixel 8 Pro"; picker.openPicker()
                 if (n.sel) { picker.go(Tools.place("downloads")); preselect.start() }
+            }
+        }
+    }
+
+    // ---- this PC and the app: a dialog over the window ---------------------------
+    Item {
+        id: appDialog
+        anchors.fill: parent
+        visible: win.appSettingsOpen
+        z: 100
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.6 }
+        MouseArea { anchors.fill: parent; onClicked: win.appSettingsOpen = false }   // click outside closes
+        Rectangle {
+            id: dialogPanel
+            anchors.centerIn: parent
+            width: Math.min(DsTheme.px(760), parent.width - DsTheme.px(32))
+            height: parent.height - DsTheme.px(48)
+            radius: DsTheme.radiusCard
+            color: DsTheme.surface
+            border.width: 1
+            border.color: DsTheme.outline
+            MouseArea { anchors.fill: parent }   // keeps clicks inside from closing it
+            Row {
+                id: dialogHead
+                x: DsTheme.px(24); y: DsTheme.px(18)
+                spacing: DsTheme.px(10)
+                DsIcon { name: "laptop"; size: DsTheme.px(18); color: DsTheme.ink; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    spacing: DsTheme.px(2)
+                    Text { text: "MRX Connect settings"; color: DsTheme.ink; font.pixelSize: DsTheme.px(20); font.weight: Font.DemiBold }
+                    CSection { text: "This PC and the app" }
+                }
+            }
+            CButton {
+                anchors.right: parent.right; anchors.rightMargin: DsTheme.px(18)
+                y: DsTheme.px(18)
+                icon: "close"; label: "Close"
+                onClicked: win.appSettingsOpen = false
+            }
+            Loader {
+                x: DsTheme.px(12); y: dialogHead.y + dialogHead.height + DsTheme.px(14)
+                width: parent.width - DsTheme.px(24)
+                height: parent.height - y - DsTheme.px(12)
+                active: win.appSettingsOpen
+                source: "SettingsPage.qml"
+                onLoaded: item.scope = "app"
             }
         }
     }

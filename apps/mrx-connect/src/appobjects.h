@@ -18,6 +18,7 @@ class Prefs : public QObject {
     Q_PROPERTY(QString accent READ accent WRITE setAccent NOTIFY changed)
     Q_PROPERTY(double scale READ scale WRITE setScale NOTIFY changed)
     Q_PROPERTY(bool animate READ animate WRITE setAnimate NOTIFY changed)
+    Q_PROPERTY(int sidebarWidth READ sidebarWidth WRITE setSidebarWidth NOTIFY changed)   // device list width, unscaled units
     Q_PROPERTY(QString lastDir READ lastDir WRITE setLastDir NOTIFY changed)   // file picker: where it was last open
 public:
     Prefs() : m_s(QStringLiteral("mrx"), QStringLiteral("mrx-connect")) {
@@ -27,6 +28,8 @@ public:
         m_scale = m_s.value("scale", 1.0).toDouble();
         m_animate = m_s.value("animate", true).toBool();
     }
+    int sidebarWidth() const { return qBound(200, m_s.value("sidebarWidth", 272).toInt(), 440); }
+    void setSidebarWidth(int v) { v = qBound(200, v, 440); if (v != sidebarWidth()) { m_s.setValue("sidebarWidth", v); emit changed(); } }
     QString lastDir() const { return m_s.value("lastDir").toString(); }
     void setLastDir(const QString &v) { if (v != lastDir()) { m_s.setValue("lastDir", v); emit changed(); } }
     QString mode() const { return m_mode; }

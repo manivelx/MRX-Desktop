@@ -52,7 +52,27 @@ Flickable {
                 height: root.columns === 2 ? topCards.rowH : implicitHeight
                 stretch: true
                 title: "Battery"; icon: "batt"
-                DsDotText { text: root.battery >= 0 ? root.battery + "%" : "--"; pitch: DsTheme.px(7); color: DsTheme.ink }
+                Row {
+                    width: parent.width
+                    spacing: DsTheme.px(32)
+                    DsDotText { id: battNum; text: root.battery >= 0 ? root.battery + "%" : "--"; pitch: DsTheme.px(7); color: DsTheme.ink }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: DsTheme.px(3)
+                        CSection { text: "State" }
+                        Text { text: root.battery < 0 ? "Not reported" : root.dev.charging ? "Charging" : "On battery"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody }
+                    }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: DsTheme.px(3)
+                        CSection { text: "Level" }
+                        Text {
+                            text: root.battery < 0 ? "--" : root.battery >= 95 ? "Full" : root.battery > 40 ? "Good" : root.battery > 15 ? "Low" : "Critical"
+                            color: root.battery >= 0 && root.battery <= 15 && !root.dev.charging ? DsTheme.accent : DsTheme.ink
+                            font.pixelSize: DsTheme.textBody
+                        }
+                    }
+                }
                 // Twenty segments that share the card's whole width.
                 Row {
                     id: segments
@@ -69,24 +89,6 @@ Flickable {
                         }
                     }
                 }
-                Row {
-                    width: parent.width
-                    spacing: DsTheme.px(24)
-                    Column {
-                        spacing: DsTheme.px(3)
-                        CSection { text: "State" }
-                        Text { text: root.battery < 0 ? "Not reported" : root.dev.charging ? "Charging" : "On battery"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody }
-                    }
-                    Column {
-                        spacing: DsTheme.px(3)
-                        CSection { text: "Level" }
-                        Text {
-                            text: root.battery < 0 ? "--" : root.battery >= 95 ? "Full" : root.battery > 40 ? "Good" : root.battery > 15 ? "Low" : "Critical"
-                            color: root.battery >= 0 && root.battery <= 15 && !root.dev.charging ? DsTheme.accent : DsTheme.ink
-                            font.pixelSize: DsTheme.textBody
-                        }
-                    }
-                }
             }
 
             CCard {
@@ -99,11 +101,17 @@ Flickable {
                 readonly property bool live: NetWatch.live && ["phone", "smartphone"].indexOf(root.dev.type || "phone") >= 0
 
                 // Same four parts in the same order whether or not the live reading is there, so the card never changes shape.
-                DsDotText { text: netCard.live ? NetWatch.generation : (root.sims.length > 0 ? (root.sims[0].type || "--") : "WIFI"); pitch: DsTheme.px(7); color: DsTheme.ink }
-                Text {
-                    width: parent.width; height: DsTheme.px(18); elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
-                    text: netCard.live ? NetWatch.detail + (NetWatch.operatorName !== "" ? "  ·  " + NetWatch.operatorName : "") : "From KDE Connect"
-                    color: netCard.live ? DsTheme.ink : DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
+                Row {
+                    width: parent.width
+                    spacing: DsTheme.px(32)
+                    DsDotText { id: netNum; text: netCard.live ? NetWatch.generation : (root.sims.length > 0 ? (root.sims[0].type || "--") : "WIFI"); pitch: DsTheme.px(7); color: DsTheme.ink }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - netNum.width - parent.spacing
+                        elide: Text.ElideRight
+                        text: netCard.live ? NetWatch.detail + (NetWatch.operatorName !== "" ? "  ·  " + NetWatch.operatorName : "") : "From KDE Connect"
+                        color: netCard.live ? DsTheme.ink : DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
+                    }
                 }
                 Repeater {
                     model: root.sims
@@ -122,9 +130,10 @@ Flickable {
                         }
                     }
                 }
-                Item {   // fixed height for three lines, so a longer or shorter note moves nothing
-                    width: parent.width; height: DsTheme.px(46); clip: true
+                Item {   // as tall as its text, so no empty band is left under it
+                    width: parent.width; height: noteText.implicitHeight
                     Text {
+                        id: noteText
                         width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.15
                         text: netCard.live ? "Live from the phone over adb (read from " + NetWatch.via + "). " + NetWatch.note
                                            : "Not live. KDE Connect shows 5G in non-standalone mode as LTE. Connect the phone with adb (USB, or Go wireless on the Screen page) for the real state. " + NetWatch.note
@@ -137,13 +146,13 @@ Flickable {
         CCard {
             width: parent.width
             title: "Quick actions"; icon: "bolt"
-            Flow {
+            Grid {
                 id: tiles
                 width: parent.width
                 spacing: DsTheme.px(10)
-                // Whole rows of equal tiles, so the last row is never ragged.
-                readonly property int cols: width > DsTheme.px(760) ? 3 : 2
-                readonly property real tw: (width - (cols - 1) * spacing) / cols
+                // Equal tiles in whole rows; a Grid has a fixed column count, so the last tile never wraps early.
+                columns: width > DsTheme.px(1000) ? 3 : (width > DsTheme.px(440) ? 2 : 1)
+                readonly property real tw: Math.floor((width - (columns - 1) * spacing) / columns)
                 CTile { icon: "wifi"; title: "Ping"; width: tiles.tw; detail: "Send a ping"; supported: root.has("ping"); onClicked: Backend.ping() }
                 CTile { icon: "find"; title: "Find phone"; width: tiles.tw; detail: "Make it ring"; supported: root.has("findmyphone"); onClicked: Backend.ring() }
                 CTile { icon: "clipboard"; title: "Clipboard"; width: tiles.tw; detail: "Send to phone"; supported: root.has("clipboard"); onClicked: Backend.sendClipboard() }

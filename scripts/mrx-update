@@ -16,7 +16,7 @@ BIN="$HOME/.local/bin"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 FILES=(mrx-wm mrxctl mrx-shell mrx-session mrx-wm-supervisor)
 
-REPO="" BRANCH="claude/ui-foundation" AUTO="off"
+REPO="" BRANCH="claude/perf-fix" AUTO="off"
 # shellcheck disable=SC1090
 [[ -f "$CONF" ]] && source "$CONF"
 [[ -n "$REPO" && -d "$REPO/.git" ]] || {

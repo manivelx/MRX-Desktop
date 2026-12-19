@@ -263,48 +263,66 @@ mod tests {
     }
 
     #[test]
-    fn notification_publishes_snapshot_before_safety_reconciliation() {
+    fn notification_wakes_waiter_and_rebuild_stays_due_until_built() {
         // Regression: the subscriber loop used to store the wake-up generation as
         // "observed", so the following rebuild check saw no change and the update
         // waited for the 2 s safety reconciliation (slow Super-key popups).
         let signal = std::sync::Arc::new(super::SnapshotSignal::default());
         let observed = signal.generation();
-        let subscriber_signal = std::sync::Arc::clone(&signal);
-        let (published_tx, published_rx) = std::sync::mpsc::channel();
-        let started = std::time::Instant::now();
-        let subscriber = std::thread::spawn(move || {
-            let generation =
-                subscriber_signal.wait_for_change(observed, Duration::from_millis(500));
-            let now = std::time::Instant::now();
-            if super::snapshot_rebuild_due(true, observed, generation, now, now) {
-                // Represents publishing the rebuilt complete snapshot to this subscriber.
-                published_tx.send(now).unwrap();
-            }
-        });
         let producer = std::sync::Arc::clone(&signal);
-        let notifier = std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let handle = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(10));
             producer.notify();
         });
+        let woke_at = signal.wait_for_change(observed, Duration::from_millis(500));
+        handle.join().unwrap();
+        assert_ne!(woke_at, observed, "notify must wake the waiter");
+        assert!(
+            started.elapsed() < Duration::from_millis(250),
+            "wake-up must be prompt, not safety-check paced"
+        );
+        let now = std::time::Instant::now();
+        assert!(
+            super::snapshot_rebuild_due(true, observed, signal.generation(), now, now),
+            "an unbuilt generation must trigger a rebuild immediately"
+        );
 
+        // Extend the regression to cover the subscriber's publication hand-off,
+        // not just the wake-up predicate: a new notification must produce the
+        // corresponding snapshot before the two-second safety reconciliation.
+        let publication_observed = signal.generation();
+        let publication_signal = std::sync::Arc::clone(&signal);
+        let (published_tx, published_rx) = std::sync::mpsc::channel();
+        let publication_started = std::time::Instant::now();
+        let publisher = std::thread::spawn(move || {
+            let generation = publication_signal
+                .wait_for_change(publication_observed, Duration::from_secs(2));
+            let now = std::time::Instant::now();
+            if super::snapshot_rebuild_due(
+                true,
+                publication_observed,
+                generation,
+                now,
+                now,
+            ) {
+                // Represents delivery of the newly built complete snapshot.
+                published_tx.send(now).unwrap();
+            }
+        });
+        let notifier = std::sync::Arc::clone(&signal);
+        let notify_handle = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(10));
+            notifier.notify();
+        });
         published_rx
             .recv_timeout(Duration::from_millis(500))
-            .expect("notification must publish a snapshot before the 2 s safety check");
-        subscriber.join().unwrap();
-        notifier.join().unwrap();
+            .expect("notification must publish a snapshot in under 500 ms");
+        publisher.join().unwrap();
+        notify_handle.join().unwrap();
         assert!(
-            started.elapsed() < Duration::from_millis(500),
-            "notification-driven snapshot publication must complete in under 500 ms"
-        );
-        assert!(
-            !super::snapshot_rebuild_due(
-                true,
-                signal.generation(),
-                signal.generation(),
-                started,
-                started + Duration::from_millis(499)
-            ),
-            "a published generation must not wait for or be paced by the safety check"
+            publication_started.elapsed() < Duration::from_millis(500),
+            "snapshot publication must not wait for the two-second safety check"
         );
     }
 

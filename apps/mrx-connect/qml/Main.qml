@@ -22,7 +22,10 @@ Window {
     readonly property var dev: Backend.selected
     readonly property bool hasDevice: Backend.selectedId !== ""
     // Pages that do not depend on a paired device.
-    readonly property bool standalone: page === "settings" || page === "screen"
+    // "settings" is the selected device's own settings (plugins, phone network watch, unpair);
+    // "appsettings" is this PC and the app (name shown to other devices, appearance, about).
+    readonly property bool appScope: page === "appsettings"
+    readonly property bool standalone: appScope || page === "screen"
     readonly property bool usable: hasDevice && dev.paired === true && dev.reachable === true
 
     width: StartPopup ? DsTheme.px(460) : DsTheme.px(1040)
@@ -52,7 +55,7 @@ Window {
     readonly property real labelsWidth: { let w = 0; for (const p of pages) w += p.label.length * DsTheme.px(6.8) + DsTheme.px(52); return w }
     readonly property bool iconsOnly: labelsWidth > content.width - DsTheme.px(56)
     function go(id) { page = id }
-    function pageFile(id) { return id.charAt(0).toUpperCase() + id.slice(1) + "Page.qml" }
+    function pageFile(id) { if (id === "appsettings") return "SettingsPage.qml"; return id.charAt(0).toUpperCase() + id.slice(1) + "Page.qml" }
 
     Binding { target: DsTheme; property: "mode"; value: Prefs.mode }
     Binding { target: DsTheme; property: "accent"; value: Prefs.accent }
@@ -209,7 +212,7 @@ Window {
             width: rail.width - DsTheme.px(24)
             spacing: DsTheme.px(8)
             CButton { width: (parent.width - parent.spacing) / 2; icon: "refresh"; label: "Rescan"; onClicked: Backend.refresh() }
-            CButton { width: (parent.width - parent.spacing) / 2; icon: "gear"; label: "Settings"; primary: win.page === "settings"; onClicked: win.go("settings") }
+            CButton { width: (parent.width - parent.spacing) / 2; icon: "gear"; label: "Settings"; primary: win.page === "appsettings"; onClicked: win.go("appsettings") }
         }
     }
 
@@ -244,7 +247,7 @@ Window {
         // Header
         Item {
             id: header
-            visible: win.hasDevice && Backend.online
+            visible: (win.hasDevice || win.appScope) && Backend.online
             x: DsTheme.px(28); y: DsTheme.px(22)
             width: parent.width - DsTheme.px(56)
             height: DsTheme.px(58)
@@ -253,15 +256,15 @@ Window {
                 Rectangle {
                     width: DsTheme.px(52); height: width; radius: width / 2; color: DsTheme.surface2
                     anchors.verticalCenter: parent.verticalCenter
-                    DsIcon { anchors.centerIn: parent; name: win.iconFor(win.dev.type); size: DsTheme.px(24); color: DsTheme.ink }
+                    DsIcon { anchors.centerIn: parent; name: win.appScope ? "laptop" : win.iconFor(win.dev.type); size: DsTheme.px(24); color: DsTheme.ink }
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: DsTheme.px(4)
-                    Text { text: win.dev.name || ""; color: DsTheme.ink; font.pixelSize: DsTheme.px(24); font.weight: Font.DemiBold }
+                    Text { text: win.appScope ? "MRX Connect" : (win.dev.name || ""); color: DsTheme.ink; font.pixelSize: DsTheme.px(24); font.weight: Font.DemiBold }
                     Text {
-                        text: win.stateLabel(win.dev.state || "") + (win.netLive ? "  ·  " + NetWatch.generation : (win.dev.cellType ? "  ·  " + win.dev.cellType : ""))
-                        color: win.usable ? DsTheme.ink : DsTheme.inkDim
+                        text: win.appScope ? "This PC and the app" : win.stateLabel(win.dev.state || "") + (win.netLive ? "  ·  " + NetWatch.generation : (win.dev.cellType ? "  ·  " + win.dev.cellType : ""))
+                        color: (win.usable || win.appScope) ? DsTheme.ink : DsTheme.inkDim
                         font.family: DsTheme.monoFamily
                         font.pixelSize: DsTheme.textSmall
                         font.letterSpacing: 1.4
@@ -270,7 +273,7 @@ Window {
                 }
             }
             Row {
-                visible: win.usable && (win.dev.battery >= 0 || win.netLive)
+                visible: !win.appScope && win.usable && (win.dev.battery >= 0 || win.netLive)
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: DsTheme.px(10)
@@ -283,7 +286,7 @@ Window {
         // Tabs
         Flickable {
             id: tabs
-            visible: win.usable || win.standalone
+            visible: !win.appScope && (win.usable || win.standalone)
             x: DsTheme.px(28); y: header.y + header.height + DsTheme.px(16)
             width: parent.width - DsTheme.px(56)
             height: DsTheme.px(34)
@@ -328,6 +331,13 @@ Window {
                 anchors.fill: parent
                 active: win.standalone || (Backend.online && win.hasDevice && win.usable && win.pageOk)
                 source: win.pageFile(win.page)
+            }
+            // The settings page is one file shown in two scopes.
+            Binding {
+                target: pageLoader.item
+                property: "scope"
+                value: win.appScope ? "app" : "device"
+                when: pageLoader.item !== null && pageLoader.item.objectName === "settingsPage"
             }
             Connections {
                 target: pageLoader.item

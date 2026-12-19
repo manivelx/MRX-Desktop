@@ -36,7 +36,7 @@ Install system-wide:
 | `--background` | Start hidden |
 | `--show` / `--toggle` | Show or toggle the running instance (single instance over D-Bus `org.mrx.Connect`) |
 | `--popup` | Compact popup-sized window |
-| `--page NAME` | Open on `overview`, `share`, `notifications`, `media`, `remote`, `commands`, `files`, `messages`, `settings` |
+| `--page NAME` | Open on `overview`, `share`, `notifications`, `media`, `remote`, `commands`, `files`, `messages`, `settings` (the device's own), `appsettings` (this PC and the app) |
 | `--theme dark\|light\|manga`, `--accent #hex`, `--scale 0.8-1.6` | Override look for this run (not saved) |
 
 A hotkey to toggle it: `mrx-connect --toggle`.

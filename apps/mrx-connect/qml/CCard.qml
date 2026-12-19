@@ -6,8 +6,18 @@ Rectangle {
     property string title: ""
     property string icon: ""
     default property alias content: body.data
+    // A card that is given more height than it needs spreads its parts out evenly
+    // instead of leaving an empty band at the bottom.
+    property bool stretch: false
 
-    implicitHeight: col.implicitHeight + DsTheme.px(32)
+    // Height the card needs at its normal spacing (independent of any stretching).
+    readonly property real naturalBodyHeight: {
+        const kids = body.visibleChildren
+        let h = 0
+        for (let i = 0; i < kids.length; ++i) h += kids[i].height
+        return h + Math.max(0, kids.length - 1) * DsTheme.px(10)
+    }
+    implicitHeight: DsTheme.px(32) + (titleRow.visible ? titleRow.height + DsTheme.px(12) : 0) + naturalBodyHeight
     radius: DsTheme.radiusCard
     color: DsTheme.surface2
     border.width: DsTheme.manga ? 1 : 0
@@ -21,6 +31,7 @@ Rectangle {
         spacing: DsTheme.px(12)
 
         Row {
+            id: titleRow
             visible: root.title !== ""
             spacing: DsTheme.px(8)
             DsIcon { visible: root.icon !== ""; name: root.icon; size: DsTheme.px(14); color: DsTheme.inkDim; anchors.verticalCenter: parent.verticalCenter }
@@ -34,6 +45,12 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
-        Column { id: body; width: parent.width; spacing: DsTheme.px(10) }
+        Column {
+            id: body
+            width: parent.width
+            spacing: root.stretch && body.visibleChildren.length > 1 && root.height > root.implicitHeight
+                     ? DsTheme.px(10) + (root.height - root.implicitHeight) / (body.visibleChildren.length - 1)
+                     : DsTheme.px(10)
+        }
     }
 }

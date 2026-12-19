@@ -50,25 +50,42 @@ Flickable {
                 id: battCard
                 width: root.cardW
                 height: root.columns === 2 ? topCards.rowH : implicitHeight
+                stretch: true
                 title: "Battery"; icon: "batt"
                 DsDotText { text: root.battery >= 0 ? root.battery + "%" : "--"; pitch: DsTheme.px(7); color: DsTheme.ink }
+                // Twenty segments that share the card's whole width.
                 Row {
-                    spacing: DsTheme.px(5)
+                    id: segments
+                    width: parent.width
+                    spacing: DsTheme.px(4)
+                    readonly property real segW: (width - 19 * spacing) / 20
                     Repeater {
                         model: 20
                         Rectangle {
                             required property int index
-                            width: DsTheme.px(9); height: width; radius: width / 2
+                            width: segments.segW; height: DsTheme.px(12); radius: DsTheme.px(3)
                             color: root.battery >= 0 && index < Math.round(root.battery / 5)
-                                   ? (root.dev.charging ? DsTheme.accent : DsTheme.ink) : DsTheme.surface3
+                                   ? (root.dev.charging ? DsTheme.accent : (root.battery <= 15 ? DsTheme.accent : DsTheme.ink)) : DsTheme.surface3
                         }
                     }
                 }
-                Text {
-                    text: root.battery < 0 ? "Not reported" : root.dev.charging ? "Charging" : "On battery"
-                    color: DsTheme.inkDim
-                    font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall; font.letterSpacing: 1.2
-                    font.capitalization: Font.AllUppercase
+                Row {
+                    width: parent.width
+                    spacing: DsTheme.px(24)
+                    Column {
+                        spacing: DsTheme.px(3)
+                        CSection { text: "State" }
+                        Text { text: root.battery < 0 ? "Not reported" : root.dev.charging ? "Charging" : "On battery"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody }
+                    }
+                    Column {
+                        spacing: DsTheme.px(3)
+                        CSection { text: "Level" }
+                        Text {
+                            text: root.battery < 0 ? "--" : root.battery >= 95 ? "Full" : root.battery > 40 ? "Good" : root.battery > 15 ? "Low" : "Critical"
+                            color: root.battery >= 0 && root.battery <= 15 && !root.dev.charging ? DsTheme.accent : DsTheme.ink
+                            font.pixelSize: DsTheme.textBody
+                        }
+                    }
                 }
             }
 
@@ -76,6 +93,7 @@ Flickable {
                 id: netCard
                 width: root.cardW
                 height: root.columns === 2 ? topCards.rowH : implicitHeight
+                stretch: true
                 title: "Mobile network"; icon: "signal"
                 // The live reading belongs to the phone on adb; only use it for a phone.
                 readonly property bool live: NetWatch.live && ["phone", "smartphone"].indexOf(root.dev.type || "phone") >= 0
@@ -120,14 +138,18 @@ Flickable {
             width: parent.width
             title: "Quick actions"; icon: "bolt"
             Flow {
+                id: tiles
                 width: parent.width
                 spacing: DsTheme.px(10)
-                CTile { icon: "wifi"; title: "Ping"; detail: "Send a ping"; supported: root.has("ping"); onClicked: Backend.ping() }
-                CTile { icon: "find"; title: "Find phone"; detail: "Make it ring"; supported: root.has("findmyphone"); onClicked: Backend.ring() }
-                CTile { icon: "clipboard"; title: "Clipboard"; detail: "Send to phone"; supported: root.has("clipboard"); onClicked: Backend.sendClipboard() }
-                CTile { icon: "send"; title: "Send files"; detail: "Drop or choose"; supported: root.has("share"); onClicked: root.navigate("share") }
-                CTile { icon: "folder"; title: "Storage"; detail: "Browse phone"; supported: root.has("sftp"); onClicked: root.navigate("files") }
-                CTile { icon: "bell"; title: "Notifications"; detail: Backend.notifications.count + " active"; supported: root.has("notifications"); onClicked: root.navigate("notifications") }
+                // Whole rows of equal tiles, so the last row is never ragged.
+                readonly property int cols: width > DsTheme.px(760) ? 3 : 2
+                readonly property real tw: (width - (cols - 1) * spacing) / cols
+                CTile { icon: "wifi"; title: "Ping"; width: tiles.tw; detail: "Send a ping"; supported: root.has("ping"); onClicked: Backend.ping() }
+                CTile { icon: "find"; title: "Find phone"; width: tiles.tw; detail: "Make it ring"; supported: root.has("findmyphone"); onClicked: Backend.ring() }
+                CTile { icon: "clipboard"; title: "Clipboard"; width: tiles.tw; detail: "Send to phone"; supported: root.has("clipboard"); onClicked: Backend.sendClipboard() }
+                CTile { icon: "send"; title: "Send files"; width: tiles.tw; detail: "Drop or choose"; supported: root.has("share"); onClicked: root.navigate("share") }
+                CTile { icon: "folder"; title: "Storage"; width: tiles.tw; detail: "Browse phone"; supported: root.has("sftp"); onClicked: root.navigate("files") }
+                CTile { icon: "bell"; title: "Notifications"; width: tiles.tw; detail: Backend.notifications.count + " active"; supported: root.has("notifications"); onClicked: root.navigate("notifications") }
             }
         }
 
@@ -149,7 +171,7 @@ Flickable {
             }
             Row {
                 spacing: DsTheme.px(10)
-                CButton { label: "Unpair"; icon: "unlink"; danger: true; onClicked: Backend.unpair() }
+                CButton { label: "Device settings"; icon: "gear"; onClicked: root.navigate("settings") }
             }
         }
     }

@@ -1,7 +1,12 @@
 import QtQuick
 
+// Two scopes in one page. "device": the selected device's own settings. "app": this PC and the app.
 Flickable {
     id: root
+    objectName: "settingsPage"
+    property string scope: "device"
+    readonly property bool deviceScope: scope === "device"
+    readonly property bool isPhone: ["phone", "smartphone"].indexOf(dev.type || "phone") >= 0
     signal navigate(string page)
     readonly property var dev: Backend.selected
     readonly property var loaded: dev.plugins || []
@@ -25,8 +30,30 @@ Flickable {
         width: root.width
         spacing: DsTheme.px(14)
 
+        // ---- this device -----------------------------------------------------------------
         CCard {
             width: parent.width
+            visible: root.deviceScope
+            title: "Device"; icon: "phone"
+            Grid {
+                columns: 2
+                columnSpacing: DsTheme.px(18)
+                rowSpacing: DsTheme.px(6)
+                CSection { text: "Name" }
+                Text { text: root.dev.name || ""; color: DsTheme.ink; font.pixelSize: DsTheme.textBody }
+                CSection { text: "Type" }
+                Text { text: root.dev.type || ""; color: DsTheme.ink; font.pixelSize: DsTheme.textBody }
+                CSection { text: "ID" }
+                Text { text: root.dev.id || ""; color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall }
+                CSection { text: "Plugins" }
+                Text { text: root.loaded.length + " active of " + root.supported.length; color: DsTheme.ink; font.pixelSize: DsTheme.textBody }
+            }
+        }
+
+        // ---- this PC and the app ---------------------------------------------------------
+        CCard {
+            width: parent.width
+            visible: !root.deviceScope
             title: "This PC"; icon: "laptop"
             Row {
                 width: parent.width
@@ -38,6 +65,7 @@ Flickable {
 
         CCard {
             width: parent.width
+            visible: root.deviceScope && root.isPhone
             title: "Mobile network watch"; icon: "signal"
             Row {
                 spacing: DsTheme.px(12)
@@ -63,6 +91,7 @@ Flickable {
 
         CCard {
             width: parent.width
+            visible: !root.deviceScope
             title: "Appearance"; icon: "sun"
             CSection { text: "Theme" }
             Row {
@@ -120,7 +149,7 @@ Flickable {
 
         CCard {
             width: parent.width
-            visible: root.dev.paired === true
+            visible: root.deviceScope && root.dev.paired === true
             title: "Plugins for " + (root.dev.name || ""); icon: "panel"
             Repeater {
                 model: root.supported
@@ -141,6 +170,22 @@ Flickable {
 
         CCard {
             width: parent.width
+            visible: root.deviceScope && root.dev.paired === true
+            title: "Pairing"; icon: "unlink"
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                text: "Unpairing forgets " + (root.dev.name || "this device") + ". It has to be paired again before MRX Connect can use it."
+                color: DsTheme.inkDim; font.pixelSize: DsTheme.textSmall
+            }
+            Row {
+                spacing: DsTheme.px(10)
+                CButton { label: "Unpair"; icon: "unlink"; danger: true; onClicked: Backend.unpair() }
+            }
+        }
+
+        CCard {
+            width: parent.width
+            visible: !root.deviceScope
             title: "About"; icon: "essential"
             Text { width: parent.width; wrapMode: Text.WordWrap; color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody; lineHeight: 1.25
                    text: "MRX Connect " + Qt.application.version + ". Discovery, pairing and encryption are handled by KDE Connect (kdeconnectd); this app is only the interface." }

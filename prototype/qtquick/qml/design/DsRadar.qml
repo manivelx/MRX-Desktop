@@ -69,7 +69,7 @@ Item {
                 const cx = width / 2, cy = height / 2, r = root.maxRadius * (index + 1) / 3
                 ctx.strokeStyle = Qt.alpha(DsTheme.accent, 0.42)
                 ctx.lineWidth = 1.2
-                ctx.setLineDash(root.isWifi ? [1, 5] : [6, 7])
+                ctx.setLineDash([1, 5])   // the same fine dots for Wi-Fi and Bluetooth
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, 0, Math.PI * 2)
                 ctx.stroke()

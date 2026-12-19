@@ -14,7 +14,7 @@ VERSION="$(awk '
 ' "$ROOT/Cargo.toml")"
 [[ -n "$VERSION" ]] || { echo "Could not read workspace package version" >&2; exit 1; }
 
-for binary in mrx-wm mrxctl mrx-compositor; do
+for binary in mrx-wm mrxctl; do
   [[ -x "$BIN_DIR/$binary" ]] || {
     echo "Missing release binary: $BIN_DIR/$binary (run cargo build --release --workspace)" >&2
     exit 1
@@ -35,7 +35,6 @@ mkdir -p "$STAGE/bin" "$STAGE/config" "$STAGE/session" "$STAGE/scripts"
 
 install -m755 "$BIN_DIR/mrx-wm" "$STAGE/bin/mrx-wm"
 install -m755 "$BIN_DIR/mrxctl" "$STAGE/bin/mrxctl"
-install -m755 "$BIN_DIR/mrx-compositor" "$STAGE/bin/mrx-compositor"
 SHELL_SRC="${MRX_SHELL_BIN:-$ROOT/build/qtquick-probe/mrx-qtquick-probe}"
 if [[ -x "$SHELL_SRC" ]]; then
   install -m755 "$SHELL_SRC" "$STAGE/bin/mrx-shell"

@@ -58,7 +58,7 @@ Useful source of truth:
 - [x] Extract pure ICCCM size-constraint/maximize geometry helpers into `crates/mrx-wm/src/geometry.rs`.
 - [x] Extract window-center-to-monitor selection into `crates/mrx-wm/src/monitor.rs` with fallback regression tests.
 - [x] Preserve earlier geometry and dock-workarea calculation extractions.
-- [x] Document `crates/mrx-wm/src/compositor.rs` as the integrated production compositor and `crates/mrx-compositor` as a separate prototype/diagnostic binary.
+- [x] Document `crates/mrx-wm/src/compositor.rs` as the integrated production compositor; retire the unused standalone compositor crate and binary.
 - [x] Add read-only core evidence collector for OS/kernel/GPU/driver/GLX/RandR, IPC health, process CPU, RSS/PSS/private-dirty memory and optional NVIDIA telemetry.
 - [x] Audit recurring Qt Quick timers; make opaque-fallback panel shape refresh skip hidden panel surface-tree scans.
 - [x] Add integrated-compositor Xvfb stress for 24 map/resize/unmap/destroy cycles, eight geometry changes per window, WM liveness and stale managed-window cleanup.
@@ -167,7 +167,7 @@ Copy the following general prompt into a new ChatGPT chat:
 > 5. Remaining WM edge cases: maximized geometry restoration when another WM exits, override-redirect stacking, advanced withdrawal and nested-dialog focus.
 > 6. End-to-end Quickshell integration after Claude's UI patches arrive, plus install/upgrade/rollback and application compatibility gates.
 >
-> Preserve Rust-first core, X11 target and IPC v3. Keep the integrated `mrx-wm` compositor as the production compositor; never start a second compositor alongside it. Keep `mrx-compositor` classified as a separate prototype/diagnostic binary. Do not touch my kernel, NVIDIA driver, bootloader, SDDM/Orbital, existing lock screen, Picom configuration, BSPWM session or unrelated desktop setup.
+> Preserve Rust-first core, X11 target and IPC v3. Keep the integrated `mrx-wm` compositor as the production compositor; never start a second compositor alongside it. There is no standalone compositor binary; the compositor is built into `mrx-wm`. Do not touch my kernel, NVIDIA driver, bootloader, SDDM/Orbital, existing lock screen, Picom configuration, BSPWM session or unrelated desktop setup.
 >
 > Make small, coherent, test-backed commits. Do not weaken tests, remove assertions, disable features or invent work to make progress look larger. Run formatting, workspace tests, Clippy, builds and relevant Xvfb/Xephyr tests; inspect CI logs. Clearly distinguish virtual CI from physical hardware validation.
 >

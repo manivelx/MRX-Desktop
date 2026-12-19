@@ -102,7 +102,7 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [x] Replace periodic full-snapshot construction with shared event-driven state-change publication; retain only a bounded 100 ms idle peer-disconnect probe.
 - [x] Aggregate workspace window counts once per snapshot instead of rescanning all clients for every monitor/workspace pair.
 - [x] Extract pure ICCCM size-constraint and maximize-geometry helpers into `crates/mrx-wm/src/geometry.rs`.
-- [x] Document the integrated `mrx-wm` compositor as the default production path and classify `mrx-compositor` as a separate prototype/diagnostic binary.
+- [x] Make the integrated `mrx-wm` compositor the only supported compositor path; remove the unused standalone compositor crate, binary and installer/package references.
 - [x] Add a read-only MRX core evidence collector for GLX/driver state, IPC health, per-process CPU deltas, RSS/PSS/private-dirty memory and NVIDIA telemetry.
 - [x] Expose IPC snapshot build/serialization counts, timings, byte totals, signal generation and idle wait timeouts through `mrxctl health`, with smoke-test coverage.
 - [ ] Establish reproducible startup, idle/active CPU, RSS/PSS, IPC serialization, compositor frame-time and X11 resource baselines.

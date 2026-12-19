@@ -23,7 +23,7 @@ restore_latest_backup() {
   echo "Restored pre-existing file: $destination"
 }
 
-rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-compositor" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$USER_BIN/mrx-brightness" "$USER_BIN/mrx-display" "$USER_BIN/mrx-media" "$USER_BIN/mrx-themes" "$USER_BIN/mrx-defaults" "$USER_BIN/mrx-extras" "$USER_BIN/mrx-chatgpt" "$USER_BIN/mrx-connect-setup" "$SESSION_DIR/mrx.desktop"
+rm -f "$USER_BIN/mrx-wm" "$USER_BIN/mrxctl" "$USER_BIN/mrx-session" "$USER_BIN/mrx-wm-supervisor" "$USER_BIN/mrx-diagnose" "$USER_BIN/mrx-shell" "$USER_BIN/mrx-lock" "$USER_BIN/mrx-update" "$USER_BIN/mrx-brightness" "$USER_BIN/mrx-display" "$USER_BIN/mrx-media" "$USER_BIN/mrx-themes" "$USER_BIN/mrx-defaults" "$USER_BIN/mrx-extras" "$USER_BIN/mrx-chatgpt" "$USER_BIN/mrx-connect-setup" "$SESSION_DIR/mrx.desktop"
 for helper in mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons mrx-chromium-theme mrx-integrations mrx-terminal-setup mrx-send mrx-spotify; do
   rm -f "$USER_BIN/$helper"
 done
@@ -46,7 +46,6 @@ rm -rf "$HOME/.local/share/licenses/mrx-connect"
 find "$HOME/.local/share/icons/hicolor" -name 'mrx-connect*' -delete 2>/dev/null || true
 restore_latest_backup "$USER_BIN/mrx-wm"
 restore_latest_backup "$USER_BIN/mrxctl"
-restore_latest_backup "$USER_BIN/mrx-compositor"
 restore_latest_backup "$USER_BIN/mrx-session"
 restore_latest_backup "$USER_BIN/mrx-wm-supervisor"
 rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/mrx/themes" "${XDG_DATA_HOME:-$HOME/.local/share}/mrx/wallpapers"

@@ -33,7 +33,6 @@ jobs:
       - run: bash ./tests/mrx-helpers.sh
       - run: bash ./tests/xvfb-server-check.sh
       - run: bash ./tests/xvfb-smoke.sh
-      - run: bash ./tests/compositor-xvfb-smoke.sh
       - run: bash ./tests/wm-compositor-slide.sh
       - name: Exercise compositor timer fallback without Present
         run: MRX_COMPOSITOR_NO_PRESENT=1 bash ./tests/wm-compositor-slide.sh
@@ -84,7 +83,6 @@ jobs:
       - run: bash ./tests/xvfb-server-check.sh
       - run: bash ./tests/xvfb-smoke.sh
       - run: bash ./tests/wm-input-xvfb.sh
-      - run: bash ./tests/compositor-xvfb-smoke.sh
       - run: bash ./tests/wm-compositor-slide.sh
       - name: Exercise compositor timer fallback without Present
         run: MRX_COMPOSITOR_NO_PRESENT=1 bash ./tests/wm-compositor-slide.sh

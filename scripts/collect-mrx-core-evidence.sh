@@ -109,7 +109,7 @@ gpu_csv="$out/gpu-performance.csv"
     echo
     echo "=== Relevant processes at capture start ==="
     ps -u "$(id -un)" -o pid,comm,pcpu,pmem,rss,etime --sort=-pcpu 2>/dev/null |
-        grep -E '(^ *PID|mrx-wm|mrx-shell|mrx-qtquick|(^|/)qs$|mrx-compositor)' || true
+        grep -E '(^ *PID|mrx-wm|mrx-shell|mrx-qtquick|(^|/)qs$)' || true
     echo
     echo "=== Existing compositor statistics ==="
     stats_file="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mrx-compositor-stats.log"

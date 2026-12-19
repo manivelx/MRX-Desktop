@@ -8,7 +8,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/mock" "$TMP/home/.config/mrx" "$TMP/home/.config/quickshell/mrx" "$TMP/home/.local/share/xsessions" "$TMP/home/.local/bin"
 printf '#!/bin/sh\nexit 0\n' > "$TMP/mock/qs"
 chmod +x "$TMP/mock/qs"
-for name in mrx-wm mrxctl mrx-compositor; do
+for name in mrx-wm mrxctl; do
   printf 'new-%s\n' "$name" > "$TMP/bin/$name"
   chmod +x "$TMP/bin/$name"
 done
@@ -36,13 +36,13 @@ grep -Fxq "Exec=$expected_exec" "$HOME/.local/share/xsessions/mrx.desktop"
 if grep -q "^TryExec=" "$HOME/.local/share/xsessions/mrx.desktop"; then echo "FAIL: TryExec hides the session from SDDM"; exit 1; fi
 # With MRX's own shell present, the older Quickshell tree is left alone.
 [[ "$(find "$HOME/.config/quickshell/mrx" -type f | wc -l)" -eq 1 ]]
-[[ -x "$HOME/.local/bin/mrx-wm" && -x "$HOME/.local/bin/mrxctl" && -x "$HOME/.local/bin/mrx-compositor" && -x "$HOME/.local/bin/mrx-wm-supervisor" && -x "$HOME/.local/bin/mrx-diagnose" ]]
+[[ -x "$HOME/.local/bin/mrx-wm" && -x "$HOME/.local/bin/mrxctl" && -x "$HOME/.local/bin/mrx-wm-supervisor" && -x "$HOME/.local/bin/mrx-diagnose" ]]
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == new-mrx-wm ]]
-[[ "$(cat "$HOME/.local/bin/mrx-compositor")" == new-mrx-compositor ]]
+# A legacy standalone binary is ignored and never overwritten or invoked.
+[[ "$(cat "$HOME/.local/bin/mrx-compositor")" == pre-existing-compositor ]]
 [[ "$(cat "$HOME/.local/bin/mrx-diagnose" | head -n1)" == '#!/usr/bin/env bash' ]]
 test -e "$HOME/.local/bin/mrx-wm.backup"
 [[ "$(cat "$HOME/.local/bin/mrx-shell")" == new-mrx-shell ]]
-test -e "$HOME/.local/bin/mrx-compositor.backup"
 test -e "$HOME/.local/bin/mrx-diagnose.backup"
 [[ -f "$HOME/.config/quickshell/mrx/user.qml" ]]
 test -e "$HOME/.local/share/xsessions/mrx.desktop.backup"

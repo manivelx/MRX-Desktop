@@ -10,13 +10,13 @@ pass() { printf 'PASS: %s\n' "$*"; }
 [[ -f crates/mrx-core/src/lib.rs ]] || fail 'mrx-core source missing'
 [[ -f crates/mrx-wm/src/main.rs ]] || fail 'mrx-wm source missing'
 [[ -f crates/mrxctl/src/main.rs ]] || fail 'mrxctl source missing'
-[[ -f crates/mrx-compositor/src/main.rs ]] || fail 'independent compositor source missing'
-grep -Fq '_NET_WM_CM_S' crates/mrx-compositor/src/main.rs || fail 'compositor selection ownership missing'
-grep -Fq 'composite_redirect_subwindows(root, Redirect::MANUAL)' crates/mrx-compositor/src/main.rs || fail 'managed client redirection missing'
-grep -Fq 'composite_name_window_pixmap' crates/mrx-compositor/src/main.rs || fail 'compositor named-pixmap capture missing'
-grep -Fq 'damage_create' crates/mrx-compositor/src/main.rs || fail 'compositor damage tracking missing'
-grep -Fq 'render_composite' crates/mrx-compositor/src/main.rs || fail 'compositor frame composition missing'
-[[ -f tests/compositor-xvfb-smoke.sh ]] || fail 'compositor Xvfb smoke missing'
+[[ -f crates/mrx-wm/src/compositor.rs ]] || fail 'integrated compositor source missing'
+grep -Fq '_NET_WM_CM_S' crates/mrx-wm/src/compositor.rs || fail 'integrated compositor selection ownership missing'
+grep -Fq 'composite_redirect_subwindows(root, Redirect::MANUAL)' crates/mrx-wm/src/compositor.rs || fail 'integrated compositor redirection missing'
+grep -Fq 'composite_name_window_pixmap' crates/mrx-wm/src/compositor.rs || fail 'integrated compositor named-pixmap capture missing'
+grep -Fq 'damage_create' crates/mrx-wm/src/compositor.rs || fail 'integrated compositor damage tracking missing'
+grep -Fq 'render_composite' crates/mrx-wm/src/compositor.rs || fail 'integrated compositor frame composition missing'
+[[ -f tests/wm-compositor-slide.sh ]] || fail 'integrated compositor slide test missing'
 [[ -f tests/x11-window-color.c ]] || fail 'compositor damage mutation helper missing'
 [[ -f crates/mrx-graphics-probe/src/main.rs ]] || fail 'graphics probe source missing'
 grep -Fq '"render"' Cargo.toml || fail 'XRender protocol support is not enabled'
@@ -32,7 +32,7 @@ grep -Fq 'render_composite' crates/mrx-graphics-probe/src/main.rs || fail 'graph
 [[ -f tests/x11-test-client.c ]] || fail 'X11 test client source missing'
 pass 'Rust workspace source layout exists'
 
-bash -n scripts/mrx-display scripts/mrx-input scripts/mrx-sound scripts/mrx-startup scripts/mrx-btop scripts/mrx-shortcuts scripts/mrx-network scripts/mrx-phone scripts/mrx-bluetooth scripts/mrx-thunar scripts/mrx-connect-setup scripts/mrx-integrations scripts/lib/mrx-ui.sh scripts/mrx-update scripts/mrx-themes scripts/mrx-defaults scripts/mrx-extras scripts/mrx-chatgpt scripts/mrx-terminal-setup install.sh uninstall.sh build.sh check-deps.sh scripts/package-release.sh tests/package-release.sh scripts/mrx-diagnose.sh tests/diagnostics.sh tests/mrx-shell-capabilities.sh tests/quickshell-smoke.sh session/mrx-session session/mrx-wm-supervisor shell/install.sh shell/check-deps.sh scripts/install-deps-arch.sh scripts/hardware-report.sh tests/xvfb-server-check.sh tests/xvfb-smoke.sh tests/compositor-xvfb-smoke.sh tests/xephyr-smoke.sh shell/scripts/lib/mrx-session.sh shell/scripts/colors/switchwall.sh shell/scripts/videos/record.sh shell/scripts/system-appearance.sh tests/mrx-shell-backend.sh tests/installer-sandbox.sh
+bash -n scripts/mrx-display scripts/mrx-input scripts/mrx-sound scripts/mrx-startup scripts/mrx-btop scripts/mrx-shortcuts scripts/mrx-network scripts/mrx-phone scripts/mrx-bluetooth scripts/mrx-thunar scripts/mrx-connect-setup scripts/mrx-integrations scripts/lib/mrx-ui.sh scripts/mrx-update scripts/mrx-themes scripts/mrx-defaults scripts/mrx-extras scripts/mrx-chatgpt scripts/mrx-terminal-setup install.sh uninstall.sh build.sh check-deps.sh scripts/package-release.sh tests/package-release.sh scripts/mrx-diagnose.sh tests/diagnostics.sh tests/mrx-shell-capabilities.sh tests/quickshell-smoke.sh session/mrx-session session/mrx-wm-supervisor shell/install.sh shell/check-deps.sh scripts/install-deps-arch.sh scripts/hardware-report.sh tests/xvfb-server-check.sh tests/xvfb-smoke.sh tests/xephyr-smoke.sh shell/scripts/lib/mrx-session.sh shell/scripts/colors/switchwall.sh shell/scripts/videos/record.sh shell/scripts/system-appearance.sh tests/mrx-shell-backend.sh tests/installer-sandbox.sh
 pass 'Shell scripts pass bash -n'
 
 for gate in 'bash ./check-deps.sh' 'bash ./tests/mrx-shell-backend.sh' 'cargo fmt --all -- --check' 'cargo test --workspace' 'cargo clippy --workspace --all-targets -- -D warnings' 'cargo build --workspace' 'bash ./tests/static-check.sh' 'bash ./tests/installer-sandbox.sh' 'bash ./tests/xvfb-server-check.sh' 'bash ./tests/xvfb-smoke.sh' 'bash ./tests/xephyr-smoke.sh' 'cargo build --release --workspace'; do

@@ -287,6 +287,41 @@ mod tests {
             super::snapshot_rebuild_due(true, observed, signal.generation(), now, now),
             "an unbuilt generation must trigger a rebuild immediately"
         );
+
+        // Extend the regression to cover the subscriber's publication hand-off,
+        // not just the wake-up predicate: a new notification must produce the
+        // corresponding snapshot before the two-second safety reconciliation.
+        let publication_observed = signal.generation();
+        let publication_signal = std::sync::Arc::clone(&signal);
+        let (published_tx, published_rx) = std::sync::mpsc::channel();
+        let publication_started = std::time::Instant::now();
+        let publisher = std::thread::spawn(move || {
+            let generation =
+                publication_signal.wait_for_change(publication_observed, Duration::from_secs(2));
+            let now = std::time::Instant::now();
+            if super::snapshot_rebuild_due(true, publication_observed, generation, now, now) {
+                // Represents delivery of the newly built complete snapshot.
+                published_tx.send(generation).unwrap();
+            }
+        });
+        let notifier = std::sync::Arc::clone(&signal);
+        let notify_handle = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(10));
+            notifier.notify();
+        });
+        let published_generation = published_rx
+            .recv_timeout(Duration::from_millis(500))
+            .expect("notification must publish a snapshot in under 500 ms");
+        assert_ne!(
+            published_generation, publication_observed,
+            "the delivered snapshot must contain the notified generation"
+        );
+        publisher.join().unwrap();
+        notify_handle.join().unwrap();
+        assert!(
+            publication_started.elapsed() < Duration::from_millis(500),
+            "snapshot publication must not wait for the two-second safety check"
+        );
     }
 
     #[test]

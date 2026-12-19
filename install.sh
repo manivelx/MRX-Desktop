@@ -53,7 +53,7 @@ fi
 ui_step "Building MRX"
 need_build=0
 [[ -z "${MRX_BIN_DIR:-}" && ! -x "$ROOT/bin/mrx-wm" ]] && {
-  [[ -x "$ROOT/target/release/mrx-wm" && -x "$ROOT/target/release/mrxctl" && -x "$ROOT/target/release/mrx-compositor" ]] || need_build=1
+  [[ -x "$ROOT/target/release/mrx-wm" && -x "$ROOT/target/release/mrxctl" ]] || need_build=1
   [[ -x "$ROOT/build/qtquick-probe/mrx-qtquick-probe" ]] || need_build=1
 }
 # Binaries from before the last `git pull` would otherwise be installed again. Rebuilding is
@@ -102,7 +102,7 @@ if [[ ! -x "$SHELL_SRC" ]] && ! command -v qs >/dev/null 2>&1; then
   exit 1
 fi
 
-[[ -x "$BIN/mrx-wm" && -x "$BIN/mrxctl" && -x "$BIN/mrx-compositor" ]] || {
+[[ -x "$BIN/mrx-wm" && -x "$BIN/mrxctl" ]] || {
   echo "Release binaries are missing. Run ./build.sh first." >&2
   exit 1
 }
@@ -126,7 +126,7 @@ backup_if_different() {
     ui_info "backup (one, replaced on update): $backup"
   fi
 }
-for pair in mrx-wm mrxctl mrx-compositor; do
+for pair in mrx-wm mrxctl; do
   backup_if_different "$BIN/$pair" "$USER_BIN/$pair"
 done
 if [[ -x "$SHELL_SRC" ]]; then
@@ -142,7 +142,6 @@ backup_if_different "$ROOT/session/mrx-wm-supervisor" "$USER_BIN/mrx-wm-supervis
 backup_if_different "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$BIN/mrx-wm" "$USER_BIN/mrx-wm"
 install -m755 "$BIN/mrxctl" "$USER_BIN/mrxctl"
-install -m755 "$BIN/mrx-compositor" "$USER_BIN/mrx-compositor"
 install -m755 "$ROOT/session/mrx-session" "$USER_BIN/mrx-session"
 install -m755 "$ROOT/session/mrx-wm-supervisor" "$USER_BIN/mrx-wm-supervisor"
 install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"

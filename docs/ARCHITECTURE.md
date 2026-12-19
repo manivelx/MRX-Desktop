@@ -38,7 +38,7 @@ The production compositor is integrated into `mrx-wm` in `crates/mrx-wm/src/comp
 
 The settings field `compositor.backend` defaults to `mrx`. The legacy value `picom` remains accepted for compatibility and is normalized to the built-in MRX backend; it does not launch a Picom process. The MRX session does not start a separate compositor process and does not modify the user's Picom configuration.
 
-The separate `mrx-compositor` crate is an independent XRender prototype/diagnostic binary. It is not launched by `mrx-session` and must not be run alongside the built-in compositor or another compositor on the same X screen.
+The compositor is built into `mrx-wm`; there is no standalone compositor crate or executable. An obsolete `~/.local/bin/mrx-compositor` left by an earlier installation is not used by the session.
 
 The integrated compositor and workspace-slide path have Xvfb smoke coverage. This is software-server validation only: physical GT 740/NVIDIA 470 acceleration, frame pacing, long-running stability and multi-monitor behavior remain unverified. Do not infer hardware acceleration from virtual-display CI. See [the compositor ownership and lifecycle details](COMPOSITOR-ARCHITECTURE.md).
 ## Session safety

@@ -2,6 +2,10 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QStandardPaths>
+#include <QTextStream>
 #include <QIcon>
 #include <QQuickImageProvider>
 
@@ -49,6 +53,54 @@ public:
         QIcon::setFallbackSearchPaths({QStringLiteral("/usr/share/pixmaps")});
     }
 
+    // Applications name themselves loosely ("Chromium", "Google Chrome", "org.mozilla.firefox").
+    // The desktop entries know the real icon: match the sender's name, the entry's file name,
+    // its window class or the program it runs. Read once, on first use.
+    static QString iconFromDesktopEntries(const QString &name) {
+        static const QHash<QString, QString> table = [] {
+            QHash<QString, QString> map;
+            auto simple = [](QString text) {
+                text = text.toLower();
+                text.remove(QLatin1Char(' '));
+                text.remove(QLatin1Char('-'));
+                text.remove(QLatin1Char('_'));
+                return text;
+            };
+            QStringList dirs = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
+            for (const QString &dirPath : std::as_const(dirs)) {
+                const QFileInfoList files = QDir(dirPath).entryInfoList({QStringLiteral("*.desktop")}, QDir::Files);
+                for (const QFileInfo &info : files) {
+                    QFile file(info.filePath());
+                    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+                        continue;
+                    QTextStream in(&file);
+                    QString icon, entryName, wmClass, exec;
+                    bool inEntry = false;
+                    while (!in.atEnd()) {
+                        const QString line = in.readLine().trimmed();
+                        if (line.startsWith(QLatin1Char('['))) { inEntry = line == QStringLiteral("[Desktop Entry]"); continue; }
+                        if (!inEntry) continue;
+                        if (icon.isEmpty() && line.startsWith(QStringLiteral("Icon="))) icon = line.mid(5);
+                        else if (entryName.isEmpty() && line.startsWith(QStringLiteral("Name="))) entryName = line.mid(5);
+                        else if (line.startsWith(QStringLiteral("StartupWMClass="))) wmClass = line.mid(15);
+                        else if (exec.isEmpty() && line.startsWith(QStringLiteral("Exec="))) exec = line.mid(5);
+                    }
+                    if (icon.isEmpty())
+                        continue;
+                    const QString program = QFileInfo(exec.section(QLatin1Char(' '), 0, 0)).fileName();
+                    for (const QString &key : {entryName, wmClass, program, info.completeBaseName(),
+                                               info.completeBaseName().section(QLatin1Char('.'), -1)})
+                        if (!key.isEmpty() && !map.contains(simple(key)))
+                            map.insert(simple(key), icon);
+                }
+            }
+            return map;
+        }();
+        QString key = name.toLower();
+        key.remove(QLatin1Char(' ')); key.remove(QLatin1Char('-')); key.remove(QLatin1Char('_'));
+        return table.value(key);
+    }
+
     QPixmap requestPixmap(const QString &id, QSize *size, const QSize &requested) override {
         const QSize target = requested.isValid() ? requested : QSize(48, 48);
         const QString name = QString::fromUtf8(QByteArray::fromPercentEncoding(id.toUtf8()));
@@ -69,6 +121,15 @@ public:
                     break;
             }
             pixmap = icon.pixmap(target);
+            if (pixmap.isNull()) {
+                const QString entryIcon = iconFromDesktopEntries(name);
+                if (entryIcon.startsWith(QLatin1Char('/'))) {
+                    if (pixmap.load(entryIcon))
+                        pixmap = pixmap.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                } else if (!entryIcon.isEmpty()) {
+                    pixmap = QIcon::fromTheme(entryIcon).pixmap(target);
+                }
+            }
         }
         if (pixmap.isNull()) {
             pixmap = QPixmap(1, 1);

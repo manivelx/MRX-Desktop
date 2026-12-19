@@ -107,6 +107,7 @@ Item {
         property bool alert: false
         property string target: ""
         property int tab: -1
+        property int badge: 0   // a red dot with this number on the icon; hidden at 0
         implicitWidth: inner.width
         width: implicitWidth
         height: 24
@@ -129,6 +130,24 @@ Item {
                 color: stat.alert ? DsTheme.accent : DsTheme.ink
                 font.family: DsTheme.monoFamily
                 font.pixelSize: 10
+            }
+        }
+        Rectangle {
+            visible: stat.badge > 0
+            x: 6
+            y: 1
+            height: 12
+            width: Math.max(12, badgeText.implicitWidth + 6)
+            radius: 6
+            color: "#d71921"
+            Text {
+                id: badgeText
+                anchors.centerIn: parent
+                text: stat.badge > 9 ? "9+" : String(stat.badge)
+                color: "#ffffff"
+                font.family: DsTheme.monoFamily
+                font.pixelSize: 8
+                font.weight: Font.Bold
             }
         }
         // Scrolling over the speaker changes the volume in steps of 5.
@@ -461,6 +480,7 @@ Item {
                 icon: root.mrxIpc.doNotDisturb ? "bell-off" : "bell"
                 target: "notifications"
                 visible: root.barOn("notifications")
+                badge: root.mrxIpc.notificationHistory.length
                 value: ""
                 alert: root.mrxIpc.doNotDisturb
             }

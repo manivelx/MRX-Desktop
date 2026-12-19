@@ -267,7 +267,7 @@ if command -v mrx-connect >/dev/null 2>&1 || [[ -x "$USER_BIN/mrx-connect" || -x
     { sed -e '/^NoDisplay=/d' -e '/^\[Desktop Entry\]/a NoDisplay=true\nX-MRX=true' "$system"; } >"$apps_dir/$entry.desktop"
   done
 fi
-# "Send via KDE Connect" (file manager, and KDE's own handler) opens MRX Connect's picker.
+# The file manager's "Send To > MRX Connect" (any paired device, not only phones) and KDE's own handler open MRX Connect's picker.
 send_entry() { # destination, name, extra lines
   [[ ! -e "$1" ]] || grep -q '^X-MRX=true' "$1" || return 0 # a user's own file is left alone
   mkdir -p "$(dirname "$1")"
@@ -275,7 +275,7 @@ send_entry() { # destination, name, extra lines
 }
 if [[ -x "$ROOT/build/mrx-connect/mrx-connect" || -x "$HOME/.local/bin/mrx-connect" ]] || command -v mrx-connect >/dev/null 2>&1; then
   data="${XDG_DATA_HOME:-$HOME/.local/share}"
-  send_entry "$data/Thunar/sendto/kdeconnect-thunar.desktop" "Phone (MRX Connect)" ""
+  send_entry "$data/Thunar/sendto/kdeconnect-thunar.desktop" "MRX Connect" ""
   send_entry "$data/applications/org.kde.kdeconnect.handler.desktop" "MRX Connect" 'NoDisplay=true\nMimeType=x-scheme-handler/tel;x-scheme-handler/sms;\n'
 fi
 

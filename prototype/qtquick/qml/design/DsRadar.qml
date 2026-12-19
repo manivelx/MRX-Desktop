@@ -2,10 +2,10 @@ import QtQuick
 import MRX.Probe 1.0
 
 // The radio views: rings, one blip per thing found and the radio in the centre.
-// Wi-Fi: rings turn slowly against each other, networks orbit, a slow sweep, and a
-// data link runs through the middle (in from below, out at the top) that gets
-// busier with traffic. Bluetooth: ripples leave the centre, devices orbit the other
-// way, and a joined device is tied to the centre by a link with data going both ways.
+// Both turn their rings slowly against each other and carry the same slow sweep.
+// Wi-Fi: networks orbit and a data link runs through the middle (in from below, out at
+// the top) that gets busier with traffic. Bluetooth: devices orbit the other way and a
+// joined device is tied to the centre by a link with data going both ways.
 // Nothing moves unless the page is on screen.
 Item {
     id: root
@@ -124,10 +124,10 @@ Item {
         }
     }
 
-    // Wi-Fi: a slow sweep, painted once and rotated.
+    // The slow sweep (Wi-Fi and Bluetooth alike), painted once and rotated.
     Item {
         anchors.fill: parent
-        visible: root.isWifi && root.running
+        visible: root.running
         Canvas {
             anchors.fill: parent
             onPaint: {
@@ -150,25 +150,7 @@ Item {
             to: 360
             duration: 7000
             loops: Animation.Infinite
-            running: root.isWifi && root.live
-        }
-    }
-
-    // Bluetooth: ripples leaving the centre.
-    Repeater {
-        model: root.isWifi ? 0 : 3
-        delegate: Rectangle {
-            required property int index
-            readonly property real t: (root.flow + index / 3) % 1
-            anchors.centerIn: parent
-            visible: root.running
-            width: 72 + t * (root.maxRadius * 2 - 72)
-            height: width
-            radius: width / 2
-            color: "transparent"
-            border.width: 1.5
-            border.color: DsTheme.accent
-            opacity: (1 - t) * 0.5
+            running: root.live
         }
     }
 

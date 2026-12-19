@@ -24,7 +24,7 @@ Item {
                 width: root.width
                 height: 88
                 radius: DsTheme.radiusCard
-                color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.93 : 1.0)
+                color: DsTheme.surface // solid: a toast must stay readable over any window
                 border.width: 1
                 border.color: DsTheme.outline
 

@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=MRX Desktop
+Name=MRX
 Comment=MRX window manager and shell on X11
 Exec=mrx-session
 TryExec=mrx-session

@@ -8,12 +8,16 @@ Rectangle {
 
     required property url distroLogo
     property string userName: ""
-    // "GOOD MORNING, NAME" by the hour, spaced out like the original's boot screen.
+    // A welcome picked by the hour, spaced out like the original's boot screen.
     readonly property string greeting: {
         const h = new Date().getHours()
-        const part = h < 5 ? "GOOD NIGHT" : h < 12 ? "GOOD MORNING" : h < 18 ? "GOOD AFTERNOON" : "GOOD EVENING"
         const who = userName.toUpperCase()
-        return (who ? part + ", " + who : part).split("").join(" ")
+        const n = who ? ", " + who : ""
+        const pool = h < 5 ? ["GOOD NIGHT" + n, "NIGHT SHIFT" + n, "WELCOME BACK" + n, "QUIET HOURS. WELCOME" + n]
+                   : h < 12 ? ["GOOD MORNING" + n, "RISE AND SHINE" + n, "WELCOME BACK" + n, "A FRESH START" + n]
+                   : h < 18 ? ["GOOD AFTERNOON" + n, "WELCOME BACK" + n, "READY WHEN YOU ARE" + n, "ALL SYSTEMS READY"]
+                   : ["GOOD EVENING" + n, "WELCOME BACK" + n, "READY WHEN YOU ARE" + n, "ALL SYSTEMS READY"]
+        return pool[Math.floor(Math.random() * pool.length)].split("").join(" ")
     }
     signal finished()
 
@@ -23,57 +27,59 @@ Rectangle {
         id: content
         anchors.fill: parent
 
-        DsDotText {
-            id: title
+        // The mark, the dots and the welcome are one block, centred together.
+        Column {
+            id: block
             anchors.centerIn: parent
-            text: "MRX"
-            pitch: 16
-            color: "#dedede"
-            opacity: 0
-            scale: 0.92
-        }
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: title.bottom
-            anchors.topMargin: 40
-            spacing: 12
-
-            Repeater {
-                model: 12
-                Rectangle {
-                    id: dot
-                    required property int index
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: "#454545"
-
-                    SequentialAnimation on color {
-                        running: true
-                        PauseAnimation { duration: 250 + dot.index * 80 }
-                        ColorAnimation { to: "#d71921"; duration: 120 }
+            spacing: 0
+            DsDotText {
+                id: title
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "MRX"
+                pitch: 16
+                color: "#dedede"
+                opacity: 0
+                scale: 0.92
+            }
+            Item { width: 1; height: 40 }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 12
+                Repeater {
+                    model: 12
+                    Rectangle {
+                        id: dot
+                        required property int index
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: "#454545"
+                        SequentialAnimation on color {
+                            running: true
+                            PauseAnimation { duration: 250 + dot.index * 80 }
+                            ColorAnimation { to: "#d71921"; duration: 120 }
+                        }
                     }
                 }
             }
-        }
-        Row {
-            id: hello
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: title.bottom
-            anchors.topMargin: 76
-            spacing: 10
-            opacity: 0
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 7; height: 7; radius: 4
-                color: "#d71921"
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.greeting
-                color: "#8a8a8a"
-                font.family: DsTheme.monoFamily
-                font.pixelSize: 13
+            Item { width: 1; height: 30 }
+            Row {
+                id: hello
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 10
+                opacity: 0
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 7; height: 7; radius: 4
+                    color: "#d71921"
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.greeting
+                    color: "#8a8a8a"
+                    font.family: DsTheme.monoFamily
+                    font.pixelSize: 13
+                }
             }
         }
         Image {

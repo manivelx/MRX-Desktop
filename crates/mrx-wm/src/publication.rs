@@ -301,7 +301,7 @@ mod tests {
             let now = std::time::Instant::now();
             if super::snapshot_rebuild_due(true, publication_observed, generation, now, now) {
                 // Represents delivery of the newly built complete snapshot.
-                published_tx.send(now).unwrap();
+                published_tx.send(generation).unwrap();
             }
         });
         let notifier = std::sync::Arc::clone(&signal);
@@ -309,9 +309,13 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
             notifier.notify();
         });
-        published_rx
+        let published_generation = published_rx
             .recv_timeout(Duration::from_millis(500))
             .expect("notification must publish a snapshot in under 500 ms");
+        assert_ne!(
+            published_generation, publication_observed,
+            "the delivered snapshot must contain the notified generation"
+        );
         publisher.join().unwrap();
         notify_handle.join().unwrap();
         assert!(

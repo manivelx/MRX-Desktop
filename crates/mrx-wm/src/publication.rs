@@ -296,16 +296,10 @@ mod tests {
         let (published_tx, published_rx) = std::sync::mpsc::channel();
         let publication_started = std::time::Instant::now();
         let publisher = std::thread::spawn(move || {
-            let generation = publication_signal
-                .wait_for_change(publication_observed, Duration::from_secs(2));
+            let generation =
+                publication_signal.wait_for_change(publication_observed, Duration::from_secs(2));
             let now = std::time::Instant::now();
-            if super::snapshot_rebuild_due(
-                true,
-                publication_observed,
-                generation,
-                now,
-                now,
-            ) {
+            if super::snapshot_rebuild_due(true, publication_observed, generation, now, now) {
                 // Represents delivery of the newly built complete snapshot.
                 published_tx.send(now).unwrap();
             }

@@ -150,3 +150,9 @@ The main commit and prototype branches named above passed their recorded automat
 The production compositor is built into `mrx-wm` in `crates/mrx-wm/src/compositor.rs`; there is no separate compositor process or binary. The standalone prototype and its dedicated smoke test have been retired. Historical CI results for that prototype do not validate the integrated compositor.
 
 The current integrated path is covered by `tests/xvfb-smoke.sh` and `tests/wm-compositor-slide.sh`, including workspace-slide behavior with Present and forced timer fallback. These tests use virtual X servers and do not establish physical GT 740/NVIDIA 470 acceleration, frame pacing, or hardware stability. See `docs/COMPOSITOR-ARCHITECTURE.md` for the remaining physical validation requirements.
+
+## Historical standalone prototype evidence (retired)
+
+The earlier standalone XRender prototype had an isolated Xvfb acceptance run in CI #1247. That historical test covered selection ownership, root-background and client output, XDamage redraw, pointer passthrough, client destruction, and compositor restart. The standalone implementation and test have since been removed; those results are historical only and must not be presented as validation of the current integrated compositor.
+
+The current production implementation is built into `mrx-wm`. Its current virtual-display coverage is `tests/xvfb-smoke.sh` and `tests/wm-compositor-slide.sh`. Neither historical nor current Xvfb results establish physical GT 740/NVIDIA 470 acceleration, frame pacing, translucent-client edge cases, renderer recovery, or sustained hardware stability.

@@ -29,7 +29,13 @@ Tiling and floating windows, workspaces per monitor, rounded corners, shadows, b
 Top bar with workspaces and a screenshot button, control centre (toggles, sliders, media, phone), right rail with now-playing, alerts, clipboard and notes, Essential Space, wallpaper changer, lock screen, session menu, a dock that shows the apps from every workspace, and a full Settings app.
 
 **Notifications done properly**
-Grouped by app, with icons, expandable text, action buttons that reach the app that sent them, Do Not Disturb, and per-app clearing.
+Grouped by app, with the app's own icon, expandable text, action buttons that reach the app that sent them, Do Not Disturb, per-app clearing and a red count on the bell.
+
+**Radios at a glance**
+Wi-Fi and Bluetooth pages show a turning radar. Wi-Fi adds live upload and download packets; a connected Bluetooth device is tied to the centre by its own data link.
+
+**Start and finish screens**
+A splash when the session starts and a goodbye before logout, restart or shut down, each with a few different lines. An optional matching login screen (SDDM) is described below.
 
 **MRX Connect, built in**
 Your phone in the control centre (name, battery, clipboard, ring) and a full companion app: files, notifications, media, remote input, phone screen mirroring and remote desktop. Source is in [`apps/mrx-connect`](apps/mrx-connect) and is built and installed with MRX.
@@ -67,9 +73,9 @@ The installer walks through five steps:
 | 2. Build | Builds the window manager, compositor, `mrxctl`, the Qt shell and MRX Connect, unless they are already built. |
 | 3. Install | Copies programs, helper scripts, themes and wallpapers into `~/.local`. Replaced files keep one backup. |
 | 4. Themes | Applies the MRX look to Thunar, Kate, Firefox, VS Code, VLC, Qt dialogs and the terminal. |
-| 5. Optional apps | Two separate yes/no questions: the ChatGPT desktop app and Chromium. |
+| 5. Optional extras | Separate yes/no questions: the ChatGPT desktop app, Chromium, and the MRX login screen for SDDM (default no, needs `sudo`). |
 
-Then **log out and choose the MRX session**. `./install.sh --yes` answers yes to everything. `MRX_SKIP_DEPS=1`, `MRX_NO_BUILD=1` and `MRX_SKIP_THEMES=1` skip a step.
+Then **log out and choose the MRX session**. `./install.sh --yes` answers yes to everything except the login screen, which is never changed unattended. `MRX_SKIP_DEPS=1`, `MRX_NO_BUILD=1` and `MRX_SKIP_THEMES=1` skip a step.
 
 Make sure `~/.local/bin` is in your `PATH` (fish: `fish_add_path ~/.local/bin`).
 
@@ -79,7 +85,7 @@ Every shortcut can be changed in **Settings > Keyboard**, where you can also add
 
 | Keys | Action |
 | --- | --- |
-| `Super` (tap) | Open or close the launcher |
+| `Super` (tap) or `Super+Space` | Open or close the launcher |
 | `Super+Return` / `Super+T` | Terminal |
 | `Super+Q` | Close window |
 | `Super+Tab` / `Super+Shift+Tab` | Focus next / previous window |
@@ -104,6 +110,7 @@ Every shortcut can be changed in **Settings > Keyboard**, where you can also add
 | `Super+Shift+S` / `Print` | Screenshot region / screen |
 | `Super+Shift+X` | Copy text from the screen (OCR) |
 | `Super+Shift+G` | Glyph panel |
+| `Super+Shift+C` | Dashboard |
 | `Super+Alt+G` | Game mode |
 | `Ctrl+Shift+Esc` | Processes |
 | Media and volume keys, `Super+Alt+Arrows` | Volume, brightness, play/pause, next, previous |
@@ -114,7 +121,8 @@ MRX Connect links your Android phone to the desktop. It uses KDE Connect for the
 
 - **In the control centre:** one row with your phone's name and battery, plus buttons to send the clipboard and ring the phone. With no phone it says *No device connected*.
 - **`Super+D`:** opens the full app. Share files, read and answer notifications, control media, use the phone as a mouse and keyboard, browse its storage, mirror its screen and share your own screen.
-- **Right-click in Thunar:** *Send via MRX Connect*.
+- **Right-click in Thunar:** *Send via MRX Connect* in the menu, and *MRX Connect* under *Send To*. Both work for any paired device, not only phones.
+- **Settings:** the *Settings* tab belongs to the device you selected (its plugins, the phone's network watch, unpairing). The *Settings* button at the bottom of the sidebar is for this PC and the app (name shown to other devices, theme, accent, size, animations). `mrx-connect --page appsettings` opens the second one directly.
 
 Everything is installed by `./install.sh` into `~/.local` (no `sudo` for MRX Connect itself). The extra packages it relies on are in the installer's dependency list: `kdeconnect sshfs scrcpy android-tools x11vnc openssl`.
 
@@ -126,6 +134,16 @@ scripts/mrx-connect-setup status   # is it installed?
 ```
 
 Pair the phone once: install **KDE Connect** from the Play Store or F-Droid, put both devices on the same network and accept the request. Screen mirroring needs USB debugging enabled on the phone. See [`apps/mrx-connect/README.md`](apps/mrx-connect/README.md) and [`apps/mrx-connect/docs/INTEGRATION.md`](apps/mrx-connect/docs/INTEGRATION.md) for the details.
+
+## Login screen (optional)
+
+```bash
+mrx-login-theme install    # asks for sudo; Orbital from the qylock collection (GPL-3.0), pinned revision
+mrx-login-theme preview    # try it in a window
+mrx-login-theme remove     # back to your previous SDDM theme
+```
+
+It copies one theme to `/usr/share/sddm/themes/mrx-orbital`, makes the end of the log-in animation black so it flows into the MRX splash, and writes `/etc/sddm.conf.d/10-mrx-theme.conf`. It never edits `/etc/sddm.conf`; if that file sets its own theme it takes priority and the script says so. The session itself appears in SDDM as **MRX**.
 
 ## Settings
 
@@ -164,6 +182,7 @@ mrx-themes                      # re-apply app themes
 mrx-thunar                      # re-apply the Thunar setup
 mrx-integrations                # optional apps as yes/no questions
 mrx-connect-setup all           # rebuild MRX Connect
+mrx-login-theme status          # the optional SDDM login screen
 scripts/mrx-terminal-setup --apply   # kitty, fish, starship, fastfetch
 mrx-diagnose --output ~/mrx-diagnostics.txt
 ```
@@ -176,6 +195,8 @@ mrx-diagnose --output ~/mrx-diagnostics.txt
 | `Super+B` or `Super+D` does nothing | Check `~/.local/bin` is in `PATH`; run `which mrx-connect kitty btop`. |
 | Phone says *No device connected* | Pair it in KDE Connect on the phone; both must be on the same network. |
 | Bluetooth is slow to connect | Leave the Network page open only when needed; scanning slows connections down. Use **SCAN** manually. |
+| A notification says *Graphics are running in software mode* | The shell is drawing with the CPU. Check that your graphics driver is installed and loaded (`mrx-diagnose` lists the renderer); on NVIDIA Kepler cards see [docs/NVIDIA-KEPLER-X11.md](docs/NVIDIA-KEPLER-X11.md). |
+| The first MRX Connect start is slow | `MRX_CONNECT_TRACE=1 mrx-connect` prints the time of each stage; send that output with a bug report. |
 | MRX will not start | Pick another session at login, then run `mrx-diagnose --output ~/mrx-diagnostics.txt` and read the report. |
 
 Logs and reports live in `~/.cache/mrx/`. The diagnostic report contains no window titles, app names or secrets.

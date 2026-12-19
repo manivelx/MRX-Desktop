@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (performance pass, login screen, MRX Connect layout)
+
+- Performance: the shell waits for hung `bluetoothctl`/`nmcli` calls instead of piling them up, saves Essential Space data once shortly after the last change instead of on every change, builds rarely used pages the first time they open, and no longer restacks the notification window on every update. Log lines that printed a literal `\n` are fixed.
+- A warning (log and one notification) when the shell is drawing with the CPU because no graphics driver is active.
+- The KDE Connect daemon starts with the session, so the first MRX Connect window does not wait for it. `MRX_CONNECT_TRACE=1 mrx-connect` prints where start-up time goes.
+- Bluetooth radar uses the same turning sweep as Wi-Fi; the link between the centre and a connected device is unchanged.
+- Splash and goodbye screens centre the whole block (mark, dots and line) and pick from several lines per action.
+- Notifications: icons are also found through the application's desktop entry (Chromium and others no longer show a letter), pop-ups are solid, and the bell shows a red count.
+- Thunar drag selection is translucent red instead of a solid block.
+- Right-click in Thunar: *Send via MRX Connect*; *Send To* lists *MRX Connect* (any device, not only phones).
+- The session is named *MRX* in SDDM.
+- Optional MRX login screen (`mrx-login-theme`, offered once by the installer, default no): the Orbital clock from qylock at a pinned revision, finishing on black instead of white.
+- MRX Connect: the Overview cards share the row height and spread their content; Settings from the tab is per device (plugins, phone network watch, unpair), Settings from the sidebar is for this PC and the app.
+
 ## Unreleased
 
 - Fixed: a `gtk-black.css` import could turn the red accent teal in Chromium.

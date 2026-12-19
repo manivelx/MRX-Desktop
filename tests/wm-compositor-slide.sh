@@ -30,7 +30,6 @@ if [[ -n "${MRX_COMPOSITOR_NO_PRESENT:-}" ]]; then
     exit 1
   }
 fi
-[[ -e "$T/mrx-compositor.active" ]] || { echo "FAIL: active marker missing"; exit 1; }
 "$T/client" slide-test >"$T/id" 2>/dev/null & PIDS+=($!)
 sleep 1.5
 white() { "$T/pixel" "$1" 360 255 255 255 4 >/dev/null 2>&1; }

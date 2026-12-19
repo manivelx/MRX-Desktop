@@ -28,6 +28,15 @@ Item {
         onTriggered: root.now = new Date()
     }
 
+    // "all" draws everything (one window); "column" or "disc" draws just that part, for a
+    // window of its own (see desktop_widgets.qml), so the one-second clock tick only redraws
+    // that small window and never the monitor-sized wallpaper.
+    property string part: "all"
+    // Where the shown part sits on the monitor, in monitor pixels.
+    readonly property rect contentRect: part === "disc"
+        ? Qt.rect(disc.x, disc.y, disc.width, disc.height)
+        : Qt.rect(column.x, column.y, column.width, column.height)
+
     component Card: Rectangle {
         radius: 18 * root.k
         color: Qt.alpha("#0b0b0b", 0.9)
@@ -36,6 +45,8 @@ Item {
     }
 
     Column {
+        id: column
+        visible: root.part !== "disc"
         x: 48 * root.k
         y: 62 * root.k
         spacing: 10 * root.k
@@ -163,6 +174,7 @@ Item {
     // The round Glyph Matrix at the top right, in the mode and style chosen in the Glyph panel.
     Rectangle {
         id: disc
+        visible: root.part !== "column"
         readonly property bool wide: root.store && root.store.glyphStyle !== "matrix"
         width: (wide ? 190 : 214) * root.k
         height: (!wide ? 214 : root.store.glyphStyle === "bar" ? 60 : 214) * root.k

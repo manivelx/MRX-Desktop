@@ -45,6 +45,7 @@ Item {
                     width: 36
                     height: 36
                     icon: String(card.modelData.icon || card.modelData.app || "").toLowerCase()
+                    iconAlt: String(card.modelData.app || "").toLowerCase()
                     fallback: String(card.modelData.app || "?")
                     ink: DsTheme.ink
                 }

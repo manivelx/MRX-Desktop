@@ -67,5 +67,11 @@ if [[ -d "$USER_CONFIG" ]]; then
   echo "Preserved user configuration: $USER_CONFIG"
 fi
 
+# The login screen lives outside the home directory, so its helper stays until that is removed too.
+if "$USER_BIN/mrx-login-theme" status 2>/dev/null | grep -q '^  Installed'; then
+  echo "The MRX login screen is still installed. Remove it with: mrx-login-theme remove (then delete $USER_BIN/mrx-login-theme)."
+else
+  rm -f "$USER_BIN/mrx-login-theme"
+fi
 echo "If you manually registered MRX system-wide, remove /usr/share/xsessions/mrx.desktop yourself with sudo."
 echo "MRX files removed; pre-existing files restored where backups exist. System-wide sessions and other desktops were not changed."

@@ -21,7 +21,8 @@ Usage:
   mrx-integrations             Optional app themes, default apps and extras (any time, separately)
 
 The dependency installer never installs or changes NVIDIA drivers, kernels,
-bootloaders, SDDM themes, BSPWM sessions or the existing lock screen.
+bootloaders, BSPWM sessions or the existing lock screen. The optional login screen
+(mrx-login-theme) is only installed when you ask for it.
 MSG
       exit 0 ;;
     *) echo "Unknown option: $arg (use --help)" >&2; exit 2 ;;
@@ -148,7 +149,7 @@ install -m755 "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
 install -m755 "$ROOT/scripts/mrx-update" "$USER_BIN/mrx-update"
 install -m755 "$ROOT/scripts/mrx-brightness" "$USER_BIN/mrx-brightness"
 install -m755 "$ROOT/scripts/mrx-display" "$USER_BIN/mrx-display"
-for helper in mrx-connect-setup mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons mrx-chromium-theme mrx-send mrx-spotify; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
+for helper in mrx-connect-setup mrx-input mrx-sound mrx-startup mrx-btop mrx-shortcuts mrx-network mrx-phone mrx-bluetooth mrx-thunar mrx-icons mrx-chromium-theme mrx-send mrx-spotify mrx-login-theme; do install -m755 "$ROOT/scripts/$helper" "$USER_BIN/$helper"; done
 # MRX Connect (built above) goes into ~/.local with its launcher entry and icons.
 if [[ "${MRX_NO_BUILD:-0}" != 1 && -z "${MRX_BIN_DIR:-}" && -x "$ROOT/build/mrx-connect/mrx-connect" ]]; then
   "$ROOT/scripts/mrx-connect-setup" install >/dev/null 2>&1 && ui_ok "MRX Connect installed" || ui_warn "MRX Connect could not be installed (non-fatal)."
@@ -310,10 +311,22 @@ if [[ "${MRX_SKIP_THEMES:-0}" != 1 && "$UPDATE" != 1 ]]; then
   fi
 fi
 
+# The login screen is only ever changed when you say yes here (default no, never with --yes,
+# because it needs sudo and edits SDDM's configuration). mrx-login-theme does the work and can undo it.
+if [[ "$UPDATE" != 1 && "${MRX_ASSUME_YES:-0}" != 1 && "${MRX_SKIP_THEMES:-0}" != 1 ]] \
+   && command -v sddm >/dev/null 2>&1 && [[ -x "$USER_BIN/mrx-login-theme" ]] \
+   && ! "$USER_BIN/mrx-login-theme" status 2>/dev/null | grep -q '^  Installed'; then
+  ui_info "Optional: a matching MRX login screen (the Orbital clock, finishing on black into the MRX splash)."
+  if ui_ask "Install it for SDDM? Needs sudo; undo any time with: mrx-login-theme remove" n; then
+    "$USER_BIN/mrx-login-theme" install || ui_warn "The login screen was not changed."
+  fi
+fi
+
 ui_banner "MRX is installed" "Log out and choose the MRX session to try it"
 cat <<MSG
   Ensure $USER_BIN is in PATH.
   Optional apps any time:     mrx-integrations
   Brightness of a desktop monitor (DDC/CI), once:   mrx-display ddc-setup
-  Your existing BSPWM session, SDDM theme and lock-screen directory were not edited.
+  Your SDDM theme is changed only if you said yes to the login screen (mrx-login-theme remove undoes it).
+  Your existing BSPWM session and lock-screen directory were not edited.
 MSG

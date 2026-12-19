@@ -98,6 +98,11 @@ if grep -Eiq '(^|[[:space:]/])(/etc/sddm\.conf|/usr/share/sddm/themes|\.local/sh
   fail 'installer/session scripts reference protected login or lock-screen paths'
 fi
 pass 'installer scripts do not modify protected SDDM/lock-screen paths'
+# The optional login screen lives in its own script and is only reached through an explicit, default-no question.
+grep -Fq 'ui_ask "Install it for SDDM?' install.sh || fail 'login theme must be offered through an explicit question'
+grep -Fq 'MRX_ASSUME_YES:-0}" != 1' install.sh || fail 'login theme must never be installed by --yes'
+if grep -Eq '(^|[[:space:]])/etc/sddm\.conf([[:space:]]|$)' scripts/mrx-login-theme && grep -Eq 'tee[[:space:]]+/etc/sddm\.conf([[:space:]]|$)|sed[^|]*-i[^|]*/etc/sddm\.conf([[:space:]]|$)' scripts/mrx-login-theme; then fail 'login theme script must not edit /etc/sddm.conf'; fi
+pass 'optional login theme is opt-in, never automatic and leaves /etc/sddm.conf alone'
 if grep -Fq 'install -m644 "$ROOT/session/mrx.desktop" /usr/share/xsessions/mrx.desktop' install.sh; then fail 'installer must not silently overwrite a system-wide session entry'; fi
 if grep -Fq 'rm -f /usr/share/xsessions/mrx.desktop' uninstall.sh; then fail 'uninstaller must not remove a potentially pre-existing system-wide session entry'; fi
 ! grep -qi 'picom' install.sh session/mrx-session || fail 'the session and installer must not use Picom'

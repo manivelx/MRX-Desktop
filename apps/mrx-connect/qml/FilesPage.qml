@@ -59,7 +59,7 @@ Flickable {
             Text {
                 visible: root.s.busy
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "Waiting for the phone to start its file server. This can take 10 to 30 seconds; the folder opens by itself when it is ready."
+                text: "The phone is starting its file server. The folder opens when it is ready."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textSmall
             }
             Row {
@@ -89,7 +89,7 @@ Flickable {
             title: "Fast transfer (adb)"; icon: "bolt"
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Copies files over adb (USB or wireless debugging). It skips the phone's SSH server that the mount uses, so large files are usually several times faster."
+                text: "Copies files over adb using USB or wireless debugging. This does not use the phone's SSH server."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textSmall
             }
             Text {
@@ -101,7 +101,7 @@ Flickable {
             Text {
                 visible: Mirror.adbFound && root.adbDevices.length === 0
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "No phone is connected over adb. Plug it in with USB debugging on, or use Go wireless on the Screen page."
+                text: "No phone is connected over adb. Connect it by USB with USB debugging on, or choose Go wireless on the Screen page."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
             Flow {
@@ -213,7 +213,7 @@ Flickable {
             Text {
                 visible: root.dirs.length === 0
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "The phone is not offering any storage location. Mounting cannot work until one is added in the KDE Connect app (steps below)."
+                text: "The phone has not shared a storage location. Add one in the KDE Connect app before mounting."
                 color: DsTheme.accent; font.pixelSize: DsTheme.textBody
             }
             Repeater {

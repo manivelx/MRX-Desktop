@@ -9,7 +9,7 @@ Item {
         visible: Backend.notifications.count === 0
         icon: "bell-off"
         title: "ALL CLEAR"
-        detail: "Notifications from the phone show up here. Allow notification access in the KDE Connect app if none arrive."
+        detail: "Phone notifications appear here. Turn on notification access in the KDE Connect app if none arrive."
     }
 
     ListView {

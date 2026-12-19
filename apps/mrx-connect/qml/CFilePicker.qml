@@ -331,7 +331,7 @@ Popup {
                 spacing: DsTheme.px(10)
                 anchors.verticalCenter: parent.verticalCenter
                 Text {
-                    text: root.selCount === 0 ? "Nothing selected" : root.selCount + (root.selCount === 1 ? " file" : " files") + "  ·  " + root.fmtSize(root.selBytes)
+                    text: root.selCount === 0 ? "Choose files to continue" : root.selCount + (root.selCount === 1 ? " file" : " files") + "  ·  " + root.fmtSize(root.selBytes)
                     color: root.selCount === 0 ? DsTheme.inkDim : DsTheme.ink
                     font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
                     anchors.verticalCenter: parent.verticalCenter

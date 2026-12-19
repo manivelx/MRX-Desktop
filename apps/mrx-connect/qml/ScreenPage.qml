@@ -177,7 +177,7 @@ Flickable {
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Security: Go wireless uses adb over your network. Your PC's key still has to be approved once on the phone, but the screen is not encrypted on the way, and the phone keeps listening on port 5555 until it restarts or you press Back to USB only. Use it on a network you trust (that is why auto-connect only acts on the one hotspot you pick). Android's own Wireless debugging (Android 11 and later) is encrypted, but its switch stays greyed out unless the phone is connected to Wi-Fi (not mobile data or a hotspot). USB is always safe."
+                text: "Security: Go wireless uses adb over your local network. Approve this PC's key on the phone once. Screen data is not encrypted in transit, and the phone keeps listening on port 5555 until it restarts or you choose Back to USB only. Use this only on a network you trust. Auto-connect runs only on the hotspot you mark as trusted. Android Wireless debugging (Android 11 and later) uses an encrypted connection, but availability depends on the phone and network. USB keeps adb off the network."
                 color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
             }
         }

@@ -69,22 +69,22 @@ Flickable {
             title: "Mobile network watch"; icon: "signal"
             Row {
                 spacing: DsTheme.px(12)
-                DsToggle { checked: NetWatch.enabled; label: "Watch the phone's real network"; onToggled: (v) => NetWatch.enabled = v }
-                Text { text: "Watch the phone's real network (5G / 4G) over adb"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter }
+                DsToggle { checked: NetWatch.enabled; label: "Show the phone's mobile network"; onToggled: (v) => NetWatch.enabled = v }
+                Text { text: "Show the phone's mobile network (5G / 4G) using adb"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter }
             }
             Row {
                 spacing: DsTheme.px(12)
-                DsToggle { checked: NetWatch.notify; label: "Desktop notification on change"; onToggled: (v) => NetWatch.notify = v }
-                Text { text: "Desktop notification when it changes"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter }
+                DsToggle { checked: NetWatch.notify; label: "Notify me when it changes"; onToggled: (v) => NetWatch.notify = v }
+                Text { text: "Show a desktop notification when the network changes"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter }
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: NetWatch.live ? "Now: " + NetWatch.generation + " (" + NetWatch.detail + ")" : (NetWatch.note !== "" ? NetWatch.note : "Waiting for a reading.")
+                text: NetWatch.live ? "Now: " + NetWatch.generation + " (" + NetWatch.detail + ")" : (NetWatch.note !== "" ? NetWatch.note : "Waiting for a reading")
                 color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Needs the phone on adb (USB or wireless). It asks the phone for its network state every few seconds and announces a change only after it has held for about ten seconds."
+                text: "Connect the phone by USB or wireless debugging. MRX Connect checks its mobile network every five seconds and reports a change after the new network stays the same for about ten seconds."
                 color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
             }
         }

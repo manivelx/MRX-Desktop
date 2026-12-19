@@ -62,7 +62,7 @@ Flickable {
             title: "Clipboard"; icon: "clipboard"
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "Copy something on this PC, then push it to the phone's clipboard."
+                text: "Copy something on this PC, then send it to the phone's clipboard."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textSmall
             }
             CButton { label: "Send clipboard"; icon: "clipboard"; enabled: (Backend.selected.plugins || []).indexOf("clipboard") >= 0; onClicked: Backend.sendClipboard() }

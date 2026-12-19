@@ -390,7 +390,7 @@ Window {
                 visible: Backend.online && !win.hasDevice && !win.standalone
                 icon: "phone"
                 title: "NO DEVICES"
-                detail: "Open KDE Connect on your phone and join the same network as this PC. Devices appear here as soon as they are found."
+                detail: "Open KDE Connect on your phone and connect it to the same network as this PC. It appears here when MRX Connect finds it."
                 actionLabel: "Rescan"
                 onAction: Backend.refresh()
             }

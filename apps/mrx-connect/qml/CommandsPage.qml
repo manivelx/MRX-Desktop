@@ -9,7 +9,7 @@ Item {
         visible: Backend.commands.count === 0
         icon: "terminal"
         title: "NO COMMANDS"
-        detail: "Commands defined on the other device appear here. Phones usually define none; this page is for another computer running KDE Connect."
+        detail: "Commands from the other device appear here. Add them in its KDE Connect app."
     }
 
     ListView {

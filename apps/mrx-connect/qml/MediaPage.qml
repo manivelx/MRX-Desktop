@@ -113,7 +113,7 @@ Flickable {
 
         CCard {
             width: parent.width
-            title: "Phone volume"; icon: "speaker"
+            title: "Player volume"; icon: "speaker"
             Row {
                 width: parent.width
                 spacing: DsTheme.px(16)
@@ -121,7 +121,7 @@ Flickable {
                     width: parent.width - DsTheme.px(80) - parent.spacing
                     anchors.verticalCenter: parent.verticalCenter
                     value: root.m.volume / 100
-                    label: "Phone volume"
+                    label: "Player volume"
                     onMoved: (v) => Backend.setMediaVolume(Math.round(v * 100))
                 }
                 DsDotText { text: root.m.volume + "%"; pitch: DsTheme.px(3); color: DsTheme.ink; anchors.verticalCenter: parent.verticalCenter }

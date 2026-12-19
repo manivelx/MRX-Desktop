@@ -8,15 +8,25 @@ Rectangle {
     property string kind: "logout"
     property string userName: ""
     readonly property string who: userName.toUpperCase()
-    // One line is picked per screen, from a few for each action.
+    // One line is picked per screen, from a few for each action. The shut-down lines follow the
+    // clock, so "good night" is never said in the morning.
+    readonly property int hour: new Date().getHours()
+    readonly property string part: hour >= 21 || hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"
+    readonly property var poweroffLines: {
+        const base = ["SHUTTING DOWN", "POWERING OFF. SEE YOU SOON", "SHUTTING DOWN. TAKE CARE" + (who ? ", " + who : "")]
+        if (part === "night") return base.concat(["GOOD NIGHT" + (who ? ", " + who : ""), "SLEEP WELL"])
+        if (part === "morning") return base.concat(["HAVE A GOOD DAY" + (who ? ", " + who : ""), "SEE YOU LATER"])
+        if (part === "afternoon") return base.concat(["SEE YOU LATER" + (who ? ", " + who : ""), "ENJOY THE REST OF YOUR DAY"])
+        return base.concat(["GOOD EVENING" + (who ? ", " + who : ""), "SEE YOU TOMORROW"])
+    }
     readonly property var lines: kind === "poweroff"
-        ? ["SHUTTING DOWN", "GOOD NIGHT" + (who ? ", " + who : ""), "POWERING OFF. SEE YOU SOON", "SHUTTING DOWN. TAKE CARE" + (who ? ", " + who : "")]
+        ? poweroffLines
         : kind === "reboot"
         ? ["RESTARTING", "BE RIGHT BACK" + (who ? ", " + who : ""), "RESTARTING. BACK IN A MOMENT", "ONE MOMENT. RESTARTING"]
         : ["GOODBYE" + (who ? ", " + who : ""), "SEE YOU SOON" + (who ? ", " + who : ""), "SIGNING OUT. TAKE CARE", "UNTIL NEXT TIME" + (who ? ", " + who : "")]
     readonly property string line: lines[Math.floor(Math.random() * lines.length)].split("").join(" ")
     color: "#050505"
-    opacity: 0
+    opacity: 0   // the window itself is see-through, so this fade is over the live desktop
 
     // Fade in over the desktop, then the content settles from slightly large.
     NumberAnimation on opacity { running: true; to: 1; duration: 380; easing.type: Easing.OutCubic }

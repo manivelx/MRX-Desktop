@@ -1294,14 +1294,15 @@ int main(int argc, char **argv) {
     }
 
     // Logout, restart and shut down play a goodbye before the command is sent.
-    QObject::connect(&ipc, &IpcClient::farewell, &app, [&engine](const QString &kind) {
+    QObject::connect(&ipc, &IpcClient::farewell, &app, [&engine, compositingAvailable](const QString &kind) {
         QScreen *screen = QGuiApplication::primaryScreen();
         if (!screen)
             return;
         auto *view = new QQuickView(&engine, nullptr);
         view->setTitle(QStringLiteral("MRX Farewell"));
         view->setFlags(Qt::FramelessWindowHint | Qt::X11BypassWindowManagerHint);
-        view->setColor(QColor("#050505"));
+        // See-through window so the QML fade-in runs over the desktop; a solid black window would jump to black at once (the blink).
+        view->setColor(compositingAvailable ? QColor(Qt::transparent) : QColor("#050505"));
         view->setScreen(screen);
         view->setGeometry(screen->geometry());
         view->setResizeMode(QQuickView::SizeRootObjectToView);

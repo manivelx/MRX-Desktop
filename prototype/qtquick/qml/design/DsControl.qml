@@ -840,7 +840,8 @@ Item {
             width: 300
             height: 290
             kind: "bluetooth"
-            centerIcon: "bluetooth"
+            // The same connected symbol as the top bar and the tile: dots either side once a device is joined.
+            centerIcon: joined ? "bluetooth-connected" : "bluetooth"
             readonly property var joinedDevice: root.tools.bluetoothDevices.length > 0 ? root.tools.bluetoothDevices[0] : null
             joined: joinedDevice !== null && root.info.bluetooth_enabled === true
             subtitle: ""

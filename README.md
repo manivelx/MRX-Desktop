@@ -61,7 +61,7 @@ Other distributions and Wayland are not supported. NVIDIA drivers, kernels and b
 ```bash
 git clone https://github.com/manivelx/MRX-Desktop.git
 cd MRX-Desktop
-git checkout claude/ui-foundation
+git checkout claude/perf-fix
 ./install.sh
 ```
 

@@ -99,7 +99,7 @@
 - Essential: floating rounded panel, whole screenshot is draggable, icons for apps, compact presets. Wallpaper changer cards have rounded corners.
 - Lock screen reveal/leave animation; logout, restart and shut down play a farewell screen first.
 
-## Unreleased (claude/ui-foundation)
+## Unreleased
 
 - Media: players that start after the shell (Spotify in Firefox) are now found (the wildcard D-Bus watcher missed them); rail play icon follows playback.
 - Clipboard history is kept across restarts (300 entries, owner-only file) and re-checked every 1.5 s.
@@ -216,8 +216,8 @@ This is still an experimental foundation update. It is not a stable release and 
 
 - Renamed project-owned identifiers, crates, executables, session files, IPC/config paths and documentation to MRX.
 - Added a regression check preventing the former product identifier from returning.
-- Phase 0 source-level identity/static audit recorded in `docs/PHASE-0-STATUS.md`.
-- Phase 1 remains incomplete; see `docs/PHASE-1-STATUS.md` for protocol blockers.
+- The historical Phase 0 source audit is preserved on the `archive/pre-cleanup-2026-12` branch; current feature and validation status lives in `docs/FEATURE_STATUS.md` and `docs/VALIDATION.md`.
+- Phase 1 protocol and hardware gaps are tracked in `ROADMAP.md` and `docs/VALIDATION.md`.
 
 
 ## 0.1.0-alpha.6 — ICCCM/EWMH protocol increment

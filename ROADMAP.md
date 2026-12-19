@@ -50,7 +50,7 @@ Items are marked complete only when implementation and relevant automated valida
 ## Phase 3 — Graphics and animations
 
 - [x] Prototype isolated XComposite named-pixmap capture and XDamage event tracking on Xvfb/Xephyr.
-- [x] Validate the standalone XRender prototype's selection ownership, manual redirection, overlay rendering and pointer passthrough on Xvfb; it remains a separate diagnostic binary, not the session compositor.
+- [x] Retire the standalone XRender prototype and make the integrated compositor in `mrx-wm` the only supported session path; historical prototype validation is preserved on the archive branch.
 - [x] Integrate the production XRender compositor into `mrx-wm`; it starts by default, owns the compositor selection and has a no-effects WM fallback if initialization fails.
 - [x] Add workspace-slide compositor integration and Xvfb smoke coverage.
 - [x] Keep the MRX session from starting a competing Picom/standalone compositor or changing the user's Picom configuration.
@@ -63,7 +63,7 @@ Items are marked complete only when implementation and relevant automated valida
 
 ## Phase 4 — Quickshell integration and visual system
 
-- [x] Add a documented X11 compatibility audit for the major imported shell services and their current fallbacks (`docs/SHELL_AUDIT.md`).
+- [x] Complete an initial X11 compatibility audit for major imported shell services; historical audit notes are preserved on the archive branch.
 - [ ] Complete the per-file/per-control audit of every imported QML service, shell command and compositor-specific API.
 - [ ] Route all supported window/workspace/settings actions through MRX APIs.
 - [x] Add explicit MRX X11 paths for static wallpaper application, monitor-aware wallpaper placement and ffmpeg/x11grab screen recording.
@@ -123,26 +123,33 @@ A virtual Xvfb monitor test is not a substitute for physical multi-monitor valid
 - [ ] Audit Qt Quick native surface count and ensure hidden surfaces/timers do not perform unnecessary work.
 - [ ] Validate GT 740 / NVIDIA 470xx rendering and multi-monitor behaviour on physical hardware; attach measured evidence.
 
-See [docs/ARCHITECTURE_OPTIMIZATION_PLAN.md](docs/ARCHITECTURE_OPTIMIZATION_PLAN.md) for confirmed observations, acceptance criteria and remaining implementation constraints.
+See [Architecture](docs/ARCHITECTURE.md), [Feature status](docs/FEATURE_STATUS.md), [Validation](docs/VALIDATION.md), [Testing](docs/TESTING.md) and [Performance baseline](docs/PERFORMANCE-BASELINE.md) for current implementation, test and measurement guidance. Historical phase snapshots and audit handoffs are listed in [Documentation archive](docs/ARCHIVE.md).
 
-For the current branch checkpoint, continuation rules, verified CI evidence and copy-ready new-chat prompt, see [docs/PROJECT-CONTINUATION.md](docs/PROJECT-CONTINUATION.md).
+## Current integration baseline — 2026-12-19
 
-## Latest continuation checkpoint — 2026-12-17
+`claude/perf-fix` is the active integration and working branch for the current WM, compositor, Qt Quick shell, MRX Connect, installer and documentation work. The README clone instructions and `mrx-update` default target this branch. The repository's GitHub default branch remains `main`; this cleanup does not change repository settings. Historical planning and audit snapshots remain available on [`archive/pre-cleanup-2026-12`](https://github.com/manivelx/MRX-Desktop/tree/archive/pre-cleanup-2026-12).
 
-The active core/integration branch for the current work is `claude/integration`; Claude continues UI implementation independently on `claude/ui-foundation`. Preserve both branch roles and keep `mrx/architecture-optimization` intact. The dated handoff, branch rules, completed work, exact CI evidence, remaining tasks and copy-ready new-chat prompt are in [docs/PROJECT-CONTINUATION.md](docs/PROJECT-CONTINUATION.md).
+### Integrated performance and UI batch
 
-Latest full CI revalidation: [run #1581](https://github.com/manivelx/MRX-Desktop/actions/runs/50122013244), on commit `2e4e7424325563fd7e53aba5398311c1e6e55603`; Rust and Arch Linux jobs both succeeded. This run includes blur-cache invalidation policy coverage and retained-surface cleanup after workspace slides. Recent completed work includes paused-drag/floating geometry snapshot consistency, reduced layout-path metadata cloning, live effect-cache retention, cached shadow transform setup, cache-policy unit tests and forced timer-fallback compositor CI. Physical CachyOS/GT 740/NVIDIA 470 validation and deeper compositor resource tests remain pending.
+- [x] Guard Bluetooth and Wi-Fi status checks with timeouts to prevent overlapping process pile-ups.
+- [x] Debounce Essential Space persistence and save once after changes settle, with a final save on exit.
+- [x] Lazily construct infrequently used popup pages and avoid repeated notification-window restacking.
+- [x] Correct literal newline output in log messages.
+- [x] Add software-rendering detection, a startup log warning and a user notification.
+- [x] Align Bluetooth radar sweep behaviour with Wi-Fi while preserving the Bluetooth device link.
+- [x] Centre splash/goodbye content as a single block and vary the action messages.
+- [x] Improve notification icon lookup, solid toast rendering and the notification bell count.
+- [x] Add Thunar drag-selection styling, MRX Connect send-to integration and the MRX SDDM session name.
+- [x] Add MRX Connect Overview layout refinements and separate per-device Settings from this-PC/app Settings.
+- [x] Start the KDE Connect daemon with the MRX session.
 
+### Remaining validation and performance work
 
-Independent verification preparation: see [docs/INDEPENDENT-AUDIT-HANDOFF.md](docs/INDEPENDENT-AUDIT-HANDOFF.md) for branch safety, verified CI evidence, source-review observations and the remaining audit checklist.
+- [ ] Build and runtime-test the Qt Quick C++/QML shell on the target CachyOS system; the source batch has not yet been compiled or visually verified.
+- [ ] Run the 120-second before/after MRX core evidence captures and compare idle/active RAM, CPU, process activity and compositor statistics.
+- [ ] Investigate the application open/close blink using compositor frame statistics.
+- [ ] Profile wallpaper repaint behaviour, the 20 ms pointer poll, NVIDIA telemetry and duplicate timers before changing them.
+- [ ] Verify the Thunar rubberband after applying MRX themes, plus Send-to behaviour with real files and paired devices.
+- [ ] Verify MRX Connect Overview and both Settings entry points on-device; use `MRX_CONNECT_TRACE=1 mrx-connect` if first launch remains slow.
 
-
-## Qt Quick shell performance integration — 2026-12-18
-- [x] Integrate Claude's three supplied performance patches into claude/integration (seven files; final commit 9e91e0f94628a866f6a9ea1e9b508b5a3897b8da).
-- [ ] Verify CI #1593 and inspect all job steps: https://github.com/manivelx/MRX-Desktop/actions/runs/50138469308
-- [ ] Build and link the Qt Quick prototype, including main.cpp; QML parsing alone is insufficient.
-- [ ] Runtime-test popup hide/show, hover-to-pinned transition, outside-click dismissal, status-island width/shape/input-region updates and glyph blink resume.
-- [ ] Audit every recurring timer/helper and confirm hidden pooled popup pages do not spawn subprocesses or poll.
-- [ ] Measure idle CPU, context switches, process spawn rate, memory and repaint rate before/after on the target session.
-- [ ] Reproduce the fast-window-shaking ghost-text scenario and record exact old/new text observations.
-- [ ] Fix only reproduced regressions, add focused tests, and rerun full CI.
+Do not mark these hardware/runtime items complete from static checks or virtual CI alone. Record exact commands, measurements and target hardware when they are validated.

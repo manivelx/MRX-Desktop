@@ -635,11 +635,11 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override {
-        std::fprintf(stderr, "[MRX-DIAG] panel closeEvent spontaneous=%d accepted_before=%d\\n",
+        std::fprintf(stderr, "[MRX-DIAG] panel closeEvent spontaneous=%d accepted_before=%d\n",
                      event->spontaneous() ? 1 : 0, event->isAccepted() ? 1 : 0);
         std::fflush(stderr);
         QQuickView::closeEvent(event);
-        std::fprintf(stderr, "[MRX-DIAG] panel closeEvent accepted_after=%d\\n",
+        std::fprintf(stderr, "[MRX-DIAG] panel closeEvent accepted_after=%d\n",
                      event->isAccepted() ? 1 : 0);
         std::fflush(stderr);
     }
@@ -1229,11 +1229,11 @@ int main(int argc, char **argv) {
     qInfo() << "[MRX-STARTUP] IPC client started asynchronously" << "@" << g_startupClock.elapsed() << "ms";
 
     QObject::connect(&app, &QGuiApplication::lastWindowClosed, &app, [] {
-        std::fprintf(stderr, "[MRX-DIAG] QGuiApplication lastWindowClosed emitted\\n");
+        std::fprintf(stderr, "[MRX-DIAG] QGuiApplication lastWindowClosed emitted\n");
         std::fflush(stderr);
     });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [] {
-        std::fprintf(stderr, "[MRX-DIAG] QCoreApplication aboutToQuit emitted\\n");
+        std::fprintf(stderr, "[MRX-DIAG] QCoreApplication aboutToQuit emitted\n");
         std::fflush(stderr);
     });
 
@@ -1376,7 +1376,8 @@ int main(int argc, char **argv) {
     std::atomic<uint64_t> popupFrames{0};
     QHash<QString, PanelView *> panels;
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app,
-                     [&panels, popupController] {
+                     [&panels, popupController, &essentialStore] {
+        essentialStore.flush();
         const QStringList names = panels.keys();
         for (const QString &name : names) {
             popupController->unregisterPanel(name);
@@ -1461,13 +1462,13 @@ int main(int argc, char **argv) {
     auto createPanel = [&](const QString &monitorName, const QRect &geometry) -> PanelView * {
         auto *panel = new PanelView(&engine);
         QObject::connect(panel, &QWindow::visibleChanged, &app, [panel](bool visible) {
-            std::fprintf(stderr, "[MRX-DIAG] panel visibleChanged=%d exposed=%d\\n",
+            std::fprintf(stderr, "[MRX-DIAG] panel visibleChanged=%d exposed=%d\n",
                          visible ? 1 : 0, panel->isExposed() ? 1 : 0);
             std::fflush(stderr);
         });
         QObject::connect(panel, &QWindow::visibilityChanged, &app,
                          [](QWindow::Visibility visibility) {
-            std::fprintf(stderr, "[MRX-DIAG] panel visibilityChanged=%d\\n",
+            std::fprintf(stderr, "[MRX-DIAG] panel visibilityChanged=%d\n",
                          static_cast<int>(visibility));
             std::fflush(stderr);
         });
@@ -1955,7 +1956,8 @@ int main(int argc, char **argv) {
             toasts->show();
             qInfo() << "[MRX-TOAST] shown count=" << count;
         }
-        toasts->raise();
+        if (created)
+            toasts->raise(); // restacking on every snapshot is wasted X traffic
     };
 
     auto syncPanels = [&]() {
@@ -2073,7 +2075,7 @@ int main(int argc, char **argv) {
     if (perfLog)
         report.start();
 
-    std::fprintf(stderr, "[MRX] X11 prototype started\\n");
+    std::fprintf(stderr, "[MRX] X11 prototype started\n");
     std::fflush(stderr);
     qInfo() << "[MRX] X11 prototype started; renderLoop=" << renderLoop
             << " popupMode=" << popupMode

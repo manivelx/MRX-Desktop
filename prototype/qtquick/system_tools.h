@@ -283,7 +283,7 @@ public:
     }
 
     Q_INVOKABLE void refreshLinks() {
-        capture(QStringLiteral("bluetoothctl"), {QStringLiteral("devices"), QStringLiteral("Connected")},
+        captureOnce(QStringLiteral("links-bt"), QStringLiteral("bluetoothctl"), {QStringLiteral("devices"), QStringLiteral("Connected")},
                 [this](const QString &out) {
             QStringList names, addresses;
             for (const QString &line : out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
@@ -333,7 +333,7 @@ public:
                 });
             }
         });
-        capture(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"),
+        captureOnce(QStringLiteral("links-nm"), QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"),
                 QStringLiteral("active,ssid"), QStringLiteral("dev"), QStringLiteral("wifi")},
                 [this](const QString &out) {
             QString name;
@@ -1026,8 +1026,11 @@ private:
         quick_.insert(key, value);
         emit quickChanged();
     }
-    // Run a program with fixed arguments and hand its output to `done`.
-    template <typename Done> void capture(const QString &program, const QStringList &args, Done done) {
+    // Run a program with fixed arguments and hand its output to `done`. A program that never
+    // answers is killed after `timeoutMs`, and one that cannot start is cleaned up, so a hung
+    // bluetoothctl or nmcli can never pile up behind the periodic refresh.
+    template <typename Done> void capture(const QString &program, const QStringList &args, Done done,
+                                          int timeoutMs = 8000) {
         if (QStandardPaths::findExecutable(program).isEmpty())
             return;
         auto *process = new QProcess(this);
@@ -1035,8 +1038,28 @@ private:
             done(QString::fromUtf8(process->readAllStandardOutput()));
             process->deleteLater();
         });
+        connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart)
+                process->deleteLater();
+        });
+        QTimer::singleShot(timeoutMs, process, [process] {
+            if (process->state() != QProcess::NotRunning)
+                process->kill();
+        });
         process->start(program, args);
     }
+    // Same, but a second call with the same key is dropped while the first is still running.
+    template <typename Done> void captureOnce(const QString &key, const QString &program,
+                                              const QStringList &args, Done done) {
+        if (inflight_.contains(key))
+            return;
+        inflight_.insert(key);
+        capture(program, args, [this, key, done](const QString &out) {
+            inflight_.remove(key);
+            done(out);
+        });
+    }
+    QSet<QString> inflight_;
 
     QVariantMap metrics_{{QStringLiteral("ram"), -1}, {QStringLiteral("zram"), -1}, {QStringLiteral("gpu"), -1}, {QStringLiteral("disk"), -1},
                          {QStringLiteral("cpuTemp"), -1}, {QStringLiteral("gpuTemp"), -1}};

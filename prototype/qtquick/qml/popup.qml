@@ -158,39 +158,111 @@ Item {
             onDesiredHeightChanged: root.fitControl()
             onVisibleChanged: if (visible) root.fitControl()
         }
-        DsProcesses {
+        // Built the first time the page is opened, then kept (RAM at start, not on every open).
+        Loader {
+            id: lazy_processes
             anchors.fill: parent
             visible: root.page === "processes"
-            tools: root.tools
+            active: false
+            Component.onCompleted: if (root.page === "processes") active = true
+            sourceComponent: Component {
+                DsProcesses {
+                tools: root.tools
+                }
+            }
         }
-        DsDisplays {
+        Connections {
+            target: root
+            function onPageChanged() { if (root.page === "processes") lazy_processes.active = true }
+        }
+        // Built the first time the page is opened, then kept (RAM at start, not on every open).
+        Loader {
+            id: lazy_displays
             anchors.fill: parent
             visible: root.page === "displays"
-            mrxIpc: root.mrxIpc
-            tools: root.tools
+            active: false
+            Component.onCompleted: if (root.page === "displays") active = true
+            sourceComponent: Component {
+                DsDisplays {
+                mrxIpc: root.mrxIpc
+                tools: root.tools
+                }
+            }
         }
-        DsGame {
+        Connections {
+            target: root
+            function onPageChanged() { if (root.page === "displays") lazy_displays.active = true }
+        }
+        // Built the first time the page is opened, then kept (RAM at start, not on every open).
+        Loader {
+            id: lazy_game
             anchors.fill: parent
             visible: root.page === "game"
-            mrxIpc: root.mrxIpc
-            store: root.store
+            active: false
+            Component.onCompleted: if (root.page === "game") active = true
+            sourceComponent: Component {
+                DsGame {
+                mrxIpc: root.mrxIpc
+                store: root.store
+                }
+            }
         }
-        DsGlyphPanel {
+        Connections {
+            target: root
+            function onPageChanged() { if (root.page === "game") lazy_game.active = true }
+        }
+        // Built the first time the page is opened, then kept (RAM at start, not on every open).
+        Loader {
+            id: lazy_glyph
             anchors.fill: parent
             visible: root.page === "glyph"
-            store: root.store
+            active: false
+            Component.onCompleted: if (root.page === "glyph") active = true
+            sourceComponent: Component {
+                DsGlyphPanel {
+                store: root.store
+                }
+            }
         }
-        DsNotifications {
+        Connections {
+            target: root
+            function onPageChanged() { if (root.page === "glyph") lazy_glyph.active = true }
+        }
+        // Built the first time the page is opened, then kept (RAM at start, not on every open).
+        Loader {
+            id: lazy_notifications
             anchors.fill: parent
             visible: root.page === "notifications"
-            mrxIpc: root.mrxIpc
+            active: false
+            Component.onCompleted: if (root.page === "notifications") active = true
+            sourceComponent: Component {
+                DsNotifications {
+                mrxIpc: root.mrxIpc
+                }
+            }
         }
-        DsStatCard {
+        Connections {
+            target: root
+            function onPageChanged() { if (root.page === "notifications") lazy_notifications.active = true }
+        }
+        // Built the first time the page is opened, then kept (RAM at start, not on every open).
+        Loader {
+            id: lazy_stat
             anchors.fill: parent
             visible: root.page === "stat"
-            mrxIpc: root.mrxIpc
-            tools: root.tools
-            kind: root.statKind
+            active: false
+            Component.onCompleted: if (root.page === "stat") active = true
+            sourceComponent: Component {
+                DsStatCard {
+                mrxIpc: root.mrxIpc
+                tools: root.tools
+                kind: root.statKind
+                }
+            }
+        }
+        Connections {
+            target: root
+            function onPageChanged() { if (root.page === "stat") lazy_stat.active = true }
         }
         DsSession {
             id: sessionPage
@@ -210,10 +282,22 @@ Item {
             onCloseRequested: root.popupController.showRequested("wallpaper", root.monitorName)
         }
 
-        DsClipboard {
+        // Built the first time the page is opened, then kept (RAM at start, not on every open).
+        Loader {
+            id: lazy_clipboard
             anchors.fill: parent
             visible: root.page === "clipboard"
-            history: root.clipboardHistory
+            active: false
+            Component.onCompleted: if (root.page === "clipboard") active = true
+            sourceComponent: Component {
+                DsClipboard {
+                history: root.clipboardHistory
+                }
+            }
+        }
+        Connections {
+            target: root
+            function onPageChanged() { if (root.page === "clipboard") lazy_clipboard.active = true }
         }
 
         Item {

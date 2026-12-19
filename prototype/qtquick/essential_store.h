@@ -9,6 +9,7 @@
 #include <QObject>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -34,6 +35,21 @@ public:
     explicit EssentialStore(QString path = defaultPath(), QObject *parent = nullptr)
         : QObject(parent), path_(std::move(path)) {
         load();
+        // One write shortly after the last change, not one per change (a dragged slider or two
+        // quick taps used to rewrite and sync the whole file each time). Event-driven, never periodic.
+        saveTimer_.setSingleShot(true);
+        saveTimer_.setInterval(400);
+        connect(&saveTimer_, &QTimer::timeout, this, [this] { flush(); });
+    }
+    ~EssentialStore() override { flush(); }
+
+    // Writes now if something changed since the last write.
+    void flush() {
+        saveTimer_.stop();
+        if (!dirty_)
+            return;
+        dirty_ = false;
+        save();
     }
 
     static QString defaultPath() {
@@ -214,7 +230,8 @@ private:
     }
 
     void commit() {
-        save();
+        dirty_ = true;
+        saveTimer_.start();
         emit changed();
     }
 
@@ -262,6 +279,8 @@ private:
     }
 
     QString path_;
+    QTimer saveTimer_;
+    bool dirty_ = false;
     QVariantMap prefs_;
     QVariantList notes_;
     QVariantList apps_;

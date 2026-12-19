@@ -32,9 +32,11 @@ Item {
             : page === "glyph" ? 340 : page === "processes" ? 460
             : page === "displays" ? 440 : page === "game" ? 260 : page === "stat" ? (statKind === "cpu" || statKind === "memory" ? 332 : (statKind === "gpu" || statKind === "disk" ? 268 : 126)) : 356
 
+    // Loader.item is typed QObject; this untyped handle lets the page be used without lint warnings.
+    readonly property var controlItem: controlLoader.item
     // Fit the control centre's window to the page it shows.
     function fitControl() {
-        const control = controlLoader.item
+        const control = root.controlItem
         if (page === "control" && control && root.popupController)
             root.popupController.fitHeight(control.desiredHeight + (root.height - control.height))
     }
@@ -74,14 +76,14 @@ Item {
     // Content reveal on each show and page change. The surface itself does not
     // move, because its geometry defines the X11 shape.
     function applyControlTab() {
-        const control = controlLoader.item
+        const control = root.controlItem
         if (control)
             control.tab = controlTab
     }
     // The tab the person leaves the control centre on is the one it opens on next time.
     Connections {
-        target: controlLoader.item
-        function onTabChanged() { root.controlTab = controlLoader.item.tab }
+        target: root.controlItem
+        function onTabChanged() { root.controlTab = root.controlItem.tab }
     }
 
     function reveal() {
@@ -175,8 +177,8 @@ Item {
                 }
             }
             onLoaded: {
-                item.tab = root.controlTab
-                item.visible = Qt.binding(() => root.page === "control")
+                root.controlItem.tab = root.controlTab
+                root.controlItem.visible = Qt.binding(() => root.page === "control")
             }
         }
         Connections {

@@ -12,15 +12,9 @@ Item {
     readonly property var system: mrxIpc && mrxIpc.system ? mrxIpc.system : ({})
     readonly property bool playing: system.media ? !!system.media.playing : false
 
-    // Media and CPU readings for the rhythm and load glyph modes.
-    Timer {
-        interval: 5000
-        running: root.visible && root.mrxIpc !== null && root.store !== null
-                 && (root.store.glyphMode === "rhythm" || root.store.glyphMode === "load")
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: root.mrxIpc.refreshSystem()
-    }
+    // The media and CPU readings for the rhythm and load glyph modes come from the panel's
+    // five-second refresh of the same shared reading; a second timer here made the two calls
+    // collide (a call that arrives while one is pending is dropped).
     Timer {
         interval: 1000
         running: root.visible

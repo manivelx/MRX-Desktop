@@ -13,8 +13,6 @@ Item {
     required property bool compositingAvailable
     required property string monitorName
     property string page: "system"
-    property bool settingsWarm: false
-    Timer { interval: 2500; running: true; onTriggered: root.settingsWarm = true }
     property string statKind: "cpu"
     property int controlTab: 0
     property string launcherMessage: ""
@@ -34,10 +32,13 @@ Item {
             : page === "glyph" ? 340 : page === "processes" ? 460
             : page === "displays" ? 440 : page === "game" ? 260 : page === "stat" ? (statKind === "cpu" || statKind === "memory" ? 332 : (statKind === "gpu" || statKind === "disk" ? 268 : 126)) : 356
 
+    // Loader.item is typed QObject; this untyped handle lets the page be used without lint warnings.
+    readonly property var controlItem: controlLoader.item
     // Fit the control centre's window to the page it shows.
     function fitControl() {
-        if (page === "control" && root.popupController)
-            root.popupController.fitHeight(controlPage.desiredHeight + (root.height - controlPage.height))
+        const control = root.controlItem
+        if (page === "control" && control && root.popupController)
+            root.popupController.fitHeight(control.desiredHeight + (root.height - control.height))
     }
 
     // The shell's views share one engine, so this themes all of them.
@@ -74,11 +75,15 @@ Item {
 
     // Content reveal on each show and page change. The surface itself does not
     // move, because its geometry defines the X11 shape.
-    function applyControlTab() { controlPage.tab = controlTab }
+    function applyControlTab() {
+        const control = root.controlItem
+        if (control)
+            control.tab = controlTab
+    }
     // The tab the person leaves the control centre on is the one it opens on next time.
     Connections {
-        target: controlPage
-        function onTabChanged() { root.controlTab = controlPage.tab }
+        target: root.controlItem
+        function onTabChanged() { root.controlTab = root.controlItem.tab }
     }
 
     function reveal() {
@@ -119,10 +124,11 @@ Item {
         Loader {
             id: settingsLoader
             anchors.fill: parent
-            // Built in the background shortly after start and then kept, so opening Settings
-            // shows finished content instead of an empty card that fills in.
-            active: root.page === "settings" || root.settingsWarm
+            // Built in the background the first time Settings is opened, then kept (RAM at
+            // start, not on every open).
+            active: false
             asynchronous: true
+            Component.onCompleted: if (root.page === "settings") active = true
             visible: root.page === "settings"
             opacity: status === Loader.Ready && root.page === "settings" ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
@@ -141,22 +147,43 @@ Item {
         Connections {
             target: root
             function onPageChanged() {
+                if (root.page === "settings")
+                    settingsLoader.active = true
                 const app = settingsLoader.item as DsSettingsApp
                 if (root.page === "settings" && app)
                     app.refresh()
             }
         }
-        DsControl {
-            id: controlPage
+        // Built the first time the page is opened, then kept (RAM at start, not on every open).
+        // Not asynchronous: the host sizes the window to the page right after showing it.
+        Loader {
+            id: controlLoader
             anchors.fill: parent
             visible: root.page === "control"
-            mrxIpc: root.mrxIpc
-            store: root.store
-            tools: root.tools
-            popupController: root.popupController
-            monitorName: root.monitorName
-            onDesiredHeightChanged: root.fitControl()
-            onVisibleChanged: if (visible) root.fitControl()
+            active: false
+            Component.onCompleted: if (root.page === "control") active = true
+            sourceComponent: Component {
+                DsControl {
+                    // Shown only once the loader has finished, so the page sees the same
+                    // hidden-to-shown change as on every later open.
+                    visible: false
+                    mrxIpc: root.mrxIpc
+                    store: root.store
+                    tools: root.tools
+                    popupController: root.popupController
+                    monitorName: root.monitorName
+                    onDesiredHeightChanged: root.fitControl()
+                    onVisibleChanged: if (visible) root.fitControl()
+                }
+            }
+            onLoaded: {
+                root.controlItem.tab = root.controlTab
+                root.controlItem.visible = Qt.binding(() => root.page === "control")
+            }
+        }
+        Connections {
+            target: root
+            function onPageChanged() { if (root.page === "control") controlLoader.active = true }
         }
         // Built the first time the page is opened, then kept (RAM at start, not on every open).
         Loader {

@@ -152,7 +152,51 @@ struct PointerDrag {
     bsp_before: Option<((String, u32), mrx_core::layout::Bsp)>,
 }
 
+/// Set when a restart or shut down has been sent, so the main loop can black the screen out.
+static BLACK_OUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Covers the screen with black and makes the root window black, so the moment the desktop goes away
+/// (the farewell window closing, the X server being torn down) shows black instead of a flash.
+fn black_out(conn: &RustConnection, root: Window) {
+    let Some(screen) = conn.setup().roots.iter().find(|screen| screen.root == root) else {
+        return;
+    };
+    let black = screen.black_pixel;
+    let _ = conn.change_window_attributes(
+        root,
+        &ChangeWindowAttributesAux::new().background_pixel(black),
+    );
+    let _ = conn.clear_area(false, root, 0, 0, 0, 0);
+    if let Ok(curtain) = conn.generate_id() {
+        let created = conn.create_window(
+            x11rb::COPY_DEPTH_FROM_PARENT,
+            curtain,
+            root,
+            0,
+            0,
+            screen.width_in_pixels,
+            screen.height_in_pixels,
+            0,
+            xproto::WindowClass::INPUT_OUTPUT,
+            0,
+            &xproto::CreateWindowAux::new()
+                .background_pixel(black)
+                .override_redirect(1),
+        );
+        if created.is_ok() {
+            let _ = conn.map_window(curtain);
+        }
+    }
+    let _ = conn.flush();
+}
+
 fn power(action: mrx_core::PowerAction) -> Response {
+    if matches!(
+        action,
+        mrx_core::PowerAction::Poweroff | mrx_core::PowerAction::Reboot
+    ) {
+        BLACK_OUT.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     let program = std::env::var_os("MRX_SYSTEMCTL").unwrap_or_else(|| "systemctl".into());
     match Command::new(program).arg(action.verb()).spawn() {
         Ok(mut child) => {
@@ -2796,6 +2840,9 @@ fn main() -> Result<()> {
             // The action has completed its complete logical state transition.
             snapshot_signal.notify();
         }
+        if BLACK_OUT.swap(false, std::sync::atomic::Ordering::SeqCst) || should_shutdown {
+            black_out(&conn, root);
+        }
         if should_shutdown {
             info!("orderly shutdown requested over IPC");
             break;
@@ -3242,7 +3289,16 @@ fn main() -> Result<()> {
                         .iter()
                         .find(|m| m.name == assigned_monitor)
                         .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
-                        .map(|area| window::centered_rect_of(area, g.width as u32, g.height as u32))
+                        .map(|area| {
+                            // A dialog opens over the window it belongs to, not at a screen edge.
+                            let parent = s.clients.get(&transient_for).map(|p| mrx_core::layout::Rect {
+                                x: p.x,
+                                y: p.y,
+                                width: p.width,
+                                height: p.height,
+                            });
+                            window::dialog_rect(area, parent, g.width as u32, g.height as u32)
+                        })
                 } else {
                     None
                 };
@@ -3565,6 +3621,56 @@ fn main() -> Result<()> {
                             client.width = rect.width;
                             client.height = rect.height;
                         }
+                        layout::restack_managed_clients(&conn, &s);
+                    } else if window.floating && !window.fullscreen && window.transient_for != 0 {
+                        // A dialog keeps its place over its parent. Toolkits often ask for a corner or
+                        // an edge after mapping; the size is honoured, the position is not.
+                        let width = if e.value_mask.contains(xproto::ConfigWindow::WIDTH) {
+                            u32::from(e.width)
+                        } else {
+                            window.width
+                        };
+                        let height = if e.value_mask.contains(xproto::ConfigWindow::HEIGHT) {
+                            u32::from(e.height)
+                        } else {
+                            window.height
+                        };
+                        let mut s = state.lock().unwrap();
+                        let area = s
+                            .monitors
+                            .iter()
+                            .find(|m| m.name == window.monitor)
+                            .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height));
+                        let parent = s.clients.get(&window.transient_for).map(|p| mrx_core::layout::Rect {
+                            x: p.x,
+                            y: p.y,
+                            width: p.width,
+                            height: p.height,
+                        });
+                        let rect = match area {
+                            Some(area) => window::dialog_rect(area, parent, width, height),
+                            None => mrx_core::layout::Rect {
+                                x: window.x,
+                                y: window.y,
+                                width,
+                                height,
+                            },
+                        };
+                        let _ = conn.configure_window(
+                            e.window,
+                            &ConfigureWindowAux::new()
+                                .x(rect.x)
+                                .y(rect.y)
+                                .width(rect.width)
+                                .height(rect.height),
+                        );
+                        if let Some(client) = s.clients.get_mut(&e.window) {
+                            client.x = rect.x;
+                            client.y = rect.y;
+                            client.width = rect.width;
+                            client.height = rect.height;
+                        }
+                        send_configure_notify(&conn, e.window);
                         layout::restack_managed_clients(&conn, &s);
                     } else if window.floating && !window.fullscreen {
                         let aux = ConfigureWindowAux::from_configure_request(&e);

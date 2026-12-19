@@ -36,6 +36,10 @@ int main(int argc, char *argv[])
     QElapsedTimer startClock; startClock.start();
     const bool trace = qEnvironmentVariableIntValue("MRX_CONNECT_TRACE") == 1;
     auto mark = [&](const char *what) { if (trace) std::fprintf(stderr, "[MRX-CONNECT] %6lld ms  %s\n", static_cast<long long>(startClock.elapsed()), what); };
+    // NVIDIA's GLX crashed when the render thread and the window teardown met on exit (two core dumps in
+    // coredumpctl). The basic loop draws on the GUI thread, so there is no second thread to race.
+    if (!qEnvironmentVariableIsSet("QSG_RENDER_LOOP"))
+        qputenv("QSG_RENDER_LOOP", "basic");
     QGuiApplication app(argc, argv);
     if (pipe(g_sigPipe) == 0) {
         auto *sn = new QSocketNotifier(g_sigPipe[0], QSocketNotifier::Read, &app);

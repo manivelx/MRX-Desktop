@@ -195,6 +195,22 @@ mod monitor_tests {
     }
 
     #[test]
+    fn a_dialog_opens_over_its_parent_and_stays_on_screen() {
+        use mrx_core::layout::Rect;
+        let area = Rect { x: 0, y: 42, width: 1920, height: 1038 };
+        let parent = Rect { x: 100, y: 100, width: 800, height: 600 };
+        let over = crate::window::dialog_rect(area, Some(parent), 400, 200);
+        assert_eq!((over.x, over.y), (300, 300));
+        // A parent at the far edge pushes the dialog back inside the work area.
+        let edge = Rect { x: 1800, y: 1000, width: 400, height: 300 };
+        let kept = crate::window::dialog_rect(area, Some(edge), 400, 200);
+        assert!(kept.x + kept.width as i32 <= 1920 && kept.y + kept.height as i32 <= 1080);
+        // With no parent it is centred on the work area.
+        let alone = crate::window::dialog_rect(area, None, 400, 200);
+        assert_eq!((alone.x, alone.y), (760, 42 + 419));
+    }
+
+    #[test]
     fn a_tile_smaller_than_the_minimum_size_never_overflows_its_cell() {
         let hints = WmSizeHints {
             min_size: Some((500, 400)),

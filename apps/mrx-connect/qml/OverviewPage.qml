@@ -50,7 +50,6 @@ Flickable {
                 id: battCard
                 width: root.cardW
                 height: root.columns === 2 ? topCards.rowH : implicitHeight
-                stretch: true
                 title: "Battery"; icon: "batt"
                 Row {
                     width: parent.width
@@ -95,7 +94,6 @@ Flickable {
                 id: netCard
                 width: root.cardW
                 height: root.columns === 2 ? topCards.rowH : implicitHeight
-                stretch: true
                 title: "Mobile network"; icon: "signal"
                 // The live reading belongs to the phone on adb; only use it for a phone.
                 readonly property bool live: NetWatch.live && ["phone", "smartphone"].indexOf(root.dev.type || "phone") >= 0

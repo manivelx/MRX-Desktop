@@ -71,6 +71,31 @@ pub(super) fn centered_float_rect(area: mrx_core::layout::Rect) -> mrx_core::lay
 }
 
 /// A window of its own size, centred in the work area (dialogs and pop-up windows).
+/// A dialog's place: the middle of the window it belongs to, kept inside the work area. With no
+/// known parent it is the middle of the work area.
+pub(super) fn dialog_rect(
+    area: mrx_core::layout::Rect,
+    parent: Option<mrx_core::layout::Rect>,
+    width: u32,
+    height: u32,
+) -> mrx_core::layout::Rect {
+    let base = centered_rect_of(area, width, height);
+    let Some(parent) = parent else {
+        return base;
+    };
+    let (w, h) = (i64::from(base.width), i64::from(base.height));
+    let x = i64::from(parent.x) + (i64::from(parent.width) - w) / 2;
+    let y = i64::from(parent.y) + (i64::from(parent.height) - h) / 2;
+    let max_x = i64::from(area.x) + i64::from(area.width) - w;
+    let max_y = i64::from(area.y) + i64::from(area.height) - h;
+    mrx_core::layout::Rect {
+        x: x.clamp(i64::from(area.x), max_x.max(i64::from(area.x))) as i32,
+        y: y.clamp(i64::from(area.y), max_y.max(i64::from(area.y))) as i32,
+        width: base.width,
+        height: base.height,
+    }
+}
+
 pub(super) fn centered_rect_of(
     area: mrx_core::layout::Rect,
     width: u32,

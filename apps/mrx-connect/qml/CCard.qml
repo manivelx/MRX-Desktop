@@ -6,18 +6,8 @@ Rectangle {
     property string title: ""
     property string icon: ""
     default property alias content: body.data
-    // A card that is given more height than it needs spreads its parts out evenly
-    // instead of leaving an empty band at the bottom.
-    property bool stretch: false
-
-    // Height the card needs at its normal spacing (independent of any stretching).
-    readonly property real naturalBodyHeight: {
-        const kids = body.visibleChildren
-        let h = 0
-        for (let i = 0; i < kids.length; ++i) h += kids[i].height
-        return h + Math.max(0, kids.length - 1) * DsTheme.px(10)
-    }
-    implicitHeight: DsTheme.px(32) + (titleRow.visible ? titleRow.height + DsTheme.px(12) : 0) + naturalBodyHeight
+    // Height follows the content. (A stretch-to-fill spacing was removed: it fed back into this height.)
+    implicitHeight: DsTheme.px(32) + (titleRow.visible ? titleRow.height + DsTheme.px(12) : 0) + body.implicitHeight
     radius: DsTheme.radiusCard
     color: DsTheme.surface2
     border.width: DsTheme.manga ? 1 : 0
@@ -48,9 +38,7 @@ Rectangle {
         Column {
             id: body
             width: parent.width
-            spacing: root.stretch && body.visibleChildren.length > 1 && root.height > root.implicitHeight
-                     ? DsTheme.px(10) + (root.height - root.implicitHeight) / (body.visibleChildren.length - 1)
-                     : DsTheme.px(10)
+            spacing: DsTheme.px(10)
         }
     }
 }

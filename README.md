@@ -121,7 +121,7 @@ MRX Connect links your Android phone to the desktop. It uses KDE Connect for the
 
 - **In the control centre:** one row with your phone's name and battery, plus buttons to send the clipboard and ring the phone. With no phone it says *No device connected*.
 - **`Super+D`:** opens the full app. Share files, read and answer notifications, control media, use the phone as a mouse and keyboard, browse its storage, mirror its screen and share your own screen.
-- **Right-click in Thunar:** *Send via MRX Connect* in the menu, and *MRX Connect* under *Send To*. Both work for any paired device, not only phones.
+- **Right-click in Thunar:** *MRX Connect* under *Send To* (works for any paired device, not only phones).
 - **Settings:** the *Settings* tab belongs to the device you selected (its plugins, the phone's network watch, unpairing). The *Settings* button at the bottom of the sidebar is for this PC and the app (name shown to other devices, theme, accent, size, animations). `mrx-connect --page appsettings` opens the second one directly.
 
 Everything is installed by `./install.sh` into `~/.local` (no `sudo` for MRX Connect itself). The extra packages it relies on are in the installer's dependency list: `kdeconnect sshfs scrcpy android-tools x11vnc openssl`.

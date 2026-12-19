@@ -696,6 +696,11 @@ public:
                 if (QDateTime::currentMSecsSinceEpoch() < focusGraceUntil_)
                     return;
                 popupWasActive_ = false;
+                // A Super press takes the keyboard for the window manager, which closes the
+                // popup by focus loss; the tap's release then asks for the launcher again.
+                // Remember this so that request is read as the close, not as a new open.
+                focusOutAt_ = QDateTime::currentMSecsSinceEpoch();
+                focusOutPage_ = popup_->rootObject() ? popup_->rootObject()->property("page").toString() : QString();
                 popup_->dismiss("focus-out");
             }
         });
@@ -854,6 +859,11 @@ public:
         if (action.startsWith(QStringLiteral("control:"))) {
             page = QStringLiteral("control");
             tab = action.mid(8).toInt();
+        }
+        if (page == QStringLiteral("launcher") && focusOutPage_ == page &&
+            QDateTime::currentMSecsSinceEpoch() - focusOutAt_ < 600) {
+            focusOutPage_.clear(); // the Super tap that just closed the launcher by focus loss
+            return;
         }
         if (popup_->isVisible() && popup_->rootObject() &&
             popup_->rootObject()->property("page").toString() == page &&
@@ -1049,6 +1059,8 @@ private:
     QTimer *outsideTimer_ = nullptr;
     bool outsidePressed_ = false;
     qint64 focusGraceUntil_ = 0;
+    qint64 focusOutAt_ = 0;
+    QString focusOutPage_;
     PopupView *popup_ = nullptr;
     QByteArray mode_;
     X11SurfaceAdapter *x11_ = nullptr;

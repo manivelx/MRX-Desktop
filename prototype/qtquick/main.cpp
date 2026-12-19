@@ -1317,6 +1317,11 @@ int main(int argc, char **argv) {
         QTimer::singleShot(8000, view, &QObject::deleteLater); // never trap the desktop
         view->show();
         view->raise();
+        // Something that restacks windows while this plays (a focus change as the window manager
+        // rearranges) must not leave a tiled window above the fade, or the desktop shows through
+        // around it as a split. Lift it again as the fade begins and as it ends.
+        for (const int ms : {250, 700, 1500})
+            QTimer::singleShot(ms, view, [view] { view->raise(); });
     });
 
     PopupView popup(&engine);

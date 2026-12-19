@@ -12,12 +12,19 @@ Item {
     property var rates: []
     readonly property string activeName: mrxIpc.activeMonitor || ""
 
+    // The readings come from mrx-display; they arrive as signals so the interface never waits for it.
+    function requestRates() {
+        if (tools && activeName !== "")
+            tools.loadRefreshRates(activeName)
+        else
+            rates = []
+    }
     function reload() {
         if (!tools)
             return
-        brightness = tools.brightnessLevel()
+        tools.loadBrightness()
         kelvin = tools.nightTemperature()
-        rates = activeName !== "" ? tools.refreshRates(activeName) : []
+        requestRates()
     }
     Component.onCompleted: reload()
     onVisibleChanged: if (visible) reload()
@@ -25,8 +32,13 @@ Item {
         target: root.tools
         ignoreUnknownSignals: true
         function onDisplayChanged() { refreshDelay.restart() }
+        function onBrightnessReady(level) { root.brightness = level }
+        function onRefreshRatesReady(output, list) {
+            if (output === root.activeName)
+                root.rates = list
+        }
     }
-    Timer { id: refreshDelay; interval: 700; onTriggered: root.rates = root.tools && root.activeName !== "" ? root.tools.refreshRates(root.activeName) : [] }
+    Timer { id: refreshDelay; interval: 700; onTriggered: root.requestRates() }
 
     DsDotText { x: 16; y: 18; pitch: 2.6; text: "DISPLAYS" }
     Column {

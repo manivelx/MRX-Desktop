@@ -33,16 +33,86 @@ Item {
     function loadHelpers() {
         if (!tools)
             return
-        const vals = {}
+        // Each answer arrives through applyHelperText(), so opening a page never waits for a helper.
         for (const r of rows.concat(extraRows)) {
             if (r.src === "helper" && r.page === current && r.getArgs)
-                vals[r.key] = tools.helperText(r.helper, r.getArgs)
+                tools.helperTextAsync("helper:" + r.key, r.helper, r.getArgs)
         }
-        helperVals = vals
         if (current === "system")
-            startupList = tools.helperText("mrx-startup", ["list"]).split("\n").filter(x => x !== "")
+            tools.helperTextAsync("startup-list", "mrx-startup", ["list"])
         if (current === "sound")
-            sinkList = tools.helperText("mrx-sound", ["sinks"]).split("\n").filter(x => x !== "")
+            tools.helperTextAsync("sound-sinks", "mrx-sound", ["sinks"])
+    }
+    function applyHelperText(tag, text) {
+        if (tag.startsWith("helper:")) {
+            const next = Object.assign({}, helperVals)
+            next[tag.substring(7)] = text
+            helperVals = next
+        } else if (tag === "startup-list") {
+            startupList = text.split("\n").filter(x => x !== "")
+        } else if (tag === "sound-sinks") {
+            sinkList = text.split("\n").filter(x => x !== "")
+        } else if (tag === "shortcuts-apps") {
+            customList = text.split("\n").filter(l => l.indexOf("|") > 0)
+                .map(l => ({ combo: l.substring(0, l.indexOf("|")), cmd: l.substring(l.indexOf("|") + 1) }))
+        } else if (tag === "shortcuts-all") {
+            const map = {}
+            for (const line of text.split("\n")) {
+                const i = line.indexOf("=")
+                if (i > 0) map[line.substring(0, i)] = line.substring(i + 1)
+            }
+            shortcutMap = map
+        } else if (tag === "wifi-list") {
+            if (text !== wifiRaw) {
+                wifiRaw = text
+                wifiList = text.split("\n").filter(l => l !== "").map(l => {
+                    const f = l.split("|")
+                    return { page: "network", kind: "wifi", section: "WI-FI NETWORKS", title: f[0],
+                             ssid: f[0], signal: Number(f[1]) || 0, security: f[2] || "open",
+                             active: f[3] === "1", saved: f[4] === "1" }
+                })
+            }
+        } else if (tag === "wifi-status") {
+            wifiStatus = text.trim()
+        } else if (tag === "net-info") {
+            const info = {}
+            text.split("\n").forEach(l => {
+                const i = l.indexOf("|")
+                if (i > 0) info[l.substring(0, i)] = l.substring(i + 1)
+            })
+            netInfo = info
+        } else if (tag === "bt-list") {
+            if (text !== btRaw) {
+                btRaw = text
+                btList = text.split("\n").filter(l => l !== "").map(l => {
+                    const f = l.split("|")
+                    return { page: "network", kind: "bt", section: "BLUETOOTH", title: f[1] || f[0],
+                             mac: f[0], connected: f[2] === "1", paired: f[3] === "1",
+                             note: f[2] === "1" ? "Connected" : f[3] === "1" ? "Paired, not connected" : "Not paired - " + f[0] }
+                })
+            }
+        } else if (tag === "phone-state") {
+            try { phoneInfo = JSON.parse(text || "{}") } catch (e) { phoneInfo = ({}) }
+        } else if (tag === "upd-progress") {
+            try { upd = JSON.parse(text || "{}") } catch (e) { }
+            if (upd.state === "running" || upd.state === "failed")
+                tools.helperTextAsync("upd-log", "mrx-update", ["log", "5"])
+            else
+                updLog = ""
+            if (upd.state === "done" || upd.state === "failed") tools.refreshUpdateInfo()
+        } else if (tag === "upd-log") {
+            updLog = text
+        }
+    }
+    Connections {
+        target: root.tools
+        ignoreUnknownSignals: true
+        function onHelperTextReady(tag, text) { root.applyHelperText(tag, text) }
+        function onBrightnessReady(level) { root.brightnessNow = level }
+        function onRefreshRatesReady(output, list) {
+            if (output === root.activeOutput)
+                root.ratesNow = list
+        }
     }
     onCurrentChanged: {
         netView = "main"
@@ -153,14 +223,8 @@ Item {
         customList = customList.filter(c => c.combo !== combo)
     }
     function loadShortcuts() {
-        customList = tools.helperText("mrx-shortcuts", ["apps"]).split("\n").filter(l => l.indexOf("|") > 0)
-            .map(l => ({ combo: l.substring(0, l.indexOf("|")), cmd: l.substring(l.indexOf("|") + 1) }))
-        const map = {}
-        for (const line of tools.helperText("mrx-shortcuts", ["all"]).split("\n")) {
-            const i = line.indexOf("=")
-            if (i > 0) map[line.substring(0, i)] = line.substring(i + 1)
-        }
-        shortcutMap = map
+        tools.helperTextAsync("shortcuts-apps", "mrx-shortcuts", ["apps"])
+        tools.helperTextAsync("shortcuts-all", "mrx-shortcuts", ["all"])
     }
 
     // ---- Wi-Fi -----------------------------------------------------------------------------
@@ -171,17 +235,8 @@ Item {
     property string pwText: ""
     function refreshWifi() {
         if (!tools) return
-        const raw = tools.helperText("mrx-network", ["list"])
-        if (raw !== wifiRaw) {
-            wifiRaw = raw
-            wifiList = raw.split("\n").filter(l => l !== "").map(l => {
-                const f = l.split("|")
-                return { page: "network", kind: "wifi", section: "WI-FI NETWORKS", title: f[0],
-                         ssid: f[0], signal: Number(f[1]) || 0, security: f[2] || "open",
-                         active: f[3] === "1", saved: f[4] === "1" }
-            })
-        }
-        wifiStatus = tools.helperText("mrx-network", ["status"]).trim()
+        tools.helperTextAsync("wifi-list", "mrx-network", ["list"])
+        tools.helperTextAsync("wifi-status", "mrx-network", ["status"])
     }
     // ---- Network details, Bluetooth and the phone ----
     property var netInfo: ({})
@@ -190,24 +245,10 @@ Item {
     property string btRaw: ""
     function refreshNet() {
         if (!tools) return
-        const info = {}
-        tools.helperText("mrx-network", ["info"]).split("\n").forEach(l => {
-            const i = l.indexOf("|")
-            if (i > 0) info[l.substring(0, i)] = l.substring(i + 1)
-        })
-        netInfo = info
-        const raw = tools.helperText("mrx-bluetooth", ["list"])
-        if (raw !== btRaw) {
-            btRaw = raw
-            btList = raw.split("\n").filter(l => l !== "").map(l => {
-                const f = l.split("|")
-                return { page: "network", kind: "bt", section: "BLUETOOTH", title: f[1] || f[0],
-                         mac: f[0], connected: f[2] === "1", paired: f[3] === "1",
-                         note: f[2] === "1" ? "Connected" : f[3] === "1" ? "Paired, not connected" : "Not paired - " + f[0] }
-            })
-        }
+        tools.helperTextAsync("net-info", "mrx-network", ["info"])
+        tools.helperTextAsync("bt-list", "mrx-bluetooth", ["list"])
         tools.helper("mrx-phone", ["refresh"])
-        try { phoneInfo = JSON.parse(tools.helperText("mrx-phone", ["state"]) || "{}") } catch (e) { phoneInfo = ({}) }
+        tools.helperTextAsync("phone-state", "mrx-phone", ["state"])
     }
     function bars(sig) { return "▂▄▆█".substring(0, sig >= 75 ? 4 : sig >= 50 ? 3 : sig >= 25 ? 2 : 1) }
     function joinWifi(w) {
@@ -242,9 +283,7 @@ Item {
     property string updLog: ""
     function pollUpdate() {
         if (!tools) return
-        try { upd = JSON.parse(tools.helperText("mrx-update", ["progress"]) || "{}") } catch (e) { }
-        updLog = upd.state === "running" || upd.state === "failed" ? tools.helperText("mrx-update", ["log", "5"]) : ""
-        if (upd.state === "done" || upd.state === "failed") tools.refreshUpdateInfo()
+        tools.helperTextAsync("upd-progress", "mrx-update", ["progress"])
     }
     Timer {
         interval: 1000
@@ -257,9 +296,12 @@ Item {
     function reloadDisplay() {
         if (!tools)
             return
-        brightnessNow = tools.brightnessLevel()
+        tools.loadBrightness()
         kelvinNow = tools.nightTemperature()
-        ratesNow = activeOutput !== "" ? tools.refreshRates(activeOutput) : []
+        if (activeOutput !== "")
+            tools.loadRefreshRates(activeOutput)
+        else
+            ratesNow = []
     }
     Timer { id: confirmTimer; interval: 5000; onTriggered: root.confirming = "" }
     Connections {

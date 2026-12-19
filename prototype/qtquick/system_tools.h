@@ -776,6 +776,17 @@ public:
         }
         return QString::fromUtf8(process.readAllStandardOutput()).trimmed();
     }
+    // Same query without blocking the interface: the answer arrives as helperTextReady(tag, text),
+    // with the same two-second limit. An unknown or missing helper answers with empty text.
+    Q_INVOKABLE void helperTextAsync(const QString &tag, const QString &name, const QStringList &args = {}) {
+        if (!helperAllowed(name) || QStandardPaths::findExecutable(name).isEmpty()) {
+            QTimer::singleShot(0, this, [this, tag] { emit helperTextReady(tag, QString()); });
+            return;
+        }
+        // One query per tag at a time: a slow helper never piles up behind a periodic refresh.
+        captureOnce(QStringLiteral("helper:") + tag, name, args,
+                    [this, tag](const QString &out) { emit helperTextReady(tag, out.trimmed()); }, 2000);
+    }
     Q_INVOKABLE void toggleWarp() {
         const bool on = quick_.value(QStringLiteral("warp")).toString() == QLatin1String("on");
         QProcess::startDetached(QStringLiteral("warp-cli"),
@@ -803,24 +814,30 @@ public:
         emit displayChanged();
     }
     // Screen brightness 5-100: the backlight on laptops, software dimming on desktop monitors.
-    Q_INVOKABLE int brightnessLevel() const {
-        QProcess process;
-        process.start(QStringLiteral("mrx-display"), {QStringLiteral("state")});
-        if (!process.waitForFinished(1500))
-            return 100;
-        const int level = QString::fromUtf8(process.readAllStandardOutput()).split(QLatin1Char(' ')).value(0).toInt();
-        return level > 0 ? qBound(5, level, 100) : 100;
+    // The answer arrives as brightnessReady(); 100 when mrx-display is missing or does not answer.
+    Q_INVOKABLE void loadBrightness() {
+        if (QStandardPaths::findExecutable(QStringLiteral("mrx-display")).isEmpty()) {
+            QTimer::singleShot(0, this, [this] { emit brightnessReady(100); });
+            return;
+        }
+        capture(QStringLiteral("mrx-display"), {QStringLiteral("state")}, [this](const QString &out) {
+            const int level = out.split(QLatin1Char(' ')).value(0).toInt();
+            emit brightnessReady(level > 0 ? qBound(5, level, 100) : 100);
+        }, 1500);
     }
     Q_INVOKABLE void setBrightness(int percent) {
         runDisplay({QStringLiteral("brightness"), QString::number(qBound(5, percent, 100))});
     }
     // Refresh rates the output supports, highest first; the one in use ends in "*".
-    Q_INVOKABLE QStringList refreshRates(const QString &output) const {
-        QProcess process;
-        process.start(QStringLiteral("mrx-display"), {QStringLiteral("rates"), output});
-        if (!process.waitForFinished(1500))
-            return {};
-        return QString::fromUtf8(process.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    // The answer arrives as refreshRatesReady(output, rates); empty when mrx-display is missing.
+    Q_INVOKABLE void loadRefreshRates(const QString &output) {
+        if (QStandardPaths::findExecutable(QStringLiteral("mrx-display")).isEmpty()) {
+            QTimer::singleShot(0, this, [this, output] { emit refreshRatesReady(output, {}); });
+            return;
+        }
+        capture(QStringLiteral("mrx-display"), {QStringLiteral("rates"), output}, [this, output](const QString &out) {
+            emit refreshRatesReady(output, out.split(QLatin1Char('\n'), Qt::SkipEmptyParts));
+        }, 1500);
     }
     Q_INVOKABLE void setRefreshRate(const QString &output, int hz) {
         runDisplay({QStringLiteral("rate"), output, QString::number(hz)});
@@ -1005,6 +1022,9 @@ signals:
     void outputsChanged();
     void quickChanged();
     void displayChanged();
+    void helperTextReady(const QString &tag, const QString &text);
+    void brightnessReady(int level);
+    void refreshRatesReady(const QString &output, const QStringList &rates);
     void updateChanged();
 
 private:
@@ -1050,14 +1070,14 @@ private:
     }
     // Same, but a second call with the same key is dropped while the first is still running.
     template <typename Done> void captureOnce(const QString &key, const QString &program,
-                                              const QStringList &args, Done done) {
+                                              const QStringList &args, Done done, int timeoutMs = 8000) {
         if (inflight_.contains(key))
             return;
         inflight_.insert(key);
         capture(program, args, [this, key, done](const QString &out) {
             inflight_.remove(key);
             done(out);
-        });
+        }, timeoutMs);
     }
     QSet<QString> inflight_;
 

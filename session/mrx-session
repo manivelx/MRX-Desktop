@@ -102,7 +102,8 @@ stamp "session script started"
     fi
   fi
 } &
-MRX_WM_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/wm.log" mrx-wm-supervisor &
+# MRX_BLACKOUT: end a shut down or logout on black (see black_out in mrx-wm). Only the real session sets it.
+MRX_BLACKOUT=1 MRX_WM_LOG="${XDG_CACHE_HOME:-$HOME/.cache}/mrx/wm.log" mrx-wm-supervisor &
 WM_PID=$!
 SHELL_PID=""
 cleanup() {

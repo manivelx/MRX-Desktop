@@ -227,13 +227,17 @@ fn black_out(conn: &RustConnection, root: Window) {
     let _ = conn.flush();
 }
 
+/// The black-out is only for the real session (mrx-session sets MRX_BLACKOUT=1), never for tests
+/// or a desktop that keeps running.
+fn blackout_enabled() -> bool {
+    std::env::var_os("MRX_BLACKOUT").is_some_and(|value| value == "1")
+}
+
 fn power(action: mrx_core::PowerAction) -> Response {
-    if matches!(
+    let ends_session = matches!(
         action,
         mrx_core::PowerAction::Poweroff | mrx_core::PowerAction::Reboot
-    ) {
-        BLACK_OUT.store(true, std::sync::atomic::Ordering::SeqCst);
-    }
+    ) && blackout_enabled();
     let program = std::env::var_os("MRX_SYSTEMCTL").unwrap_or_else(|| "systemctl".into());
     match Command::new(program).arg(action.verb()).spawn() {
         Ok(mut child) => {
@@ -242,7 +246,13 @@ fn power(action: mrx_core::PowerAction) -> Response {
                     warn!(action=action.verb(),%status,"power request was refused")
                 }
                 Err(error) => warn!(%error,"could not wait for the power request"),
-                _ => {}
+                // Only a request that was accepted ends the session; a refused one must not
+                // leave a black screen over a desktop that keeps running.
+                _ => {
+                    if ends_session {
+                        BLACK_OUT.store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
             });
             Response::ok("power request sent")
         }
@@ -2878,7 +2888,9 @@ fn main() -> Result<()> {
             // The action has completed its complete logical state transition.
             snapshot_signal.notify();
         }
-        if BLACK_OUT.swap(false, std::sync::atomic::Ordering::SeqCst) || should_shutdown {
+        if BLACK_OUT.swap(false, std::sync::atomic::Ordering::SeqCst)
+            || (should_shutdown && blackout_enabled())
+        {
             black_out(&conn, root);
         }
         if should_shutdown {

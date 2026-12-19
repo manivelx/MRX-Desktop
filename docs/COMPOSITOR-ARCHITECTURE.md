@@ -10,11 +10,9 @@ The settings backend defaults to `mrx`. The legacy `picom` value is still accept
 
 Automated validation includes the 24-cycle/8-resize managed-window lifecycle stress in `tests/xvfb-smoke.sh`, plus `tests/wm-compositor-slide.sh` in both Present mode and a forced timer-fallback mode (`MRX_COMPOSITOR_NO_PRESENT=1`). These establish virtual X-server behavior, not physical GPU acceleration. Blur-cache invalidation under translucent-window damage, forced missed-Present completion, and real-application alpha/stacking behavior still need dedicated coverage. Hardware acceptance on CachyOS with the GT 740/NVIDIA 470xx driver is still pending.
 
-## Separate prototype: mrx-compositor
+## Build and runtime ownership
 
-`crates/mrx-compositor` builds an independent standalone XRender compositor process. It is retained as a prototype/diagnostic implementation and is not started by `session/mrx-session`. Its historical Xvfb smoke test validated selection ownership, manual redirection, overlay rendering and pointer passthrough. That result is not evidence of hardware acceptance and does not make this binary the production session path.
-
-Do not launch the standalone binary alongside the integrated `mrx-wm` compositor, Picom or any other compositor on the same X screen. Do not delete or consolidate this prototype until its remaining unique behavior and tests have been compared against the integrated implementation.
+The compositor is built directly into `mrx-wm` in `crates/mrx-wm/src/compositor.rs`. There is no separate `mrx-compositor` crate or executable. The session starts the integrated compositor as part of `mrx-wm`; an obsolete `~/.local/bin/mrx-compositor` left by older installations is not used.
 
 ## Ownership and failure invariants
 

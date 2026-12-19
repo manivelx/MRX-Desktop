@@ -432,15 +432,6 @@ dependencies = [
  "autocfg",
 ]
 
-[[package]]
-name = "mrx-compositor"
-version = "0.1.0-alpha.12"
-dependencies = [
- "anyhow",
- "tracing",
- "tracing-subscriber",
- "x11rb",
-]
 
 [[package]]
 name = "mrx-core"

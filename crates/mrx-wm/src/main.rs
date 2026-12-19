@@ -3291,12 +3291,15 @@ fn main() -> Result<()> {
                         .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
                         .map(|area| {
                             // A dialog opens over the window it belongs to, not at a screen edge.
-                            let parent = s.clients.get(&transient_for).map(|p| mrx_core::layout::Rect {
-                                x: p.x,
-                                y: p.y,
-                                width: p.width,
-                                height: p.height,
-                            });
+                            let parent =
+                                s.clients
+                                    .get(&transient_for)
+                                    .map(|p| mrx_core::layout::Rect {
+                                        x: p.x,
+                                        y: p.y,
+                                        width: p.width,
+                                        height: p.height,
+                                    });
                             window::dialog_rect(area, parent, g.width as u32, g.height as u32)
                         })
                 } else {
@@ -3641,12 +3644,15 @@ fn main() -> Result<()> {
                             .iter()
                             .find(|m| m.name == window.monitor)
                             .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height));
-                        let parent = s.clients.get(&window.transient_for).map(|p| mrx_core::layout::Rect {
-                            x: p.x,
-                            y: p.y,
-                            width: p.width,
-                            height: p.height,
-                        });
+                        let parent =
+                            s.clients
+                                .get(&window.transient_for)
+                                .map(|p| mrx_core::layout::Rect {
+                                    x: p.x,
+                                    y: p.y,
+                                    width: p.width,
+                                    height: p.height,
+                                });
                         let rect = match area {
                             Some(area) => window::dialog_rect(area, parent, width, height),
                             None => mrx_core::layout::Rect {

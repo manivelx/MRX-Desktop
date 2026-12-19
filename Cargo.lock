@@ -472,6 +472,7 @@ dependencies = [
  "anyhow",
  "mrx-core",
  "serde_json",
+ "x11rb",
 ]
 
 [[package]]

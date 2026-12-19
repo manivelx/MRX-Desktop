@@ -101,6 +101,27 @@ public:
         return table.value(key);
     }
 
+    // A plain look in the hicolor folders and /usr/share/pixmaps, for icons the theme lookup missed
+    // (a browser's own icon is often only there).
+    static QString iconFile(const QString &name) {
+        if (name.isEmpty() || name.contains(QLatin1Char('/')))
+            return {};
+        const QStringList dirs = {QStringLiteral("256x256"), QStringLiteral("128x128"), QStringLiteral("96x96"),
+                                  QStringLiteral("64x64"), QStringLiteral("48x48"), QStringLiteral("scalable")};
+        for (const QString &dir : dirs)
+            for (const QString &ext : {QStringLiteral(".png"), QStringLiteral(".svg")}) {
+                const QString path = QStringLiteral("/usr/share/icons/hicolor/") + dir + QStringLiteral("/apps/") + name + ext;
+                if (QFile::exists(path))
+                    return path;
+            }
+        for (const QString &ext : {QStringLiteral(".png"), QStringLiteral(".svg"), QStringLiteral(".xpm")}) {
+            const QString path = QStringLiteral("/usr/share/pixmaps/") + name + ext;
+            if (QFile::exists(path))
+                return path;
+        }
+        return {};
+    }
+
     QPixmap requestPixmap(const QString &id, QSize *size, const QSize &requested) override {
         const QSize target = requested.isValid() ? requested : QSize(48, 48);
         const QString name = QString::fromUtf8(QByteArray::fromPercentEncoding(id.toUtf8()));
@@ -122,12 +143,29 @@ public:
             }
             pixmap = icon.pixmap(target);
             if (pixmap.isNull()) {
+                // Browsers introduce themselves loosely: try the usual icon names for them.
+                QStringList names = {name, lower, dashed, joined};
+                if (lower.contains(QStringLiteral("chrom")))
+                    names << QStringLiteral("chromium") << QStringLiteral("chromium-browser")
+                          << QStringLiteral("google-chrome") << QStringLiteral("chrome");
+                for (const QString &candidate : std::as_const(names)) {
+                    const QString file = iconFile(candidate);
+                    if (!file.isEmpty() && pixmap.load(file)) {
+                        pixmap = pixmap.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                        break;
+                    }
+                }
+            }
+            if (pixmap.isNull()) {
                 const QString entryIcon = iconFromDesktopEntries(name);
                 if (entryIcon.startsWith(QLatin1Char('/'))) {
                     if (pixmap.load(entryIcon))
                         pixmap = pixmap.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
                 } else if (!entryIcon.isEmpty()) {
                     pixmap = QIcon::fromTheme(entryIcon).pixmap(target);
+                    const QString file = pixmap.isNull() ? iconFile(entryIcon) : QString();
+                    if (!file.isEmpty() && pixmap.load(file))
+                        pixmap = pixmap.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
                 }
             }
         }

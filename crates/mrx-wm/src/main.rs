@@ -155,6 +155,32 @@ struct PointerDrag {
 /// Set when a restart or shut down has been sent, so the main loop can black the screen out.
 static BLACK_OUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+const CURTAIN_NAME: &[u8] = b"MRX curtain";
+
+/// The black window of an earlier shut down is kept by the X server after the window manager
+/// exits. If the X server was not restarted for this session, take it away.
+fn remove_old_curtain(conn: &RustConnection, root: Window) {
+    let Some(children) = conn
+        .query_tree(root)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .map(|tree| tree.children)
+    else {
+        return;
+    };
+    for child in children {
+        let is_curtain = conn
+            .get_property(false, child, AtomEnum::WM_NAME, AtomEnum::STRING, 0, 8)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .is_some_and(|reply| reply.value == CURTAIN_NAME);
+        if is_curtain {
+            let _ = conn.destroy_window(child);
+        }
+    }
+    let _ = conn.flush();
+}
+
 /// Covers the screen with black and makes the root window black, so the moment the desktop goes away
 /// (the farewell window closing, the X server being torn down) shows black instead of a flash.
 fn black_out(conn: &RustConnection, root: Window) {
@@ -184,7 +210,18 @@ fn black_out(conn: &RustConnection, root: Window) {
                 .override_redirect(1),
         );
         if created.is_ok() {
+            let _ = conn.change_property8(
+                xproto::PropMode::REPLACE,
+                curtain,
+                AtomEnum::WM_NAME,
+                AtomEnum::STRING,
+                CURTAIN_NAME,
+            );
             let _ = conn.map_window(curtain);
+            // Keep the black window after this process exits. The compositor stops with the window
+            // manager, and until the X server itself is stopped the other windows would otherwise
+            // be shown raw for a moment: that is the flash at the end of a shut down.
+            let _ = conn.set_close_down_mode(xproto::CloseDown::RETAIN_PERMANENT);
         }
     }
     let _ = conn.flush();
@@ -1560,6 +1597,7 @@ fn main() -> Result<()> {
     let (conn, screen_num) = x11rb::connect(None).context("cannot connect to X11 display")?;
     let screen = &conn.setup().roots[screen_num];
     let root = screen.root;
+    remove_old_curtain(&conn, root);
     conn.change_window_attributes(
         root,
         &ChangeWindowAttributesAux::new().event_mask(

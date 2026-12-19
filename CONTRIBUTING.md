@@ -4,7 +4,7 @@ Thanks for your interest. MRX is experimental; contributions that improve correc
 
 ## Before starting
 
-1. Read `README.md`, `docs/ARCHITECTURE.md`, `docs/FEATURE_STATUS.md` and `docs/VALIDATION.md`.
+1. Read [README.md](README.md), [Architecture](docs/ARCHITECTURE.md), [Feature status](docs/FEATURE_STATUS.md), [Validation](docs/VALIDATION.md) and [Testing](docs/TESTING.md). Historical planning and audit notes are listed in [the documentation archive](docs/ARCHIVE.md).
 2. Search existing issues before starting a large change.
 3. For major design changes, open an issue first so the architecture can be discussed.
 4. Do not assume a feature listed in end4-pC or Hyprland is implemented here.

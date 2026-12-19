@@ -47,6 +47,9 @@ set_source_files_properties(qml/dock.qml PROPERTIES
 set_source_files_properties(qml/wallpaper.qml PROPERTIES
     QT_RESOURCE_ALIAS wallpaper.qml
 )
+set_source_files_properties(qml/desktop_widgets.qml PROPERTIES
+    QT_RESOURCE_ALIAS desktop_widgets.qml
+)
 set_source_files_properties(qml/popup.qml PROPERTIES
     QT_RESOURCE_ALIAS popup.qml
 )
@@ -161,6 +164,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/panel.qml
         qml/popup.qml
         qml/wallpaper.qml
+        qml/desktop_widgets.qml
         qml/dock.qml
         qml/toasts.qml
         qml/design/DsTheme.qml

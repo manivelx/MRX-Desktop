@@ -1570,6 +1570,28 @@ int main(int argc, char **argv) {
     // One desktop-type window per monitor shows the wallpaper chosen in Rust settings.
     QHash<QString, QQuickView *> wallpapers;
     QHash<QString, QRect> monitorRects;
+    // The desktop widgets sit in two small windows per monitor (the column and the disc) so the
+    // clock's one-second tick never redraws the monitor-sized picture window. Keys are
+    // "<monitor>/<part>". Without a compositor the widgets stay inside the wallpaper window.
+    QHash<QString, QQuickView *> widgetWindows;
+    const QStringList widgetParts{QStringLiteral("column"), QStringLiteral("disc")};
+    auto dropWidgetWindows = [&](const QString &monitor) {
+        for (const QString &part : widgetParts) {
+            if (QQuickView *view = widgetWindows.take(monitor + QLatin1Char('/') + part)) {
+                view->hide();
+                view->deleteLater();
+            }
+        }
+    };
+    // The window is as big as its part, which QML reports in monitor pixels.
+    auto placeWidgetWindow = [](QQuickView *view, const QRect &monitor) {
+        if (!view->rootObject())
+            return;
+        const QRect local = view->rootObject()->property("windowRect").toRectF().toRect();
+        const QRect target(monitor.topLeft() + local.topLeft(), local.size());
+        if (!local.isEmpty() && view->geometry() != target)
+            view->setGeometry(target);
+    };
     auto syncWallpapers = [&]() {
         const QString choice = ipc.settings().value(QStringLiteral("appearance")).toMap()
                                    .value(QStringLiteral("wallpaper")).toString();
@@ -1587,9 +1609,18 @@ int main(int argc, char **argv) {
                 view->deleteLater();
             }
         }
+        const QStringList widgetMonitors = widgetWindows.keys();
+        for (const QString &key : widgetMonitors) {
+            const QString name = key.left(key.indexOf(QLatin1Char('/')));
+            if (source.isEmpty() || !monitorRects.contains(name))
+                dropWidgetWindows(name);
+        }
         if (source.isEmpty())
             return;
         for (auto it = monitorRects.cbegin(); it != monitorRects.cend(); ++it) {
+            // Same rule as before: widgets on screens wider than 900 px, unless hidden.
+            const bool wantWidgetWindows = compositingAvailable && !essentialStore.widgetsHidden()
+                                           && it.value().width() > 900;
             QQuickView *view = wallpapers.value(it.key(), nullptr);
             const bool created = !view;
             if (created) {
@@ -1603,7 +1634,8 @@ int main(int argc, char **argv) {
                 view->setInitialProperties(
                     {{QStringLiteral("mrxIpc"), QVariant::fromValue(static_cast<QObject *>(&ipc))},
                      {QStringLiteral("store"),
-                      QVariant::fromValue(static_cast<QObject *>(&essentialStore))}});
+                      QVariant::fromValue(static_cast<QObject *>(&essentialStore))},
+                     {QStringLiteral("widgetsInside"), !wantWidgetWindows}});
                 view->setSource(QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/wallpaper.qml")));
                 wallpapers.insert(it.key(), view);
                 x11.excludeFromShadow(view->winId());
@@ -1614,10 +1646,70 @@ int main(int argc, char **argv) {
                 view->rootObject()->setProperty("source", source);
                 qInfo() << "[MRX-WALLPAPER] monitor=" << it.key() << "source=" << source.toString();
             }
+            if (view->rootObject())
+                view->rootObject()->setProperty("widgetsInside", !wantWidgetWindows);
+
+            bool widgetWindowAdded = false;
+            if (!wantWidgetWindows) {
+                dropWidgetWindows(it.key());
+            } else {
+                for (const QString &part : widgetParts) {
+                    const QString key = it.key() + QLatin1Char('/') + part;
+                    QQuickView *widgets = widgetWindows.value(key, nullptr);
+                    const bool widgetsCreated = !widgets;
+                    if (widgetsCreated) {
+                        widgets = new QQuickView(&engine, nullptr);
+                        widgets->setTitle(QStringLiteral("MRX Desktop Widgets"));
+                        widgets->setColor(Qt::transparent);
+                        // Same flags and window type as the wallpaper window.
+                        widgets->setFlags(Qt::FramelessWindowHint | Qt::Tool |
+                                          Qt::WindowDoesNotAcceptFocus | Qt::WindowStaysOnBottomHint);
+                        widgets->setProperty("_q_xcb_wm_window_type", 0x000002);
+                        widgets->setResizeMode(QQuickView::SizeRootObjectToView);
+                        widgets->setInitialProperties(
+                            {{QStringLiteral("mrxIpc"),
+                              QVariant::fromValue(static_cast<QObject *>(&ipc))},
+                             {QStringLiteral("store"),
+                              QVariant::fromValue(static_cast<QObject *>(&essentialStore))},
+                             {QStringLiteral("part"), part}});
+                        widgets->setSource(
+                            QUrl(QStringLiteral("qrc:/qt/qml/MRX/Probe/desktop_widgets.qml")));
+                        if (widgets->status() == QQuickView::Error) {
+                            qCritical() << "[MRX-WALLPAPER] widget window QML failed monitor="
+                                        << it.key() << widgets->errors();
+                            delete widgets;
+                            continue;
+                        }
+                        widgetWindows.insert(key, widgets);
+                        x11.excludeFromShadow(widgets->winId());
+                    }
+                    if (widgets->rootObject()) {
+                        widgets->rootObject()->setProperty("monitorWidth", it.value().width());
+                        widgets->rootObject()->setProperty("monitorHeight", it.value().height());
+                    }
+                    placeWidgetWindow(widgets, it.value());
+                    // Shown only once QML has given it a size, so it never appears at a default place.
+                    if (!widgets->isVisible() && widgets->width() > 0 && widgets->height() > 0) {
+                        widgets->show();
+                        widgetWindowAdded = true;
+                    }
+                }
+            }
+            // The window manager sends every desktop-type window to the very bottom when it is
+            // mapped, so the wallpaper has to be mapped after the widget windows to stay under them.
             if (created)
                 view->show();
+            else if (widgetWindowAdded) {
+                view->hide();
+                view->show();
+            }
         }
     };
+    // Pinned apps and the glyph style change the widgets' size, and the hide switch adds or removes
+    // their windows; the store reports all of them. Deferred so QML has updated its sizes first.
+    QObject::connect(&essentialStore, &EssentialStore::changed, &app, [&] {
+        QTimer::singleShot(0, &app, [&] { syncWallpapers(); });
+    });
 
     // One dock per monitor, only while its active workspace has windows, so an
     // empty desktop keeps the full work area.

@@ -22,6 +22,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QElapsedTimer>
+#include <QQuickWindow>
 #include <QTimer>
 
 // SIGTERM / SIGINT / SIGHUP end the app through the normal quit path so child processes are cleaned up.
@@ -30,6 +32,10 @@ static void onSignal(int) { const char b = 1; if (g_sigPipe[1] >= 0) { ssize_t r
 
 int main(int argc, char *argv[])
 {
+    // MRX_CONNECT_TRACE=1 prints where the first start spends its time (stderr only, nothing is saved).
+    QElapsedTimer startClock; startClock.start();
+    const bool trace = qEnvironmentVariableIntValue("MRX_CONNECT_TRACE") == 1;
+    auto mark = [&](const char *what) { if (trace) std::fprintf(stderr, "[MRX-CONNECT] %6lld ms  %s\n", static_cast<long long>(startClock.elapsed()), what); };
     QGuiApplication app(argc, argv);
     if (pipe(g_sigPipe) == 0) {
         auto *sn = new QSocketNotifier(g_sigPipe[0], QSocketNotifier::Read, &app);
@@ -125,7 +131,9 @@ int main(int argc, char *argv[])
     Prefs prefs;
     prefs.override(cli.value(oTheme), cli.value(oAccent), cli.value(oScale).toDouble());
     Tools tools;
+    mark("before Backend");
     Backend backend(demo);
+    mark("Backend ready");
     RemoteDesktop share;
     PhoneMirror mirror;
     NetWatch netwatch(demo);
@@ -162,6 +170,17 @@ int main(int argc, char *argv[])
     engine.load(QUrl(QStringLiteral("qrc:/MRXConnect/Main.qml")));
     if (engine.rootObjects().isEmpty())
         return 1;
+    mark("QML loaded");
+    if (trace) {
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+            auto *once = new QMetaObject::Connection;
+            *once = QObject::connect(window, &QQuickWindow::frameSwapped, window, [mark, once, window]() {
+                QObject::disconnect(*once);
+                delete once;
+                mark("first frame on screen");
+            });
+        }
+    }
     if (cli.isSet(oShare)) {
         // Headless use and tests: start the remote desktop now and print how to reach it.
         QObject::connect(&share, &RemoteDesktop::changed, &share, [&share]() {

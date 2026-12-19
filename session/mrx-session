@@ -149,6 +149,11 @@ if command -v mrx-input >/dev/null 2>&1; then mrx-input apply >/dev/null 2>&1 & 
 # Read the monitor's real brightness (DDC) so the slider does not start at 100.
 if command -v mrx-display >/dev/null 2>&1; then mrx-display sync >/dev/null 2>&1 & fi
 if command -v mrx-startup >/dev/null 2>&1; then mrx-startup run >/dev/null 2>&1 & fi
+# The phone link (control centre card, MRX Connect) needs KDE Connect's daemon. Starting it with the
+# session means the first MRX Connect window finds it already running instead of waiting for it to start.
+if command -v kdeconnectd >/dev/null 2>&1 && ! pgrep -x kdeconnectd >/dev/null 2>&1; then
+  ( sleep 5; kdeconnectd >/dev/null 2>&1 ) &
+fi
 
 stamp "idle settings, compositor and locker done; starting the shell"
 

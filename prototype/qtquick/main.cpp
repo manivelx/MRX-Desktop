@@ -30,6 +30,7 @@
 #include <QSurfaceFormat>
 #include <QPointer>
 #include <QDateTime>
+#include <QProcess>
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QDebug>
@@ -1072,10 +1073,25 @@ private:
 
 namespace {
 
+// Software drawing makes everything slow and hot, usually because the graphics driver is missing
+// or not loaded. Say so once per start, in the log and as one notification; nothing is saved.
+void warnSoftwareRendering(const QString &why) {
+    static std::atomic<bool> warned{false};
+    if (warned.exchange(true))
+        return;
+    qWarning().noquote() << "[MRX-RENDERER] WARNING: the shell is drawing with the CPU (" << why
+                         << "). Check that the graphics driver is installed and loaded.";
+    QProcess::startDetached(QStringLiteral("notify-send"),
+        {QStringLiteral("-u"), QStringLiteral("critical"), QStringLiteral("-a"), QStringLiteral("MRX"),
+         QStringLiteral("Graphics are running in software mode"),
+         QStringLiteral("The MRX shell is drawing with the CPU, so it will feel slow. Check that your graphics driver is installed and loaded (run mrx-diagnose for details).")});
+}
+
 void logRenderer(QQuickWindow *window) {
     const auto api = window->rendererInterface()->graphicsApi();
     if (api == QSGRendererInterface::Software) {
         qInfo().noquote() << "[MRX-RENDERER] API= Software";
+        warnSoftwareRendering(QStringLiteral("software scene graph"));
         return;
     }
     if (api != QSGRendererInterface::OpenGL) {
@@ -1105,6 +1121,8 @@ void logRenderer(QQuickWindow *window) {
                       << " vendor=" << vendor << " renderer=" << renderer
                       << " version=" << version << " maxTexture=" << maxTexture
                       << " softwareRenderer=" << (software ? "YES" : "NO");
+    if (software)
+        warnSoftwareRendering(renderer);
 }
 
 } // namespace

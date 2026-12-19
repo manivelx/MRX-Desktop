@@ -172,6 +172,19 @@ impl Stats {
         }
     }
 
+    /// One timestamped line for something that happened (a window resized, a held picture let
+    /// go). The time is milliseconds of the wall clock modulo 1,000,000, enough to order
+    /// events against the frame lines. Only written while statistics are on (RAM only).
+    pub fn event(&self, what: &str) {
+        if !self.on {
+            return;
+        }
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() % 1_000_000);
+        write_to_ram(&format!("EVENT t={ms} {what}"));
+    }
+
     /// A window reported that it changed `width` x `height` pixels.
     pub fn damage(&self, window: u32, width: u16, height: u16) {
         if !self.on {

@@ -355,9 +355,9 @@ void IpcClient::invokeNotificationAction(uint id, const QString &key) {
                             {QStringLiteral("key"), key}});
 }
 
-// With animations on, the goodbye screen plays for a moment before the command goes out.
+// With animations on, the goodbye screen plays (fade in, hold, fade to black: see farewell.qml) before the command goes out.
 static int farewellDelayMs(const QVariantMap &settings) {
-    return settings.value(QStringLiteral("animation")).toMap().value(QStringLiteral("enabled"), true).toBool() ? 1100 : 0;
+    return settings.value(QStringLiteral("animation")).toMap().value(QStringLiteral("enabled"), true).toBool() ? 2100 : 0;
 }
 
 void IpcClient::power(const QString &action) {

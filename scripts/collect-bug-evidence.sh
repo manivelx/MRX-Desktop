@@ -16,6 +16,8 @@ section() { printf '\n===== %s =====\n' "$1"; }
   [[ -e "${XDG_CONFIG_HOME:-$HOME/.config}/mrx/compositor-stats" ]] && echo "ON" || echo "OFF"
   section "compositor stats log (RAM, last 120 lines)"
   tail -n 120 "$rt/mrx-compositor-stats.log" 2>/dev/null || echo "none"
+  section "window events with times (resizes, held pictures let go; last 150)"
+  grep "^EVENT" "$rt/mrx-compositor-stats.log" 2>/dev/null | tail -n 150 || echo "none"
   section "mrx-connect crashes (coredumpctl)"
   coredumpctl list mrx-connect --no-pager 2>/dev/null | tail -5
   coredumpctl info mrx-connect --no-pager 2>/dev/null | grep -E "Timestamp|Signal|Command Line|Stack trace|#[0-9]+ " | head -40

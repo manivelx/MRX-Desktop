@@ -31,6 +31,15 @@ Rectangle {
     // Fade in over the desktop, then the content settles from slightly large.
     NumberAnimation on opacity { running: true; to: 1; duration: 380; easing.type: Easing.OutCubic }
 
+    // Then the mark and the line fade out, leaving plain black when the session is ended, so the
+    // moment the screen goes away is black to black instead of a sudden cut. (The command goes out
+    // 2.1 s after this screen opens; see farewellDelayMs in ipc_client.cpp.)
+    SequentialAnimation {
+        running: true
+        PauseAnimation { duration: 1500 }
+        NumberAnimation { target: content; property: "opacity"; to: 0; duration: 450; easing.type: Easing.InOutCubic }
+    }
+
     Item {
         id: content
         anchors.fill: parent

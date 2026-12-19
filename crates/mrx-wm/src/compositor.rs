@@ -1372,6 +1372,21 @@ impl Renderer {
                         i32::from(e.height) + border,
                     );
                     resized = before.width != after.width || before.height != after.height;
+                    if before != after && self.stats.enabled() {
+                        self.stats.event(&format!(
+                            "configure win={:#x} shell={} {}x{}@{},{} -> {}x{}@{},{}",
+                            e.window,
+                            tracked.shell,
+                            before.width,
+                            before.height,
+                            before.x,
+                            before.y,
+                            after.width,
+                            after.height,
+                            after.x,
+                            after.y
+                        ));
+                    }
                     if resized && tracked.recapture.is_none() {
                         tracked.stale = before;
                     }
@@ -1451,6 +1466,10 @@ impl Renderer {
                     .is_some_and(|t| t.mapped && t.recapture.is_some())
                 {
                     self.windows.get_mut(&e.drawable).unwrap().recapture = None;
+                    self.stats.event(&format!(
+                        "recapture-ended-by-damage win={:#x} {}x{}",
+                        e.drawable, e.area.width, e.area.height
+                    ));
                     self.map(e.drawable)?;
                 }
                 let start = self.open_start(e.drawable);
@@ -3012,6 +3031,8 @@ impl Renderer {
                 }
             }
             for window in overdue {
+                self.stats
+                    .event(&format!("recapture-ended-by-timeout win={window:#x}"));
                 if let Some(t) = self.windows.get_mut(&window) {
                     t.recapture = None;
                 }

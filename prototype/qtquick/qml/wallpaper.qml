@@ -22,9 +22,11 @@ Item {
     Loader {
         anchors.fill: parent
         active: root.widgetsInside && root.width > 900 && !(root.store && root.store.widgetsHidden)
-        sourceComponent: DsDesktopWidgets {
-            mrxIpc: root.mrxIpc
-            store: root.store
+        sourceComponent: Component {
+            DsDesktopWidgets {
+                mrxIpc: root.mrxIpc
+                store: root.store
+            }
         }
     }
 }

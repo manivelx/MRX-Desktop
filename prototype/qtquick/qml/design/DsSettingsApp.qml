@@ -115,37 +115,11 @@ Item {
         }
     }
     onCurrentChanged: {
+        scroller.contentY = 0
         netView = "main"
         loadHelpers()
         if (current === "input" && tools) loadShortcuts()
         if (current === "network" && tools) { tools.helper("mrx-network", ["rescan"]); refreshNet() }
-    }
-    // A key combination drawn as separate key caps, always right-aligned.
-    component KeyCaps: Row {
-        id: caps
-        property string combo: ""
-        property bool active: false
-        spacing: 5
-        Repeater {
-            model: caps.active ? ["PRESS THE KEY"] : String(caps.combo).split("+").filter(x => x !== "")
-            delegate: Rectangle {
-                required property string modelData
-                height: 26
-                width: capText.implicitWidth + 18
-                radius: 8
-                color: caps.active ? DsTheme.accent : DsTheme.surface3
-                border.width: 1
-                border.color: caps.active ? DsTheme.accent : DsTheme.outline
-                Text {
-                    id: capText
-                    anchors.centerIn: parent
-                    text: modelData
-                    color: caps.active ? DsTheme.accentInk : DsTheme.ink
-                    font.family: DsTheme.monoFamily
-                    font.pixelSize: DsTheme.textSmall
-                }
-            }
-        }
     }
 
     // ---- Shortcuts -------------------------------------------------------------------------
@@ -572,14 +546,32 @@ Item {
         { page: "system", kind: "action", title: "Restore automatic backup", label: "RESTORE", act: "restore-auto", confirm: true }
     ]
 
-    readonly property var visibleRows: {
-        const q = query.trim().toLowerCase()
-        const all = rows.concat(extraRows, root.ratesNow.length > 1 ? [root.refreshRow] : [],
-            root.sinkList.length > 1 ? [root.sinkRow] : [])
-        let list = all.filter(r => q === "" ? r.page === current : r.title.toLowerCase().indexOf(q) >= 0)
-        if (q === "" && current === "input")
+    // Section headings between the cards, as in the original.
+    function withHeaders(list) {
+        const out = []
+        let last = ""
+        for (const r of list) {
+            const sec = r.section || sections[r.title] || (pages.find(p => p.id === r.page) || {}).title.toUpperCase()
+            if (sec !== last) {
+                out.push({ kind: "header", title: sec })
+                last = sec
+            }
+            out.push(r)
+        }
+        return out
+    }
+    // The rows of one page. Each page builds its rows once and keeps them, so this is read only by
+    // that page's own list: a change that concerns another page never rebuilds it.
+    function pageRows(pid) {
+        let all = rows.concat(extraRows)
+        if (pid === "screen" && ratesNow.length > 1)
+            all = all.concat([refreshRow])
+        if (pid === "sound" && sinkList.length > 1)
+            all = all.concat([sinkRow])
+        let list = all.filter(r => r.page === pid)
+        if (pid === "input")
             list = list.concat(customRows)
-        if (q === "" && current === "network") {
+        if (pid === "network") {
             if (netView === "advanced") {
                 list = [{ page: "network", kind: "action", title: "Back to network", label: "BACK", act: "netview:main", section: "ADVANCED" }]
                     .concat(all.filter(r => r.page === "network" && r.adv))
@@ -597,18 +589,16 @@ Item {
                     phone)
             }
         }
-        // Section headings between the cards, as in the original.
-        const out = []
-        let last = ""
-        for (const r of list) {
-            const sec = r.section || sections[r.title] || (pages.find(p => p.id === r.page) || {}).title.toUpperCase()
-            if (sec !== last) {
-                out.push({ kind: "header", title: sec })
-                last = sec
-            }
-            out.push(r)
-        }
-        return out
+        return withHeaders(list)
+    }
+    // Rows that match the search box, from every page.
+    readonly property var searchRows: {
+        const q = query.trim().toLowerCase()
+        if (q === "")
+            return []
+        const all = rows.concat(extraRows, root.ratesNow.length > 1 ? [root.refreshRow] : [],
+            root.sinkList.length > 1 ? [root.sinkRow] : [])
+        return withHeaders(all.filter(r => r.title.toLowerCase().indexOf(q) >= 0))
     }
     readonly property var currentPage: pages.find(p => p.id === current) || pages[0]
     readonly property bool embedded: query.trim() === "" && (current === "processes" || current === "game")
@@ -1063,496 +1053,69 @@ Item {
                 }
             }
             Text {
-                visible: root.visibleRows.length === 0
+                visible: root.query.trim() !== "" && root.searchRows.length === 0
                 text: "Nothing matches."
                 color: DsTheme.inkDim
                 font.pixelSize: DsTheme.textBody
             }
 
+            // Search results, from every page.
             Repeater {
-                model: root.visibleRows
-                delegate: Rectangle {
-                    id: row
+                model: root.searchRows
+                delegate: DsSettingsRow {
                     required property var modelData
-                    readonly property var value: root.read(modelData)
-                    readonly property string kind: modelData.kind
-                    readonly property bool isHeader: kind === "header"
-                    readonly property string desc: modelData.note || root.descs[modelData.title] || ""
+                    app: root
+                    rowData: modelData
                     width: list.width
-                    height: isHeader ? 34 : (kind === "updater" ? (root.upd.state === "idle" ? 66 : 118) : 66)
-                    radius: DsTheme.px(16)
-                    color: isHeader ? "transparent" : DsTheme.surface2
+                }
+            }
 
-                    Rectangle {
-                        visible: row.isHeader
-                        x: 2
-                        y: parent.height - 14
-                        width: 5
-                        height: 5
-                        radius: 3
-                        color: DsTheme.accent
-                    }
-                    Text {
-                        visible: row.isHeader
-                        x: 16
-                        y: parent.height - 19
-                        text: row.modelData.title.split("").join(" ")
-                        color: DsTheme.inkDim
-                        font.family: DsTheme.monoFamily
-                        font.pixelSize: 10
-                        font.letterSpacing: 1
-                    }
-                    Rectangle {
-                        visible: !row.isHeader && row.kind !== "updater"
-                        x: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 36
-                        height: 36
-                        radius: 18
-                        color: DsTheme.surface3
-                        DsIcon {
-                            anchors.centerIn: parent
-                            size: 16
-                            name: (root.pages.find(p => p.id === row.modelData.page) || root.currentPage).icon
-                            color: DsTheme.inkDim
+            // One list per page. A page builds its rows the first time it is opened and keeps them,
+            // so switching back and forth only shows and hides items instead of rebuilding them.
+            Repeater {
+                model: root.pages
+                delegate: Loader {
+                    id: pageHost
+                    required property var modelData
+                    readonly property bool shown: root.query.trim() === "" && root.current === modelData.id
+                    property bool everShown: false
+                    width: list.width
+                    visible: shown
+                    active: everShown && modelData.id !== "processes" && modelData.id !== "game"
+                    sourceComponent: pageColumn
+                    onShownChanged: {
+                        if (shown) {
+                            everShown = true
+                            fadeIn.restart()
                         }
                     }
+                    Component.onCompleted: if (shown) everShown = true
 
-                    Column {
-                        visible: !row.isHeader && row.kind !== "updater"
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: 66
-                        width: parent.width - 82 - (row.kind === "choice" ? choiceRow.width + 10
-                                                    : row.kind === "stepper" ? 150
-                                                    : row.kind === "wifi" || row.kind === "bt" ? 380
-                                                    : row.kind === "shortcut" || row.kind === "custom" ? 470
-                                                    : row.kind === "addkey" ? 640 : 140)
-                        spacing: 3
-                        Text {
-                            width: parent.width
-                            text: row.modelData.title
-                            color: DsTheme.ink
-                            font.family: DsTheme.sansFamily
-                            font.pixelSize: DsTheme.textBody
-                            elide: Text.ElideRight
-                        }
-                        Text {
-                            visible: row.desc !== ""
-                            width: parent.width
-                            text: row.desc
-                            color: DsTheme.inkDim
-                            font.pixelSize: DsTheme.textSmall
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
-                        }
+                    NumberAnimation {
+                        id: fadeIn
+                        target: pageHost
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: DsTheme.motionMedium
+                        easing.type: Easing.OutCubic
                     }
-
-                    DsToggle {
-                        visible: row.kind === "toggle"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        label: row.modelData.title
-                        checked: row.value === true
-                        enabled: row.modelData.src !== "set" || root.mrxIpc.connected
-                        onToggled: function(requested) { root.write(row.modelData, requested) }
-                    }
-
-                    Row {
-                        id: choiceRow
-                        visible: row.kind === "choice"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-                        Repeater {
-                            model: row.modelData.options || []
-                            delegate: DsChip {
-                                required property string modelData
-                                width: Math.max(74, modelData.length * 8 + 24)
-                                height: 28
-                                label: modelData.toUpperCase()
-                                selected: row.value === modelData
-                                enabled: root.mrxIpc.connected
-                                onClicked: root.write(row.modelData, modelData)
-                            }
-                        }
-                    }
-
-                    Row {
-                        visible: row.kind === "stepper"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-                        DsChip {
-                            width: 34
-                            height: 28
-                            label: "-"
-                            enabled: row.modelData.src !== "set" || root.mrxIpc.connected
-                            onClicked: root.write(row.modelData,
-                                Math.max(row.modelData.from, row.value - row.modelData.step))
-                        }
-                        Text {
-                            width: 68
-                            height: 28
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            text: row.value + row.modelData.unit
-                            color: DsTheme.ink
-                            font.family: DsTheme.monoFamily
-                            font.pixelSize: DsTheme.textSmall
-                        }
-                        DsChip {
-                            width: 34
-                            height: 28
-                            label: "+"
-                            enabled: row.modelData.src !== "set" || root.mrxIpc.connected
-                            onClicked: root.write(row.modelData,
-                                Math.min(row.modelData.to, row.value + row.modelData.step))
-                        }
-                    }
-
-                    Text {
-                        visible: row.kind === "info"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, parent.width * 0.6)
-                        horizontalAlignment: Text.AlignRight
-                        elide: Text.ElideLeft
-                        text: row.kind === "info" ? root.infoText(row.modelData) : ""
-                        color: DsTheme.inkDim
-                        font.family: DsTheme.monoFamily
-                        font.pixelSize: DsTheme.textSmall
-                    }
-
-
-                    // ---- shortcut row ----
-                    Item {
-                        id: keyCatcher
-                        width: 0
-                        height: 0
-                        focus: root.capturingId === row.modelData.id
-                        Keys.onPressed: event => { if ((row.kind === "shortcut" || row.kind === "addkey") && root.capturingId === row.modelData.id) { root.captureKey(row.modelData, event); event.accepted = true } }
-                    }
-                    Connections {
-                        target: root
-                        function onCapturingIdChanged() { if ((row.kind === "shortcut" || row.kind === "addkey") && root.capturingId === row.modelData.id) keyCatcher.forceActiveFocus() }
-                    }
-                    Row {
-                        visible: row.kind === "shortcut" || row.kind === "addkey"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
-                        Rectangle {
-                            visible: row.kind === "addkey"
-                            width: 250
-                            height: 30
-                            radius: 15
-                            color: DsTheme.surface3
-                            border.width: 1
-                            border.color: cmdInput.activeFocus ? DsTheme.accent : DsTheme.outline
-                            TextInput {
-                                id: cmdInput
-                                anchors.fill: parent
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 14
-                                verticalAlignment: TextInput.AlignVCenter
-                                color: DsTheme.ink
-                                font.pixelSize: DsTheme.textSmall
-                                clip: true
-                                text: root.newCmd
-                                onTextChanged: root.newCmd = text
-                                onAccepted: root.addCustom()
-                            }
-                            Text {
-                                visible: cmdInput.text === ""
-                                anchors.verticalCenter: parent.verticalCenter
-                                x: 14
-                                text: "app or command, e.g. firefox"
-                                color: DsTheme.inkFaint
-                                font.pixelSize: DsTheme.textSmall
-                            }
-                        }
-                        Repeater {
-                            model: root.capturingId === row.modelData.id ? ["Super", "Ctrl", "Alt", "Shift"] : []
-                            delegate: DsChip {
-                                required property string modelData
-                                width: 62
-                                height: 28
-                                label: modelData
-                                selected: root.capMods.indexOf(modelData) >= 0
-                                onClicked: {
-                                    const m = root.capMods.slice()
-                                    const i = m.indexOf(modelData)
-                                    if (i >= 0) m.splice(i, 1); else m.push(modelData)
-                                    root.capMods = m
-                                    keyCatcher.forceActiveFocus()
+                    Component {
+                        id: pageColumn
+                        Column {
+                            width: list.width
+                            spacing: list.spacing
+                            Repeater {
+                                model: root.pageRows(pageHost.modelData.id)
+                                delegate: DsSettingsRow {
+                                    required property var modelData
+                                    app: root
+                                    rowData: modelData
+                                    active: pageHost.shown
+                                    width: list.width
                                 }
                             }
                         }
-                        DsChip {
-                            visible: row.kind === "shortcut" && root.shortcutMap[row.modelData.id] !== undefined
-                            width: 66
-                            height: 28
-                            label: "RESET"
-                            onClicked: root.resetShortcut(row.modelData)
-                        }
-                        // The keys, as key caps; clicking them starts recording a new combination.
-                        Item {
-                            width: Math.max(caps.width, 40)
-                            height: 30
-                            KeyCaps {
-                                id: caps
-                                anchors.verticalCenter: parent.verticalCenter
-                                active: root.capturingId === row.modelData.id
-                                combo: row.kind === "addkey" ? (root.newCombo !== "" ? root.newCombo : "Set keys") : root.comboOf(row.modelData)
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.shortcutNote = ""
-                                    root.capMods = []
-                                    root.capturingId = root.capturingId === row.modelData.id ? "" : row.modelData.id
-                                }
-                            }
-                        }
-                        DsChip {
-                            visible: row.kind === "addkey"
-                            width: 70
-                            height: 28
-                            label: "ADD"
-                            selected: root.newCmd.trim() !== "" && root.newCombo !== ""
-                            onClicked: root.addCustom()
-                        }
-                    }
-                    Row {
-                        visible: row.kind === "custom"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 10
-                        KeyCaps { anchors.verticalCenter: parent.verticalCenter; combo: row.kind === "custom" ? row.modelData.combo : "" }
-                        DsChip {
-                            width: 90
-                            height: 28
-                            label: "REMOVE"
-                            onClicked: root.removeCustom(row.modelData.combo)
-                        }
-                    }
-                    Text {
-                        visible: (row.kind === "shortcut" || row.kind === "addkey") && root.shortcutNote !== "" && (root.capturingId === row.modelData.id || row.kind === "addkey")
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 4
-                        text: root.shortcutNote
-                        color: DsTheme.accent
-                        font.pixelSize: 10
-                    }
-
-                    // ---- Wi-Fi row ----
-                    Row {
-                        visible: row.kind === "wifi"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: row.kind === "wifi" ? root.bars(row.modelData.signal) + "  " + row.modelData.signal + "%  " + row.modelData.security : ""
-                            color: row.kind === "wifi" && row.modelData.active ? DsTheme.accent : DsTheme.inkDim
-                            font.family: DsTheme.monoFamily
-                            font.pixelSize: DsTheme.textSmall
-                        }
-                        Rectangle {
-                            visible: row.kind === "wifi" && root.pwFor === row.modelData.ssid
-                            width: 150
-                            height: 28
-                            radius: 14
-                            color: DsTheme.surface3
-                            border.width: 1
-                            border.color: DsTheme.accent
-                            TextInput {
-                                id: pwInput
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 12
-                                verticalAlignment: TextInput.AlignVCenter
-                                echoMode: TextInput.Password
-                                color: DsTheme.ink
-                                font.pixelSize: DsTheme.textSmall
-                                focus: visible
-                                onTextChanged: root.pwText = text
-                                onAccepted: root.joinWifi(row.modelData)
-                                Component.onCompleted: if (visible) forceActiveFocus()
-                                onVisibleChanged: if (visible) forceActiveFocus()
-                            }
-                            Text {
-                                visible: pwInput.text === ""
-                                anchors.centerIn: parent
-                                text: "password"
-                                color: DsTheme.inkFaint
-                                font.pixelSize: DsTheme.textSmall
-                            }
-                        }
-                        DsChip {
-                            visible: row.kind === "wifi" && !row.modelData.active
-                            width: 96
-                            height: 28
-                            label: root.pwFor === row.modelData.ssid ? "JOIN" : "CONNECT"
-                            onClicked: root.joinWifi(row.modelData)
-                        }
-                        DsChip {
-                            visible: row.kind === "wifi" && row.modelData.active
-                            width: 110
-                            height: 28
-                            label: "DISCONNECT"
-                            selected: true
-                            onClicked: tools.helper("mrx-network", ["disconnect"])
-                        }
-                        DsChip {
-                            visible: row.kind === "wifi" && row.modelData.saved
-                            width: 70
-                            height: 28
-                            label: "FORGET"
-                            onClicked: tools.helper("mrx-network", ["forget", row.modelData.ssid])
-                        }
-                    }
-
-                    // ---- Bluetooth device row ----
-                    Row {
-                        visible: row.kind === "bt"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
-                        DsChip {
-                            visible: row.kind === "bt" && !row.modelData.connected
-                            width: 100
-                            height: 28
-                            label: row.kind === "bt" && row.modelData.paired ? "CONNECT" : "PAIR"
-                            onClicked: { tools.helper("mrx-bluetooth", [row.modelData.paired ? "connect" : "pair", row.modelData.mac]); root.btRaw = "" }
-                        }
-                        DsChip {
-                            visible: row.kind === "bt" && row.modelData.connected
-                            width: 110
-                            height: 28
-                            label: "DISCONNECT"
-                            selected: true
-                            onClicked: { tools.helper("mrx-bluetooth", ["disconnect", row.modelData.mac]); root.btRaw = "" }
-                        }
-                        DsChip {
-                            visible: row.kind === "bt" && row.modelData.paired
-                            width: 70
-                            height: 28
-                            label: "FORGET"
-                            onClicked: { tools.helper("mrx-bluetooth", ["forget", row.modelData.mac]); root.btRaw = "" }
-                        }
-                    }
-
-                    // ---- updater: one compact line; grows only while it runs or after it ends ----
-                    Item {
-                        visible: row.kind === "updater"
-                        x: 20
-                        y: 0
-                        width: parent.width - 40
-                        height: parent.height
-                        readonly property bool busy: root.upd.state === "running"
-                        readonly property bool open: root.upd.state !== "idle"
-                        Behavior on height { NumberAnimation { duration: 180 } }
-                        Text {
-                            id: updTitle
-                            y: 12
-                            text: parent.busy ? "Updating MRX..." : root.upd.state === "done" ? "Update complete"
-                                  : root.upd.state === "failed" ? "Update failed"
-                                  : root.update.state === "available" ? root.update.behind + " update" + (root.update.behind === 1 ? "" : "s") + " available"
-                                  : root.update.state === "current" ? "MRX is up to date" : "Not checked yet"
-                            color: root.upd.state === "failed" ? DsTheme.accent : DsTheme.ink
-                            font.family: DsTheme.sansFamily
-                            font.pixelSize: DsTheme.textBig
-                        }
-                        Text {
-                            y: updTitle.y + updTitle.height + 2
-                            width: parent.width - 250
-                            text: root.upd.message !== "" ? root.upd.message + (parent.busy ? "  -  " + root.upd.percent + "%" : "")
-                                  : "Builds and installs from the repository. Settings are backed up first."
-                            color: DsTheme.inkDim
-                            font.pixelSize: DsTheme.textSmall
-                            elide: Text.ElideRight
-                        }
-                        Row {
-                            anchors.right: parent.right
-                            y: 18
-                            spacing: 8
-                            DsChip {
-                                visible: !parent.parent.busy
-                                width: 78
-                                height: 30
-                                label: "CHECK"
-                                onClicked: { root.upd = ({ state: "idle", percent: 0, message: "" }); tools.helper("mrx-update", ["dismiss"]); tools.checkUpdates() }
-                            }
-                            DsChip {
-                                visible: !parent.parent.busy && root.upd.state !== "done"
-                                width: 88
-                                height: 30
-                                label: "UPDATE"
-                                selected: root.update.state === "available"
-                                onClicked: { root.upd = ({ state: "running", percent: 1, message: "Starting" }); tools.applyUpdate() }
-                            }
-                            DsChip {
-                                visible: root.upd.state === "done"
-                                width: 120
-                                height: 30
-                                label: "LOG OUT"
-                                selected: true
-                                onClicked: root.mrxIpc.logout()
-                            }
-                        }
-                        Rectangle {
-                            visible: parent.open
-                            y: 66
-                            width: parent.width
-                            height: 4
-                            radius: 2
-                            color: DsTheme.surface3
-                            Rectangle {
-                                width: parent.width * Math.max(0.02, Math.min(1, root.upd.percent / 100))
-                                height: parent.height
-                                radius: 2
-                                color: root.upd.state === "failed" ? "#b00020" : DsTheme.accent
-                                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
-                            }
-                        }
-                        Text {
-                            visible: parent.open && root.updLog !== ""
-                            y: 78
-                            width: parent.width
-                            height: 28
-                            text: root.updLog
-                            color: DsTheme.inkFaint
-                            font.family: DsTheme.monoFamily
-                            font.pixelSize: 10
-                            elide: Text.ElideLeft
-                            wrapMode: Text.NoWrap
-                            clip: true
-                        }
-                    }
-                    DsChip {
-                        visible: row.kind === "action"
-                        anchors.right: parent.right
-                        anchors.rightMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 96
-                        height: 28
-                        label: root.confirming === row.modelData.act ? "CONFIRM?" : (row.modelData.label || "")
-                        selected: root.confirming === row.modelData.act
-                        onClicked: root.act(row.modelData.act, row.modelData.confirm === true)
                     }
                 }
             }

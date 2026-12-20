@@ -379,16 +379,31 @@ void RemoteDesktop::handleFrames(Client *c)
         const quint8 b0 = quint8(c->in[0]), b1 = quint8(c->in[1]);
         const bool fin = b0 & 0x80, masked = b1 & 0x80;
         const int op = b0 & 0x0F;
-        qint64 len = b1 & 0x7F;
+        quint64 len = b1 & 0x7F;
         int idx = 2;
-        if (len == 126) { if (c->in.size() < 4) return; len = (quint8(c->in[2]) << 8) | quint8(c->in[3]); idx = 4; }
-        else if (len == 127) { if (c->in.size() < 10) return; len = 0; for (int i = 0; i < 8; ++i) len = (len << 8) | quint8(c->in[2 + i]); idx = 10; }
-        if (!masked || len > kMaxFrame) { c->tls->abort(); return; }   // clients must mask; oversize frames are an attack or a bug
-        if (c->in.size() < idx + 4 + len) return;
+        if (len == 126) {
+            if (c->in.size() < 4) return;
+            len = (quint64(quint8(c->in[2])) << 8) | quint8(c->in[3]);
+            idx = 4;
+        } else if (len == 127) {
+            if (c->in.size() < 10) return;
+            // RFC 6455 reserves the high bit; rejecting it before shifting also
+            // prevents signed overflow and negative lengths in the old parser.
+            if (quint8(c->in[2]) & 0x80) { c->tls->abort(); return; }
+            len = 0;
+            for (int i = 0; i < 8; ++i) len = (len << 8) | quint8(c->in[2 + i]);
+            idx = 10;
+        }
+        if (!masked || len > quint64(kMaxFrame)) {
+            c->tls->abort(); // clients must mask; oversized frames are an attack or a bug
+            return;
+        }
+        const quint64 frameSize = quint64(idx) + 4 + len;
+        if (quint64(c->in.size()) < frameSize) return;
         const QByteArray mask = c->in.mid(idx, 4);
         QByteArray payload = c->in.mid(idx + 4, int(len));
         for (int i = 0; i < payload.size(); ++i) payload[i] = payload[i] ^ mask[i & 3];
-        c->in.remove(0, int(idx + 4 + len));
+        c->in.remove(0, int(frameSize));
 
         if (op == 0x8) { sendFrame(c, 0x8, QByteArray()); c->tls->disconnectFromHost(); return; }
         if (op == 0x9) { sendFrame(c, 0xA, payload); continue; }

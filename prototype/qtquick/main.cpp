@@ -1324,6 +1324,19 @@ int main(int argc, char **argv) {
             QTimer::singleShot(ms, view, [view] { view->raise(); });
     });
 
+    // When Bluetooth turns on (or is already on at login), connect the paired devices that are in
+    // range, as Wi-Fi does with a known network. One bounded helper run; nothing is written.
+    {
+        auto lastOn = std::make_shared<bool>(false);
+        QObject::connect(&ipc, &IpcClient::systemChanged, &app, [&ipc, lastOn] {
+            const QVariant value = ipc.system().value(QStringLiteral("bluetooth_enabled"));
+            const bool on = value.isValid() && value.toBool();
+            if (on && !*lastOn)
+                QProcess::startDetached(QStringLiteral("mrx-bluetooth"), {QStringLiteral("auto")});
+            *lastOn = on;
+        });
+    }
+
     PopupView popup(&engine);
     auto *popupController = new PopupController(&popup, popupMode, &x11, &engine);
     QObject::connect(&ipc, &IpcClient::snapshotChanged, &popup, [&ipc, &popup] {

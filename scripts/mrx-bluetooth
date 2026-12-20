@@ -4,6 +4,7 @@
 #   mrx-bluetooth scan              look for new devices for a few seconds (background)
 #   mrx-bluetooth get power [d]     1 or 0       mrx-bluetooth set power 1|0
 #   mrx-bluetooth connect|disconnect|pair|forget MAC
+#   mrx-bluetooth auto              connect paired devices that are in range (bounded, ~25 s, writes nothing)
 set -uo pipefail
 have() { command -v "$1" >/dev/null 2>&1; }
 have bluetoothctl || exit 0
@@ -34,5 +35,29 @@ case "${1:-list}" in
   disconnect) bluetoothctl disconnect "${2:-}" >/dev/null 2>&1 ;;
   pair) timeout 25 bash -c "bluetoothctl scan off; bluetoothctl pair '${2:-}' && bluetoothctl trust '${2:-}' && bluetoothctl connect '${2:-}'" >/dev/null 2>&1 ;;
   forget) bluetoothctl remove "${2:-}" >/dev/null 2>&1 ;;
-  *) echo "usage: mrx-bluetooth list|scan|get power|set power|connect|disconnect|pair|forget" >&2; exit 2 ;;
+  auto)
+    # Run when Bluetooth turns on (and at login if it is already on): the radio is up but a device
+    # such as earbuds waits for the computer to connect. Only paired devices are tried; a device
+    # that is not in range just fails fast. One run at a time.
+    lock="${XDG_RUNTIME_DIR:-/tmp}/mrx-bluetooth-auto.lock"
+    exec 9>"$lock"
+    have flock && { flock -n 9 || exit 0; }
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      [[ "$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2}')" == yes ]] && break
+      sleep 1
+    done
+    macs="$(bluetoothctl devices Paired 2>/dev/null | awk '$1=="Device"{print $2}')"
+    [[ -n "$macs" ]] || exit 0
+    deadline=$((SECONDS + 25))
+    while (( SECONDS < deadline )); do
+      pending=0
+      for mac in $macs; do
+        bluetoothctl info "$mac" 2>/dev/null | grep -q 'Connected: yes' && continue
+        pending=1
+        timeout 8 bluetoothctl connect "$mac" >/dev/null 2>&1
+      done
+      (( pending )) || exit 0
+      sleep 3
+    done ;;
+  *) echo "usage: mrx-bluetooth list|scan|auto|get power|set power|connect|disconnect|pair|forget" >&2; exit 2 ;;
 esac

@@ -191,6 +191,14 @@ install -m644 "$ROOT/session/systemd/mrx-update.timer" "${XDG_CONFIG_HOME:-$HOME
 if [[ ! -e "$USER_CONFIG/update.conf" ]]; then
   printf 'REPO="%s"\nBRANCH="%s"\nAUTO="off"\n' "$ROOT" \
     "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo claude/ui-foundation)" >"$USER_CONFIG/update.conf"
+else
+  # The file is written once, so it kept the branch of the first install. Follow the branch this
+  # checkout is on now, so the updater checks the same place you installed from.
+  current_branch="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+  if [[ -n "$current_branch" && "$current_branch" != HEAD ]] && ! grep -qx "BRANCH=\"$current_branch\"" "$USER_CONFIG/update.conf"; then
+    sed -i -e "s|^BRANCH=.*|BRANCH=\"$current_branch\"|" -e "s|^REPO=.*|REPO=\"$ROOT\"|" "$USER_CONFIG/update.conf"
+    echo "Updater now follows branch $current_branch"
+  fi
 fi
 [[ -e "$USER_CONFIG/settings.toml" ]] || install -m644 "$ROOT/config/settings.toml" "$USER_CONFIG/settings.toml"
 # Compositing is built into mrx-wm; there is no compositor config to install.

@@ -21,7 +21,7 @@ Rectangle {
     readonly property string desc: rowData.note || app.descs[rowData.title] || ""
     readonly property string iconName: (app.pages.find(p => p.id === rowData.page) || app.currentPage).icon
     readonly property int sideMargin: 16
-    readonly property int controlWidth: control.item ? control.item.width : 0
+    readonly property int controlWidth: control.width
 
     property var value: null
     Binding on value {
@@ -48,6 +48,7 @@ Rectangle {
         Repeater {
             model: caps.active ? ["PRESS THE KEY"] : String(caps.combo).split("+").filter(x => x !== "")
             delegate: Rectangle {
+                id: cap
                 required property string modelData
                 height: 26
                 width: capText.implicitWidth + 18
@@ -58,7 +59,7 @@ Rectangle {
                 Text {
                     id: capText
                     anchors.centerIn: parent
-                    text: modelData
+                    text: cap.modelData
                     color: caps.active ? DsTheme.accentInk : DsTheme.ink
                     font.family: DsTheme.monoFamily
                     font.pixelSize: DsTheme.textSmall

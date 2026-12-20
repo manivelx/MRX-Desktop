@@ -75,6 +75,9 @@ set_source_files_properties(qml/design/DsToggle.qml PROPERTIES
 set_source_files_properties(qml/design/DsDotSlider.qml PROPERTIES
     QT_RESOURCE_ALIAS DsDotSlider.qml
 )
+set_source_files_properties(qml/design/DsSettingsRow.qml PROPERTIES
+    QT_RESOURCE_ALIAS DsSettingsRow.qml
+)
 set_source_files_properties(qml/design/DsNotifications.qml PROPERTIES
     QT_RESOURCE_ALIAS DsNotifications.qml
 )
@@ -173,6 +176,7 @@ qt_add_qml_module(mrx-qtquick-probe
         qml/design/DsTile.qml
         qml/design/DsToggle.qml
         qml/design/DsDotSlider.qml
+        qml/design/DsSettingsRow.qml
         qml/design/DsGallery.qml
         qml/design/DsNotifications.qml
         qml/design/DsGlyph.qml

@@ -1,4 +1,6 @@
 #!/bin/sh
 # Stand-in for scrcpy that opens a real X window with the same WM class (needs x11-apps).
 echo "scrcpy $*" >> "${FAKE_LOG:-/dev/null}"
+# Probes (version, camera lists) are answered, not turned into a window.
+case "$*" in *--version*) echo "scrcpy 3.1"; exit 0 ;; *--list-camera*) exit 0 ;; esac
 exec xeyes -name mrx-mirror

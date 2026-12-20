@@ -92,7 +92,9 @@ public slots:
     Q_SCRIPTABLE void Toggle() { emit toggleRequested(); }
     Q_SCRIPTABLE void Quit() { QGuiApplication::quit(); }
     Q_SCRIPTABLE void Send(const QStringList &files) { emit sendRequested(files); }
+    Q_SCRIPTABLE void Webcam(const QString &action) { emit webcamRequested(action); }   // "start", "stop" or "toggle"
 signals:
+    void webcamRequested(const QString &action);
     void showRequested();
     void hideRequested();
     void toggleRequested();

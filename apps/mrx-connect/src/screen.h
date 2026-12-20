@@ -119,7 +119,9 @@ private:
     QString m_fitState, m_trustedSsid, m_currentSsid, m_hotspotStatus, m_keyMethod = QStringLiteral("auto");
     QVariantList m_devices;
     QString m_status, m_log;
-    bool m_adb = false, m_scrcpy = false, m_busy = false, m_stopping = false;
+    bool m_adb = false, m_scrcpy = false, m_busy = false, m_stopping = false, m_startPending = false;
+    QString m_activeSerial;     // the phone being mirrored: typing, keys and links go to it first
+    void hotspotPace(bool connected);
     int m_maxSize = 0;
     bool m_viewOnly = false, m_screenOff = false, m_stayAwake = true, m_audio = true, m_onTop = false, m_borderless = false;
 };
@@ -160,6 +162,7 @@ public:
     QVariantList simSlots() const { return m_slots; }
 
     Q_INVOKABLE void pollNow();
+    Q_INVOKABLE void setActive(bool active);                 // window shown or hidden: sets how often the phone is read
 
 signals:
     void changed();
@@ -167,6 +170,8 @@ signals:
 
 private:
     void poll();
+    void pace();
+    bool m_active = true;
     void commit(const QList<Info> &all);
     void fail(const QString &why);
     void sendDesktopNotification(const QString &summary, const QString &body);
@@ -219,3 +224,9 @@ private:
     // Browsing while a transfer runs must not mark the transfer finished.
     bool m_listing = false, m_transfer = false;
 };
+
+#ifdef MRX_HAVE_XCB
+// Finds a window of a process we started (by pid, class or title prefix) and gives it a position and a fixed
+// size so a tiling window manager floats it. 1 = fitted, 0 = not there yet, -1 = no X11 connection.
+int mrxFitWindow(const QByteArray &cls, const QByteArray &titlePrefix, quint32 pid, int x, int y, int w, int h, bool lock);
+#endif

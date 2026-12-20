@@ -1,0 +1,1 @@
+[server] ERROR: Camera size 3840x2160 is not supported

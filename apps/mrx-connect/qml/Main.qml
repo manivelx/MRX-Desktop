@@ -12,7 +12,7 @@ Window {
         { id: "remote",        label: "Remote",        icon: "mouse",    plugin: "remotecontrol" },
         { id: "commands",      label: "Commands",      icon: "terminal", plugin: "remotecommands" },
         { id: "files",         label: "Files",         icon: "folder",   plugin: "sftp" },
-        { id: "screen",        label: "Screen",        icon: "tv",       plugin: "" },
+        { id: "screen",        label: "Screen & cam",  icon: "tv",       plugin: "" },
         { id: "messages",      label: "Messages",      icon: "message",  plugin: "sms" },
         { id: "settings",      label: "Settings",      icon: "gear",     plugin: "" }
     ]
@@ -94,10 +94,11 @@ Window {
         }
     }
     readonly property bool netLive: NetWatch.live && ["phone", "smartphone"].indexOf(win.dev.type || "phone") >= 0
-    onVisibleChanged: Backend.setActive(visible)
+    onVisibleChanged: { Backend.setActive(visible); NetWatch.setActive(visible) }
     onActiveChanged: if (active) Backend.refresh()
     Component.onCompleted: {
         Backend.setActive(visible)
+        NetWatch.setActive(visible)
         if (page === "appsettings") { page = "overview"; appSettingsOpen = true }
         if (StartSend.length > 0) transferWindow.pick(StartSend)
     }

@@ -1051,16 +1051,20 @@ private:
     // bluetoothctl or nmcli can never pile up behind the periodic refresh.
     template <typename Done> void capture(const QString &program, const QStringList &args, Done done,
                                           int timeoutMs = 8000) {
-        if (QStandardPaths::findExecutable(program).isEmpty())
+        if (QStandardPaths::findExecutable(program).isEmpty()) {
+            done(QString());
             return;
+        }
         auto *process = new QProcess(this);
         connect(process, &QProcess::finished, this, [process, done] {
             done(QString::fromUtf8(process->readAllStandardOutput()));
             process->deleteLater();
         });
-        connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
-            if (error == QProcess::FailedToStart)
+        connect(process, &QProcess::errorOccurred, process, [process, done](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) {
+                done(QString());
                 process->deleteLater();
+            }
         });
         QTimer::singleShot(timeoutMs, process, [process] {
             if (process->state() != QProcess::NotRunning)

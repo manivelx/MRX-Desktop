@@ -707,7 +707,10 @@ void NetWatch::poll()
             return;
         }
         m_serial = serial;
-        if (serial.contains(QLatin1Char(':'))) m_set.setValue(QStringLiteral("netwatch/lastWireless"), serial);
+        if (serial.contains(QLatin1Char(':')) &&
+            m_set.value(QStringLiteral("netwatch/lastWireless")).toString() != serial) {
+            m_set.setValue(QStringLiteral("netwatch/lastWireless"), serial);
+        }
         run({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("dumpsys"), QStringLiteral("telephony.registry")}, [this](int c2, const QString &dump) {
             const QList<Info> all = parse(dump);
             if (c2 != 0 || all.isEmpty()) { fail(QStringLiteral("The phone did not report its mobile network over adb.")); return; }

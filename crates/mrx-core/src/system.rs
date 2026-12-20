@@ -59,6 +59,27 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
+    // Drain stdout concurrently with the child. Waiting for exit before reading can
+    // deadlock when a tool writes more than the OS pipe buffer (the child blocks
+    // in write while we keep waiting for it to exit).
+    let mut stdout = child.stdout.take()?;
+    let reader = thread::spawn(move || {
+        let mut kept = Vec::with_capacity(4096);
+        let mut buffer = [0u8; 1024];
+        loop {
+            let count = match stdout.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            };
+            let remaining = 4096usize.saturating_sub(kept.len());
+            kept.extend_from_slice(&buffer[..count.min(remaining)]);
+        }
+        String::from_utf8(kept)
+            .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+    });
+
     let deadline = Instant::now() + TIMEOUT;
     let status = loop {
         match child.try_wait() {
@@ -67,21 +88,13 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
+                let _ = reader.join();
                 return None;
             }
         }
     };
-    if !status.success() {
-        return None;
-    }
-    let mut output = String::new();
-    child
-        .stdout
-        .take()?
-        .take(4096)
-        .read_to_string(&mut output)
-        .ok()?;
-    Some(output)
+    let output = reader.join().ok()?.ok()?;
+    status.success().then_some(output)
 }
 
 fn percent(value: f64) -> u8 {
@@ -296,6 +309,16 @@ pub fn apply(control: Control, value: Option<u8>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn run_drains_large_stdout_without_exceeding_capture_limit() {
+        // More than a typical pipe buffer: the child must not block while the
+        // parent waits for it, and the retained result stays bounded.
+        let output = run("sh", &["-c", "head -c 131072 /dev/zero | tr '\\000' x"])
+            .expect("large stdout command should complete");
+        assert_eq!(output.len(), 4096);
+        assert!(output.bytes().all(|byte| byte == b'x'));
+    }
 
     #[test]
     fn parses_tool_output() {

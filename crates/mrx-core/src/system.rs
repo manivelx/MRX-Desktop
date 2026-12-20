@@ -76,7 +76,8 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
             let remaining = 4096usize.saturating_sub(kept.len());
             kept.extend_from_slice(&buffer[..count.min(remaining)]);
         }
-        String::from_utf8(kept).map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+        String::from_utf8(kept)
+            .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
     });
 
     let deadline = Instant::now() + TIMEOUT;

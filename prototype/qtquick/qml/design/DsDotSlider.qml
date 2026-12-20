@@ -10,7 +10,13 @@ Item {
     property real value: 0
     property string label: ""
     property int dots: 20
+    // How far an arrow key moves the value (0 to 1); an owner with real steps sets one step.
+    property real keyStep: 0.05
+    // True while the mouse button is held on the slider.
+    readonly property bool dragging: area.pressed
     signal moved(real requested)
+    // The mouse button was let go after a drag or a click.
+    signal released()
 
     implicitWidth: DsTheme.px(180)
     implicitHeight: DsTheme.px(18)
@@ -21,8 +27,8 @@ Item {
     Accessible.name: label
 
     function request(next) { moved(Math.max(0, Math.min(1, next))) }
-    Keys.onLeftPressed: request(value - 0.05)
-    Keys.onRightPressed: request(value + 0.05)
+    Keys.onLeftPressed: request(value - keyStep)
+    Keys.onRightPressed: request(value + keyStep)
 
     Row {
         anchors.fill: parent
@@ -54,8 +60,10 @@ Item {
     }
 
     MouseArea {
+        id: area
         anchors.fill: parent
         onPressed: function(mouse) { root.forceActiveFocus(); root.request(mouse.x / width) }
         onPositionChanged: function(mouse) { if (pressed) root.request(mouse.x / width) }
+        onReleased: root.released()
     }
 }

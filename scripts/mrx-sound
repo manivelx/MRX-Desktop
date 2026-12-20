@@ -2,7 +2,9 @@
 # mrx-sound: output/input devices and levels through PipeWire (wpctl, pactl).
 #   mrx-sound volume [N]      print or set the output volume (0-100)
 #   mrx-sound mic [N]         print or set the microphone level
-#   mrx-sound mute | micmute  toggle output / microphone mute
+#   mrx-sound mute [0|1]      toggle, or set, the output mute
+#   mrx-sound micmute [0|1]   toggle, or set, the microphone mute
+#   mrx-sound muted | micmuted  print 1 when the output / microphone is muted, else 0
 #   mrx-sound sinks           output devices, default marked with *
 #   mrx-sound sources         input devices, default marked with *
 #   mrx-sound default sink|source <name>
@@ -13,13 +15,15 @@ case "${1:-}" in
     if [[ -n "${2:-}" ]]; then wpctl set-volume @DEFAULT_AUDIO_SINK@ "$2%"; else wpctl get-volume @DEFAULT_AUDIO_SINK@ | pct; fi ;;
   mic)
     if [[ -n "${2:-}" ]]; then wpctl set-volume @DEFAULT_AUDIO_SOURCE@ "$2%"; else wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | pct; fi ;;
-  mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
-  micmute) wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle ;;
+  mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ "${2:-toggle}" ;;
+  micmute) wpctl set-mute @DEFAULT_AUDIO_SOURCE@ "${2:-toggle}" ;;
+  muted) wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q MUTED && echo 1 || echo 0 ;;
+  micmuted) wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED && echo 1 || echo 0 ;;
   sinks|sources)
     kind="${1%s}"
     def="$(pactl "get-default-$kind" 2>/dev/null)"
     pactl list short "${1}" 2>/dev/null | awk -v d="$def" '$2 !~ /\.monitor$/ { print $2 (($2==d) ? "*" : "") }' ;;
   default)
     [[ "${2:-}" == sink || "${2:-}" == source ]] && [[ -n "${3:-}" ]] && pactl "set-default-$2" "$3" ;;
-  *) echo "usage: mrx-sound volume [N] | mic [N] | mute | micmute | sinks | sources | default sink|source NAME" >&2; exit 2 ;;
+  *) echo "usage: mrx-sound volume [N] | mic [N] | mute [0|1] | micmute [0|1] | muted | micmuted | sinks | sources | default sink|source NAME" >&2; exit 2 ;;
 esac

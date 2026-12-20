@@ -321,7 +321,6 @@ Item {
         "Night light": "NIGHT LIGHT", "Warmth": "NIGHT LIGHT",
         "Monitor brightness": "DISPLAYS", "Refresh rate": "DISPLAYS",
         "Custom key repeat": "REPEAT", "Repeat delay": "REPEAT", "Repeat rate": "REPEAT",
-        "Output volume": "OUTPUT", "Muted": "OUTPUT", "Volume controls": "OUTPUT",
         "Wi-Fi": "RADIOS", "Bluetooth": "RADIOS", "Network panel": "RADIOS",
         "Processor": "THIS MACHINE", "Updates": "UPDATES", "Check for updates": "UPDATES", "Install updates": "UPDATES",
         "Back up settings": "BACKUPS", "Latest manual backup": "BACKUPS", "Restore latest manual backup": "BACKUPS",
@@ -367,9 +366,8 @@ Item {
 
     // Extra rows for the pages that only read what the shell already knows.
     readonly property var extraRows: [
-        { page: "sound", kind: "info", title: "Output volume", srcInfo: "volume" },
-        { page: "sound", kind: "info", title: "Muted", srcInfo: "muted" },
-        { page: "sound", kind: "action", title: "Volume controls", label: "OPEN", act: "popup:control" },
+        // The control centre's Sound tab (tabs: Main 0, Usage 1, Net 2, Sound 3, BT 4).
+        { page: "sound", kind: "action", title: "Volume controls", note: "Opens the control centre on its Sound tab.", label: "OPEN", act: "popup:control:3", section: "CONTROL CENTRE" },
         { page: "essential", kind: "toggle", title: "Hide desktop widgets", src: "dock", key: "widgetsHidden", dflt: false },
         { page: "essential", kind: "info", title: "Notes saved", srcInfo: "notes" },
         { page: "essential", kind: "info", title: "Apps built", srcInfo: "apps" }
@@ -491,10 +489,12 @@ Item {
 
         { page: "sound", kind: "stepper", title: "Output level", src: "helper", helper: "mrx-sound", key: "volume",
           getArgs: ["volume"], setArgs: ["volume"], from: 0, to: 100, step: 5, scale: 1, unit: "%", dflt: 50, section: "OUTPUT" },
-        { page: "sound", kind: "action", title: "Mute output", label: "TOGGLE", act: "helper:mrx-sound:mute", section: "OUTPUT" },
+        { page: "sound", kind: "toggle", title: "Mute output", src: "helper", helper: "mrx-sound", key: "mute",
+          getArgs: ["muted"], setArgs: ["mute"], dflt: false, section: "OUTPUT" },
         { page: "sound", kind: "stepper", title: "Microphone level", src: "helper", helper: "mrx-sound", key: "mic",
           getArgs: ["mic"], setArgs: ["mic"], from: 0, to: 100, step: 5, scale: 1, unit: "%", dflt: 50, section: "INPUT" },
-        { page: "sound", kind: "action", title: "Mute microphone", label: "TOGGLE", act: "helper:mrx-sound:micmute", section: "INPUT" },
+        { page: "sound", kind: "toggle", title: "Mute microphone", src: "helper", helper: "mrx-sound", key: "micmute",
+          getArgs: ["micmuted"], setArgs: ["micmute"], dflt: false, section: "INPUT" },
 
         { page: "network", kind: "toggle", title: "Wi-Fi", src: "helper", helper: "mrx-network", key: "wifi_radio",
           getArgs: ["get", "wifi", "1"], setArgs: ["set", "wifi"], dflt: true, section: "CONNECTION" },
@@ -566,9 +566,12 @@ Item {
         let all = rows.concat(extraRows)
         if (pid === "screen" && ratesNow.length > 1)
             all = all.concat([refreshRow])
-        if (pid === "sound" && sinkList.length > 1)
-            all = all.concat([sinkRow])
         let list = all.filter(r => r.page === pid)
+        if (pid === "sound" && sinkList.length > 1) {
+            // The output device belongs with the other output rows, not after the input ones.
+            const at = list.findIndex(r => r.title === "Mute output")
+            list.splice(at < 0 ? list.length : at + 1, 0, sinkRow)
+        }
         if (pid === "input")
             list = list.concat(customRows)
         if (pid === "network") {
@@ -762,10 +765,6 @@ Item {
             return b === undefined || b === null ? "No battery" : Math.round(b) + "%"
         }
         const sys = mrxIpc ? mrxIpc.system || ({}) : ({})
-        if (row.srcInfo === "volume")
-            return sys.volume_percent !== undefined && sys.volume_percent !== null ? Math.round(sys.volume_percent) + "%" : "-"
-        if (row.srcInfo === "muted")
-            return sys.muted ? "Yes" : "No"
         if (row.srcInfo === "wifi")
             return sys.wifi_enabled ? "On" : "Off"
         if (row.srcInfo === "bluetooth")

@@ -5,6 +5,11 @@ import MRX.Probe 1.0
 // One row of the settings app. Every row uses the same columns, so controls line up on
 // every page: icon at the left, title and note in the middle, and the control (with its
 // value) against a fixed right margin. Only the control a row needs is created.
+//   switch   on/off settings, including mute
+//   slider   every number: a dotted slider with its value in a fixed-width readout
+//   chips    a choice between a few options
+//   button   an action (outlined, all the same width)
+//   value    read-only information, right-aligned
 Rectangle {
     id: row
 
@@ -17,11 +22,14 @@ Rectangle {
 
     readonly property string kind: rowData.kind
     readonly property bool isHeader: kind === "header"
-    readonly property bool isPercent: kind === "stepper" && rowData.unit === "%"
+    // Every number is a slider; only percent values are applied while dragging.
+    readonly property bool isSlider: kind === "stepper"
     readonly property string desc: rowData.note || app.descs[rowData.title] || ""
     readonly property string iconName: (app.pages.find(p => p.id === rowData.page) || app.currentPage).icon
     readonly property int sideMargin: 16
-    readonly property int controlWidth: control.width
+    // The title column never gets wider than the space left by the widest ordinary control,
+    // so rows on one page wrap and truncate their text at the same place.
+    readonly property int controlWidth: Math.max(236, control.width)
 
     property var value: null
     Binding on value {
@@ -140,8 +148,7 @@ Rectangle {
         active: !row.isHeader && row.kind !== "updater"
         sourceComponent: row.kind === "toggle" ? toggleControl
                        : row.kind === "choice" ? choiceControl
-                       : row.isPercent ? percentControl
-                       : row.kind === "stepper" ? stepperControl
+                       : row.isSlider ? sliderControl
                        : row.kind === "info" ? infoControl
                        : row.kind === "action" ? actionControl
                        : row.kind === "shortcut" || row.kind === "addkey" ? shortcutControl
@@ -182,6 +189,7 @@ Rectangle {
                     width: Math.max(74, modelData.length * 8 + 24)
                     height: 28
                     label: modelData.toUpperCase()
+                    outlined: true
                     selected: row.value === modelData
                     enabled: row.app.mrxIpc.connected
                     onClicked: row.app.write(row.rowData, modelData)
@@ -190,62 +198,35 @@ Rectangle {
         }
     }
 
+    // Every number: a dotted slider and a readout in a fixed-width column. A percent value is
+    // applied while dragging (at most one write per 90 ms, the last position always). Any other
+    // number is applied when the mouse button is let go, so a drag does not rewrite the
+    // setting dozens of times; an arrow key moves one step and applies it at once.
     Component {
-        id: stepperControl
-        Row {
-            spacing: 6
-            DsChip {
-                width: 34
-                height: 28
-                label: "-"
-                enabled: row.rowData.src !== "set" || row.app.mrxIpc.connected
-                onClicked: row.app.write(row.rowData, Math.max(row.rowData.from, row.value - row.rowData.step))
-            }
-            Text {
-                width: 68
-                height: 28
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                text: row.value + row.rowData.unit
-                color: DsTheme.ink
-                font.family: DsTheme.monoFamily
-                font.pixelSize: DsTheme.textSmall
-            }
-            DsChip {
-                width: 34
-                height: 28
-                label: "+"
-                enabled: row.rowData.src !== "set" || row.app.mrxIpc.connected
-                onClicked: row.app.write(row.rowData, Math.min(row.rowData.to, row.value + row.rowData.step))
-            }
-        }
-    }
-
-    // Percent values: a dotted slider and a readout in a fixed-width column.
-    Component {
-        id: percentControl
+        id: sliderControl
         Item {
-            id: pc
+            id: sl
             // The value shown while a drag is in flight; it is cleared once the setting catches up.
             property var pendingValue: null
             property bool dirty: false
-            readonly property real shown: pc.pendingValue !== null ? Number(pc.pendingValue) : Number(row.value)
+            readonly property bool live: row.rowData.unit === "%"
+            readonly property real shown: sl.pendingValue !== null ? Number(sl.pendingValue) : Number(row.value)
             readonly property real low: row.rowData.from
             readonly property real high: row.rowData.to
-            implicitWidth: 160 + 12 + 52
+            readonly property real stepSize: row.rowData.step > 0 ? row.rowData.step : 1
+            implicitWidth: 160 + 12 + 64
             implicitHeight: 28
             enabled: row.rowData.src !== "set" || row.app.mrxIpc.connected
 
-            function send() { row.app.write(row.rowData, pc.pendingValue) }
+            function send() { row.app.write(row.rowData, sl.pendingValue) }
 
-            // At most one write per 90 ms while dragging; the last position is always applied.
             Timer {
                 id: gate
                 interval: 90
                 onTriggered: {
-                    if (pc.dirty) {
-                        pc.dirty = false
-                        pc.send()
+                    if (sl.dirty) {
+                        sl.dirty = false
+                        sl.send()
                         gate.start()
                     }
                 }
@@ -253,7 +234,7 @@ Rectangle {
             Timer {
                 id: settle
                 interval: 700
-                onTriggered: pc.pendingValue = null
+                onTriggered: sl.pendingValue = null
             }
 
             DsDotSlider {
@@ -262,29 +243,44 @@ Rectangle {
                 width: 160
                 anchors.verticalCenter: parent.verticalCenter
                 label: row.rowData.title
-                value: pc.high > pc.low ? Math.max(0, Math.min(1, (pc.shown - pc.low) / (pc.high - pc.low))) : 0
+                keyStep: sl.high > sl.low ? sl.stepSize / (sl.high - sl.low) : 0.05
+                value: sl.high > sl.low ? Math.max(0, Math.min(1, (sl.shown - sl.low) / (sl.high - sl.low))) : 0
                 onMoved: function(requested) {
-                    const step = row.rowData.step > 0 ? row.rowData.step : 1
-                    const raw = pc.low + requested * (pc.high - pc.low)
-                    const snapped = Math.max(pc.low, Math.min(pc.high, pc.low + Math.round((raw - pc.low) / step) * step))
-                    if (snapped === pc.shown)
+                    const raw = sl.low + requested * (sl.high - sl.low)
+                    const snapped = Math.max(sl.low, Math.min(sl.high, sl.low + Math.round((raw - sl.low) / sl.stepSize) * sl.stepSize))
+                    if (snapped === sl.shown)
                         return
-                    pc.pendingValue = snapped
+                    sl.pendingValue = snapped
+                    if (!sl.live) {
+                        if (slider.dragging) {
+                            settle.stop() // applied when the button is let go
+                        } else {
+                            settle.restart()
+                            sl.send()
+                        }
+                        return
+                    }
                     settle.restart()
                     if (gate.running) {
-                        pc.dirty = true
+                        sl.dirty = true
                     } else {
-                        pc.send()
+                        sl.send()
                         gate.start()
+                    }
+                }
+                onReleased: {
+                    if (!sl.live && sl.pendingValue !== null) {
+                        sl.send()
+                        settle.restart()
                     }
                 }
             }
             Text {
                 x: 172
-                width: 52
+                width: 64
                 anchors.verticalCenter: parent.verticalCenter
                 horizontalAlignment: Text.AlignRight
-                text: Math.round(pc.shown) + row.rowData.unit
+                text: Math.round(sl.shown) + row.rowData.unit
                 color: DsTheme.ink
                 font.family: DsTheme.monoFamily
                 font.pixelSize: DsTheme.textSmall
@@ -308,8 +304,9 @@ Rectangle {
     Component {
         id: actionControl
         DsChip {
-            width: 96
+            width: 104
             height: 28
+            outlined: true
             label: row.app.confirming === row.rowData.act ? "CONFIRM?" : (row.rowData.label || "")
             selected: row.app.confirming === row.rowData.act
             onClicked: row.app.act(row.rowData.act, row.rowData.confirm === true)
@@ -381,6 +378,7 @@ Rectangle {
                 Repeater {
                     model: row.app.capturingId === row.rowData.id ? ["Super", "Ctrl", "Alt", "Shift"] : []
                     delegate: DsChip {
+                        outlined: true
                         required property string modelData
                         width: 62
                         height: 28
@@ -396,6 +394,7 @@ Rectangle {
                     }
                 }
                 DsChip {
+                    outlined: true
                     visible: !sc.isAdd && row.app.shortcutMap[row.rowData.id] !== undefined
                     width: 66
                     height: 28
@@ -424,6 +423,7 @@ Rectangle {
                     }
                 }
                 DsChip {
+                    outlined: true
                     visible: sc.isAdd
                     width: 70
                     height: 28
@@ -452,6 +452,7 @@ Rectangle {
                 combo: row.rowData.combo
             }
             DsChip {
+                outlined: true
                 width: 90
                 height: 28
                 label: "REMOVE"
@@ -504,6 +505,7 @@ Rectangle {
                 }
             }
             DsChip {
+                outlined: true
                 visible: !row.rowData.active
                 width: 96
                 height: 28
@@ -511,6 +513,7 @@ Rectangle {
                 onClicked: row.app.joinWifi(row.rowData)
             }
             DsChip {
+                outlined: true
                 visible: row.rowData.active
                 width: 110
                 height: 28
@@ -519,6 +522,7 @@ Rectangle {
                 onClicked: row.app.tools.helper("mrx-network", ["disconnect"])
             }
             DsChip {
+                outlined: true
                 visible: row.rowData.saved
                 width: 70
                 height: 28
@@ -534,6 +538,7 @@ Rectangle {
         Row {
             spacing: 8
             DsChip {
+                outlined: true
                 visible: !row.rowData.connected
                 width: 100
                 height: 28
@@ -544,6 +549,7 @@ Rectangle {
                 }
             }
             DsChip {
+                outlined: true
                 visible: row.rowData.connected
                 width: 110
                 height: 28
@@ -555,6 +561,7 @@ Rectangle {
                 }
             }
             DsChip {
+                outlined: true
                 visible: row.rowData.paired
                 width: 70
                 height: 28
@@ -599,6 +606,7 @@ Rectangle {
                 y: 18
                 spacing: 8
                 DsChip {
+                    outlined: true
                     visible: !up.busy
                     width: 78
                     height: 30
@@ -610,6 +618,7 @@ Rectangle {
                     }
                 }
                 DsChip {
+                    outlined: true
                     visible: !up.busy && row.app.upd.state !== "done"
                     width: 88
                     height: 30
@@ -621,6 +630,7 @@ Rectangle {
                     }
                 }
                 DsChip {
+                    outlined: true
                     visible: row.app.upd.state === "done"
                     width: 120
                     height: 30

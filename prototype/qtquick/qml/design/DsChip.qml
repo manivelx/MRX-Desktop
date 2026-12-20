@@ -7,13 +7,16 @@ Rectangle {
 
     property string label: ""
     property bool selected: false
+    // A button on a card of the same colour: drawn with a visible fill and outline so its
+    // edge shows, instead of floating text.
+    property bool outlined: false
     signal clicked()
 
     radius: height / 2
-    color: selected ? DsTheme.ink : area.containsMouse ? DsTheme.surface3 : DsTheme.surface2
+    color: selected ? DsTheme.ink : (area.containsMouse || outlined) ? DsTheme.surface3 : DsTheme.surface2
     opacity: enabled ? 1 : 0.45
-    border.width: activeFocus ? 2 : DsTheme.manga ? 1 : 0
-    border.color: activeFocus ? DsTheme.accent : DsTheme.outline
+    border.width: activeFocus ? 2 : (DsTheme.manga || outlined) ? 1 : 0
+    border.color: activeFocus ? DsTheme.accent : (outlined && area.containsMouse) ? DsTheme.inkDim : DsTheme.outline
     activeFocusOnTab: true
 
     Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }

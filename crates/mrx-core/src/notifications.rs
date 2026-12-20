@@ -20,9 +20,17 @@ pub struct Notification {
     pub body: String,
     /// 0 low, 1 normal, 2 critical.
     pub urgency: u8,
-    /// Icon name or path the application gave (may be empty).
+    /// Icon name the application gave (may be empty). Pictures are not named here: see `image`.
     #[serde(default)]
     pub icon: String,
+    /// The `desktop-entry` hint (the sender's desktop file, without ".desktop"), so its icon
+    /// can be found in the icon theme when no picture was sent.
+    #[serde(default)]
+    pub desktop_entry: String,
+    /// RAM-only (tmpfs) copy of the picture that came with the notification, made when it
+    /// arrived, so it outlives the sender's temporary file. Empty when there is none.
+    #[serde(default)]
+    pub image: String,
     /// Action key and label pairs, flattened: [key, label, key, label, ...].
     #[serde(default)]
     pub actions: Vec<String>,
@@ -73,6 +81,8 @@ impl NotificationStore {
             body: clamp(body, 300),
             urgency: urgency.min(2),
             icon: String::new(),
+            desktop_entry: String::new(),
+            image: String::new(),
             actions: Vec::new(),
         };
         if let Some(slot) = self.items.iter_mut().find(|(n, _)| n.id == id) {
@@ -96,6 +106,14 @@ impl NotificationStore {
                 .take(12)
                 .map(|a| clamp(&a, 60))
                 .collect();
+        }
+    }
+
+    /// Desktop entry and picture location for a notification just added by `notify`.
+    pub fn set_sources(&mut self, id: u32, desktop_entry: &str, image: &str) {
+        if let Some((n, _)) = self.items.iter_mut().find(|(n, _)| n.id == id) {
+            n.desktop_entry = clamp(desktop_entry, 64);
+            n.image = clamp(image, 200);
         }
     }
 
@@ -179,6 +197,22 @@ mod tests {
         assert!(store.invoke(id, "reply"));
         assert_eq!(store.take_invoked(), vec![(id, "reply".to_string())]);
         assert!(store.list().is_empty());
+    }
+
+    #[test]
+    fn sources_are_stored_and_old_records_still_parse() {
+        let now = Instant::now();
+        let mut store = NotificationStore::default();
+        let id = store.notify(0, "Chromium", "hi", "", 1, 0, now);
+        store.set_sources(id, "chromium", "/run/user/1000/mrx/notify/1");
+        let item = &store.list()[0];
+        assert_eq!(item.desktop_entry, "chromium");
+        assert_eq!(item.image, "/run/user/1000/mrx/notify/1");
+        // A record from an older WM has neither field.
+        let old: Notification =
+            serde_json::from_str(r#"{"id":3,"app":"a","summary":"s","body":"","urgency":1}"#)
+                .unwrap();
+        assert!(old.desktop_entry.is_empty() && old.image.is_empty());
     }
 
     #[test]

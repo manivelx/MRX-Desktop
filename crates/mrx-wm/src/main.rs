@@ -9,6 +9,7 @@ mod locker;
 mod main_tests;
 mod monitor;
 mod notifications;
+mod notify_image;
 mod publication;
 mod shortcuts;
 mod snapshot;

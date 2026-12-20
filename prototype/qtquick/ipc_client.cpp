@@ -1,6 +1,7 @@
 #include <QProcess>
 #include <QCoreApplication>
 #include "ipc_client.h"
+#include "notification_images.h"
 
 #include <QTimer>
 
@@ -220,6 +221,23 @@ void IpcClient::applySnapshot(const QJsonObject &snapshot, qint64 sequence) {
         windows_.append(window.toObject().toVariantMap());
     }
     notifications_ = snapshot.value(QStringLiteral("notifications")).toArray().toVariantList();
+    // A picture that came with a notification is decoded now, while the window manager still
+    // has its copy (it keeps it only a few seconds), and held in memory. The entry then names
+    // it by "imageKey"; when it cannot be used, "image" is cleared so the card goes straight
+    // on to the icon lookup.
+    for (QVariant &item : notifications_) {
+        QVariantMap entry = item.toMap();
+        const QString path = entry.value(QStringLiteral("image")).toString();
+        if (path.isEmpty())
+            continue;
+        const QString key = NotificationImages::instance().ensure(
+            entry.value(QStringLiteral("id")).toUInt(), path);
+        if (key.isEmpty())
+            entry.insert(QStringLiteral("image"), QString());
+        else
+            entry.insert(QStringLiteral("imageKey"), key);
+        item = entry;
+    }
     // Keep what was shown, so the notification centre outlives the pop-ups.
     bool historyGrew = false;
     for (const QVariant &item : std::as_const(notifications_)) {

@@ -44,8 +44,10 @@ Item {
                     y: card.actionList.length > 0 ? 14 : (card.height - height) / 2
                     width: 36
                     height: 36
-                    icon: String(card.modelData.icon || card.modelData.app || "").toLowerCase()
-                    iconAlt: String(card.modelData.app || "").toLowerCase()
+                    imageUrl: card.modelData.imageKey ? "image://notifimg/" + card.modelData.imageKey : ""
+                    icon: String(card.modelData.icon || "").toLowerCase()
+                    iconAlt: String(card.modelData.desktop_entry || card.modelData.app || "").toLowerCase()
+                    iconAlt2: card.modelData.desktop_entry ? String(card.modelData.app || "").toLowerCase() : ""
                     fallback: String(card.modelData.app || "?")
                     ink: DsTheme.ink
                 }

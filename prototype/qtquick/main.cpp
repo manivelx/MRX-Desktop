@@ -11,6 +11,7 @@
 #include <QVariant>
 #include <QVariantMap>
 #include "app_icons.h"
+#include "notification_image_provider.h"
 #include "essential_store.h"
 #include "system_tools.h"
 #include "lock_main.h"
@@ -1229,6 +1230,7 @@ int main(int argc, char **argv) {
     QQmlEngine engine;
     AppIconProvider::chooseTheme();
     engine.addImageProvider(QStringLiteral("appicon"), new AppIconProvider);
+    engine.addImageProvider(QStringLiteral("notifimg"), new NotificationImageProvider);
     X11SurfaceAdapter x11;
     qInfo() << "[MRX-STARTUP] initializing isolated X11 surface adapter" << "@" << g_startupClock.elapsed() << "ms";
     std::fprintf(stderr, "[MRX-DIAG] X11 adapter valid=%d\n", x11.valid() ? 1 : 0);

@@ -169,8 +169,10 @@ Item {
                     y: 14
                     width: 26
                     height: 26
-                    icon: cell.isHeader ? "" : String(cell.n.icon || cell.n.app || "").toLowerCase()
-                    iconAlt: cell.isHeader ? "" : String(cell.n.app || "").toLowerCase()
+                    imageUrl: !cell.isHeader && cell.n.imageKey ? "image://notifimg/" + cell.n.imageKey : ""
+                    icon: cell.isHeader ? "" : String(cell.n.icon || "").toLowerCase()
+                    iconAlt: cell.isHeader ? "" : String(cell.n.desktop_entry || cell.n.app || "").toLowerCase()
+                    iconAlt2: cell.isHeader || !cell.n.desktop_entry ? "" : String(cell.n.app || "").toLowerCase()
                     fallback: cell.isHeader ? "?" : String(cell.n.app || "?")
                 }
                 Rectangle {

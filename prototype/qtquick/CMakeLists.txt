@@ -25,6 +25,8 @@ qt_add_executable(mrx-qtquick-probe
     mpris_client.h
     audio_levels.h
     app_icons.h
+    notification_images.h
+    notification_image_provider.h
     window_icons.h
     essential_store.h
     process_list.h
@@ -248,6 +250,9 @@ add_test(NAME audio-levels COMMAND mrx-audio-levels-test)
 qt_add_executable(mrx-essential-store-test essential_store_test.cpp essential_store.h)
 target_link_libraries(mrx-essential-store-test PRIVATE Qt6::Core)
 add_test(NAME essential-store COMMAND mrx-essential-store-test)
+qt_add_executable(mrx-notification-images-test notification_images_test.cpp notification_images.h)
+target_link_libraries(mrx-notification-images-test PRIVATE Qt6::Core Qt6::Gui)
+add_test(NAME notification-images COMMAND mrx-notification-images-test)
 qt_add_executable(mrx-process-list-test process_list_test.cpp process_list.h)
 target_link_libraries(mrx-process-list-test PRIVATE Qt6::Core)
 add_test(NAME process-list COMMAND mrx-process-list-test)

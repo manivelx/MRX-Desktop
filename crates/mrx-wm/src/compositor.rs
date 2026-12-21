@@ -1492,7 +1492,10 @@ impl Renderer {
                     }
                 }
             }
-            Event::ShapeNotify(e) => {
+            // Only the bounding shape changes what is drawn. A change of the input shape (an
+            // edge panel makes one on every open and close) must not re-capture the window:
+            // `map` names a new pixmap and ends any held picture.
+            Event::ShapeNotify(e) if e.shape_kind == shape::SK::BOUNDING => {
                 if self
                     .windows
                     .get(&e.affected_window)

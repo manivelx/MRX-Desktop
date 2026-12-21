@@ -129,33 +129,32 @@ public:
         }
         metrics_ = next;
         emit metricsChanged();
-        if (!gpuProbe_ && !QStandardPaths::findExecutable(QStringLiteral("nvidia-smi")).isEmpty()) {
-            gpuProbe_ = new QProcess(this);
-            connect(gpuProbe_, &QProcess::finished, this, [this] {
-                const QList<QByteArray> fields = gpuProbe_->readAllStandardOutput().trimmed().split(',');
-                bool a = false, b = false;
-                const int load = fields.value(0).trimmed().toInt(&a);
-                const int heat = fields.value(1).trimmed().toInt(&b);
-                if (a)
-                    metrics_.insert(QStringLiteral("gpu"), load);
-                if (b)
-                    metrics_.insert(QStringLiteral("gpuTemp"), heat);
-                bool c = false, d = false;
-                const int vramUsed = fields.value(2).trimmed().toInt(&c);
-                const int vramTotal = fields.value(3).trimmed().toInt(&d);
-                if (c && d && vramTotal > 0) {
-                    metrics_.insert(QStringLiteral("vram"), qBound(0, 100 * vramUsed / vramTotal, 100));
-                    metrics_.insert(QStringLiteral("vramUsedMb"), vramUsed);
-                    metrics_.insert(QStringLiteral("vramTotalMb"), vramTotal);
-                }
-                gpuProbe_->deleteLater();
-                gpuProbe_ = nullptr;
-                emit metricsChanged();
-            });
-            gpuProbe_->start(QStringLiteral("nvidia-smi"),
-                             {QStringLiteral("--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total"),
-                              QStringLiteral("--format=csv,noheader,nounits")});
-        }
+        // One probe at a time. A hung nvidia-smi is killed after 5 s; one that cannot be
+        // killed keeps its place, so a second never piles up behind it.
+        captureOnce(QStringLiteral("gpu"), QStringLiteral("nvidia-smi"),
+                    {QStringLiteral("--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total"),
+                     QStringLiteral("--format=csv,noheader,nounits")},
+                    [this](const QString &out) {
+            const QStringList fields = out.trimmed().split(QLatin1Char(','));
+            bool a = false, b = false;
+            const int load = fields.value(0).trimmed().toInt(&a);
+            const int heat = fields.value(1).trimmed().toInt(&b);
+            if (!a && !b)
+                return;
+            if (a)
+                metrics_.insert(QStringLiteral("gpu"), load);
+            if (b)
+                metrics_.insert(QStringLiteral("gpuTemp"), heat);
+            bool c = false, d = false;
+            const int vramUsed = fields.value(2).trimmed().toInt(&c);
+            const int vramTotal = fields.value(3).trimmed().toInt(&d);
+            if (c && d && vramTotal > 0) {
+                metrics_.insert(QStringLiteral("vram"), qBound(0, 100 * vramUsed / vramTotal, 100));
+                metrics_.insert(QStringLiteral("vramUsedMb"), vramUsed);
+                metrics_.insert(QStringLiteral("vramTotalMb"), vramTotal);
+            }
+            emit metricsChanged();
+        }, 5000);
     }
 
     QVariantList wifiNearby() const { return wifiNearby_; }
@@ -1129,7 +1128,6 @@ private:
         }
     }
     QVariantMap update_{{QStringLiteral("state"), QStringLiteral("unknown")}, {QStringLiteral("behind"), 0}};
-    QProcess *gpuProbe_ = nullptr;
     bool nightOn_ = false;
     int nightKelvin_ = 6500;
     int lastNight_ = 4000;

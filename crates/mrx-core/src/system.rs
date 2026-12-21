@@ -6,11 +6,70 @@ use serde::{Deserialize, Serialize};
 use std::{
     io::Read,
     process::{Command, Stdio},
+    sync::Mutex,
     thread,
     time::{Duration, Instant},
 };
 
 const TIMEOUT: Duration = Duration::from_millis(900);
+/// Radios are switched rarely, so their state is not asked for on every status
+/// request. A switch made here forgets it at once; one made elsewhere shows
+/// after at most this long.
+const RADIO_TTL: Duration = Duration::from_secs(15);
+
+static WIFI: RadioCache = RadioCache::new();
+static BLUETOOTH: RadioCache = RadioCache::new();
+
+struct RadioCache(Mutex<Radio>);
+
+struct Radio {
+    /// Raised by every switch, so a reading started before it is not kept.
+    epoch: u64,
+    read: Option<(Instant, Option<bool>)>,
+}
+
+impl RadioCache {
+    const fn new() -> Self {
+        Self(Mutex::new(Radio {
+            epoch: 0,
+            read: None,
+        }))
+    }
+
+    /// The kept value if still fresh, else the epoch to store a new one under.
+    fn lookup(&self, now: Instant) -> Result<Option<bool>, u64> {
+        let radio = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        match radio.read {
+            Some((at, value)) if now.duration_since(at) < RADIO_TTL => Ok(value),
+            _ => Err(radio.epoch),
+        }
+    }
+
+    fn store(&self, epoch: u64, now: Instant, value: Option<bool>) {
+        let mut radio = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if radio.epoch == epoch {
+            radio.read = Some((now, value));
+        }
+    }
+
+    fn forget(&self) {
+        let mut radio = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        radio.epoch += 1;
+        radio.read = None;
+    }
+}
+
+fn wifi_radio() -> Option<bool> {
+    match run("nmcli", &["radio", "wifi"])?.trim() {
+        "enabled" => Some(true),
+        "disabled" => Some(false),
+        _ => None,
+    }
+}
+
+fn bluetooth_radio() -> Option<bool> {
+    run("bluetoothctl", &["show"]).and_then(|t| parse_bluetooth(&t))
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -220,13 +279,14 @@ pub fn status() -> Status {
                 .and_then(|t| parse_brightness(&t))
                 .or_else(software_brightness)
         });
-        let wifi = scope.spawn(|| match run("nmcli", &["radio", "wifi"])?.trim() {
-            "enabled" => Some(true),
-            "disabled" => Some(false),
-            _ => None,
-        });
-        let bluetooth =
-            scope.spawn(|| run("bluetoothctl", &["show"]).and_then(|t| parse_bluetooth(&t)));
+        let now = Instant::now();
+        // A thread and a process only when the kept value has expired.
+        let wifi = WIFI
+            .lookup(now)
+            .map_err(|epoch| (epoch, scope.spawn(wifi_radio)));
+        let bluetooth = BLUETOOTH
+            .lookup(now)
+            .map_err(|epoch| (epoch, scope.spawn(bluetooth_radio)));
         let media = scope.spawn(media);
         let volume = volume.join().ok().flatten();
         Status {
@@ -237,8 +297,16 @@ pub fn status() -> Status {
             volume_percent: volume.map(|v| v.0),
             muted: volume.map(|v| v.1),
             brightness_percent: brightness.join().ok().flatten(),
-            wifi_enabled: wifi.join().ok().flatten(),
-            bluetooth_enabled: bluetooth.join().ok().flatten(),
+            wifi_enabled: wifi.unwrap_or_else(|(epoch, reading)| {
+                let value = reading.join().ok().flatten();
+                WIFI.store(epoch, now, value);
+                value
+            }),
+            bluetooth_enabled: bluetooth.unwrap_or_else(|(epoch, reading)| {
+                let value = reading.join().ok().flatten();
+                BLUETOOTH.store(epoch, now, value);
+                value
+            }),
             media: media.join().ok().flatten(),
         }
     })
@@ -301,7 +369,16 @@ pub fn apply(control: Control, value: Option<u8>) -> Result<(), String> {
         (program, args)
     };
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    run(program, &args)
+    let radio = match control {
+        Control::Wifi => Some(&WIFI),
+        Control::Bluetooth => Some(&BLUETOOTH),
+        _ => None,
+    };
+    // Before and after: a status request may run while the switch is in progress.
+    radio.inspect(|r| r.forget());
+    let result = run(program, &args);
+    radio.inspect(|r| r.forget());
+    result
         .map(drop)
         .ok_or_else(|| format!("{program} is missing, refused the request or timed out"))
 }
@@ -318,6 +395,22 @@ mod tests {
             .expect("large stdout command should complete");
         assert_eq!(output.len(), 4096);
         assert!(output.bytes().all(|byte| byte == b'x'));
+    }
+
+    #[test]
+    fn radio_state_expires_and_is_forgotten_on_a_switch() {
+        let cache = RadioCache::new();
+        let start = Instant::now();
+        let epoch = cache.lookup(start).unwrap_err();
+        cache.store(epoch, start, Some(true));
+        assert_eq!(cache.lookup(start + RADIO_TTL / 2), Ok(Some(true)));
+        assert!(cache.lookup(start + RADIO_TTL).is_err());
+
+        cache.forget();
+        assert!(cache.lookup(start).is_err());
+        // A reading that began before the switch is dropped.
+        cache.store(epoch, start, Some(true));
+        assert!(cache.lookup(start).is_err());
     }
 
     #[test]

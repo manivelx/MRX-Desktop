@@ -89,7 +89,7 @@ Flickable {
             title: "Fast transfer (adb)"; icon: "bolt"
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Copies files over adb using USB or wireless debugging. This does not use the phone's SSH server."
+                text: "Copy files to and from the phone over USB or wireless debugging."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textSmall
             }
             Text {
@@ -101,7 +101,7 @@ Flickable {
             Text {
                 visible: Mirror.adbFound && root.adbDevices.length === 0
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "No phone is connected over adb. Connect it by USB with USB debugging on, or choose Go wireless on the Screen page."
+                text: "No phone found. Plug it in by USB with USB debugging on, or use Go wireless on the Screen page."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
             Flow {
@@ -213,7 +213,7 @@ Flickable {
             Text {
                 visible: root.dirs.length === 0
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "The phone has not shared a storage location. Add one in the KDE Connect app before mounting."
+                text: "The phone has not shared any storage. Add one in the KDE Connect app first."
                 color: DsTheme.accent; font.pixelSize: DsTheme.textBody
             }
             Repeater {
@@ -239,7 +239,7 @@ Flickable {
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.25
                 color: DsTheme.ink; font.pixelSize: DsTheme.textBody
-                text: "1. On the phone, open KDE Connect, choose this PC, open the browse / SFTP settings, add a storage location (for example Internal storage) and allow access to all files.\n\n2. On this PC, sshfs and fusermount3 must be installed (see the two checks above).\n\n3. To read sshfs's own message, stop the running daemon and start it with logging, then press Mount storage again and look for the sshfs lines:"
+                text: "1. On the phone: KDE Connect, this PC, Browse settings. Add a storage location (for example Internal storage) and allow all files.\n2. On this PC: sshfs and fusermount3 must be installed (see the checks above).\n3. Still failing? Run these two lines one at a time, press Mount storage again, and look for the sshfs lines:"
             }
             TextEdit {
                 width: parent.width
@@ -250,7 +250,7 @@ Flickable {
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "Run those two lines one at a time. If the daemon was started by MRX Connect it restarts on demand afterwards."
+                text: "MRX Connect restarts the daemon by itself when needed."
                 color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
             }
         }

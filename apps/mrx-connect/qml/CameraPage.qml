@@ -28,102 +28,45 @@ Flickable {
         // ---- phone camera as a webcam, for meetings -----------------------------------------------
         CCard {
             width: parent.width
-            title: "Phone as webcam (meetings)"; icon: "camera"
+            title: "Phone camera"; icon: "camera"
             DsDotText { text: Camera.live ? "LIVE" : Camera.running ? "STARTING" : "OFF"; pitch: DsTheme.px(5); color: Camera.running ? DsTheme.accent : DsTheme.ink }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Your phone's camera becomes a camera on this PC called \"MRX Phone Camera\". Choose it in Meet, Zoom, Teams, Discord or OBS and the people in the meeting see your phone's picture. Camera, size, frame rate, quality and rotation are all chosen here."
+                text: "Use your phone's camera in Meet, Zoom or Teams. There, pick the camera called MRX Phone Camera."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
-            Row {
-                spacing: DsTheme.px(18)
-                Row { spacing: DsTheme.px(6); DsIcon { name: Camera.scrcpyFound && Camera.scrcpyCameraOk ? "check" : "close"; size: DsTheme.px(14); color: Camera.scrcpyFound && Camera.scrcpyCameraOk ? DsTheme.ink : DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
-                      Text { text: "scrcpy " + (Camera.scrcpyVersion !== "" ? Camera.scrcpyVersion : "") + (Camera.scrcpyFound && !Camera.scrcpyCameraOk ? " (too old, needs 2.2+)" : ""); color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(6); DsIcon { name: Camera.sinkReady ? "check" : "close"; size: DsTheme.px(14); color: Camera.sinkReady ? DsTheme.ink : DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
-                      Text { text: Camera.sinkReady ? "virtual webcam " + Camera.sinkDevice : "virtual webcam"; color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall; anchors.verticalCenter: parent.verticalCenter } }
-            }
-            Text {
-                visible: !Camera.scrcpyFound
-                width: parent.width; wrapMode: Text.WordWrap
-                text: "scrcpy is needed: sudo pacman -S --needed scrcpy android-tools"
-                color: DsTheme.accent; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
-            }
 
-            // One-time setup of the virtual webcam. The app only shows these commands; it never runs them.
-            Column {
-                visible: Camera.virtualCam && !Camera.sinkReady
-                width: parent.width; spacing: DsTheme.px(8)
-                Text { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2; text: Camera.sinkNote; color: DsTheme.accent; font.pixelSize: DsTheme.textBody }
-                Text { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                       text: "One-time setup (run in a terminal; the kernel module must match your kernel, so install the headers of the kernel you boot, for example linux-cachyos-lts-headers):"
-                       color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody }
-                TextEdit {
-                    width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
-                    text: "sudo pacman -S --needed v4l2loopback-dkms v4l2loopback-utils"
-                    color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
-                    selectionColor: DsTheme.accent; selectedTextColor: DsTheme.accentInk
-                }
-                TextEdit {
-                    width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
-                    text: "sudo modprobe v4l2loopback devices=1 video_nr=10 card_label=\"MRX Phone Camera\" exclusive_caps=1"
-                    color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
-                    selectionColor: DsTheme.accent; selectedTextColor: DsTheme.accentInk
-                }
-                Text { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                       text: "Optional, so it is there after every restart (these two lines write two small files in /etc, once):"
-                       color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall }
-                TextEdit {
-                    width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
-                    text: "echo v4l2loopback | sudo tee /etc/modules-load.d/v4l2loopback.conf; echo 'options v4l2loopback devices=1 video_nr=10 card_label=\"MRX Phone Camera\" exclusive_caps=1' | sudo tee /etc/modprobe.d/v4l2loopback.conf"
-                    color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textMicro
-                    selectionColor: DsTheme.accent; selectedTextColor: DsTheme.accentInk
-                }
-                CButton { label: "Check again"; icon: "refresh"; onClicked: Camera.refresh() }
-            }
-
-            // Phones on adb: one row each, with the start and stop button
+            // 1. The phone
             Repeater {
                 model: Mirror.devices
                 delegate: Rectangle {
                     required property var modelData
                     visible: modelData.state === "device"
                     width: col.width - DsTheme.px(36)
-                    height: visible ? DsTheme.px(54) : 0
+                    height: visible ? DsTheme.px(46) : 0
                     radius: DsTheme.radiusChip
                     color: DsTheme.surface
                     border.width: DsTheme.manga ? 1 : 0; border.color: DsTheme.outline
                     Column {
                         x: DsTheme.px(14); anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - DsTheme.px(190)
+                        width: parent.width - DsTheme.px(28)
                         Text { width: parent.width; text: modelData.model; elide: Text.ElideRight; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold }
                         Text {
                             width: parent.width; elide: Text.ElideRight
-                            text: modelData.wireless ? "wireless (USB is steadier for meetings)" : "usb"
+                            text: modelData.wireless ? "wireless (a USB cable is steadier)" : "USB"
                             color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textMicro
                         }
-                    }
-                    CButton {
-                        anchors.right: parent.right; anchors.rightMargin: DsTheme.px(10); anchors.verticalCenter: parent.verticalCenter
-                        visible: !Camera.running
-                        enabled: Camera.scrcpyFound && Camera.scrcpyCameraOk && (!Camera.virtualCam || Camera.sinkReady)
-                        label: "Start camera"; icon: "record"; primary: true
-                        onClicked: Camera.start(modelData.serial, modelData.model)
-                    }
-                    CButton {
-                        anchors.right: parent.right; anchors.rightMargin: DsTheme.px(10); anchors.verticalCenter: parent.verticalCenter
-                        visible: Camera.running && Camera.serial === modelData.serial
-                        label: "Stop camera"; icon: "close"; danger: true
-                        onClicked: Camera.stop()
                     }
                 }
             }
             Text {
                 visible: Mirror.adbFound && Mirror.devices.length === 0
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "No phone found. Plug it in with USB debugging on, then press Refresh below."
+                text: "No phone found. Plug it in with USB debugging on."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
 
+            // 2. Which camera, 3. how big
             CSection { text: "Camera" }
             Flow {
                 width: parent.width; spacing: DsTheme.px(8)
@@ -137,7 +80,6 @@ Flickable {
                         onClicked: Camera.selectCamera(Camera.cameras.length > 0 ? modelData.id : "", modelData.facing)
                     }
                 }
-                CButton { label: Camera.camBusy ? "Reading..." : "Read phone cameras"; icon: "refresh"; enabled: !Camera.camBusy && !Camera.running; onClicked: Camera.refreshCameras() }
             }
             CSection { text: "Size" }
             Flow {
@@ -154,55 +96,27 @@ Flickable {
                     }
                 }
             }
-            CSection { text: "Frame rate" }
-            Flow {
-                width: parent.width; spacing: DsTheme.px(8)
-                DsChip { height: DsTheme.px(30); width: DsTheme.px(80); label: "Auto"; selected: Camera.fps === 0; onClicked: Camera.fps = 0 }
-                Repeater {
-                    model: Camera.fpsChoices
-                    delegate: DsChip {
-                        required property var modelData
-                        height: DsTheme.px(30); width: DsTheme.px(80)
-                        label: modelData + " fps"; selected: Camera.fps === modelData
-                        onClicked: Camera.fps = modelData
+
+            // 4. Start / Stop
+            Repeater {
+                model: Mirror.devices
+                delegate: Item {
+                    required property var modelData
+                    visible: modelData.state === "device"
+                    width: parent.width
+                    height: visible ? DsTheme.px(40) : 0
+                    CButton {
+                        visible: !Camera.running
+                        enabled: Camera.scrcpyFound && Camera.scrcpyCameraOk && (!Camera.virtualCam || Camera.sinkReady)
+                        label: Mirror.devices.length > 1 ? "Start on " + modelData.model : "Start camera"; icon: "record"; primary: true
+                        onClicked: Camera.start(modelData.serial, modelData.model)
+                    }
+                    CButton {
+                        visible: Camera.running && Camera.serial === modelData.serial
+                        label: "Stop camera"; icon: "close"; danger: true
+                        onClicked: Camera.stop()
                     }
                 }
-            }
-            CSection { text: "Quality" }
-            Flow {
-                width: parent.width; spacing: DsTheme.px(8)
-                Repeater {
-                    model: [{ l: "Light", v: 4 }, { l: "Balanced", v: 8 }, { l: "High", v: 16 }]
-                    delegate: DsChip {
-                        required property var modelData
-                        height: DsTheme.px(30); width: DsTheme.px(104)
-                        label: modelData.l; selected: Camera.quality === modelData.v
-                        onClicked: Camera.quality = modelData.v
-                    }
-                }
-            }
-            CSection { text: "Rotate" }
-            Flow {
-                width: parent.width; spacing: DsTheme.px(8)
-                Repeater {
-                    model: [0, 90, 180, 270]
-                    delegate: DsChip {
-                        required property var modelData
-                        height: DsTheme.px(30); width: DsTheme.px(80)
-                        label: modelData + "\u00b0"; selected: Camera.rotation === modelData
-                        onClicked: Camera.rotation = modelData
-                    }
-                }
-            }
-            Flow {
-                width: parent.width
-                spacing: DsTheme.px(22)
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Camera.virtualCam; label: "Virtual webcam"; onToggled: (v) => Camera.virtualCam = v }
-                      Text { text: "Send to the virtual webcam"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Camera.preview; label: "Floating preview window"; onToggled: (v) => Camera.preview = v }
-                      Text { text: "Floating preview window (small self-view in the corner)"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Camera.flip; label: "Flip left-right"; onToggled: (v) => Camera.flip = v }
-                      Text { text: "Flip left-right (others see it flipped too)"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
             }
             Text {
                 visible: Camera.status !== ""
@@ -216,10 +130,117 @@ Flickable {
                 text: Camera.camNote
                 color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
             }
-            Text {
-                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "For a meeting: use a USB cable (steadier, and the phone keeps charging), keep the phone screen on and unlocked, and close other apps that use the camera. A change you make here while live restarts the stream after a moment, so your meeting app may freeze for a second or two. Needs Android 12 or newer and scrcpy 2.2 or newer. Start it from a key with: mrx-connect --background --webcam toggle"
-                color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
+
+            CFold {
+                width: parent.width
+                title: "More options"
+                CSection { text: "Frame rate" }
+                Flow {
+                    width: parent.width; spacing: DsTheme.px(8)
+                    DsChip { height: DsTheme.px(30); width: DsTheme.px(80); label: "Auto"; selected: Camera.fps === 0; onClicked: Camera.fps = 0 }
+                    Repeater {
+                        model: Camera.fpsChoices
+                        delegate: DsChip {
+                            required property var modelData
+                            height: DsTheme.px(30); width: DsTheme.px(80)
+                            label: modelData + " fps"; selected: Camera.fps === modelData
+                            onClicked: Camera.fps = modelData
+                        }
+                    }
+                }
+                CSection { text: "Quality" }
+                Flow {
+                    width: parent.width; spacing: DsTheme.px(8)
+                    Repeater {
+                        model: [{ l: "Light", v: 4 }, { l: "Balanced", v: 8 }, { l: "High", v: 16 }]
+                        delegate: DsChip {
+                            required property var modelData
+                            height: DsTheme.px(30); width: DsTheme.px(104)
+                            label: modelData.l; selected: Camera.quality === modelData.v
+                            onClicked: Camera.quality = modelData.v
+                        }
+                    }
+                }
+                CSection { text: "Rotate" }
+                Flow {
+                    width: parent.width; spacing: DsTheme.px(8)
+                    Repeater {
+                        model: [0, 90, 180, 270]
+                        delegate: DsChip {
+                            required property var modelData
+                            height: DsTheme.px(30); width: DsTheme.px(80)
+                            label: modelData + "\u00b0"; selected: Camera.rotation === modelData
+                            onClicked: Camera.rotation = modelData
+                        }
+                    }
+                }
+                Flow {
+                    width: parent.width
+                    spacing: DsTheme.px(22)
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Camera.virtualCam; label: "Virtual webcam"; onToggled: (v) => Camera.virtualCam = v }
+                          Text { text: "Send to meeting apps"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Camera.preview; label: "Preview window"; onToggled: (v) => Camera.preview = v }
+                          Text { text: "Small preview window"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Camera.flip; label: "Flip left-right"; onToggled: (v) => Camera.flip = v }
+                          Text { text: "Flip left-right"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                }
+                CButton { label: Camera.camBusy ? "Reading..." : "Read phone cameras"; icon: "refresh"; enabled: !Camera.camBusy && !Camera.running; onClicked: Camera.refreshCameras() }
+            }
+
+            // Opens by itself when something is missing; the app only shows these commands, it never runs them.
+            CFold {
+                width: parent.width
+                title: "Set up"
+                open: !Camera.scrcpyFound || !Camera.scrcpyCameraOk || (Camera.virtualCam && !Camera.sinkReady)
+                Row {
+                    spacing: DsTheme.px(18)
+                    Row { spacing: DsTheme.px(6); DsIcon { name: Camera.scrcpyFound && Camera.scrcpyCameraOk ? "check" : "close"; size: DsTheme.px(14); color: Camera.scrcpyFound && Camera.scrcpyCameraOk ? DsTheme.ink : DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
+                          Text { text: "scrcpy " + (Camera.scrcpyVersion !== "" ? Camera.scrcpyVersion : "") + (Camera.scrcpyFound && !Camera.scrcpyCameraOk ? " (needs 2.2 or newer)" : ""); color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(6); DsIcon { name: Camera.sinkReady ? "check" : "close"; size: DsTheme.px(14); color: Camera.sinkReady ? DsTheme.ink : DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
+                          Text { text: Camera.sinkReady ? "virtual webcam " + Camera.sinkDevice : "virtual webcam"; color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall; anchors.verticalCenter: parent.verticalCenter } }
+                }
+                Text {
+                    visible: !Camera.scrcpyFound
+                    width: parent.width; wrapMode: Text.WordWrap
+                    text: "1. Install scrcpy:  sudo pacman -S --needed scrcpy android-tools"
+                    color: DsTheme.accent; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
+                }
+                Column {
+                    visible: Camera.virtualCam && !Camera.sinkReady
+                    width: parent.width; spacing: DsTheme.px(8)
+                    Text { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2; text: Camera.sinkNote; color: DsTheme.accent; font.pixelSize: DsTheme.textBody }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                           text: "2. Install the virtual webcam driver (headers of the kernel you boot are needed, for example linux-cachyos-lts-headers):"
+                           color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody }
+                    TextEdit {
+                        width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
+                        text: "sudo pacman -S --needed v4l2loopback-dkms v4l2loopback-utils"
+                        color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
+                        selectionColor: DsTheme.accent; selectedTextColor: DsTheme.accentInk
+                    }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2; text: "3. Turn it on:"; color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody }
+                    TextEdit {
+                        width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
+                        text: "sudo modprobe v4l2loopback devices=1 video_nr=10 card_label=\"MRX Phone Camera\" exclusive_caps=1"
+                        color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
+                        selectionColor: DsTheme.accent; selectedTextColor: DsTheme.accentInk
+                    }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                           text: "Optional: keep it after a restart (writes two small files in /etc, once):"
+                           color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall }
+                    TextEdit {
+                        width: parent.width; readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
+                        text: "echo v4l2loopback | sudo tee /etc/modules-load.d/v4l2loopback.conf; echo 'options v4l2loopback devices=1 video_nr=10 card_label=\"MRX Phone Camera\" exclusive_caps=1' | sudo tee /etc/modprobe.d/v4l2loopback.conf"
+                        color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textMicro
+                        selectionColor: DsTheme.accent; selectedTextColor: DsTheme.accentInk
+                    }
+                }
+                CButton { label: "Check again"; icon: "refresh"; onClicked: { Mirror.refresh(); Camera.refresh() } }
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                    text: "Tips: use a USB cable, keep the phone unlocked, and close other apps that use its camera. Changing a setting while live restarts the camera for a moment. Needs Android 12 or newer. Key shortcut command: mrx-connect --background --webcam toggle"
+                    color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
+                }
             }
         }
     }

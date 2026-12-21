@@ -94,7 +94,7 @@ Flickable {
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "Turn on the KDE Connect accessibility service on the phone to use the touchpad and scrolling."
+                text: "For the touchpad and scrolling, turn on the KDE Connect accessibility service on the phone."
                 color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
             }
         }

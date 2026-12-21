@@ -22,7 +22,7 @@ Flickable {
             Connections { target: Backend; function onSmsSent() { body.clear() } }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "Sending text messages is experimental. Reading conversations is not supported yet. Allow the SMS permission in the KDE Connect app on your phone."
+                text: "You can send texts from here (experimental). Reading them is not supported yet. Allow the SMS permission in KDE Connect on the phone."
                 color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
             }
         }

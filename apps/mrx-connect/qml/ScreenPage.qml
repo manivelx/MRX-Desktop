@@ -144,7 +144,7 @@ Flickable {
             CSection { text: "Trusted hotspot" }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Connect your phone's hotspot on this PC once, press Trust this network, and turn Auto-connect on. After one USB \"Go wireless\", the app then reconnects adb by itself whenever the PC is on that hotspot, and never on any other network."
+                text: "Connect this PC to your phone's hotspot once, press Trust this network, and turn Auto-connect on. After one USB Go wireless, the phone reconnects by itself on that hotspot only."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
             Row {
@@ -170,15 +170,23 @@ Flickable {
                 text: Mirror.status
                 color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
             }
-            Text {
-                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "The mirror window opens in the phone's own shape, titled MRX Mirror - (model), with the window class mrx-mirror, so a window rule can float it (see docs/WM-MIRROR-RULE.md). With a window rule, turn Lock window shape off so the window can follow the phone when it rotates. On the phone: Settings, About phone, tap Build number seven times, then Developer options, and turn on USB debugging."
-                color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
+            CFold {
+                width: parent.width
+                title: "Mirror tips"
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                    text: "The mirror opens in the phone's own shape, titled MRX Mirror, and floats beside this app. If it should follow the phone when it rotates, turn Lock window shape off. First time on the phone: Settings, About phone, tap Build number seven times, then Developer options, then turn on USB debugging."
+                    color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
+                }
             }
-            Text {
-                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Security: Go wireless uses adb over your local network. Approve this PC's key on the phone once. Screen data is not encrypted in transit, and the phone keeps listening on port 5555 until it restarts or you choose Back to USB only. Use this only on a network you trust. Auto-connect runs only on the hotspot you mark as trusted. Android Wireless debugging (Android 11 and later) uses an encrypted connection, but availability depends on the phone and network. USB keeps adb off the network."
-                color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
+            CFold {
+                width: parent.width
+                title: "Wireless safety"
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                    text: "Go wireless sends the screen over your local network without encryption, and the phone keeps listening on port 5555 until it restarts or you press Back to USB only. Use it only on a network you trust. Approve this PC's key on the phone once. Auto-connect works only on the hotspot you mark as trusted. USB keeps adb off the network."
+                    color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
+                }
             }
         }
 
@@ -275,10 +283,14 @@ Flickable {
                 CButton { label: Share.starting ? "Starting..." : "Start remote desktop"; icon: "tv"; primary: true; enabled: !Share.starting && Share.x11vncFound; onClicked: Share.start() }
             }
 
-            Text {
-                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "You see and control this PC from the phone's browser (touch is the mouse, the phone keyboard types). Everything goes over TLS, the page sits under a random one-time path, and the session needs the one-time password; the VNC server itself only listens on this PC. The first time, the browser warns that the certificate is self-signed: compare its fingerprint with the one above, then continue. Sharing stops by itself and when this app closes. X11 only."
-                color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
+            CFold {
+                width: parent.width
+                title: "How it works"
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                    text: "Open this PC in the phone's browser: touch is the mouse and the phone keyboard types. It is encrypted, uses a one-time link and password, and stops by itself or when this app closes. The first time, the browser warns about a self-signed certificate: check that the fingerprint matches the one above, then continue. X11 only."
+                    color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
+                }
             }
         }
     }

@@ -84,7 +84,7 @@ Flickable {
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Connect the phone by USB or wireless debugging. MRX Connect checks its mobile network every five seconds and reports a change after the new network stays the same for about ten seconds."
+                text: "Connect the phone by USB or wireless debugging. A change of mobile network is reported after it has stayed the same for about ten seconds."
                 color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
             }
         }

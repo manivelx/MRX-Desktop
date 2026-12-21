@@ -1,5 +1,6 @@
 #include "screen.h"
 #include "fileops.h"
+#include "proc.h"
 
 static QString shq(const QString &s) { QString q = s; q.replace(QLatin1Char('\''), QLatin1String("'\\''")); return QLatin1Char('\'') + q + QLatin1Char('\''); }
 #ifdef MRX_HAVE_XCB
@@ -107,6 +108,13 @@ int applyFit(const FitTarget &t, int x, int y, int w, int h, bool lock)
     return 1;
 }
 }
+
+int mrxFitWindow(const QByteArray &cls, const QByteArray &titlePrefix, quint32 pid, int x, int y, int w, int h, bool lock)
+{
+    FitTarget t;
+    t.cls = cls; t.titlePrefix = titlePrefix; t.pid = pid;
+    return applyFit(t, x, y, w, h, lock);
+}
 #endif
 
 PhoneMirror::PhoneMirror(QObject *parent) : QObject(parent)
@@ -183,20 +191,7 @@ void PhoneMirror::probeTools()
 
 void PhoneMirror::runTool(QObject *owner, const QString &program, const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs)
 {
-    auto *p = new QProcess(owner);
-    p->setProcessChannelMode(QProcess::MergedChannels);
-    auto *t = new QTimer(p);
-    t->setSingleShot(true);
-    QObject::connect(t, &QTimer::timeout, p, [p]() { p->kill(); });
-    QObject::connect(p, &QProcess::errorOccurred, owner, [p, done, program](QProcess::ProcessError e) {
-        if (e == QProcess::FailedToStart) { done(-1, program + QStringLiteral(" could not be started")); p->deleteLater(); }
-    });
-    QObject::connect(p, &QProcess::finished, owner, [p, done](int code, QProcess::ExitStatus) {
-        done(code, QString::fromLocal8Bit(p->readAll()));
-        p->deleteLater();
-    });
-    p->start(program, args);
-    t->start(timeoutMs);
+    Proc::run(owner, program, args, std::move(done), timeoutMs);
 }
 
 void PhoneMirror::adb(const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs)
@@ -230,9 +225,10 @@ void PhoneMirror::refresh()
 
 void PhoneMirror::start(const QString &serial)
 {
-    if (running()) return;
+    if (running() || m_startPending) return;   // a second click while the phone size is still being read must not start another mirror
     probeTools();
     if (!m_scrcpy) { setStatus(QStringLiteral("scrcpy is not installed.")); return; }
+    m_startPending = true;
     QString model = serial;
     for (const QVariant &d : std::as_const(m_devices)) if (d.toMap().value("serial") == serial) model = d.toMap().value("model").toString();
     setStatus(QStringLiteral("Starting the mirror..."));
@@ -252,6 +248,8 @@ void PhoneMirror::start(const QString &serial)
 
 void PhoneMirror::launch(const QString &serial, const QString &model, int pw, int ph)
 {
+    m_startPending = false;
+    m_activeSerial = serial;
     QStringList args{QStringLiteral("-s"), serial, QStringLiteral("--window-title"), QStringLiteral("MRX Mirror - ") + model};
     if (pw > 0 && ph > 0) {
         QScreen *scr = QGuiApplication::primaryScreen();
@@ -419,12 +417,15 @@ void PhoneMirror::setKeyMethod(const QString &v)
 void PhoneMirror::withDevice(std::function<void(const QString &)> fn)
 {
     if (!m_adb) { fn(QString()); return; }
-    adb({QStringLiteral("devices")}, [fn](int code, const QString &out) {
+    const QString preferred = m_activeSerial;
+    adb({QStringLiteral("devices")}, [fn, preferred](int code, const QString &out) {
         QString serial;
         if (code == 0) {
             for (const QString &line : out.split('\n', Qt::SkipEmptyParts)) {
                 const QStringList tok = line.trimmed().split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
-                if (tok.size() >= 2 && tok[1] == QLatin1String("device")) { serial = tok[0]; break; }
+                if (tok.size() < 2 || tok[1] != QLatin1String("device")) continue;
+                if (serial.isEmpty()) serial = tok[0];                  // the first usable phone ...
+                if (tok[0] == preferred) { serial = tok[0]; break; }   // ... unless the one being mirrored is attached
             }
         }
         fn(serial);
@@ -555,7 +556,14 @@ void PhoneMirror::trustCurrentNetwork()
     });
 }
 
-void PhoneMirror::checkHotspotNow() { hotspotStep(); }
+void PhoneMirror::checkHotspotNow() { hotspotPace(false); hotspotStep(); }
+
+// While the phone is already connected over the trusted hotspot there is little to watch, so look less often.
+void PhoneMirror::hotspotPace(bool connected)
+{
+    const int want = connected ? 30000 : 7000;
+    if (m_hotspotTimer.interval() != want) m_hotspotTimer.setInterval(want);
+}
 
 void PhoneMirror::hotspotStep()
 {
@@ -565,6 +573,7 @@ void PhoneMirror::hotspotStep()
         m_currentSsid = ssid;
         if (ssid != m_trustedSsid) {
             m_hotspotBusy = false;
+            hotspotPace(false);
             setHotspotStatus(ssid.isEmpty() ? QStringLiteral("Waiting for Wi-Fi...") : QStringLiteral("On \"%1\", not the trusted network. adb is left alone.").arg(ssid));
             emit changed();
             return;
@@ -576,12 +585,13 @@ void PhoneMirror::hotspotStep()
             const QString target = m.captured(1) + QStringLiteral(":5555");
             adb({QStringLiteral("devices")}, [this, target](int, const QString &list) {
                 const QRegularExpression has(QRegularExpression::escape(target) + QStringLiteral("\\s+device\\b"));
-                if (has.match(list).hasMatch()) { m_hotspotBusy = false; setHotspotStatus(QStringLiteral("Phone connected over the hotspot (%1).").arg(target)); return; }
+                if (has.match(list).hasMatch()) { m_hotspotBusy = false; hotspotPace(true); setHotspotStatus(QStringLiteral("Phone connected over the hotspot (%1).").arg(target)); return; }
                 setHotspotStatus(QStringLiteral("Connecting to %1...").arg(target));
                 adb({QStringLiteral("connect"), target}, [this, target](int, const QString &res) {
                     m_hotspotBusy = false;
                     const bool ok = res.contains(QLatin1String("connected to"));
                     if (ok) {
+                        hotspotPace(true);
                         setHotspotStatus(QStringLiteral("Phone connected over the hotspot (%1).").arg(target));
                         emit hotspotConnected(target);
                         refresh();
@@ -653,19 +663,25 @@ void NetWatch::setNotify(bool v)
 
 void NetWatch::pollNow() { if (m_enabled && !m_demo) poll(); }
 
+// How often to look: quickly while the window is open and a phone is on adb, slowly when nobody is looking
+// or there is no phone to read. A reading is still taken, so the value is fresh the moment the window opens.
+void NetWatch::pace()
+{
+    const int want = m_adbReady ? (m_active ? 5000 : 20000) : (m_active ? 10000 : 60000);
+    if (m_timer.interval() != want) m_timer.setInterval(want);
+}
+
+void NetWatch::setActive(bool active)
+{
+    if (m_active == active) return;
+    m_active = active;
+    pace();
+    if (active) pollNow();   // opening the window: refresh now rather than wait for the slow tick
+}
+
 void NetWatch::run(const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs)
 {
-    auto *p = new QProcess(this);
-    p->setProcessChannelMode(QProcess::MergedChannels);
-    auto *t = new QTimer(p);
-    t->setSingleShot(true);
-    connect(t, &QTimer::timeout, p, [p]() { p->kill(); });
-    connect(p, &QProcess::errorOccurred, this, [p, done](QProcess::ProcessError e) {
-        if (e == QProcess::FailedToStart) { done(-1, QStringLiteral("adb could not be started")); p->deleteLater(); }
-    });
-    connect(p, &QProcess::finished, this, [p, done](int code, QProcess::ExitStatus) { done(code, QString::fromLocal8Bit(p->readAll())); p->deleteLater(); });
-    p->start(QStringLiteral("adb"), args);
-    t->start(timeoutMs);
+    Proc::run(this, QStringLiteral("adb"), args, std::move(done), timeoutMs);
 }
 
 void NetWatch::fail(const QString &why)
@@ -694,6 +710,7 @@ void NetWatch::poll()
             serial = ok.contains(m_serial) ? m_serial : (ok.isEmpty() ? QString() : ok.first());
         }
         setAdbReady(!serial.isEmpty());
+        pace();
         if (serial.isEmpty()) {
             // Wireless adb drops when the phone sleeps or changes network. Ask for the same address
             // again (at most every 20 s) instead of waiting for someone to press Go wireless.
@@ -707,10 +724,9 @@ void NetWatch::poll()
             return;
         }
         m_serial = serial;
-        if (serial.contains(QLatin1Char(':')) &&
-            m_set.value(QStringLiteral("netwatch/lastWireless")).toString() != serial) {
+        // Written only when it changes: setValue on every poll would rewrite the config file every few seconds.
+        if (serial.contains(QLatin1Char(':')) && m_set.value(QStringLiteral("netwatch/lastWireless")).toString() != serial)
             m_set.setValue(QStringLiteral("netwatch/lastWireless"), serial);
-        }
         run({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("dumpsys"), QStringLiteral("telephony.registry")}, [this](int c2, const QString &dump) {
             const QList<Info> all = parse(dump);
             if (c2 != 0 || all.isEmpty()) { fail(QStringLiteral("The phone did not report its mobile network over adb.")); return; }
@@ -828,19 +844,8 @@ void NetWatch::sendDesktopNotification(const QString &summary, const QString &bo
 // ===================================================================================
 void AdbFiles::run(const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs)
 {
-    auto *p = new QProcess(this);
-    p->setProcessChannelMode(QProcess::MergedChannels);
-    auto *t = new QTimer(p);
-    t->setSingleShot(true);
-    connect(t, &QTimer::timeout, p, [p]() { p->kill(); });
-    connect(p, &QProcess::errorOccurred, this, [p, done](QProcess::ProcessError e) {
-        if (e == QProcess::FailedToStart) { done(-1, QStringLiteral("adb could not be started")); p->deleteLater(); }
-    });
-    connect(p, &QProcess::finished, this, [p, done](int code, QProcess::ExitStatus) { done(code, QString::fromLocal8Bit(p->readAll())); p->deleteLater(); });
-    p->start(QStringLiteral("adb"), args);
-    t->start(timeoutMs);
+    Proc::run(this, QStringLiteral("adb"), args, std::move(done), timeoutMs);
 }
-
 
 void AdbFiles::list(const QString &serial, const QString &path)
 {

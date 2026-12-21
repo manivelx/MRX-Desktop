@@ -1,0 +1,2 @@
+[server] ERROR: Exception on thread Thread[main]
+android.hardware.camera2.CameraAccessException: CAMERA_IN_USE (4): The camera device is in use already

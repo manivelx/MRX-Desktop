@@ -98,7 +98,8 @@ void FileOps::measureNext()
 {
     while (m_measure < m_jobs.size() && !m_jobs[m_measure].dir) { m_total += m_jobs[m_measure].size; ++m_measure; }
     if (m_measure >= m_jobs.size()) { runNext(); return; }
-    delete m_du;
+    // measureNext runs inside the previous `du`'s finished handler: it must not delete that process right here.
+    if (m_du) { m_du->disconnect(this); m_du->deleteLater(); }
     m_du = new QProcess(this);
     m_du->setProcessChannelMode(QProcess::MergedChannels);
     connect(m_du, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
@@ -123,7 +124,8 @@ void FileOps::runNext()
     const Job job = m_jobs.first();
     ++m_index;
     m_cur = 0;
-    delete m_proc;
+    // runNext runs inside the previous `cp`'s finished handler: it must not delete that process right here.
+    if (m_proc) { m_proc->disconnect(this); m_proc->deleteLater(); }
     m_proc = new QProcess(this);
     m_proc->setProcessChannelMode(QProcess::MergedChannels);
     connect(m_proc, &QProcess::finished, this, [this](int code, QProcess::ExitStatus st) {
@@ -183,7 +185,7 @@ void FileOps::remove(const QStringList &paths)
     m_busy = true; m_error = false; m_progress = -1;
     m_status = QStringLiteral("Deleting...");
     emit changed();
-    delete m_proc;
+    if (m_proc) { m_proc->disconnect(this); m_proc->deleteLater(); }
     m_proc = new QProcess(this);
     m_proc->setProcessChannelMode(QProcess::MergedChannels);
     const int n = paths.size();

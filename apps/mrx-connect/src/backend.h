@@ -119,7 +119,12 @@ private:
     QTimer m_deviceTimer;
     QString m_selected, m_announced;
     QVariantMap m_media, m_sftp, m_lastSelected;
-    bool m_active = false, m_openAfterMount = false;
+    bool m_active = false;
+    // Who sent a media-player change on the bus: true when the sender is a KDE Connect phone player. Bus names
+    // like ":1.42" are never reused, so an answer stays valid. Desktop players (Spotify, Firefox) are ignored.
+    QHash<QString, bool> m_mprisSender;
+    void onMprisChanged(const QString &sender);
+    static QVariantMap emptyMedia();
     QHash<QString, int> m_pluginRetries;
     bool m_online = false, m_demo = false;
 };

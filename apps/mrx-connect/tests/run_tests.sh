@@ -7,6 +7,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
 export PATH="$HERE/fakebin:$PATH" FAKE_LOG="$(mktemp)"
 export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"; chmod 700 "$XDG_RUNTIME_DIR"
+# A stand-in for the v4l2loopback device the camera page looks for.
+export MRX_V4L2_SYSFS="$HOME/sysv4l" MRX_V4L2_DEVDIR="$HOME/devv4l"
+mkdir -p "$MRX_V4L2_SYSFS/video10" "$MRX_V4L2_DEVDIR"; echo "MRX Phone Camera" > "$MRX_V4L2_SYSFS/video10/name"; : > "$MRX_V4L2_DEVDIR/video10"
 LOG="$(mktemp)"; SHOTS="${SHOTS_DIR:-$(mktemp -d)}"
 exec dbus-run-session -- bash -c '
 python3 "'"$HERE"'/mock_kdeconnect.py" "'"$LOG"'" & MOCK=$!
@@ -43,6 +46,11 @@ check "setAnnouncedName MRX-Test"
 check "sftp.getDirectories"
 fcheck() { if grep -qF -- "$1" "$FAKE_LOG"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
 fcheck "adb devices -l"
+fcheck "scrcpy -s FAKE123 --list-cameras"
+fcheck "scrcpy -s FAKE123 --video-source=camera --camera-facing=front --camera-size=1280x720 --camera-fps=30 --video-bit-rate=8M --no-audio --v4l2-sink=$MRX_V4L2_DEVDIR/video10 --no-playback"
+fcheck "scrcpy -s FAKE123 --video-source=camera --camera-facing=front --camera-size=1920x1080 --camera-fps=30 --video-bit-rate=8M --no-audio --v4l2-sink=$MRX_V4L2_DEVDIR/video10 --no-playback"
+fcheck "scrcpy-env SDL_VIDEO_X11_WMCLASS=mrx-camera"
+if grep -q "^CAMERAS=3 SINK=1 VERSION=3.1" "'"$LOG"'".out; then echo "PASS  camera list read (3 cameras), virtual webcam found, scrcpy 3.1"; else echo "FAIL  camera list ($(grep CAMERAS= "'"$LOG"'".out))"; fail=1; fi
 fcheck "scrcpy -s FAKE123 --window-title MRX Mirror - Moto g34 5G --window-width"
 fcheck "adb -s FAKE123 shell wm size"
 fcheck "scrcpy-env SDL_VIDEO_X11_WMCLASS=mrx-mirror"

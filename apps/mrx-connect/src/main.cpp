@@ -1,5 +1,6 @@
 #include "appobjects.h"
 #include "backend.h"
+#include "camera.h"
 #include "fileops.h"
 #include "remote.h"
 #include "screen.h"
@@ -82,8 +83,11 @@ int main(int argc, char *argv[])
     QCommandLineOption oIpParse("ipparse", "Parse a saved 'ip -4 -o addr show' file, print the address 'Go wireless' would use, and exit (test aid).", "file");
     QCommandLineOption oSelf("selftest", "Fire every action once at the selected device, then exit (test aid).");
     QCommandLineOption oSend("send", "Ask which phone to send the given files to.");
+    QCommandLineOption oWebcam("webcam", "Phone camera as a webcam: start, stop or toggle (on a running instance too).", "action");
+    QCommandLineOption oCamParse("camparse", "Parse a saved 'scrcpy --list-cameras' file (and FILE.sizes if present), print what the camera page reads, and exit (test aid).", "file");
+    QCommandLineOption oCamExplain("camexplain", "Print the plain-language reason for a saved scrcpy log, and exit (test aid).", "file");
     cli.addPositionalArgument("files", "Files for --send.", "[files...]");
-    cli.addOptions({oSend, oNetParse, oIpParse, oFiles, oSnap, oSnapDelay, oMirror, oShare, oSelf, oDemo, oBg, oShow, oToggle, oPopup, oTheme, oAccent, oScale, oShots, oPage});
+    cli.addOptions({oWebcam, oCamParse, oCamExplain, oSend, oNetParse, oIpParse, oFiles, oSnap, oSnapDelay, oMirror, oShare, oSelf, oDemo, oBg, oShow, oToggle, oPopup, oTheme, oAccent, oScale, oShots, oPage});
     cli.process(app);
 
     if (cli.isSet(oNetParse) || cli.isSet(oIpParse)) {
@@ -96,6 +100,23 @@ int main(int argc, char *argv[])
             printf("SLOT=%d GEN=%s DETAIL=%s OP=%s VIA=%s DATA=%d\n", i.slot, qPrintable(i.gen), qPrintable(i.detail), qPrintable(i.op), qPrintable(i.via), int(i.dataSim));
         const NetWatch::Info d = NetWatch::chooseData(all);
         printf("CHOSEN=%s (%s)\n", qPrintable(d.gen), qPrintable(d.detail));
+        return 0;
+    }
+
+    if (cli.isSet(oCamParse) || cli.isSet(oCamExplain)) {
+        QFile f(cli.isSet(oCamParse) ? cli.value(oCamParse) : cli.value(oCamExplain));
+        if (!f.open(QIODevice::ReadOnly)) { fprintf(stderr, "cannot read %s\n", qPrintable(f.fileName())); return 2; }
+        const QString text = QString::fromUtf8(f.readAll());
+        if (cli.isSet(oCamExplain)) { printf("EXPLAIN=%s\n", qPrintable(PhoneCamera::explain(text))); return 0; }
+        QString sizes;
+        if (QFile sf(f.fileName() + QStringLiteral(".sizes")); sf.open(QIODevice::ReadOnly)) sizes = QString::fromUtf8(sf.readAll());
+        for (const QVariant &v : PhoneCamera::parseCameras(text, sizes)) {
+            const QVariantMap c = v.toMap();
+            QStringList fps; for (const QVariant &x : c.value("fps").toList()) fps << x.toString();
+            QStringList sz; for (const QVariant &x : c.value("sizes").toList()) sz << x.toString();
+            printf("CAMERA id=%s facing=%s label=%s max=%s fps=%s sizes=%s\n", qPrintable(c.value("id").toString()), qPrintable(c.value("facing").toString()),
+                   qPrintable(c.value("label").toString()), qPrintable(c.value("maxSize").toString()), qPrintable(fps.join(',')), qPrintable(sz.join(',')));
+        }
         return 0;
     }
 
@@ -124,6 +145,10 @@ int main(int argc, char *argv[])
                     const QDBusMessage reply = other.call(QStringLiteral("Send"), sendFiles);
                     return reply.type() == QDBusMessage::ErrorMessage ? 3 : 0;
                 }
+                if (cli.isSet(oWebcam)) {
+                    const QDBusMessage reply = other.call(QStringLiteral("Webcam"), cli.value(oWebcam));
+                    return reply.type() == QDBusMessage::ErrorMessage ? 3 : 0;   // an older running copy has no Webcam
+                }
                 other.call(cli.isSet(oToggle) ? QStringLiteral("Toggle") : QStringLiteral("Show"));
                 return 0;
             }
@@ -140,6 +165,7 @@ int main(int argc, char *argv[])
     mark("Backend ready");
     RemoteDesktop share;
     PhoneMirror mirror;
+    PhoneCamera camera;
     NetWatch netwatch(demo);
     AdbFiles adbFiles;
     FileOps fileOps;
@@ -156,6 +182,7 @@ int main(int argc, char *argv[])
     ctx->setContextProperty(QStringLiteral("Tools"), &tools);
     ctx->setContextProperty(QStringLiteral("Share"), &share);
     ctx->setContextProperty(QStringLiteral("Mirror"), &mirror);
+    ctx->setContextProperty(QStringLiteral("Camera"), &camera);
     ctx->setContextProperty(QStringLiteral("NetWatch"), &netwatch);
     ctx->setContextProperty(QStringLiteral("AdbFiles"), &adbFiles);
     ctx->setContextProperty(QStringLiteral("Fm"), &fileOps);
@@ -184,6 +211,12 @@ int main(int argc, char *argv[])
                 mark("first frame on screen");
             });
         }
+    }
+    QObject::connect(&service, &AppService::webcamRequested, &camera, &PhoneCamera::command);
+    // A webcam request that starts the app (nothing was running): do it once the window and daemon had a moment.
+    if (cli.isSet(oWebcam)) {
+        const QString action = cli.value(oWebcam) == QLatin1String("toggle") ? QStringLiteral("start") : cli.value(oWebcam);
+        QTimer::singleShot(900, &camera, [&camera, action]() { camera.command(action); });
     }
     if (cli.isSet(oShare)) {
         // Headless use and tests: start the remote desktop now and print how to reach it.
@@ -249,6 +282,13 @@ int main(int argc, char *argv[])
             if (!d.isEmpty()) mirror.start(d.first().toMap().value(QStringLiteral("serial")).toString());
         });
         QTimer::singleShot(3600, &mirror, [&mirror]() { mirror.stop(); });
+        // Phone camera: read the camera list, start the stream, change a setting while live (the stream restarts), stop.
+        QTimer::singleShot(1100, &camera, [&camera]() { camera.refresh(); });   // what the Screen page does when it opens
+        QTimer::singleShot(1200, &camera, [&camera]() { camera.refreshCameras(); });
+        QTimer::singleShot(2300, &camera, [&camera]() { printf("CAMERAS=%d SINK=%d VERSION=%s\n", int(camera.cameras().size()), int(camera.sinkReady()), qPrintable(camera.scrcpyVersion())); fflush(stdout); });
+        QTimer::singleShot(2400, &camera, [&camera]() { camera.start(QStringLiteral("FAKE123"), QStringLiteral("Moto g34 5G")); });
+        QTimer::singleShot(2900, &camera, [&camera]() { camera.setSize(QStringLiteral("1920x1080")); });
+        QTimer::singleShot(5000, &camera, [&camera]() { camera.stop(); });
         QTimer::singleShot(3000, &backend, [&backend]() { printf("ART=%s\nSIMS=%d TYPES=%s\n", qPrintable(backend.media().value(QStringLiteral("art")).toString()), int(backend.selected().value(QStringLiteral("sims")).toList().size()), qPrintable(backend.selected().value(QStringLiteral("cellType")).toString())); fflush(stdout); });
         QTimer::singleShot(4500, &netwatch, [&netwatch]() { printf("NETWATCH live=%d gen=%s detail=%s\n", int(netwatch.live()), qPrintable(netwatch.generation()), qPrintable(netwatch.detail())); fflush(stdout); });
         // Exercise every write path once; tests/run_tests.sh checks what the daemon received.
@@ -261,7 +301,7 @@ int main(int argc, char *argv[])
             backend.typeText(QStringLiteral("a")); backend.pressKey(12); mirror.adbType(QStringLiteral("hi there")); mirror.adbKey(66); mirror.openUrlOnPhone(QStringLiteral("https://example.org/a?b=1&c=2#password=x")); backend.sendSms(QStringLiteral("+911234567890"), QStringLiteral("hi"));
             backend.rename(QStringLiteral("MRX-Test"));
         });
-        QTimer::singleShot(5500, &app, &QCoreApplication::quit);
+        QTimer::singleShot(6200, &app, &QCoreApplication::quit);
     }
     return app.exec();
 }

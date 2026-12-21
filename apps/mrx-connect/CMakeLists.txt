@@ -9,8 +9,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 DBus Network)
 
 qt_add_executable(mrx-connect
-    src/main.cpp src/backend.cpp src/models.cpp src/dbus.cpp src/screen.cpp src/remote.cpp src/fileops.cpp src/transfers.cpp
-    src/appobjects.h src/backend.h src/models.h src/dbus.h src/screen.h src/remote.h src/fileops.h src/transfers.h)
+    src/main.cpp src/backend.cpp src/models.cpp src/dbus.cpp src/screen.cpp src/camera.cpp src/remote.cpp src/fileops.cpp src/transfers.cpp
+    src/proc.h src/camera.h src/appobjects.h src/backend.h src/models.h src/dbus.h src/screen.h src/remote.h src/fileops.h src/transfers.h)
 target_compile_definitions(mrx-connect PRIVATE MRX_CONNECT_VERSION="${PROJECT_VERSION}")
 
 set(QML_FILES

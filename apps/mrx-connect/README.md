@@ -35,6 +35,7 @@ Install system-wide:
 | `--demo` | Built-in fake devices and data; no daemon needed |
 | `--background` | Start hidden |
 | `--show` / `--toggle` | Show or toggle the running instance (single instance over D-Bus `org.mrx.Connect`) |
+| `--webcam start\|stop\|toggle` | Phone camera as a webcam (works on the running instance too, so a key can start it: `mrx-connect --background --webcam toggle`) |
 | `--popup` | Compact popup-sized window |
 | `--page NAME` | Open on `overview`, `share`, `notifications`, `media`, `remote`, `commands`, `files`, `messages`, `settings` (the device's own), `appsettings` (this PC and the app) |
 | `--theme dark\|light\|manga`, `--accent #hex`, `--scale 0.8-1.6` | Override look for this run (not saved) |
@@ -71,12 +72,20 @@ Tested here (Ubuntu sandbox, Qt 6.4.2, KDE Connect 23.08):
 - `tests/test_art.sh`: cover art whose file appears 2.5 s late still fills in (regression for "only after restarting").
 - `tests/test_mirror_fit.sh`: under a real window manager (openbox), with a stand-in window, the mirror window gets min size = max size = phone shape.
 - `tests/test_mirror_fit_noclass.sh`: the same when the window ignores the class request (found by title instead).
+- `tests/test_camera.sh`: the camera list parser and the plain-language failure reasons, against saved scrcpy output.
 - `tests/test_netparse.sh`: the 5G/4G reading and the hotspot address pick, against saved phone output.
 - `tests/browser_check.py` (optional, needs `pip install PyQt6 PyQt6-WebEngine`) loads the link in a Chromium engine and confirms noVNC reports "Connected (encrypted)" and draws the screen; it passed.
 - The phone mirror is exercised against fake `adb` and `scrcpy` (`tests/fakebin`): device listing and the exact scrcpy command line.
 - The window carries the logo (`_NET_WM_ICON`) and class `mrx-connect`.
 
 Not tested (no phone available here): real pairing, real file transfer, notification reading from an actual phone, media from a real player, SFTP mount, SMS, remote input on a real PC. The code calls the documented D-Bus interfaces, but your first real session is the real test. Newer KDE Connect on CachyOS may differ in small ways; if a feature misbehaves, `busctl --user tree org.kde.kdeconnect` shows the real object layout.
+
+## Changes in 0.6.0
+
+- **Phone as webcam, for meetings.** New card at the top of the Screen page (the tab is now "Screen & cam"). The phone's camera is read by scrcpy over adb and written into a v4l2loopback device, which Meet, Zoom, Teams, Discord, OBS and browsers list as a camera called "MRX Phone Camera". Everything is chosen from the PC: camera (front, back, or any other the phone lists, read with `scrcpy --list-cameras`), size, frame rate, quality (4, 8 or 16 Mbit/s), rotation, left-right flip, a small self-view window (bottom-right, own class `mrx-camera`, floats like the mirror), and the virtual webcam on or off. A change made while live restarts the stream after 0.7 s (several clicks restart it once). scrcpy cannot change the camera while streaming, so the meeting app may freeze for a second or two at that moment. Failures are explained in plain words (Android older than 12, scrcpy older than 2.2, camera busy, size not offered, phone unplugged, no write access to the device). A desktop notification says when the camera goes live or dies unexpectedly, and scrcpy is killed with the app, so the camera never stays on by itself. Settings are written only when changed. Needs scrcpy 2.2+, Android 12+ and the `v4l2loopback` kernel module; the card shows the setup commands (install `v4l2loopback-dkms` and the headers of your running kernel, one `modprobe`, optionally two lines to load it at boot) and never runs them. The phone microphone is not used: the PC microphone stays the meeting's microphone.
+- Not testable here: the real camera, the real v4l2loopback device and the exact text of a real phone's `--list-cameras` output (the parser reads the format scrcpy documents and shows Front and Back when it recognises nothing). Tests use a fake scrcpy and saved sample output (`tests/test_camera.sh`, extra lines in `tests/run_tests.sh`).
+- Fixes: file copy and the size measurement no longer delete their own `cp` and `du` process from inside its `finished` handler (a latent crash risk); a second click on Mirror while the phone size is being read no longer starts a second mirror that kills the first; typing, keys and links go to the phone being mirrored, not the first phone adb lists; switching phones clears the whole media card (cover and album stayed); stopping remote desktop no longer freezes the window for up to 2.5 s; the dead `m_openAfterMount` flag is gone.
+- Lighter: the network watcher wrote its settings file on every poll while on wireless adb (now only when the phone changes) and polled every 5 s even with the window hidden (now 5 s visible with a phone, 20 s hidden, 10 s or 60 s with no phone on adb); a phone's media card now reads again only when a KDE Connect player changes, not for every desktop player (Spotify, Firefox); the hotspot check slows to 30 s once the phone is connected; the three copies of the "run adb and wait" code are one (`src/proc.h`); scrcpy is no longer started at app launch, only when the camera page or a camera start needs it.
 
 ## Changes in 0.5.1
 

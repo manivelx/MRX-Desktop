@@ -242,12 +242,13 @@ void RemoteDesktop::stop()
     m_ws = 0;
     if (m_server) { m_server->close(); m_server->deleteLater(); m_server = nullptr; }
     if (m_vnc) {
+        // Stopped without waiting: the window must not freeze while x11vnc shuts down.
         QProcess *p = m_vnc;
         m_vnc = nullptr;
         p->disconnect(this);
+        connect(p, &QProcess::finished, p, &QObject::deleteLater);
         p->terminate();
-        if (!p->waitForFinished(1500)) { p->kill(); p->waitForFinished(1000); }
-        p->deleteLater();
+        QTimer::singleShot(1500, p, [p]() { if (p->state() != QProcess::NotRunning) p->kill(); });
     }
     delete m_tmp;
     m_tmp = nullptr;

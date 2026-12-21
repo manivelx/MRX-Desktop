@@ -28,6 +28,13 @@ static QVariantMap emptySftp()
             {"checked", false}};
 }
 
+QVariantMap Backend::emptyMedia()
+{
+    return {{"player", QString()}, {"playerList", QStringList()}, {"isPlaying", false},
+            {"title", QString()}, {"artist", QString()}, {"album", QString()},
+            {"volume", 0}, {"length", 0}, {"position", 0}, {"canSeek", false}, {"art", QString()}};
+}
+
 // 5G > LTE > 3G > 2G; used to put the fastest network first.
 static int generation(const QString &t)
 {
@@ -89,9 +96,7 @@ Backend::Backend(bool demo, QObject *parent) : QObject(parent), m_demo(demo)
     connect(&m_mediaTimer, &QTimer::timeout, this, &Backend::loadMedia);
 
     m_sftp = emptySftp();
-    m_media = {{"player", QString()}, {"playerList", QStringList()}, {"isPlaying", false},
-               {"title", QString()}, {"artist", QString()}, {"album", QString()},
-               {"volume", 0}, {"length", 0}, {"position", 0}, {"canSeek", false}, {"art", QString()}};
+    m_media = emptyMedia();
 
     if (m_demo) {
         setOnline(true);
@@ -299,7 +304,7 @@ void Backend::select(const QString &id)
     m_notifications.clear();
     m_commands.setAll({});
     m_sftp = emptySftp();
-    m_media["isPlaying"] = false; m_media["title"] = QString(); m_media["artist"] = QString();
+    m_media = emptyMedia();   // the whole card, so the previous phone's cover and album do not linger
     emit sftpChanged();
     emit mediaChanged();
     m_lastSelected = selected();
@@ -628,7 +633,6 @@ void Backend::loadSftp()
                       next["mountPoint"] = a2.value(0).toString();
                       m_sftp = next;                 // show "mounted" immediately; the folder list follows
                       emit sftpChanged();
-                      m_openAfterMount = false;   // the in-app file manager shows the folder; nothing external is opened
                       call(this, pluginPath(id, "sftp"), pluginIface("sftp"), QStringLiteral("getDirectories"), {},
                            [this, id, next](bool, const QVariantList &a3, const QString &) mutable {
                                if (id != m_selected) return;
@@ -656,13 +660,11 @@ void Backend::mountSftp()
     }
     m_sftp["busy"] = true;
     m_sftp["error"] = QString();
-    m_openAfterMount = true;
     emit sftpChanged();
     const QString id = m_selected;
     call(this, pluginPath(id, "sftp"), pluginIface("sftp"), QStringLiteral("mountAndWait"), {},
          [this, id](bool ok, const QVariantList &args, const QString &e) {
              if (ok && args.value(0).toBool()) { loadSftp(); return; }
-             m_openAfterMount = false;
              // The plugin keeps the reason (e.g. "sshfs finished with exit code 1"); fetch it for display.
              call(this, pluginPath(id, "sftp"), pluginIface("sftp"), QStringLiteral("getMountError"), {},
                   [this, e](bool, const QVariantList &a2, const QString &) {
@@ -738,6 +740,46 @@ void Backend::sendSms(const QString &number, const QString &text)
          });
 }
 
+// Every MPRIS player on the desktop sends these signals. Only the ones from a phone's player (KDE Connect names
+// them "org.mpris.MediaPlayer2.kdeconnect.*") should make the media card read the phone again.
+void Backend::onMprisChanged(const QString &sender)
+{
+    if (sender.isEmpty()) { m_mediaTimer.start(); return; }
+    const auto known = m_mprisSender.constFind(sender);
+    if (known != m_mprisSender.constEnd()) { if (known.value()) m_mediaTimer.start(); return; }
+    // First time this sender is seen: find out which well-known name it owns, once.
+    QDBusMessage ln = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+                                                     QStringLiteral("org.freedesktop.DBus"), QStringLiteral("ListNames"));
+    auto *w = new QDBusPendingCallWatcher(bus().asyncCall(ln, 3000), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w, sender]() {
+        const QDBusMessage r = w->reply();
+        w->deleteLater();
+        if (r.type() != QDBusMessage::ReplyMessage) { m_mediaTimer.start(); return; }   // cannot tell: behave as before
+        const QStringList names = toStringList(r.arguments().value(0));
+        QStringList players;
+        for (const QString &n : names) if (n.startsWith(QLatin1String("org.mpris.MediaPlayer2."))) players << n;
+        if (players.isEmpty()) return;
+        if (m_mprisSender.size() > 512) m_mprisSender.clear();
+        auto pending = QSharedPointer<int>::create(players.size());
+        for (const QString &n : std::as_const(players)) {
+            QDBusMessage go = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+                                                             QStringLiteral("org.freedesktop.DBus"), QStringLiteral("GetNameOwner"));
+            go << n;
+            auto *ow = new QDBusPendingCallWatcher(bus().asyncCall(go, 3000), this);
+            connect(ow, &QDBusPendingCallWatcher::finished, this, [this, ow, n, sender, pending]() {
+                const QDBusMessage rr = ow->reply();
+                ow->deleteLater();
+                if (rr.type() == QDBusMessage::ReplyMessage) {
+                    const QString owner = rr.arguments().value(0).toString();
+                    const bool phone = n.startsWith(QLatin1String("org.mpris.MediaPlayer2.kdeconnect."));
+                    if (!owner.isEmpty() && (phone || !m_mprisSender.contains(owner))) m_mprisSender.insert(owner, phone);
+                }
+                if (--(*pending) == 0 && m_mprisSender.value(sender, false)) m_mediaTimer.start();
+            });
+        }
+    });
+}
+
 // ---- daemon signals ---------------------------------------------------------------------
 void Backend::onSignal(const QDBusMessage &msg)
 {
@@ -751,7 +793,7 @@ void Backend::onSignal(const QDBusMessage &msg)
         return;
     }
     if (iface == QLatin1String("org.freedesktop.DBus.Properties") && path == QLatin1String("/org/mpris/MediaPlayer2")) {
-        if (hasPlugin(QStringLiteral("mprisremote"))) m_mediaTimer.start();   // a phone player changed track or state
+        if (hasPlugin(QStringLiteral("mprisremote"))) onMprisChanged(msg.service());   // only a phone player matters
         return;
     }
     if (!path.startsWith(devPrefix)) return;

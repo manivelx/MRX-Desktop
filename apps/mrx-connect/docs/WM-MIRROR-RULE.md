@@ -105,3 +105,11 @@ Run these on the PC (X11). The stand-in `xeyes` window needs `x11-apps`; `xdotoo
 - With **Lock window shape** on, also writes fixed-size `WM_NORMAL_HINTS` (min = max). With it off, it
   writes only the wanted size and position so the window can resize.
 - The Screen page shows what happened ("Window fitted ..." or "Could not find the mirror window ...").
+
+## The camera preview window (MRX Connect 0.6.0)
+
+The phone-as-webcam card can open a small self-view. It is also an scrcpy window, so the same rule applies, with
+a different identity: class `mrx-camera` (`SDL_VIDEO_X11_WMCLASS`), title `MRX Camera - <phone model>`. MRX Connect
+gives it a fixed size in the camera's own shape (480 px wide, 16:9 unless another size is chosen) at the bottom
+right of the screen and writes fixed-size `WM_NORMAL_HINTS`, so a window manager that floats fixed-size windows
+floats it. No new rule is needed; if a class-based float rule is added for `mrx-mirror`, add `mrx-camera` to it.

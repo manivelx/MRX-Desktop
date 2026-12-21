@@ -759,20 +759,8 @@ public:
         if (helperAllowed(name))
             QProcess::startDetached(name, args);
     }
-    // Waits at most two seconds; for short read-only queries (device lists, startup list).
-    Q_INVOKABLE QString helperText(const QString &name, const QStringList &args = {}) {
-        if (!helperAllowed(name))
-            return QString();
-        QProcess process;
-        process.start(name, args);
-        if (!process.waitForFinished(2000)) {
-            process.kill();
-            return QString();
-        }
-        return QString::fromUtf8(process.readAllStandardOutput()).trimmed();
-    }
-    // Same query without blocking the interface: the answer arrives as helperTextReady(tag, text),
-    // with the same two-second limit. An unknown or missing helper answers with empty text.
+    // Short read-only queries (device lists, startup list), never blocking the interface: the
+    // answer arrives as helperTextReady(tag, text), with a two-second limit. An unknown or missing helper answers with empty text.
     Q_INVOKABLE void helperTextAsync(const QString &tag, const QString &name, const QStringList &args = {}) {
         if (!helperAllowed(name) || QStandardPaths::findExecutable(name).isEmpty()) {
             QTimer::singleShot(0, this, [this, tag] { emit helperTextReady(tag, QString()); });

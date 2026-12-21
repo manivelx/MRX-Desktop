@@ -239,8 +239,14 @@ Item {
     property var phone: ({})
     readonly property bool hasPhone: phone.name !== undefined && phone.name !== ""
     readonly property int pageHeight: 384
-    function readPhone() {
-        try { phone = JSON.parse(tools.helperText("mrx-phone", ["state"]) || "{}") } catch (e) { phone = ({}) }
+    function readPhone() { tools.helperTextAsync("control-phone", "mrx-phone", ["state"]) }
+    Connections {
+        target: root.tools
+        ignoreUnknownSignals: true
+        function onHelperTextReady(tag, text) {
+            if (tag !== "control-phone") return
+            try { root.phone = JSON.parse(text || "{}") } catch (e) { root.phone = ({}) }
+        }
     }
     Timer {
         interval: 6000

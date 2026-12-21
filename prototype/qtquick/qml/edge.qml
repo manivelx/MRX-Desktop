@@ -1,8 +1,10 @@
 import QtQuick
 import MRX.Probe 1.0
 
-// A panel that slides out when the pointer touches a screen edge. The window is
-// a thin strip while closed; the host widens it when asked.
+// A panel that slides out when the pointer touches a screen edge. The window never changes
+// size (a resize shows as a ghost and a blink in the compositor): it is as wide as the open
+// panel and as tall as the screen, transparent, and the host makes only the live part of it
+// (the open card, or a thin strip at the edge) take the pointer.
 Item {
     id: root
     property string side: "left"
@@ -20,37 +22,43 @@ Item {
     property var edgeHost: null
     property var clipboardHistory: null
     property var ai: null
-    // Right side: the window is a full-height strip while closed, so the pointer
-    // anywhere along the edge opens the card at that height.
-    property real stripHeight: 0
+    // Right side: the pointer anywhere along the edge opens the card at that height. The card
+    // is drawn inside the window at cardY, cardW x cardH; the left panel fills its window.
     property real entryY: 0
     property real cardTop: 0
+    property real cardY: 0
+    property real cardW: panelWidth
+    property real cardH: height
     readonly property bool atLeft: side === "left"
     clip: true
 
-    // The host widens or narrows the window in response.
+    // Tell the host which part of the window is live: the card while it is out, the strip
+    // once it has slid away.
     function widthRequested(wide) {
         if (!edgeHost)
             return
-        if (atLeft) {
-            edgeHost.setWide(wide)
+        if (!wide) {
+            edgeHost.setLive(false, 0, 0, 0, 0)
             return
         }
-        if (wide) {
-            const rail = panelLoader.item
-            const h = rail ? rail.wantedHeight : 300
-            const w = rail ? rail.wantedWidth : panelWidth
-            const strip = stripHeight > 0 ? stripHeight : height
-            // The first request centres on the pointer; later ones keep the top
-            // where it was so the tabs stay put while the module grows.
-            if (!open)
-                cardTop = entryY - rail.railHeight / 2
-            const y = Math.max(8, Math.min(strip - h - 8, cardTop))
-            edgeHost.setCard(true, Math.round(y), h, w)
-        } else {
-            edgeHost.setCard(false, 0, 0, 0)
+        if (atLeft) {
+            edgeHost.setLive(true, 0, 0, width, height)
+            return
         }
+        const rail = panelLoader.item
+        const h = rail ? rail.wantedHeight : 300
+        const w = rail ? rail.wantedWidth : panelWidth
+        // The first request centres on the pointer; later ones keep the top
+        // where it was so the tabs stay put while the module grows.
+        if (!open)
+            cardTop = entryY - (rail ? rail.railHeight : h) / 2
+        cardY = Math.round(Math.max(8, Math.min(height - h - 8, cardTop)))
+        cardW = w
+        cardH = h
+        edgeHost.setLive(true, Math.round(width - w), cardY, Math.round(w), Math.round(h))
     }
+    // A monitor change while the panel is out: keep the live rectangle on the card.
+    onHeightChanged: if (open) widthRequested(true)
     // The card follows its module's size while it is out.
     Connections {
         target: panelLoader.item
@@ -69,10 +77,8 @@ Item {
         settleTimer.stop()
         if (!open) {
             closeTimer.restart()
-            if (!atLeft) {
-                stripHeight = height
+            if (!atLeft)
                 entryY = hover.point.position.y
-            }
             widthRequested(true)
             open = true
         }
@@ -118,32 +124,39 @@ Item {
         opacity: 0.6
     }
 
-    Rectangle {
-        id: sheet
-        // On the right the window is the card itself and extends past the screen
-        // edge so only its inner corners curve.
-        // The left panel does the same mirrored: it reaches 24 px past the screen edge so only
-        // its inner corners curve.
-        width: root.atLeft ? root.panelWidth + 24 : root.width + 24
-        height: parent.height
-        x: root.open ? (root.atLeft ? -24 : 0) : (root.atLeft ? -width : root.width)
-        color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.96 : 1.0)
-        border.width: 1
-        border.color: DsTheme.outline
-        radius: DsTheme.radiusCard + 2
-        // Out is a touch slower than in is to feel right, but closing is quicker than opening.
-        Behavior on x { NumberAnimation { duration: DsTheme.animate ? (root.open ? 280 : 220) : 0; easing.type: root.open ? Easing.OutCubic : Easing.InOutCubic } }
+    // Where the card is: the whole window on the left; against the right edge, at the height
+    // the pointer entered, on the right. It follows its module's size while it is out.
+    Item {
+        id: cardArea
+        x: root.atLeft ? 0 : root.width - root.cardW
+        y: root.atLeft ? 0 : root.cardY
+        width: root.atLeft ? root.panelWidth : root.cardW
+        height: root.atLeft ? root.height : root.cardH
 
-        Loader {
-            id: panelLoader
-            x: root.atLeft ? 24 : 0
-            width: root.atLeft ? root.panelWidth : root.width
-            height: parent.height
-            sourceComponent: root.atLeft ? essential : rail
-        }
-        TapHandler {
-            // A click inside takes the keyboard so the panel's input can be typed in.
-            onTapped: if (root.Window.window) root.Window.window.requestActivate()
+        Rectangle {
+            id: sheet
+            // The sheet reaches 24 px past the screen edge so only its inner corners curve.
+            width: cardArea.width + 24
+            height: cardArea.height
+            x: root.open ? (root.atLeft ? -24 : 0) : (root.atLeft ? -width : cardArea.width)
+            color: Qt.alpha(DsTheme.surface, root.compositingAvailable ? 0.96 : 1.0)
+            border.width: 1
+            border.color: DsTheme.outline
+            radius: DsTheme.radiusCard + 2
+            // Out is a touch slower than in is to feel right, but closing is quicker than opening.
+            Behavior on x { NumberAnimation { duration: DsTheme.animate ? (root.open ? 280 : 220) : 0; easing.type: root.open ? Easing.OutCubic : Easing.InOutCubic } }
+
+            Loader {
+                id: panelLoader
+                x: root.atLeft ? 24 : 0
+                width: root.atLeft ? root.panelWidth : root.cardW
+                height: parent.height
+                sourceComponent: root.atLeft ? essential : rail
+            }
+            TapHandler {
+                // A click inside takes the keyboard so the panel's input can be typed in.
+                onTapped: if (root.Window.window) root.Window.window.requestActivate()
+            }
         }
     }
     Component {

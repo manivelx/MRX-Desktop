@@ -647,29 +647,56 @@ protected:
     }
 };
 
-// Lets an edge panel's QML ask the shell to widen or narrow its window.
+// The part of an edge window that takes the pointer: the open card, or the thin strip at the
+// screen edge. The window itself never changes size. Resizing a mapped window makes the
+// compositor keep the old picture until the client has painted at the new size, which showed
+// as a ghost and a blink when a panel closed. So the window is as large as the open panel can
+// be, and everything outside the live rectangle is transparent and, by its X input shape,
+// click-through: pointer events there go to the windows underneath. Without alpha (no
+// compositor) the bounding shape cuts the same rectangle out.
+static void applyEdgeShape(QQuickView *view, const X11SurfaceAdapter &x11, const QRect &live) {
+    if (!view || !view->winId() || live.isEmpty())
+        return;
+    if (!x11.setPanelInputRegion(view->winId(), {live}))
+        qWarning() << "[MRX-EDGE] could not set the input shape";
+    if (view->property("mrxOpaqueShape").toBool())
+        x11.setSurfaceShape(view->winId(), {Surface{live, 0}});
+}
+
+// Lets an edge panel's QML tell the shell which part of its window is live (edge panels), or
+// widen and narrow its window (the dock).
 class EdgeHost final : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
-    std::function<void(bool)> onWide;
-    std::function<void(bool, int, int, int)> onCard;
+    std::function<void(bool)> onWide;                  // the dock
+    std::function<void(bool, const QRect &)> onShape;  // edge panels
     // The pointer's real position, because a window that moves under a still
-    // pointer leaves Qt's hover state stale until the next motion.
+    // pointer leaves Qt's hover state stale until the next motion. For an edge panel only the
+    // live rectangle counts, not the transparent rest of its window.
     Q_INVOKABLE bool pointerInside() const {
         const auto *window = qobject_cast<const QWindow *>(parent());
-        return window && window->geometry().contains(QCursor::pos());
+        if (!window)
+            return false;
+        if (hasLive_)
+            return QRect(window->position() + live_.topLeft(), live_.size()).contains(QCursor::pos());
+        return window->geometry().contains(QCursor::pos());
     }
     Q_INVOKABLE void setWide(bool wide) {
         if (onWide)
             onWide(wide);
     }
-    // Right rail: the window becomes a card of w x h at yOffset below the top
-    // of the edge strip, or the full-height strip again.
-    Q_INVOKABLE void setCard(bool wide, int yOffset, int h, int w) {
-        if (onCard)
-            onCard(wide, yOffset, h, w);
+    // Edge panels: the card (x, y, w, h in window coordinates) is out, or only the strip is live.
+    Q_INVOKABLE void setLive(bool open, int x, int y, int w, int h) {
+        live_ = open ? QRect(x, y, w, h) : QRect();
+        hasLive_ = open;
+        if (onShape)
+            onShape(open, live_);
     }
+
+private:
+    QRect live_;
+    bool hasLive_ = false;
 };
 
 class PopupController final : public QObject {
@@ -1945,8 +1972,10 @@ int main(int argc, char **argv) {
             const int height = mon.height() - kPanelHeight;
             const int y = top;
             const int x = left ? mon.x() : mon.x() + mon.width() - panelWidth;
-            const QRect wide(x, y, panelWidth, height);
-            const QRect narrow(left ? mon.x() : mon.x() + mon.width() - 3, y, 3, height);
+            // The window keeps this size and place for good (see applyEdgeShape).
+            const QRect window(x, y, panelWidth, height);
+            // The live part while closed: a thin strip along the screen edge, in window coordinates.
+            const QRect strip(left ? 0 : panelWidth - 3, 0, 3, height);
             QQuickView *view = edges.value(side, nullptr);
             const bool created = !view;
             if (created) {
@@ -1978,47 +2007,40 @@ int main(int argc, char **argv) {
                     return;
                 }
                 auto *host = new EdgeHost(view);
-                host->onWide = [view, &x11](bool wideRequested) {
-                    view->setProperty("mrxIsWide", wideRequested);
-                    const QRect target =
-                        view->property(wideRequested ? "mrxWide" : "mrxNarrow").toRect();
-                    if (view->geometry() != target)
-                        view->setGeometry(target);
+                host->onShape = [view, &x11](bool open, const QRect &card) {
+                    view->setProperty("mrxIsWide", open);
+                    applyEdgeShape(view, x11, open ? card : view->property("mrxStrip").toRect());
                     // Override-redirect windows keep the stacking they were mapped
                     // with, so lift the panel above application windows each time.
-                    if (wideRequested)
+                    if (open)
                         view->raise();
-                    if (!wideRequested && view->isActive())
-                        x11.releaseInputFocus();
-                };
-                host->onCard = [view, &x11](bool wideRequested, int yOffset, int h, int w) {
-                    const QRect narrowRect = view->property("mrxNarrow").toRect();
-                    QRect target = narrowRect;
-                    if (wideRequested)
-                        target = QRect(narrowRect.right() + 1 - w, narrowRect.y() + yOffset, w, h);
-                    view->setProperty("mrxIsWide", wideRequested);
-                    if (view->geometry() != target)
-                        view->setGeometry(target);
-                    if (wideRequested)
-                        view->raise();
-                    if (!wideRequested && view->isActive())
+                    if (!open && view->isActive())
                         x11.releaseInputFocus();
                 };
                 view->rootObject()->setProperty("edgeHost", QVariant::fromValue(static_cast<QObject *>(host)));
                 edges.insert(side, view);
             }
-            view->setProperty("mrxWide", wide);
-            view->setProperty("mrxNarrow", narrow);
-            const bool isWide = view->property("mrxIsWide").toBool();
-            // The right card keeps the size its QML asked for while it is out.
-            const QRect wanted = isWide ? (left ? wide : view->geometry()) : narrow;
-            if (view->geometry() != wanted)
-                view->setGeometry(wanted);
+            view->setProperty("mrxStrip", strip);
+            const bool moved = view->geometry() != window;
+            if (moved)
+                view->setGeometry(window);
             if (created) {
                 view->create();
                 x11.excludeFromShadow(view->winId());
+                const bool opaque = !compositingAvailable ||
+                                    !x11.windowHasAlphaVisual(view->winId(), "edge");
+                view->setProperty("mrxOpaqueShape", opaque);
+                if (opaque) {
+                    view->setColor(QColor("#0b0b0b"));
+                    view->rootObject()->setProperty("compositingAvailable", false);
+                }
+                // Closed, only the strip takes the pointer. Set before the window is shown, so
+                // its transparent part never blocks a click.
+                applyEdgeShape(view, x11, strip);
                 view->show();
                 qInfo() << "[MRX-EDGE] shown side=" << side << "monitor=" << monitorName;
+            } else if (moved && !view->property("mrxIsWide").toBool()) {
+                applyEdgeShape(view, x11, strip);
             }
         };
         ensure(QStringLiteral("left"), leftName);

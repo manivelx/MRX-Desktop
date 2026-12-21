@@ -31,6 +31,7 @@ qt_add_executable(mrx-qtquick-probe
     essential_store.h
     process_list.h
     system_tools.h
+    bt_battery.h
     lock_main.cpp
     lock_main.h
     pam_auth.h
@@ -256,3 +257,6 @@ add_test(NAME notification-images COMMAND mrx-notification-images-test)
 qt_add_executable(mrx-process-list-test process_list_test.cpp process_list.h)
 target_link_libraries(mrx-process-list-test PRIVATE Qt6::Core)
 add_test(NAME process-list COMMAND mrx-process-list-test)
+qt_add_executable(mrx-bt-battery-test bt_battery_test.cpp bt_battery.h)
+target_link_libraries(mrx-bt-battery-test PRIVATE Qt6::Core)
+add_test(NAME bt-battery COMMAND mrx-bt-battery-test)

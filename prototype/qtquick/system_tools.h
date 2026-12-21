@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio_levels.h"
+#include "bt_battery.h"
 #include "mpris_client.h"
 #include "process_table.h"
 
@@ -25,6 +26,8 @@
 #include <QSysInfo>
 #include <QSet>
 #include <QTimer>
+
+#include <memory>
 #include <QVariantList>
 
 #include <csignal>
@@ -307,27 +310,20 @@ public:
             if (joined != btConnectedName_) { btConnectedName_ = joined; emit linksChanged(); }
             if (nearbyTouched) emit nearbyChanged();
             // Battery of each connected device (AirPods, headsets...) when it reports one.
+            const int generation = ++btBatteryGeneration_; // drops answers from older rounds
             if (addresses.isEmpty()) {
                 if (!btDevices_.isEmpty()) { btDevices_.clear(); emit linksChanged(); }
                 return;
             }
+            const auto round = std::make_shared<BatteryRound>(addresses, names);
             for (int i = 0; i < addresses.size(); ++i) {
-                const QString address = addresses.at(i), name = names.at(i);
-                capture(QStringLiteral("bluetoothctl"), {QStringLiteral("info"), address},
-                        [this, address, name, i, count = int(addresses.size())](const QString &info) {
-                    int battery = -1;
-                    for (const QString &raw : info.split(QLatin1Char('\n'))) {
-                        const QString line = raw.trimmed();
-                        if (!line.startsWith(QStringLiteral("Battery Percentage:"))) continue;
-                        const int open = line.indexOf(QLatin1Char('(')), close = line.indexOf(QLatin1Char(')'));
-                        if (open > 0 && close > open) battery = line.mid(open + 1, close - open - 1).toInt();
-                    }
-                    if (i == 0) btDevicesNext_.clear();
-                    btDevicesNext_.append(QVariantMap{{QStringLiteral("name"), name},
-                                                      {QStringLiteral("address"), address},
-                                                      {QStringLiteral("battery"), battery}});
-                    if (btDevicesNext_.size() == count && btDevicesNext_ != btDevices_) {
-                        btDevices_ = btDevicesNext_;
+                capture(QStringLiteral("bluetoothctl"), {QStringLiteral("info"), addresses.at(i)},
+                        [this, round, i, generation](const QString &info) {
+                    if (!round->answer(i, info) || generation != btBatteryGeneration_)
+                        return;
+                    const QVariantList devices = round->devices();
+                    if (devices != btDevices_) {
+                        btDevices_ = devices;
                         emit linksChanged();
                     }
                 });
@@ -1110,7 +1106,8 @@ private:
     QVariantList btNearby_;
     QString btConnectedName_;
     QStringList btConnectedAddresses_;
-    QVariantList btDevices_, btDevicesNext_;
+    QVariantList btDevices_;
+    int btBatteryGeneration_ = 0;
     MprisClient mpris_;
     AudioLevels audio_;
     bool wifiScanning_ = false;

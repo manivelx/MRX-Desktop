@@ -163,6 +163,40 @@ mod monitor_tests {
     }
 
     #[test]
+    fn the_camera_self_view_is_found_by_title_and_placed_small() {
+        // Real scrcpy reports its own class, so the title has to be enough.
+        assert!(crate::window::is_camera(
+            "scrcpy",
+            "MRX Camera - Moto g34 5G"
+        ));
+        assert!(crate::window::is_camera("mrx-camera", ""));
+        assert!(!crate::window::is_camera("scrcpy", "MRX Mirror - Moto"));
+        assert!(!crate::window::is_camera("kitty", "Camera"));
+        assert!(!crate::window::is_mirror("scrcpy", "MRX Camera - Moto"));
+        let area = mrx_core::layout::Rect {
+            x: 0,
+            y: 42,
+            width: 1920,
+            height: 1038,
+        };
+        let asked = |x, y, width, height| mrx_core::layout::Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        // Asked spot on screen: kept. Oversized: shrunk to 40% keeping the shape.
+        let kept = crate::window::camera_placement(area, asked(1415, 785, 480, 270), 16);
+        assert_eq!(kept, asked(1415, 785, 480, 270));
+        let big = crate::window::camera_placement(area, asked(1000, 500, 1920, 1080), 16);
+        assert!(big.width <= 768 && big.height <= 415);
+        assert!(big.x + big.width as i32 <= 1920 && big.y + big.height as i32 <= 1080);
+        // Top-left or off-screen requests go to the bottom-right corner.
+        let corner = crate::window::camera_placement(area, asked(0, 0, 480, 270), 16);
+        assert_eq!((corner.x, corner.y), (1920 - 480 - 16, 1080 - 270 - 16));
+    }
+
+    #[test]
     fn the_system_monitor_class_floats_and_is_centred() {
         assert!(crate::window::is_floating_class("mrx-btop"));
         assert!(crate::window::is_floating_class("mrx-mirror"));

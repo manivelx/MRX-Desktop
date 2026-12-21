@@ -108,8 +108,10 @@ Run these on the PC (X11). The stand-in `xeyes` window needs `x11-apps`; `xdotoo
 
 ## The camera preview window (MRX Connect 0.6.0)
 
-The phone-as-webcam card can open a small self-view. It is also an scrcpy window, so the same rule applies, with
-a different identity: class `mrx-camera` (`SDL_VIDEO_X11_WMCLASS`), title `MRX Camera - <phone model>`. MRX Connect
-gives it a fixed size in the camera's own shape (480 px wide, 16:9 unless another size is chosen) at the bottom
-right of the screen and writes fixed-size `WM_NORMAL_HINTS`, so a window manager that floats fixed-size windows
-floats it. No new rule is needed; if a class-based float rule is added for `mrx-mirror`, add `mrx-camera` to it.
+The phone-as-webcam card can open a small self-view. It is also an scrcpy window, but real scrcpy builds
+ignore `SDL_VIDEO_X11_WMCLASS` and report class `scrcpy`, and they set no fixed size (only 16:9 aspect hints), so
+neither a class rule nor the fixed-size rule can catch it. Its identity is the title `MRX Camera - <phone model>`.
+`mrx-wm` floats any window with that title (or class `mrx-camera`) as a mini window: at most 40% of the work area
+in each direction, in the camera's shape, at the spot MRX Connect asks for (bottom right, 320 px wide) when that
+spot is on screen. `tests/wm-camera-xvfb.sh` runs the real WM against a window with scrcpy's real properties.
+Other window managers need a title-based rule for `MRX Camera - *`.

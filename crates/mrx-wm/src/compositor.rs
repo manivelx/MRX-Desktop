@@ -1082,7 +1082,9 @@ impl Renderer {
             .unwrap_or_default();
         // The shell's own surfaces are titled "MRX ..."; the apps MRX Connect and its phone
         // mirror are ordinary windows (rounded, shadowed) even though their titles match.
-        let app = name.starts_with(b"MRX Connect") || name.starts_with(b"MRX Mirror");
+        let app = name.starts_with(b"MRX Connect")
+            || name.starts_with(b"MRX Mirror")
+            || name.starts_with(b"MRX Camera");
         (
             name.starts_with(b"MRX ") && !app,
             name.starts_with(b"MRX Qt Quick Prototype Popup"),

@@ -1875,8 +1875,9 @@ fn main() -> Result<()> {
             let size_hints = read_size_hints(&conn, window);
             let dock = is_dock_window(&conn, window, net_wm_window_type, net_wm_window_type_dock);
             let transient_for = read_transient_for(&conn, window).unwrap_or(0);
-            let class_floats =
-                window::wm_class_floats(&conn, window) || window::is_mirror_window(&conn, window);
+            let class_floats = window::wm_class_floats(&conn, window)
+                || window::is_mirror_window(&conn, window)
+                || window::is_camera_window(&conn, window);
             let floating =
                 dock || transient_for != 0 || has_fixed_size(size_hints.as_ref()) || class_floats;
             let title = String::from_utf8_lossy(&title).into_owned();
@@ -3220,7 +3221,8 @@ fn main() -> Result<()> {
                 let shell_window =
                     window::read_wm_class(&conn, e.window).contains("mrx-qtquick-probe");
                 let mirror = !dock && !shell_window && window::is_mirror_window(&conn, e.window);
-                let class_floats = mirror || window::wm_class_floats(&conn, e.window);
+                let camera = !dock && !shell_window && window::is_camera_window(&conn, e.window);
+                let class_floats = mirror || camera || window::wm_class_floats(&conn, e.window);
                 window::force_float(e.window, class_floats || shell_window);
                 let mut floating = dock
                     || shell_window
@@ -3345,6 +3347,25 @@ fn main() -> Result<()> {
                         }
                         rect
                     })
+                } else if camera {
+                    // The camera self-view is a mini window in a corner, not a centred panel.
+                    let gap = s.settings.appearance.gaps;
+                    s.monitors
+                        .iter()
+                        .find(|m| m.name == assigned_monitor)
+                        .map(|m| monitor_workarea(m, &s.docks, s.root_width, s.root_height))
+                        .map(|area| {
+                            window::camera_placement(
+                                area,
+                                mrx_core::layout::Rect {
+                                    x: i32::from(g.x),
+                                    y: i32::from(g.y),
+                                    width: u32::from(g.width),
+                                    height: u32::from(g.height),
+                                },
+                                gap.max(16),
+                            )
+                        })
                 } else if class_floats {
                     s.monitors
                         .iter()

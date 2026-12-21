@@ -31,6 +31,9 @@ const FLOATING_CLASSES: &[&str] = &[
 /// placed beside MRX Connect. scrcpy builds that ignore the window class still set this title.
 const MIRROR_CLASS: &str = "mrx-mirror";
 const MIRROR_TITLE_PREFIX: &str = "MRX Mirror - ";
+/// The phone-camera self-view: a small window that floats in a corner.
+const CAMERA_CLASS: &str = "mrx-camera";
+const CAMERA_TITLE_PREFIX: &str = "MRX Camera - ";
 
 pub(super) fn is_floating_class(class: &str) -> bool {
     FLOATING_CLASSES
@@ -115,7 +118,72 @@ pub(super) fn is_mirror(class: &str, title: &str) -> bool {
     class.eq_ignore_ascii_case(MIRROR_CLASS) || title.starts_with(MIRROR_TITLE_PREFIX)
 }
 
+/// The phone-camera self-view (scrcpy started by MRX Connect). Real scrcpy builds ignore
+/// SDL_VIDEO_X11_WMCLASS and report the class "scrcpy", so the title is what identifies it.
+pub(super) fn is_camera(class: &str, title: &str) -> bool {
+    class.eq_ignore_ascii_case(CAMERA_CLASS) || title.starts_with(CAMERA_TITLE_PREFIX)
+}
+
+/// Where the camera self-view opens: a mini window, never more than 40% of the work area in
+/// either direction (shrunk keeping its shape). It keeps the spot the app asked for when that
+/// spot is fully on screen, else the bottom-right corner.
+pub(super) fn camera_placement(
+    area: mrx_core::layout::Rect,
+    asked: mrx_core::layout::Rect,
+    gap: u32,
+) -> mrx_core::layout::Rect {
+    let (mut w, mut h) = (
+        u64::from(asked.width.max(1)),
+        u64::from(asked.height.max(1)),
+    );
+    let max_w = (u64::from(area.width) * 40 / 100).max(1);
+    let max_h = (u64::from(area.height) * 40 / 100).max(1);
+    if w > max_w {
+        h = (h * max_w / w).max(1);
+        w = max_w;
+    }
+    if h > max_h {
+        w = (w * max_h / h).max(1);
+        h = max_h;
+    }
+    let (w, h) = (w as u32, h as u32);
+    let (right, bottom) = (area.x + area.width as i32, area.y + area.height as i32);
+    let corner = mrx_core::layout::Rect {
+        x: (right - w as i32 - gap as i32).max(area.x),
+        y: (bottom - h as i32 - gap as i32).max(area.y),
+        width: w,
+        height: h,
+    };
+    let on_screen = asked.x >= area.x
+        && asked.y >= area.y
+        && asked.x + w as i32 <= right
+        && asked.y + h as i32 <= bottom
+        && (asked.x >= 48 || asked.y >= 48);
+    if on_screen {
+        mrx_core::layout::Rect {
+            x: asked.x,
+            y: asked.y,
+            width: w,
+            height: h,
+        }
+    } else {
+        corner
+    }
+}
+
+pub(super) fn is_camera_window(conn: &RustConnection, window: Window) -> bool {
+    is_special_window(conn, window, is_camera)
+}
+
 pub(super) fn is_mirror_window(conn: &RustConnection, window: Window) -> bool {
+    is_special_window(conn, window, is_mirror)
+}
+
+fn is_special_window(
+    conn: &RustConnection,
+    window: Window,
+    matches: fn(&str, &str) -> bool,
+) -> bool {
     let read = |property: u32, kind: u32| -> Option<String> {
         let reply = conn
             .get_property(false, window, property, kind, 0, 256)
@@ -130,7 +198,7 @@ pub(super) fn is_mirror_window(conn: &RustConnection, window: Window) -> bool {
         .and_then(|(name, utf8)| read(name, utf8))
         .or_else(|| read(AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
         .unwrap_or_default();
-    is_mirror(&read_wm_class(conn, window), &title)
+    matches(&read_wm_class(conn, window), &title)
 }
 
 /// Where the mirror opens: at its own size (shrunk, keeping its shape, when taller or wider

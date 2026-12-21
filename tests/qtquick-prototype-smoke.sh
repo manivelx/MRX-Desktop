@@ -865,7 +865,7 @@ popup_id="$(timeout 10s xdotool search --sync --onlyvisible --name '^MRX Qt Quic
 }
 "$shape_probe" "$popup_id" 1040 800
 # Window gaps (default 8) is a dotted slider, 0 to 32 in steps of 2, 160 px wide with its
-# readout to the right. A click 5/16 of the way along (x 793) asks for 10, which the WM saves
+# readout to the right. A click 5/16 of the way along (x 783) asks for 10, which the WM saves
 # when the mouse button is let go. The settings page builds
 # its rows when it opens, which a software renderer can take a moment over, so
 # a click that arrives too early is repeated once (a landed click saves 10 and a
@@ -873,7 +873,7 @@ popup_id="$(timeout 10s xdotool search --sync --onlyvisible --name '^MRX Qt Quic
 sleep 2
 for attempt in 1 2 3; do
     grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" 2>/dev/null && break
-    xdotool mousemove --window "$popup_id" 793 657 click 1
+    xdotool mousemove --window "$popup_id" 783 657 click 1
     for _ in $(seq 1 30); do
         grep -q "^gaps = 10" "$MRX_CONFIG_HOME/settings.toml" 2>/dev/null && break
         sleep 0.1

@@ -359,7 +359,7 @@ void PhoneCamera::launch(const QString &serial, const QString &model)
         double aspect = 16.0 / 9.0;
         if (sz.hasMatch() && sz.captured(2).toInt() > 0) aspect = sz.captured(1).toDouble() / sz.captured(2).toDouble();
         if (m_rotation == 90 || m_rotation == 270) aspect = 1.0 / aspect;
-        int w = 480, h = int(w / aspect);
+        int w = 320, h = int(w / aspect);
         if (h > area.height() / 2) { h = area.height() / 2; w = int(h * aspect); }
         m_fitW = w; m_fitH = h;
         m_fitX = area.right() - w - 24; m_fitY = area.bottom() - h - 24;

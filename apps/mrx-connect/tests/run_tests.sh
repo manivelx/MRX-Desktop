@@ -47,8 +47,8 @@ check "sftp.getDirectories"
 fcheck() { if grep -qF -- "$1" "$FAKE_LOG"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
 fcheck "adb devices -l"
 fcheck "scrcpy -s FAKE123 --list-cameras"
-fcheck "scrcpy -s FAKE123 --video-source=camera --camera-facing=front --camera-size=1280x720 --camera-fps=30 --video-bit-rate=8M --no-audio --v4l2-sink=$MRX_V4L2_DEVDIR/video10 --window-title MRX Camera - Moto g34 5G --window-width 480 --window-height 270 --window-x"
-fcheck "scrcpy -s FAKE123 --video-source=camera --camera-facing=front --camera-size=1920x1080 --camera-fps=30 --video-bit-rate=8M --no-audio --v4l2-sink=$MRX_V4L2_DEVDIR/video10 --window-title MRX Camera - Moto g34 5G --window-width 480 --window-height 270 --window-x"
+fcheck "scrcpy -s FAKE123 --video-source=camera --camera-facing=front --camera-size=1280x720 --camera-fps=30 --video-bit-rate=8M --no-audio --v4l2-sink=$MRX_V4L2_DEVDIR/video10 --window-title MRX Camera - Moto g34 5G --window-width 320 --window-height 180 --window-x"
+fcheck "scrcpy -s FAKE123 --video-source=camera --camera-facing=front --camera-size=1920x1080 --camera-fps=30 --video-bit-rate=8M --no-audio --v4l2-sink=$MRX_V4L2_DEVDIR/video10 --window-title MRX Camera - Moto g34 5G --window-width 320 --window-height 180 --window-x"
 fcheck "scrcpy -s FAKE123 --video-source=camera --camera-facing=front --camera-size=1920x1080 --camera-fps=30 --video-bit-rate=8M --no-audio --v4l2-sink=$MRX_V4L2_DEVDIR/video10 --no-playback"
 fcheck "scrcpy-env SDL_VIDEO_X11_WMCLASS=mrx-camera"
 if grep -q "^CAMERAS=3 SINK=1 VERSION=3.1" "'"$LOG"'".out; then echo "PASS  camera list read (3 cameras), virtual webcam found, scrcpy 3.1"; else echo "FAIL  camera list ($(grep CAMERAS= "'"$LOG"'".out))"; fail=1; fi

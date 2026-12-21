@@ -20,5 +20,16 @@ int main() {
     CHECK(devices.at(0).toMap().value(QStringLiteral("name")).toString() == QLatin1String("Buds"));
     CHECK(devices.at(0).toMap().value(QStringLiteral("battery")).toInt() == 80);
     CHECK(devices.at(1).toMap().value(QStringLiteral("battery")).toInt() == -1);
+
+    BatteryPoll poll;
+    const QStringList one{QStringLiteral("AA")}, two{QStringLiteral("AA"), QStringLiteral("BB")};
+    CHECK(poll.due(one, 0));
+    CHECK(poll.due(one, 3000));       // still fresh
+    CHECK(!poll.due(one, 18000));     // settled
+    CHECK(poll.due(one, 33000));      // half a minute after the last read
+    CHECK(!poll.due(one, 36000));
+    CHECK(poll.due(two, 39000));      // a new device is read at once
+    CHECK(!poll.due({}, 42000));
+    CHECK(poll.due(two, 45000));      // reconnecting counts as a change
     return failures == 0 ? 0 : 1;
 }

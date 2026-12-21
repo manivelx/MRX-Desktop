@@ -25,6 +25,7 @@
 #include <QStorageInfo>
 #include <QSysInfo>
 #include <QSet>
+#include <QElapsedTimer>
 #include <QTimer>
 
 #include <memory>
@@ -309,11 +310,15 @@ public:
             if (joined != btConnectedName_) { btConnectedName_ = joined; emit linksChanged(); }
             if (nearbyTouched) emit nearbyChanged();
             // Battery of each connected device (AirPods, headsets...) when it reports one.
-            const int generation = ++btBatteryGeneration_; // drops answers from older rounds
+            const bool due = btBatteryPoll_.due(addresses, btBatteryClock_.elapsed());
             if (addresses.isEmpty()) {
+                ++btBatteryGeneration_;
                 if (!btDevices_.isEmpty()) { btDevices_.clear(); emit linksChanged(); }
                 return;
             }
+            if (!due)
+                return;
+            const int generation = ++btBatteryGeneration_; // drops answers from older rounds
             const auto round = std::make_shared<BatteryRound>(addresses, names);
             for (int i = 0; i < addresses.size(); ++i) {
                 capture(QStringLiteral("bluetoothctl"), {QStringLiteral("info"), addresses.at(i)},
@@ -329,7 +334,8 @@ public:
             }
         });
         captureOnce(QStringLiteral("links-nm"), QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"),
-                QStringLiteral("active,ssid"), QStringLiteral("dev"), QStringLiteral("wifi")},
+                QStringLiteral("active,ssid"), QStringLiteral("dev"), QStringLiteral("wifi"),
+                QStringLiteral("list"), QStringLiteral("--rescan"), QStringLiteral("no")},
                 [this](const QString &out) {
             QString name;
             for (const QString &line : out.split(QLatin1Char('\n')))
@@ -631,7 +637,8 @@ public:
         quick_.insert(QStringLiteral("caffeine"), caffeineOn_);
         emit quickChanged();
         capture(QStringLiteral("nmcli"), {QStringLiteral("-t"), QStringLiteral("-f"),
-                QStringLiteral("active,ssid"), QStringLiteral("dev"), QStringLiteral("wifi")},
+                QStringLiteral("active,ssid"), QStringLiteral("dev"), QStringLiteral("wifi"),
+                QStringLiteral("list"), QStringLiteral("--rescan"), QStringLiteral("no")},
                 [this](const QString &out) {
             QString name;
             for (const QString &line : out.split(QLatin1Char('\n')))
@@ -1095,6 +1102,8 @@ private:
     QStringList btConnectedAddresses_;
     QVariantList btDevices_;
     int btBatteryGeneration_ = 0;
+    BatteryPoll btBatteryPoll_;
+    QElapsedTimer btBatteryClock_ = [] { QElapsedTimer t; t.start(); return t; }();
     MprisClient mpris_;
     AudioLevels audio_;
     bool wifiScanning_ = false;

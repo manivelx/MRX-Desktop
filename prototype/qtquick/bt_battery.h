@@ -51,3 +51,25 @@ private:
     QVector<bool> answered_;
     int pending_;
 };
+
+// Battery levels move slowly: read them often just after the connected set changes
+// (a headset reports its level a few seconds late), then twice a minute.
+class BatteryPoll {
+public:
+    bool due(const QStringList &addresses, qint64 nowMs) {
+        if (addresses != addresses_) {
+            addresses_ = addresses;
+            changedAt_ = readAt_ = nowMs;
+            return !addresses.isEmpty();
+        }
+        const bool settled = nowMs - changedAt_ >= 15000;
+        if (addresses.isEmpty() || (settled && nowMs - readAt_ < 30000 - 500))
+            return false;
+        readAt_ = nowMs;
+        return true;
+    }
+
+private:
+    QStringList addresses_;
+    qint64 changedAt_ = 0, readAt_ = 0;
+};

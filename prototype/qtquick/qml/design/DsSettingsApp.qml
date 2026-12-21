@@ -240,6 +240,14 @@ Item {
         triggeredOnStart: true
         onTriggered: { root.refreshWifi(); if (!root.netBusy) root.refreshNet() }
     }
+    // The load and temperature rows on the hub page.
+    Timer {
+        interval: 4000
+        repeat: true
+        triggeredOnStart: true
+        running: root.tools !== null && root.current === "hub" && root.awake
+        onTriggered: root.tools.refreshMetrics()
+    }
     property bool netBusy: false
     Timer {
         interval: 12000

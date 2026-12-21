@@ -87,7 +87,7 @@ Item {
         running: root.tools !== null && (root.barOn("gpu") || root.barOn("disk"))
         repeat: true
         triggeredOnStart: true
-        onTriggered: root.tools.refreshMetrics()
+        onTriggered: root.tools.refreshMetrics(root.barOn("gpu"))
     }
     // Links made outside the panels (a phone, AirPods) show up within a few seconds.
     Timer {

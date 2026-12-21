@@ -77,7 +77,8 @@ public:
     QVariantMap update() const { return update_; }
     QVariantMap weather() const { return weather_; }
 
-    Q_INVOKABLE void refreshMetrics() {
+    // `gpu` false skips nvidia-smi; the last GPU readings are kept.
+    Q_INVOKABLE void refreshMetrics(bool gpu = true) {
         QVariantMap next{{QStringLiteral("ram"), -1}, {QStringLiteral("zram"), -1},
                          {QStringLiteral("gpu"), metrics_.value(QStringLiteral("gpu"), -1)},
                          {QStringLiteral("cpuTemp"), -1}, {QStringLiteral("gpuTemp"),
@@ -130,6 +131,8 @@ public:
         }
         metrics_ = next;
         emit metricsChanged();
+        if (!gpu)
+            return;
         // One probe at a time. A hung nvidia-smi is killed after 5 s; one that cannot be
         // killed keeps its place, so a second never piles up behind it.
         captureOnce(QStringLiteral("gpu"), QStringLiteral("nvidia-smi"),

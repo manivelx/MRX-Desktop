@@ -38,6 +38,15 @@ Item {
     }
     readonly property bool graph: kind === "cpu" || kind === "memory"
 
+    // The bar may not be sampling the GPU, so an open resource card reads for itself.
+    Timer {
+        interval: 4000
+        repeat: true
+        triggeredOnStart: true
+        running: root.tools !== null && root.resource && root.visible && root.Window.window !== null && root.Window.window.visible
+        onTriggered: root.tools.refreshMetrics()
+    }
+
     Text {
         x: 20
         y: 18

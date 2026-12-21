@@ -156,6 +156,9 @@ struct PointerDrag {
 /// Set when a restart or shut down has been sent, so the main loop can black the screen out.
 static BLACK_OUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Set when a restart or shut down was refused after the screen was already blacked out.
+static UN_BLACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 const CURTAIN_NAME: &[u8] = b"MRX curtain";
 
 /// The black window of an earlier shut down is kept by the X server after the window manager
@@ -240,28 +243,36 @@ fn power(action: mrx_core::PowerAction) -> Response {
         mrx_core::PowerAction::Poweroff | mrx_core::PowerAction::Reboot
     ) && blackout_enabled();
     let program = std::env::var_os("MRX_SYSTEMCTL").unwrap_or_else(|| "systemctl".into());
+    // Black the screen first, like a logout does. Waiting for systemctl to return left the desktop
+    // visible while the session was already being stopped: that was the split screen and the blink
+    // at the end of a shut down. A refused request takes the curtain away again.
+    if ends_session {
+        BLACK_OUT.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     match Command::new(program).arg(action.verb()).spawn() {
         Ok(mut child) => {
             std::thread::spawn(move || match child.wait() {
                 Ok(status) if !status.success() => {
-                    warn!(action=action.verb(),%status,"power request was refused")
-                }
-                Err(error) => warn!(%error,"could not wait for the power request"),
-                // Only a request that was accepted ends the session; a refused one must not
-                // leave a black screen over a desktop that keeps running.
-                _ => {
+                    warn!(action=action.verb(),%status,"power request was refused");
                     if ends_session {
-                        BLACK_OUT.store(true, std::sync::atomic::Ordering::SeqCst);
+                        UN_BLACK.store(true, std::sync::atomic::Ordering::SeqCst);
                     }
                 }
+                Err(error) => warn!(%error,"could not wait for the power request"),
+                _ => {}
             });
             Response::ok("power request sent")
         }
-        Err(error) => Response::err_code(
-            "power_failed",
-            format!("could not run systemctl: {error}"),
-            false,
-        ),
+        Err(error) => {
+            if ends_session {
+                UN_BLACK.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            Response::err_code(
+                "power_failed",
+                format!("could not run systemctl: {error}"),
+                false,
+            )
+        }
     }
 }
 
@@ -2893,6 +2904,17 @@ fn main() -> Result<()> {
             || (should_shutdown && blackout_enabled())
         {
             black_out(&conn, root);
+        }
+        if UN_BLACK.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            // A refused power request must not leave a black screen over a desktop that keeps running.
+            remove_old_curtain(&conn, root);
+            if let Some(screen) = conn.setup().roots.iter().find(|screen| screen.root == root) {
+                let _ = conn.change_window_attributes(
+                    root,
+                    &ChangeWindowAttributesAux::new().background_pixel(screen.white_pixel),
+                );
+                let _ = conn.flush();
+            }
         }
         if should_shutdown {
             info!("orderly shutdown requested over IPC");

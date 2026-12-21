@@ -12,7 +12,8 @@ Window {
         { id: "remote",        label: "Remote",        icon: "mouse",    plugin: "remotecontrol" },
         { id: "commands",      label: "Commands",      icon: "terminal", plugin: "remotecommands" },
         { id: "files",         label: "Files",         icon: "folder",   plugin: "sftp" },
-        { id: "screen",        label: "Screen & cam",  icon: "tv",       plugin: "" },
+        { id: "screen",        label: "Screen",        icon: "tv",       plugin: "" },
+        { id: "camera",        label: "Camera",        icon: "camera",   plugin: "" },
         { id: "messages",      label: "Messages",      icon: "message",  plugin: "sms" },
         { id: "settings",      label: "Settings",      icon: "gear",     plugin: "" }
     ]
@@ -27,7 +28,7 @@ Window {
     // the device and its tabs stay where they are.
     property bool appSettingsOpen: false
     property real railW: Prefs.sidebarWidth   // sidebar width in unscaled units, dragged by its right edge
-    readonly property bool standalone: page === "settings" || page === "screen"
+    readonly property bool standalone: page === "settings" || page === "screen" || page === "camera"
     readonly property bool usable: hasDevice && dev.paired === true && dev.reachable === true
 
     width: StartPopup ? DsTheme.px(460) : DsTheme.px(1040)
@@ -499,6 +500,7 @@ Window {
                 out.push({ m: "dark", p: "overview", dev: "demo_pixel", w: 860, tag: "tiled" })
             }
             out.push({ m: "dark", p: "screen", dev: "demo_pixel", w: 1040, h: 1500, tag: "tall" })
+            out.push({ m: "dark", p: "camera", dev: "demo_pixel", w: 1040, h: 1400, tag: "tall" })
             out.push({ m: "dark", p: "files", dev: "demo_pixel", w: 1040, h: 1300, tag: "tall", mount: true })
             out.push({ m: "dark", p: "remote", dev: "demo_pixel", w: 1040, h: 900, tag: "tall" })
             out.push({ m: "dark", p: "share", dev: "demo_pixel", w: 1040, tag: "picker", pick: true })

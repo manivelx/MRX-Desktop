@@ -75,7 +75,7 @@ int main(int argc, char *argv[])
     QCommandLineOption oShots("screenshots", "Write a PNG of every page into DIR and exit (test aid).", "dir");
     QCommandLineOption oSnap("snapshot", "Save one screenshot to FILE after --snapshot-delay ms, then exit (test aid).", "file");
     QCommandLineOption oSnapDelay("snapshot-delay", "Delay before the snapshot, in milliseconds (default 3000).", "ms", "3000");
-    QCommandLineOption oPage("page", "Open on a page: overview, share, notifications, media, remote, commands, files, messages, settings.", "name");
+    QCommandLineOption oPage("page", "Open on a page: overview, share, notifications, media, remote, commands, files, screen, camera, messages, settings.", "name");
     QCommandLineOption oShare("share-screen", "Start the remote desktop at launch and print its link and password.");
     QCommandLineOption oFiles("fileops-test", "Run the file-operation checks inside DIR and print the results (test aid).", "dir");
     QCommandLineOption oMirror("mirror", "Start mirroring the first phone that adb sees.");
@@ -289,6 +289,10 @@ int main(int argc, char *argv[])
         QTimer::singleShot(2400, &camera, [&camera]() { camera.start(QStringLiteral("FAKE123"), QStringLiteral("Moto g34 5G")); });
         QTimer::singleShot(2900, &camera, [&camera]() { camera.setSize(QStringLiteral("1920x1080")); });
         QTimer::singleShot(5000, &camera, [&camera]() { camera.stop(); });
+        // Without the preview window the stream runs with --no-playback.
+        QTimer::singleShot(6000, &camera, [&camera]() { camera.setPreview(false); });
+        QTimer::singleShot(6100, &camera, [&camera]() { camera.start(QStringLiteral("FAKE123"), QStringLiteral("Moto g34 5G")); });
+        QTimer::singleShot(7000, &camera, [&camera]() { camera.stop(); });
         QTimer::singleShot(3000, &backend, [&backend]() { printf("ART=%s\nSIMS=%d TYPES=%s\n", qPrintable(backend.media().value(QStringLiteral("art")).toString()), int(backend.selected().value(QStringLiteral("sims")).toList().size()), qPrintable(backend.selected().value(QStringLiteral("cellType")).toString())); fflush(stdout); });
         QTimer::singleShot(4500, &netwatch, [&netwatch]() { printf("NETWATCH live=%d gen=%s detail=%s\n", int(netwatch.live()), qPrintable(netwatch.generation()), qPrintable(netwatch.detail())); fflush(stdout); });
         // Exercise every write path once; tests/run_tests.sh checks what the daemon received.
@@ -301,7 +305,7 @@ int main(int argc, char *argv[])
             backend.typeText(QStringLiteral("a")); backend.pressKey(12); mirror.adbType(QStringLiteral("hi there")); mirror.adbKey(66); mirror.openUrlOnPhone(QStringLiteral("https://example.org/a?b=1&c=2#password=x")); backend.sendSms(QStringLiteral("+911234567890"), QStringLiteral("hi"));
             backend.rename(QStringLiteral("MRX-Test"));
         });
-        QTimer::singleShot(6200, &app, &QCoreApplication::quit);
+        QTimer::singleShot(8200, &app, &QCoreApplication::quit);
     }
     return app.exec();
 }

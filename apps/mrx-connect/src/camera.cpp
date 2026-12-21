@@ -36,7 +36,7 @@ PhoneCamera::PhoneCamera(QObject *parent) : QObject(parent)
     m_rotation = m_set.value(QStringLiteral("camera/rotation"), 0).toInt();
     if (m_rotation != 0 && m_rotation != 90 && m_rotation != 180 && m_rotation != 270) m_rotation = 0;
     m_flip = m_set.value(QStringLiteral("camera/flip"), false).toBool();
-    m_preview = m_set.value(QStringLiteral("camera/preview"), false).toBool();
+    m_preview = m_set.value(QStringLiteral("camera/preview"), true).toBool();   // a floating self-view, unless switched off
     m_virtual = m_set.value(QStringLiteral("camera/virtual"), true).toBool();
 
     m_fitTimer.setInterval(120);

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for scrcpy's camera mode that opens a real X window with the class MRX Connect asks for (needs x11-apps).
+echo "scrcpy $*" >> "${FAKE_LOG:-/dev/null}"
+case "$*" in *--version*) echo "scrcpy 3.1"; exit 0 ;; *--list-camera*) exit 0 ;; esac
+exec xeyes -name "${SDL_VIDEO_X11_WMCLASS:-mrx-camera}"

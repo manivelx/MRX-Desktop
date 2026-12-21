@@ -19,7 +19,7 @@ set(QML_FILES
     qml/DsDotSlider.qml qml/DsIcon.qml qml/DsGlyph.qml
     qml/CFileManager.qml qml/CFilePicker.qml qml/CDotSlider.qml qml/CVisualizer.qml qml/CArt.qml qml/CTab.qml qml/CTile.qml qml/CCard.qml qml/CButton.qml qml/CField.qml qml/CSection.qml qml/CEmpty.qml
     qml/OverviewPage.qml qml/SharePage.qml qml/NotificationsPage.qml qml/MediaPage.qml
-    qml/ScreenPage.qml qml/RemotePage.qml qml/CommandsPage.qml qml/FilesPage.qml qml/MessagesPage.qml qml/SettingsPage.qml)
+    qml/ScreenPage.qml qml/CameraPage.qml qml/RemotePage.qml qml/CommandsPage.qml qml/FilesPage.qml qml/MessagesPage.qml qml/SettingsPage.qml)
 
 # Flat resource layout, DsTheme is a singleton.
 foreach(f ${QML_FILES})

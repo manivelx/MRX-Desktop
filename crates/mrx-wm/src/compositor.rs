@@ -552,6 +552,10 @@ struct Renderer {
 const PRESENT_TIMEOUT: Duration = Duration::from_millis(34);
 /// Frame interval when the Present extension is not available.
 const TIMER_FRAME: Duration = Duration::from_millis(16);
+/// How long a resized window keeps its old picture if the client never paints.
+const RECAPTURE_LIMIT: Duration = Duration::from_millis(120);
+/// How long a new window stays hidden if the client never paints.
+const UNPAINTED_LIMIT: Duration = Duration::from_millis(450);
 /// Open and close animations of ordinary windows.
 const OPEN_TIME: Duration = Duration::from_millis(280);
 const CLOSE_TIME: Duration = Duration::from_millis(170);
@@ -980,17 +984,43 @@ impl Renderer {
         )
     }
 
-    /// True while any open, glide or close animation still has frames to draw.
-    fn animating(&self) -> bool {
+    /// True while an animation has new frames to draw.
+    fn frames_due(&self) -> bool {
         !self.ghosts.is_empty()
             || self.flash.is_some()
-            || self.windows.values().any(|t| {
-                t.mapped
-                    && (t.appeared.is_some()
-                        || t.glide.is_some()
-                        || t.recapture.is_some()
-                        || t.unpainted.is_some())
+            || self
+                .windows
+                .values()
+                .any(|t| t.mapped && (t.appeared.is_some() || t.glide.is_some()))
+    }
+
+    /// True while anything on screen is in transition, including windows that are only
+    /// waiting for their client to paint.
+    fn animating(&self) -> bool {
+        self.frames_due()
+            || self
+                .windows
+                .values()
+                .any(|t| t.mapped && (t.recapture.is_some() || t.unpainted.is_some()))
+    }
+
+    /// How long until the first window stops waiting for its client to paint.
+    fn next_deadline(&self) -> Option<Duration> {
+        self.windows
+            .values()
+            .filter(|t| t.mapped)
+            .flat_map(|t| {
+                [
+                    t.recapture
+                        .map(|at| RECAPTURE_LIMIT.saturating_sub(at.elapsed())),
+                    t.unpainted
+                        .map(|at| UNPAINTED_LIMIT.saturating_sub(at.elapsed())),
+                ]
             })
+            .flatten()
+            .min()
+            // The checks are "longer than the limit", so wake just past it.
+            .map(|left| left + Duration::from_millis(1))
     }
 
     fn add(&mut self, window: Window) -> Result<()> {
@@ -2646,7 +2676,8 @@ impl Renderer {
         self.damaged = self.damaged.union(dirty.intersect(screen));
     }
 
-    fn paint(&mut self) -> Result<()> {
+    /// Draw what is damaged. Returns false when there was nothing on screen to draw.
+    fn paint(&mut self) -> Result<bool> {
         let started = Instant::now();
         self.step_effects();
         let finished = self.running.as_ref().is_some_and(|r| r.progress() >= 1.0);
@@ -2687,7 +2718,7 @@ impl Renderer {
         if region.is_empty() {
             self.release_ready_retained();
             self.conn.flush()?;
-            return Ok(());
+            return Ok(false);
         }
         self.expire_blur_cache();
         // A blurred window reads what is behind it, so it is repainted whole, never in part
@@ -2946,7 +2977,7 @@ impl Renderer {
                     i64::from(b.width) * i64::from(b.height)
                 });
         }
-        Ok(())
+        Ok(true)
     }
 
     fn run(&mut self, commands: &mpsc::Receiver<Command>, wakeup: &wait::Wakeup) -> Result<()> {
@@ -3023,19 +3054,13 @@ impl Renderer {
             let overdue: Vec<Window> = self
                 .windows
                 .iter()
-                .filter(|(_, t)| {
-                    t.recapture
-                        .is_some_and(|at| at.elapsed() > Duration::from_millis(120))
-                })
+                .filter(|(_, t)| t.recapture.is_some_and(|at| at.elapsed() > RECAPTURE_LIMIT))
                 .map(|(w, _)| *w)
                 .collect();
             let late: Vec<Window> = self
                 .windows
                 .iter()
-                .filter(|(_, t)| {
-                    t.unpainted
-                        .is_some_and(|at| at.elapsed() > Duration::from_millis(450))
-                })
+                .filter(|(_, t)| t.unpainted.is_some_and(|at| at.elapsed() > UNPAINTED_LIMIT))
                 .map(|(w, _)| *w)
                 .collect();
             if !late.is_empty() || !overdue.is_empty() {
@@ -3066,7 +3091,9 @@ impl Renderer {
                 .waiting_since
                 .map(|since| limit.saturating_sub(since.elapsed()))
                 .filter(|left| !left.is_zero());
-            let pending = !self.damaged.is_empty() || self.running.is_some() || self.animating();
+            // Waiting for a client to paint is not work: that only needs a wake-up at its
+            // deadline, or the damage event itself.
+            let pending = !self.damaged.is_empty() || self.running.is_some() || self.frames_due();
             if pending && busy.is_none() && !self.unredirected {
                 if self.present
                     && self
@@ -3075,17 +3102,27 @@ impl Renderer {
                 {
                     self.stats.timeout();
                 }
-                self.paint()?;
+                if !self.paint()? {
+                    // An animation entirely off screen: wait a frame rather than spin.
+                    self.conn.flush()?;
+                    wait::readable(&fds, Some(TIMER_FRAME));
+                }
                 continue;
             }
             self.conn.flush()?;
             self.stats.report_if_due();
             // Replies read while painting may have queued events already.
             if idle {
-                let wait = busy.filter(|_| pending).or_else(|| {
-                    // Wake now and then so the statistics are logged even when nothing happens.
-                    self.stats.enabled().then_some(Duration::from_secs(2))
-                });
+                let wait = busy
+                    .filter(|_| pending)
+                    .into_iter()
+                    .chain(self.next_deadline())
+                    .min()
+                    .or_else(|| {
+                        // Wake now and then so the statistics are logged even when nothing
+                        // happens.
+                        self.stats.enabled().then_some(Duration::from_secs(2))
+                    });
                 wait::readable(&fds, wait);
             }
         }

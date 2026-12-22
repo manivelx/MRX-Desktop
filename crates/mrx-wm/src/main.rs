@@ -1135,7 +1135,12 @@ fn focused_client_id(state: &State) -> Option<u32> {
     state
         .clients
         .values()
-        .find(|window| window.focused && !window.dock && !window.minimized)
+        .find(|window| {
+            window.focused
+                && !window.dock
+                && !window.minimized
+                && window.workspace == active_workspace_for(state, &window.monitor)
+        })
         .map(|window| window.id)
 }
 
@@ -4948,6 +4953,11 @@ fn switch_monitor_workspace(
     start_slide(state, monitor, id);
     state.active_by_monitor.insert(monitor.to_owned(), id);
     set_focused_monitor(state, monitor);
+    // Nothing stays focused across a switch: an empty target workspace must not leave a
+    // hidden window as the one that shortcuts act on. A target below gets focus again.
+    for window in state.clients.values_mut() {
+        window.focused = false;
+    }
     for window in state
         .clients
         .values()

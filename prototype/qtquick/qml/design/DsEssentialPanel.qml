@@ -53,6 +53,46 @@ Item {
 
     function focusInput() { input.forceActiveFocus() }
 
+    // One bordered track with equal-width choices; the picked one is filled. Same look as the
+    // segmented controls in MRX Connect.
+    component Segmented: Rectangle {
+        id: seg
+        property var labels: []
+        property int current: 0
+        signal picked(int index)
+        height: 32
+        radius: height / 2
+        color: DsTheme.surface
+        border.width: 1
+        border.color: DsTheme.outline
+        Row {
+            anchors.fill: parent
+            anchors.margins: 2
+            Repeater {
+                model: seg.labels
+                delegate: Rectangle {
+                    id: cell
+                    required property int index
+                    required property string modelData
+                    width: (seg.width - 4) / seg.labels.length
+                    height: parent.height
+                    radius: height / 2
+                    color: seg.current === index ? DsTheme.ink : (cellArea.containsMouse ? DsTheme.surface3 : "transparent")
+                    Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
+                    Text {
+                        anchors.centerIn: parent
+                        text: cell.modelData
+                        color: seg.current === cell.index ? DsTheme.surface : DsTheme.ink
+                        font.pixelSize: DsTheme.textSmall
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.2
+                    }
+                    MouseArea { id: cellArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: seg.picked(cell.index) }
+                }
+            }
+        }
+    }
+
     // Lays over a whole screenshot: a tap opens it, a drag carries it out of the panel as a
     // file (into a browser, a chat, Thunar, ...). The popup stays open while the drag runs, and
     // the card shrinks under the pointer so the drag reads as picking it up.
@@ -106,33 +146,52 @@ Item {
         font.letterSpacing: 1.6
     }
 
-    Row {
+    Segmented {
         x: 14
-        y: 58
-        spacing: 8
-        readonly property real chipWidth: (root.width - 28 - 2 * spacing) / 3
-        DsChip {
-            width: parent.chipWidth; height: 30; label: "SPACE"; selected: root.tab === 0
-            onClicked: { root.tab = 0; input.text = "" }
-        }
-        DsChip {
-            width: parent.chipWidth; height: 30; label: "AI"; selected: root.tab === 3
-            onClicked: { root.tab = 3; input.text = ""; if (root.ai && !root.ai.configured) root.showSetup = true }
-        }
-        DsChip {
-            width: parent.chipWidth; height: 30; label: "APPS"; selected: root.tab === 1
-            onClicked: { root.tab = 1; input.text = "" }
+        y: 56
+        width: parent.width - 28
+        labels: ["SPACE", "AI", "APPS"]
+        current: root.tab === 0 ? 0 : (root.tab === 3 ? 1 : 2)
+        onPicked: (i) => {
+            root.tab = i === 0 ? 0 : (i === 1 ? 3 : 1)
+            input.text = ""
+            if (i === 1 && root.ai && !root.ai.configured) root.showSetup = true
         }
     }
+    // Apps sub-tabs: small text tabs with an underline, so they read as one level below the main control.
     Row {
         visible: root.tab === 1
         x: 14
-        y: 96
-        spacing: 8
-        readonly property real chipWidth: (root.width - 28 - 2 * spacing) / 3
-        DsChip { width: parent.chipWidth; height: 28; label: "YOURS"; selected: root.appsTab === 0; onClicked: root.appsTab = 0 }
-        DsChip { width: parent.chipWidth; height: 28; label: "BUILD"; selected: root.appsTab === 1; onClicked: root.appsTab = 1 }
-        DsChip { width: parent.chipWidth; height: 28; label: "PRESETS"; selected: root.appsTab === 2; onClicked: root.appsTab = 2 }
+        y: 98
+        width: parent.width - 28
+        Repeater {
+            model: ["YOURS", "BUILD", "PRESETS"]
+            delegate: Item {
+                id: sub
+                required property int index
+                required property string modelData
+                width: (parent.width) / 3
+                height: 30
+                Text {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -2
+                    text: sub.modelData
+                    color: root.appsTab === sub.index ? DsTheme.ink : DsTheme.inkFaint
+                    font.pixelSize: DsTheme.textSmall
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 1.6
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width - 24
+                    height: 2
+                    radius: 1
+                    color: root.appsTab === sub.index ? DsTheme.accent : "transparent"
+                }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.appsTab = sub.index }
+            }
+        }
     }
 
     // SPACE: captured thoughts, newest first; typing in the box filters them.
@@ -144,7 +203,7 @@ Item {
         width: parent.width - 28
         height: parent.height - 100 - 70 - 132
         clip: true
-        spacing: 6
+        spacing: 8
         // Notes and screenshots in one feed, newest first. Typing filters the notes; a screenshot
         // stays unless the text is something else than part of the word "screenshot".
         model: {
@@ -161,14 +220,14 @@ Item {
             required property var modelData
             width: notesList.width
             readonly property bool isShot: modelData.kind === "shot"
-            height: isShot ? 132 : noteText.implicitHeight + 34
+            height: isShot ? Math.round((notesList.width - 12) * 9 / 16) + 30 : noteText.implicitHeight + 40
             radius: DsTheme.radiusChip
             color: DsTheme.surface2
             Image {
                 visible: noteRow.isShot
                 anchors.fill: parent
                 anchors.margins: 6
-                anchors.bottomMargin: 24
+                anchors.bottomMargin: 26
                 source: noteRow.isShot ? noteRow.modelData.url : ""
                 asynchronous: true
                 fillMode: Image.PreserveAspectCrop
@@ -191,8 +250,8 @@ Item {
                 id: noteText
                 visible: !noteRow.isShot
                 x: 14
-                y: 10
-                width: parent.width - 56
+                y: 12
+                width: parent.width - 60
                 text: noteRow.isShot ? "" : (noteRow.modelData.text || "")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -200,8 +259,8 @@ Item {
                 font.pixelSize: DsTheme.textBody
             }
             Text {
-                x: 14
-                y: parent.height - 18
+                x: noteRow.isShot ? 14 : parent.width - width - 14
+                y: parent.height - 20
                 text: (noteRow.isShot ? "SCREENSHOT  ·  " : "") + Qt.formatDateTime(new Date(noteRow.modelData.created * 1000), "d MMM  HH:mm").toUpperCase()
                 color: DsTheme.inkFaint
                 font.pixelSize: DsTheme.textMicro

@@ -778,7 +778,22 @@ public:
     void setOpaqueShapeFallback(bool enabled) { opaqueShapeFallback_ = enabled; }
 
     Q_INVOKABLE void closePopup() { popup_->dismiss("button"); }
-    Q_INVOKABLE void setDragging(bool dragging) { popup_->setBusy(dragging); }
+    // A file is being dragged out of the panel: it stays open until the drop, wherever the pointer
+    // goes. The native drag takes the pointer from the item, so the end comes from the drop itself;
+    // a guard lets go after 10 s so the panel can never stay stuck open.
+    Q_INVOKABLE void setDragging(bool dragging) {
+        if (!dragGuard_) {
+            dragGuard_ = new QTimer(this);
+            dragGuard_->setSingleShot(true);
+            dragGuard_->setInterval(10000);
+            connect(dragGuard_, &QTimer::timeout, this, [this] { popup_->setBusy(false); });
+        }
+        popup_->setBusy(dragging);
+        if (dragging)
+            dragGuard_->start();
+        else
+            dragGuard_->stop();
+    }
 
     Q_INVOKABLE void showPopup(const QString &monitorName) {
         showPage(monitorName, QStringLiteral("system"), QSize(360, 356));
@@ -1096,6 +1111,7 @@ private:
     bool outsidePressed_ = false;
     qint64 focusGraceUntil_ = 0;
     qint64 focusOutAt_ = 0;
+    QTimer *dragGuard_ = nullptr;
     QString focusOutPage_;
     PopupView *popup_ = nullptr;
     QByteArray mode_;

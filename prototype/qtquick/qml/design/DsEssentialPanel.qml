@@ -126,8 +126,11 @@ Item {
         DragHandler {
             id: dragHandler
             target: null
-            onActiveChanged: if (root.popupController) root.popupController.setDragging(active)
+            // The panel is held open from the first move. It is let go when the drop finishes (below),
+            // not when the handler loses the pointer to the native drag, which happens at once.
+            onActiveChanged: if (active && root.popupController) root.popupController.setDragging(true)
         }
+        Drag.onDragFinished: if (root.popupController) root.popupController.setDragging(false)
     }
 
     DsDotText {
@@ -198,12 +201,27 @@ Item {
     ListView {
         id: notesList
         visible: root.tab === 0 && root.viewing === ""
-        x: 14
-        y: 100
-        width: parent.width - 28
-        height: parent.height - 100 - 70 - 132
+        x: 6
+        y: 94
+        width: parent.width - 12
+        height: parent.height - 94 - 70 - 132
         clip: true
-        spacing: 8
+        // Room around the cards: the hover enlarge stays inside the list instead of being cut off.
+        topMargin: 8
+        bottomMargin: 8
+        leftMargin: 8
+        rightMargin: 8
+        spacing: 10
+        boundsBehavior: Flickable.StopAtBounds
+        // The wheel moves about three cards' worth of a notch instead of the slow default.
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (ev) => {
+                const top = -notesList.topMargin
+                const max = Math.max(top, notesList.contentHeight + notesList.bottomMargin - notesList.height)
+                notesList.contentY = Math.max(top, Math.min(max, notesList.contentY - ev.angleDelta.y * 1.8))
+            }
+        }
         // Notes and screenshots in one feed, newest first. Typing filters the notes; a screenshot
         // stays unless the text is something else than part of the word "screenshot".
         model: {
@@ -218,9 +236,9 @@ Item {
         delegate: Rectangle {
             id: noteRow
             required property var modelData
-            width: notesList.width
+            width: notesList.width - notesList.leftMargin - notesList.rightMargin
             readonly property bool isShot: modelData.kind === "shot"
-            height: isShot ? Math.round((notesList.width - 12) * 9 / 16) + 30 : noteText.implicitHeight + 40
+            height: isShot ? 118 + 28 : noteText.implicitHeight + 40
             radius: DsTheme.radiusChip
             color: DsTheme.surface2
             Image {
@@ -233,7 +251,8 @@ Item {
                 fillMode: Image.PreserveAspectCrop
                 sourceSize: Qt.size(640, 360)
             }
-            scale: shotDrag.dragging ? 0.94 : (shotDrag.hovered ? 1.015 : 1)
+            scale: shotDrag.dragging ? 0.94 : (shotDrag.hovered ? 1.03 : 1)
+            z: shotDrag.hovered || shotDrag.dragging ? 2 : 0
             opacity: shotDrag.dragging ? 0.75 : 1
             Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
             Behavior on opacity { NumberAnimation { duration: 140 } }
@@ -342,6 +361,14 @@ Item {
     ListView {
         id: appsList
         visible: root.tab === 1 && root.appsTab === 0
+        boundsBehavior: Flickable.StopAtBounds
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (ev) => {
+                const max = Math.max(0, appsList.contentHeight - appsList.height)
+                appsList.contentY = Math.max(0, Math.min(max, appsList.contentY - ev.angleDelta.y * 1.8))
+            }
+        }
         x: 14
         y: root.contentTop
         width: parent.width - 28
@@ -397,17 +424,26 @@ Item {
             Row {
                 anchors.right: parent.right
                 anchors.rightMargin: 12
-                y: 16
-                spacing: 6
-                DsChip {
-                    width: 54; height: 28
-                    label: appRow.modelData.pinned ? "PINNED" : "PIN"
-                    selected: appRow.modelData.pinned
-                    onClicked: root.store.setPinned(appRow.modelData.id, !appRow.modelData.pinned)
-                }
-                DsChip {
-                    width: 28; height: 28; label: "×"
-                    onClicked: root.store.removeApp(appRow.modelData.id)
+                y: 14
+                spacing: 8
+                Repeater {
+                    model: [{ icon: "pin", act: "pin" }, { icon: "trash", act: "remove" }]
+                    delegate: Rectangle {
+                        id: iconBtn
+                        required property var modelData
+                        readonly property bool on: modelData.act === "pin" && appRow.modelData.pinned
+                        width: 34; height: 34; radius: 17
+                        color: on ? DsTheme.accent : (ib.containsMouse ? DsTheme.surface3 : DsTheme.surface)
+                        Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
+                        DsIcon { anchors.centerIn: parent; size: 16; name: iconBtn.modelData.icon; color: iconBtn.on ? DsTheme.accentInk : DsTheme.ink }
+                        MouseArea {
+                            id: ib
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: iconBtn.modelData.act === "pin"
+                                       ? root.store.setPinned(appRow.modelData.id, !appRow.modelData.pinned)
+                                       : root.store.removeApp(appRow.modelData.id)
+                        }
+                    }
                 }
             }
             DsEssentialApp {
@@ -430,37 +466,37 @@ Item {
         }
     }
 
-    // APPS: presets to add
-    Column {
+    // APPS: presets to add, as two columns of tiles.
+    Grid {
         visible: root.tab === 1 && root.appsTab === 2
         x: 14
-        y: root.contentTop
+        y: root.contentTop + 4
         width: parent.width - 28
-        spacing: 6
-        // Compact rows that keep their natural size, with the icon in front.
-        readonly property real rowHeight: 52
+        columns: 2
+        spacing: 10
+        readonly property real tileWidth: (width - spacing) / 2
         Repeater {
             model: ["countdown", "pomodoro", "dice", "water", "note"]
             delegate: Rectangle {
                 id: preset
                 required property string modelData
-                width: parent.width
-                height: parent.rowHeight
+                width: parent.tileWidth
+                height: 136
                 radius: DsTheme.radiusChip
                 color: DsTheme.surface2
                 Rectangle {
-                    id: presetIcon
-                    x: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 32; height: 32; radius: 16
+                    x: 12; y: 12
+                    width: 40; height: 40; radius: 20
                     color: DsTheme.surface3
-                    DsIcon { anchors.centerIn: parent; size: 17; name: root.kindIcons[preset.modelData]; color: DsTheme.accent }
+                    DsIcon { anchors.centerIn: parent; size: 20; name: root.kindIcons[preset.modelData]; color: DsTheme.accent }
                 }
                 Column {
-                    x: 56
-                    anchors.verticalCenter: parent.verticalCenter
-                    Text { text: root.kindTitles[preset.modelData]; color: DsTheme.ink; font.pixelSize: DsTheme.textBody }
+                    x: 12; y: 60
+                    width: parent.width - 24
+                    spacing: 2
+                    Text { width: parent.width; elide: Text.ElideRight; text: root.kindTitles[preset.modelData]; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold }
                     Text {
+                        width: parent.width; elide: Text.ElideRight
                         text: root.kindMeta[preset.modelData]
                         color: DsTheme.inkFaint
                         font.pixelSize: DsTheme.textMicro
@@ -468,10 +504,9 @@ Item {
                     }
                 }
                 DsChip {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 60; height: 28; label: "ADD"
+                    x: 12
+                    y: parent.height - 12 - height
+                    width: parent.width - 24; height: 28; label: "ADD"
                     onClicked: {
                         const id = root.store.addApp(preset.modelData)
                         if (id > 0) { root.appsTab = 0; root.expandedId = id }

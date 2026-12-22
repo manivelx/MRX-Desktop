@@ -93,46 +93,37 @@ Flickable {
             }
 
             // Which camera, and how big: a label on the left, one segmented control beside it.
-            Row {
-                width: parent.width; spacing: DsTheme.px(16)
-                Text { width: DsTheme.px(70); height: DsTheme.px(34); verticalAlignment: Text.AlignVCenter
-                       text: "Camera"; color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody }
-                CSegment {
-                    width: parent.width - DsTheme.px(86)
-                    model: {
-                        var m = []
-                        var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
-                        for (var k = 0; k < list.length; ++k) m.push({ l: list[k].label, v: k })
-                        return m
-                    }
-                    current: {
-                        var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
-                        for (var k = 0; k < list.length; ++k) if (root.cameraSelected(list[k])) return k
-                        return -1
-                    }
-                    onPicked: (k) => {
-                        var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
-                        Camera.selectCamera(Camera.cameras.length > 0 ? list[k].id : "", list[k].facing)
-                    }
+            CSection { text: "Camera" }
+            CSegment {
+                width: Math.min(parent.width, DsTheme.px(130) * model.length)
+                model: {
+                    var m = []
+                    var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
+                    for (var k = 0; k < list.length; ++k) m.push({ l: list[k].label, v: k })
+                    return m
+                }
+                current: {
+                    var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
+                    for (var k = 0; k < list.length; ++k) if (root.cameraSelected(list[k])) return k
+                    return -1
+                }
+                onPicked: (k) => {
+                    var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
+                    Camera.selectCamera(Camera.cameras.length > 0 ? list[k].id : "", list[k].facing)
                 }
             }
-            Row {
-                width: parent.width; spacing: DsTheme.px(16)
-                Text { width: DsTheme.px(70); height: DsTheme.px(34); verticalAlignment: Text.AlignVCenter
-                       text: "Size"; color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody }
-                CSegment {
-                    width: parent.width - DsTheme.px(86)
-                    model: {
-                        var names = { "1280x720": "720p", "1920x1080": "1080p", "3840x2160": "4K", "2560x1440": "1440p" }
-                        var m = [{ l: "Auto", v: "" }]
-                        for (var k = 0; k < Camera.sizeChoices.length; ++k) m.push({ l: names[Camera.sizeChoices[k]] || Camera.sizeChoices[k], v: Camera.sizeChoices[k] })
-                        return m
-                    }
-                    current: Camera.size
-                    onPicked: (v) => Camera.size = v
+            CSection { text: "Size" }
+            CSegment {
+                width: Math.min(parent.width, DsTheme.px(130) * model.length)
+                model: {
+                    var names = { "1280x720": "720p", "1920x1080": "1080p", "3840x2160": "4K", "2560x1440": "1440p" }
+                    var m = [{ l: "Auto", v: "" }]
+                    for (var k = 0; k < Camera.sizeChoices.length; ++k) m.push({ l: names[Camera.sizeChoices[k]] || Camera.sizeChoices[k], v: Camera.sizeChoices[k] })
+                    return m
                 }
+                current: Camera.size
+                onPicked: (v) => Camera.size = v
             }
-
             // One status line: what is happening, then the single hint that matters.
             Text {
                 visible: text !== ""

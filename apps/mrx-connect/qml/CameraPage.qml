@@ -36,26 +36,40 @@ Flickable {
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
 
-            // 1. The phone
+            // The phone, with Start / Stop at the right end of its row.
             Repeater {
                 model: Mirror.devices
                 delegate: Rectangle {
+                    id: phoneRow
                     required property var modelData
                     visible: modelData.state === "device"
-                    width: col.width - DsTheme.px(36)
-                    height: visible ? DsTheme.px(46) : 0
+                    width: parent.width
+                    height: visible ? DsTheme.px(64) : 0
                     radius: DsTheme.radiusChip
                     color: DsTheme.surface
                     border.width: DsTheme.manga ? 1 : 0; border.color: DsTheme.outline
                     Column {
-                        x: DsTheme.px(14); anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - DsTheme.px(28)
-                        Text { width: parent.width; text: modelData.model; elide: Text.ElideRight; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold }
+                        x: DsTheme.px(16); anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - startButton.width - DsTheme.px(48)
+                        spacing: DsTheme.px(2)
+                        Text { width: parent.width; text: phoneRow.modelData.model; elide: Text.ElideRight; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold }
                         Text {
                             width: parent.width; elide: Text.ElideRight
-                            text: modelData.wireless ? "wireless (a USB cable is steadier)" : "USB"
+                            text: phoneRow.modelData.wireless ? "Wireless (a USB cable is steadier)" : "USB"
                             color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textMicro
                         }
+                    }
+                    CButton {
+                        id: startButton
+                        anchors.right: parent.right; anchors.rightMargin: DsTheme.px(14)
+                        anchors.verticalCenter: parent.verticalCenter
+                        readonly property bool mine: Camera.running && Camera.serial === phoneRow.modelData.serial
+                        enabled: mine || (!Camera.running && Camera.scrcpyFound && Camera.scrcpyCameraOk && (!Camera.virtualCam || Camera.sinkReady))
+                        label: mine ? "Stop camera" : "Start camera"
+                        icon: mine ? "close" : "record"
+                        primary: !mine
+                        danger: mine
+                        onClicked: mine ? Camera.stop() : Camera.start(phoneRow.modelData.serial, phoneRow.modelData.model)
                     }
                 }
             }
@@ -66,58 +80,45 @@ Flickable {
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
 
-            // 2. Which camera, 3. how big
-            CSection { text: "Camera" }
-            Flow {
-                width: parent.width; spacing: DsTheme.px(8)
-                Repeater {
-                    model: Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
-                    delegate: DsChip {
-                        required property var modelData
-                        height: DsTheme.px(30); width: DsTheme.px(104)
-                        label: modelData.label
-                        selected: root.cameraSelected(modelData)
-                        onClicked: Camera.selectCamera(Camera.cameras.length > 0 ? modelData.id : "", modelData.facing)
+            // Which camera, and how big: a label on the left, the choices beside it.
+            Row {
+                width: parent.width; spacing: DsTheme.px(16)
+                Text { width: DsTheme.px(84); height: DsTheme.px(30); verticalAlignment: Text.AlignVCenter
+                       text: "Camera"; color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody }
+                Flow {
+                    width: parent.width - DsTheme.px(100); spacing: DsTheme.px(8)
+                    Repeater {
+                        model: Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
+                        delegate: DsChip {
+                            required property var modelData
+                            height: DsTheme.px(30); width: DsTheme.px(104)
+                            label: modelData.label
+                            selected: root.cameraSelected(modelData)
+                            onClicked: Camera.selectCamera(Camera.cameras.length > 0 ? modelData.id : "", modelData.facing)
+                        }
                     }
                 }
             }
-            CSection { text: "Size" }
-            Flow {
-                width: parent.width; spacing: DsTheme.px(8)
-                DsChip { height: DsTheme.px(30); width: DsTheme.px(80); label: "Auto"; selected: Camera.size === ""; onClicked: Camera.size = "" }
-                Repeater {
-                    model: Camera.sizeChoices
-                    delegate: DsChip {
-                        required property var modelData
-                        height: DsTheme.px(30); width: DsTheme.px(104)
-                        label: modelData === "1280x720" ? "720p" : modelData === "1920x1080" ? "1080p" : modelData === "3840x2160" ? "4K" : modelData === "2560x1440" ? "1440p" : modelData
-                        selected: Camera.size === modelData
-                        onClicked: Camera.size = modelData
+            Row {
+                width: parent.width; spacing: DsTheme.px(16)
+                Text { width: DsTheme.px(84); height: DsTheme.px(30); verticalAlignment: Text.AlignVCenter
+                       text: "Size"; color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody }
+                Flow {
+                    width: parent.width - DsTheme.px(100); spacing: DsTheme.px(8)
+                    DsChip { height: DsTheme.px(30); width: DsTheme.px(80); label: "Auto"; selected: Camera.size === ""; onClicked: Camera.size = "" }
+                    Repeater {
+                        model: Camera.sizeChoices
+                        delegate: DsChip {
+                            required property var modelData
+                            height: DsTheme.px(30); width: DsTheme.px(104)
+                            label: modelData === "1280x720" ? "720p" : modelData === "1920x1080" ? "1080p" : modelData === "3840x2160" ? "4K" : modelData === "2560x1440" ? "1440p" : modelData
+                            selected: Camera.size === modelData
+                            onClicked: Camera.size = modelData
+                        }
                     }
                 }
             }
 
-            // 4. Start / Stop
-            Repeater {
-                model: Mirror.devices
-                delegate: Item {
-                    required property var modelData
-                    visible: modelData.state === "device"
-                    width: parent.width
-                    height: visible ? DsTheme.px(40) : 0
-                    CButton {
-                        visible: !Camera.running
-                        enabled: Camera.scrcpyFound && Camera.scrcpyCameraOk && (!Camera.virtualCam || Camera.sinkReady)
-                        label: Mirror.devices.length > 1 ? "Start on " + modelData.model : "Start camera"; icon: "record"; primary: true
-                        onClicked: Camera.start(modelData.serial, modelData.model)
-                    }
-                    CButton {
-                        visible: Camera.running && Camera.serial === modelData.serial
-                        label: "Stop camera"; icon: "close"; danger: true
-                        onClicked: Camera.stop()
-                    }
-                }
-            }
             Text {
                 visible: Camera.status !== ""
                 width: parent.width; wrapMode: Text.WordWrap

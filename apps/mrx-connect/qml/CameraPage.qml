@@ -13,6 +13,18 @@ Flickable {
             if (Camera.cameras[i].facing === c.facing) return Camera.cameras[i].id === c.id
         return false
     }
+    // One row per phone: the same phone seen over USB and Wi-Fi is listed once, USB preferred.
+    function phones() {
+        var out = [], d = Mirror.devices
+        for (var i = 0; i < d.length; ++i) {
+            if (d[i].state !== "device") continue
+            var at = -1
+            for (var j = 0; j < out.length; ++j) if (out[j].model === d[i].model) at = j
+            if (at < 0) out.push(d[i])
+            else if (out[at].wireless && !d[i].wireless) out[at] = d[i]
+        }
+        return out
+    }
     contentWidth: width
     contentHeight: col.height + DsTheme.px(8)
     clip: true
@@ -38,7 +50,7 @@ Flickable {
 
             // The phone, with Start / Stop at the right end of its row.
             Repeater {
-                model: Mirror.devices
+                model: root.phones()
                 delegate: Rectangle {
                     id: phoneRow
                     required property var modelData
@@ -55,7 +67,7 @@ Flickable {
                         Text { width: parent.width; text: phoneRow.modelData.model; elide: Text.ElideRight; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold }
                         Text {
                             width: parent.width; elide: Text.ElideRight
-                            text: phoneRow.modelData.wireless ? "Wireless (a USB cable is steadier)" : "USB"
+                            text: phoneRow.modelData.wireless ? "Wi-Fi \u00b7 a USB cable is steadier" : "USB"
                             color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textMicro
                         }
                     }
@@ -80,101 +92,64 @@ Flickable {
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
 
-            // Which camera, and how big: a label on the left, the choices beside it.
+            // Which camera, and how big: a label on the left, one segmented control beside it.
             Row {
                 width: parent.width; spacing: DsTheme.px(16)
-                Text { width: DsTheme.px(84); height: DsTheme.px(30); verticalAlignment: Text.AlignVCenter
+                Text { width: DsTheme.px(70); height: DsTheme.px(34); verticalAlignment: Text.AlignVCenter
                        text: "Camera"; color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody }
-                Flow {
-                    width: parent.width - DsTheme.px(100); spacing: DsTheme.px(8)
-                    Repeater {
-                        model: Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
-                        delegate: DsChip {
-                            required property var modelData
-                            height: DsTheme.px(30); width: DsTheme.px(104)
-                            label: modelData.label
-                            selected: root.cameraSelected(modelData)
-                            onClicked: Camera.selectCamera(Camera.cameras.length > 0 ? modelData.id : "", modelData.facing)
-                        }
+                CSegment {
+                    width: parent.width - DsTheme.px(86)
+                    model: {
+                        var m = []
+                        var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
+                        for (var k = 0; k < list.length; ++k) m.push({ l: list[k].label, v: k })
+                        return m
+                    }
+                    current: {
+                        var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
+                        for (var k = 0; k < list.length; ++k) if (root.cameraSelected(list[k])) return k
+                        return -1
+                    }
+                    onPicked: (k) => {
+                        var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
+                        Camera.selectCamera(Camera.cameras.length > 0 ? list[k].id : "", list[k].facing)
                     }
                 }
             }
             Row {
                 width: parent.width; spacing: DsTheme.px(16)
-                Text { width: DsTheme.px(84); height: DsTheme.px(30); verticalAlignment: Text.AlignVCenter
+                Text { width: DsTheme.px(70); height: DsTheme.px(34); verticalAlignment: Text.AlignVCenter
                        text: "Size"; color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody }
-                Flow {
-                    width: parent.width - DsTheme.px(100); spacing: DsTheme.px(8)
-                    DsChip { height: DsTheme.px(30); width: DsTheme.px(80); label: "Auto"; selected: Camera.size === ""; onClicked: Camera.size = "" }
-                    Repeater {
-                        model: Camera.sizeChoices
-                        delegate: DsChip {
-                            required property var modelData
-                            height: DsTheme.px(30); width: DsTheme.px(104)
-                            label: modelData === "1280x720" ? "720p" : modelData === "1920x1080" ? "1080p" : modelData === "3840x2160" ? "4K" : modelData === "2560x1440" ? "1440p" : modelData
-                            selected: Camera.size === modelData
-                            onClicked: Camera.size = modelData
-                        }
+                CSegment {
+                    width: parent.width - DsTheme.px(86)
+                    model: {
+                        var names = { "1280x720": "720p", "1920x1080": "1080p", "3840x2160": "4K", "2560x1440": "1440p" }
+                        var m = [{ l: "Auto", v: "" }]
+                        for (var k = 0; k < Camera.sizeChoices.length; ++k) m.push({ l: names[Camera.sizeChoices[k]] || Camera.sizeChoices[k], v: Camera.sizeChoices[k] })
+                        return m
                     }
+                    current: Camera.size
+                    onPicked: (v) => Camera.size = v
                 }
             }
 
+            // One status line: what is happening, then the single hint that matters.
             Text {
-                visible: Camera.status !== ""
-                width: parent.width; wrapMode: Text.WordWrap
-                text: Camera.status
+                visible: text !== ""
+                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                text: [Camera.status, Camera.camNote].filter(function (t) { return t !== "" }).join("  \u00b7  ")
                 color: Camera.running ? DsTheme.ink : DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
-            }
-            Text {
-                visible: Camera.camNote !== ""
-                width: parent.width; wrapMode: Text.WordWrap
-                text: Camera.camNote
-                color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
             }
 
             CFold {
                 width: parent.width
                 title: "More options"
                 CSection { text: "Frame rate" }
-                Flow {
-                    width: parent.width; spacing: DsTheme.px(8)
-                    DsChip { height: DsTheme.px(30); width: DsTheme.px(80); label: "Auto"; selected: Camera.fps === 0; onClicked: Camera.fps = 0 }
-                    Repeater {
-                        model: Camera.fpsChoices
-                        delegate: DsChip {
-                            required property var modelData
-                            height: DsTheme.px(30); width: DsTheme.px(80)
-                            label: modelData + " fps"; selected: Camera.fps === modelData
-                            onClicked: Camera.fps = modelData
-                        }
-                    }
-                }
+                CSegment { width: parent.width; model: (function () { var m = [{ l: "Auto", v: 0 }]; for (var k = 0; k < Camera.fpsChoices.length; ++k) m.push({ l: Camera.fpsChoices[k] + " fps", v: Camera.fpsChoices[k] }); return m })(); current: Camera.fps; onPicked: (v) => Camera.fps = v }
                 CSection { text: "Quality" }
-                Flow {
-                    width: parent.width; spacing: DsTheme.px(8)
-                    Repeater {
-                        model: [{ l: "Light", v: 4 }, { l: "Balanced", v: 8 }, { l: "High", v: 16 }]
-                        delegate: DsChip {
-                            required property var modelData
-                            height: DsTheme.px(30); width: DsTheme.px(104)
-                            label: modelData.l; selected: Camera.quality === modelData.v
-                            onClicked: Camera.quality = modelData.v
-                        }
-                    }
-                }
+                CSegment { width: parent.width; model: [{ l: "Light", v: 4 }, { l: "Balanced", v: 8 }, { l: "High", v: 16 }]; current: Camera.quality; onPicked: (v) => Camera.quality = v }
                 CSection { text: "Rotate" }
-                Flow {
-                    width: parent.width; spacing: DsTheme.px(8)
-                    Repeater {
-                        model: [0, 90, 180, 270]
-                        delegate: DsChip {
-                            required property var modelData
-                            height: DsTheme.px(30); width: DsTheme.px(80)
-                            label: modelData + "\u00b0"; selected: Camera.rotation === modelData
-                            onClicked: Camera.rotation = modelData
-                        }
-                    }
-                }
+                CSegment { width: parent.width; model: [{ l: "0\u00b0", v: 0 }, { l: "90\u00b0", v: 90 }, { l: "180\u00b0", v: 180 }, { l: "270\u00b0", v: 270 }]; current: Camera.rotation; onPicked: (v) => Camera.rotation = v }
                 Flow {
                     width: parent.width
                     spacing: DsTheme.px(22)

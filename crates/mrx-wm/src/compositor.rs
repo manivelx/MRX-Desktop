@@ -960,6 +960,14 @@ impl Renderer {
         )
     }
 
+    /// The smallest box that holds both rectangles.
+    fn hull(a: Area, b: Area) -> Area {
+        let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+        let right = (a.x + a.width).max(b.x + b.width);
+        let bottom = (a.y + a.height).max(b.y + b.height);
+        Area::new(x, y, right - x, bottom - y)
+    }
+
     /// The whole-pixel box that contains a pose.
     fn bounds(pose: Pose) -> Area {
         let x = pose.x.floor() as i32 - 1;
@@ -2593,9 +2601,14 @@ impl Renderer {
                 .is_some_and(|(_, at)| at.elapsed() >= GLIDE_TIME)
             {
                 if let Some((from, _)) = tracked.glide.take() {
-                    dirty = dirty.union(from);
+                    // Every pose of the glide lies between the two rectangles, so their
+                    // hull covers whatever the last frames left behind.
+                    dirty = dirty.union(from).union(Self::hull(from, tracked.area()));
                 }
                 dirty = dirty.union(tracked.area());
+            }
+            if let Some((from, _)) = tracked.glide {
+                dirty = dirty.union(Self::hull(from, tracked.area()));
             }
             if tracked.appeared.is_some() || tracked.glide.is_some() {
                 dirty = dirty

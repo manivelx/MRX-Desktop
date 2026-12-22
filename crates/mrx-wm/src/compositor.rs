@@ -1363,7 +1363,8 @@ impl Renderer {
         self.order.insert(to, window);
         if from != to {
             if let Some(tracked) = self.windows.get(&window) {
-                self.damaged = self.damaged.union(tracked.area());
+                // Its shadow falls on whatever is now below it, beyond its own rectangle.
+                self.damaged = self.damaged.union(Self::zone(tracked.area()));
             }
         }
     }

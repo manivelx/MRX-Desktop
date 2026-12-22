@@ -86,6 +86,7 @@ jobs:
       - run: bash ./tests/wm-camera-xvfb.sh
       - run: bash ./tests/wm-popup-glide-xvfb.sh
       - run: bash ./tests/wm-popup-place-xvfb.sh
+      - run: bash ./tests/wm-monitor-unplug-xvfb.sh
       - run: bash ./tests/wm-title-xvfb.sh
       - run: bash ./tests/wm-initial-state-xvfb.sh
       - run: bash ./tests/wm-focus-keep-xvfb.sh

@@ -1,15 +1,21 @@
 //! RandR monitor discovery and pure monitor-selection helpers.
-use super::{arrange, focused_monitor_name, set_focused_monitor, State};
-use mrx_core::MonitorInfo;
+use super::{
+    arrange, focused_monitor_name, layout::restack_managed_clients, set_atom_state,
+    set_focused_monitor, set_wm_state, state_rect, State,
+};
+use mrx_core::{layout::Rect, MonitorInfo};
 use std::collections::BTreeMap;
 use tracing::{info, warn};
 use x11rb::{
     connection::RequestConnection,
     protocol::{
         randr::{self, ConnectionExt as RandrConnectionExt},
-        xproto::{ConfigureWindowAux, ConnectionExt as XprotoConnectionExt, Window},
+        xproto::{
+            AtomEnum, ConfigureWindowAux, ConnectionExt as XprotoConnectionExt, PropMode, Window,
+        },
     },
     rust_connection::RustConnection,
+    wrapper::ConnectionExt as WrapperConnectionExt,
 };
 
 pub(super) fn monitor_for_geometry(
@@ -345,8 +351,10 @@ pub(super) fn refresh_monitor_state(
         .or_else(|| next.first())
         .cloned()
         .unwrap_or_default();
+    let mut moved = Vec::new();
     for window in state.clients.values_mut() {
         if !names.contains(&window.monitor) {
+            moved.push(window.id);
             window.monitor = fallback.name.clone();
             window.workspace = active.get(&fallback.name).copied().unwrap_or(1);
             if window.floating {
@@ -363,6 +371,7 @@ pub(super) fn refresh_monitor_state(
     }
     state.monitors = next;
     state.active_by_monitor = active;
+    show_moved_windows(conn, state, &moved);
     let focus = if names.contains(&old_focus) {
         old_focus
     } else {
@@ -375,5 +384,67 @@ pub(super) fn refresh_monitor_state(
         "RandR monitor topology refreshed"
     );
     arrange(conn, root, state);
+    restack_managed_clients(conn, state);
     true
+}
+
+/// Windows that came off an unplugged monitor are now on the fallback monitor's active
+/// workspace. Many were unmapped (on a hidden workspace), so map them and publish where
+/// they are; fullscreen and maximized ones also need the new monitor's geometry.
+fn show_moved_windows(conn: &RustConnection, state: &mut State, moved: &[u32]) {
+    let atom = |name: &[u8]| Some(conn.intern_atom(false, name).ok()?.reply().ok()?.atom);
+    let (Some(wm_state), Some(net_state), Some(hidden), Some(desktop)) = (
+        atom(b"WM_STATE"),
+        atom(b"_NET_WM_STATE"),
+        atom(b"_NET_WM_STATE_HIDDEN"),
+        atom(b"_NET_WM_DESKTOP"),
+    ) else {
+        return;
+    };
+    for &id in moved {
+        let Some(window) = state.clients.get(&id).cloned() else {
+            continue;
+        };
+        if window.dock {
+            continue;
+        }
+        let _ = conn.change_property32(
+            PropMode::REPLACE,
+            id,
+            desktop,
+            AtomEnum::CARDINAL,
+            &[window.workspace.saturating_sub(1)],
+        );
+        if window.fullscreen || window.maximized_horz || window.maximized_vert {
+            let current = Rect {
+                x: window.x,
+                y: window.y,
+                width: window.width,
+                height: window.height,
+            };
+            let original = state.restore_geometry.get(&id).map_or(current, |r| r.0);
+            let target = state_rect(
+                state,
+                &window.monitor,
+                original,
+                window.fullscreen,
+                window.maximized_horz,
+                window.maximized_vert,
+            );
+            let _ = conn.configure_window(
+                id,
+                &ConfigureWindowAux::new()
+                    .x(target.x)
+                    .y(target.y)
+                    .width(target.width)
+                    .height(target.height),
+            );
+        }
+        if window.minimized {
+            continue;
+        }
+        let _ = conn.map_window(id);
+        let _ = set_wm_state(conn, id, wm_state, 1);
+        let _ = set_atom_state(conn, id, net_state, hidden, false);
+    }
 }

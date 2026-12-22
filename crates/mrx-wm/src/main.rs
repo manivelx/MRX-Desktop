@@ -2680,17 +2680,7 @@ fn main() -> Result<()> {
                         });
                     } else {
                         push_settings_history(&mut s, previous);
-                        sync_effects(&s);
-                        for window in s.clients.values().filter(|w| {
-                            !w.dock && !w.fullscreen && !w.class.contains("mrx-qtquick-probe")
-                        }) {
-                            let _ = conn.configure_window(
-                                window.id,
-                                &ConfigureWindowAux::new()
-                                    .border_width(s.settings.appearance.border_width),
-                            );
-                        }
-                        arrange(&conn, root, &mut s);
+                        settings_changed(&conn, root, &mut s);
                     }
                 }
                 Action::UndoSettings => {
@@ -2699,8 +2689,7 @@ fn main() -> Result<()> {
                             Ok(()) => {
                                 s.settings_history.pop();
                                 s.settings = previous;
-                                sync_effects(&s);
-                                arrange(&conn, root, &mut s);
+                                settings_changed(&conn, root, &mut s);
                             }
                             Err(error) => {
                                 failure = Some(OperationError {
@@ -2727,8 +2716,7 @@ fn main() -> Result<()> {
                                 push_settings_history(&mut s, previous);
                             }
                             s.settings = defaults;
-                            sync_effects(&s);
-                            arrange(&conn, root, &mut s);
+                            settings_changed(&conn, root, &mut s);
                         }
                         Err(error) => {
                             failure = Some(OperationError {
@@ -2754,8 +2742,7 @@ fn main() -> Result<()> {
                             let previous = s.settings.clone();
                             push_settings_history(&mut s, previous);
                             s.settings = imported;
-                            sync_effects(&s);
-                            arrange(&conn, root, &mut s);
+                            settings_changed(&conn, root, &mut s);
                         }
                         Err(error) => {
                             failure = Some(OperationError {
@@ -2776,8 +2763,7 @@ fn main() -> Result<()> {
                 Action::Reload => match Settings::load() {
                     Ok(settings) => {
                         s.settings = settings;
-                        sync_effects(&s);
-                        arrange(&conn, root, &mut s);
+                        settings_changed(&conn, root, &mut s);
                     }
                     Err(error) => {
                         failure = Some(OperationError {
@@ -5369,6 +5355,23 @@ fn sync_effects(s: &State) {
             blur: s.settings.compositor.blur,
         });
     }
+}
+
+/// Everything a change of settings has to bring up to date, however the settings were
+/// changed: compositor effects, border widths and the layout.
+fn settings_changed(conn: &RustConnection, root: Window, s: &mut State) {
+    sync_effects(s);
+    for window in s
+        .clients
+        .values()
+        .filter(|w| !w.dock && !w.fullscreen && !w.class.contains("mrx-qtquick-probe"))
+    {
+        let _ = conn.configure_window(
+            window.id,
+            &ConfigureWindowAux::new().border_width(s.settings.appearance.border_width),
+        );
+    }
+    arrange(conn, root, s);
 }
 
 fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<()> {

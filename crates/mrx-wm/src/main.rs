@@ -1364,6 +1364,31 @@ fn state_rect(
     maximized_rect(original, area, horz, vert)
 }
 
+/// A floating window dropped on another monitor belongs to it from now on: it follows that
+/// monitor's workspaces.
+fn adopt_dropped_window(conn: &RustConnection, s: &mut State, id: u32, desktop: u32) {
+    let Some(window) = s.clients.get(&id) else {
+        return;
+    };
+    let target = monitor_for_geometry(&s.monitors, window.x, window.y, window.width, window.height);
+    if target == window.monitor {
+        return;
+    }
+    let workspace = active_workspace_for(s, &target);
+    set_focused_monitor(s, &target);
+    if let Some(window) = s.clients.get_mut(&id) {
+        window.monitor = target;
+        window.workspace = workspace;
+    }
+    let _ = conn.change_property32(
+        xproto::PropMode::REPLACE,
+        id,
+        desktop,
+        AtomEnum::CARDINAL,
+        &[workspace.saturating_sub(1)],
+    );
+}
+
 /// Record who has focus now, and forget windows that are gone.
 fn remember_focus(state: &mut State) {
     let clients = &state.clients;
@@ -4308,6 +4333,9 @@ fn main() -> Result<()> {
                             client.width = width;
                             client.height = height;
                         }
+                    }
+                    if d.button == 1 && !d.tiled {
+                        adopt_dropped_window(&conn, &mut s, d.window, desktop);
                     }
                     if d.button == 1 && d.tiled {
                         // The tile under the pointer, other than the dragged one.

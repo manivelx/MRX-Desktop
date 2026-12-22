@@ -18,6 +18,7 @@
 #include "window_icons.h"
 #include "ai_client.h"
 #include "clipboard_history.h"
+#include "quit_on_signal.h"
 #include "ipc_client.h"
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -82,6 +83,10 @@ constexpr int kDockCell = 38;
 constexpr int kToastWidth = 360;
 constexpr int kToastHeight = 88;
 constexpr int kToastGap = 8;
+// The toast window keeps the size of five cards (MAX_NOTIFICATIONS) for as long as it exists;
+// only its shape follows the cards. Resizing it as cards came and went showed slices of the old
+// frame when the first of two cards disappeared.
+constexpr int kToastSlots = 5;
 
 struct Surface {
     QRect rect; // device pixels, window-relative
@@ -963,6 +968,8 @@ private:
         if (hover && outsideTimer_)
             outsideTimer_->stop(); // hover cards do not use pinned-popup outside-click polling
         activeMonitor_ = monitorName;
+        const QString previousPage =
+            popup_->rootObject() ? popup_->rootObject()->property("page").toString() : QString();
         if (popup_->rootObject()) {
             popup_->rootObject()->setProperty("monitorName", monitorName);
             popup_->rootObject()->setProperty("page", page);
@@ -970,6 +977,11 @@ private:
         QSize fitted = size;
         if (const QScreen *screen = panel->screen())
             fitted = size.boundedTo(screen->geometry().size() - QSize(40, 120)).expandedTo(QSize(1040, 640).boundedTo(size));
+        // Moving to another page of an open popup (notifications to the control centre) used to
+        // resize and move a mapped window, and the compositor kept slices of the old frames
+        // behind it. Unmapping first makes it map afresh, like a normal open.
+        if (popup_->isVisible() && (popup_->size() != fitted || previousPage != page))
+            popup_->hide();
         popup_->resize(fitted);
         if (popup_->transientParent() != panel)
             popup_->setTransientParent(panel); // re-parenting a shown window remaps it
@@ -985,7 +997,9 @@ private:
         // the monitor and keep them inside it.
         if (const QScreen *screen = panel->screen()) {
             const QRect area = screen->geometry();
-            if (!hover && popup_->width() > panel->width() - 16)
+            // The notification panel stays at the top right even when the bar panel it opens
+            // from (the status cluster) is narrower than the panel.
+            if (!hover && page != QStringLiteral("notifications") && popup_->width() > panel->width() - 16)
                 x = area.x() + (area.width() - popup_->width()) / 2;
             if (page == QStringLiteral("session") || page == QStringLiteral("wallpaper"))
                 x = area.x() + (area.width() - popup_->width()) / 2;
@@ -1375,6 +1389,7 @@ int main(int argc, char **argv) {
     QObject::connect(&ipc, &IpcClient::applicationLaunched,
                      popupController, &PopupController::dismissLauncherAfterLaunch);
     ClipboardHistory clipboardHistory;
+    quitOnTerminationSignals(&app); // logout and shutdown send SIGTERM; quit properly so aboutToQuit work runs
     AiClient aiClient;
     EssentialStore essentialStore;
     SystemTools systemTools;
@@ -1442,8 +1457,9 @@ int main(int argc, char **argv) {
     std::atomic<uint64_t> popupFrames{0};
     QHash<QString, PanelView *> panels;
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app,
-                     [&panels, popupController, &essentialStore] {
+                     [&panels, popupController, &essentialStore, &clipboardHistory] {
         essentialStore.flush();
+        clipboardHistory.persist(); // the clipboard history's one write to the SSD
         const QStringList names = panels.keys();
         for (const QString &name : names) {
             popupController->unregisterPanel(name);
@@ -2090,19 +2106,24 @@ int main(int argc, char **argv) {
         const int count = int(items.size());
         const QRect geometry(monitor.x() + monitor.width() - kToastWidth - 10,
                              monitor.y() + kPanelHeight + 8, kToastWidth,
-                             count * (kToastHeight + kToastGap) - kToastGap);
+                             kToastSlots * (kToastHeight + kToastGap) - kToastGap);
         const bool resized = toasts->geometry() != geometry;
+        const bool countChanged = toasts->property("mrxCount").toInt() != count;
+        toasts->setProperty("mrxCount", count);
         if (resized)
             toasts->setGeometry(geometry);
         if (toasts->rootObject()->property("items").toList() != items)
             toasts->rootObject()->setProperty("items", items);
-        if (created || resized) {
+        if (created || resized || countChanged) {
             QQuickView *view = toasts.data();
-            // The cards are only laid out after the next frame.
-            QTimer::singleShot(60, view, [view, &x11] {
-                if (view->property("mrxOpaqueShape").toBool())
+            // The window is always five cards tall, so its shape must follow the cards (it
+            // also keeps the empty part from catching clicks). The cards are laid out only
+            // after the next frame, so it is applied again a moment later.
+            for (const int delay : {0, 60}) {
+                QTimer::singleShot(delay, view, [view, &x11] {
                     x11.setSurfaceShape(view->winId(), collectSurfaces(view));
-            });
+                });
+            }
         }
         if (created) {
             x11.excludeFromShadow(toasts->winId());

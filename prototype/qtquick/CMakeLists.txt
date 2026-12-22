@@ -21,6 +21,8 @@ qt_add_executable(mrx-qtquick-probe
     ipc_client.cpp
     ipc_client.h
     clipboard_history.h
+    clipboard_store.h
+    quit_on_signal.h
     ai_client.h
     mpris_client.h
     audio_levels.h
@@ -260,3 +262,6 @@ add_test(NAME process-list COMMAND mrx-process-list-test)
 qt_add_executable(mrx-bt-battery-test bt_battery_test.cpp bt_battery.h)
 target_link_libraries(mrx-bt-battery-test PRIVATE Qt6::Core)
 add_test(NAME bt-battery COMMAND mrx-bt-battery-test)
+qt_add_executable(mrx-clipboard-store-test clipboard_store_test.cpp clipboard_store.h)
+target_link_libraries(mrx-clipboard-store-test PRIVATE Qt6::Core)
+add_test(NAME clipboard-store COMMAND mrx-clipboard-store-test)

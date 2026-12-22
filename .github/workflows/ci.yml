@@ -86,6 +86,7 @@ jobs:
       - run: bash ./tests/wm-camera-xvfb.sh
       - run: bash ./tests/wm-popup-glide-xvfb.sh
       - run: bash ./tests/wm-popup-place-xvfb.sh
+      - run: bash ./tests/wm-focus-keep-xvfb.sh
       - run: bash ./tests/wm-close-hidden-xvfb.sh
       - run: bash ./tests/wm-compositor-slide.sh
       - name: Exercise compositor timer fallback without Present

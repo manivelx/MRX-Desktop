@@ -64,6 +64,9 @@ struct State {
     active: u32,
     clients: BTreeMap<u32, WindowInfo>,
     client_order: Vec<u32>,
+    /// Windows in the order they last had focus, however they got it (hover included).
+    /// Separate from `client_order`, which is also the stacking order.
+    focus_history: Vec<u32>,
     settings: Settings,
     monitors: Vec<MonitorInfo>,
     size_hints: BTreeMap<u32, WmSizeHints>,
@@ -1244,9 +1247,10 @@ fn preferred_focus_client(state: &State) -> Option<u32> {
         .copied()
         .or_else(|| {
             state
-                .client_order
+                .focus_history
                 .iter()
                 .rev()
+                .chain(state.client_order.iter().rev())
                 .find(|id| eligible(id))
                 .copied()
         })
@@ -1329,7 +1333,54 @@ fn pointer_focus_target(state: &State, requested: u32) -> Option<u32> {
     Some(target)
 }
 
-/// Restore focus to the most recently managed client on the active workspace.
+/// Record who has focus now, and forget windows that are gone.
+fn remember_focus(state: &mut State) {
+    let clients = &state.clients;
+    state.focus_history.retain(|id| clients.contains_key(id));
+    if let Some(id) = focused_client_id(state) {
+        if state.focus_history.last() != Some(&id) {
+            state.focus_history.retain(|other| *other != id);
+            state.focus_history.push(id);
+        }
+    }
+}
+
+/// After some window went away: the focused window keeps focus if it is still there (a popup
+/// or a background window closing is not a reason to move), otherwise the most recent one
+/// gets it.
+fn restore_focus(
+    conn: &RustConnection,
+    root: Window,
+    state: &mut State,
+    wm_protocols: u32,
+    wm_take_focus: u32,
+    net_active_window: u32,
+) {
+    let Some(id) = focused_client_id(state) else {
+        focus_most_recent(
+            conn,
+            root,
+            state,
+            wm_protocols,
+            wm_take_focus,
+            net_active_window,
+        );
+        return;
+    };
+    // The window that left may have held the X input focus (a popup), so give it back.
+    if let Err(error) = focus_client(conn, id, wm_protocols, wm_take_focus) {
+        warn!(window = id, %error, "failed to restore client focus");
+    }
+    let _ = conn.change_property32(
+        xproto::PropMode::REPLACE,
+        root,
+        net_active_window,
+        AtomEnum::WINDOW,
+        &[id],
+    );
+}
+
+/// Restore focus to the most recently focused client on the active workspace.
 fn focus_most_recent(
     conn: &RustConnection,
     root: Window,
@@ -3630,7 +3681,7 @@ fn main() -> Result<()> {
                     {
                         warn!(%error,"failed to publish EWMH client lists");
                     }
-                    focus_most_recent(
+                    restore_focus(
                         &conn,
                         root,
                         &mut s,
@@ -3660,7 +3711,7 @@ fn main() -> Result<()> {
                 {
                     warn!(%error,"failed to publish EWMH client lists");
                 }
-                focus_most_recent(
+                restore_focus(
                     &conn,
                     root,
                     &mut s,
@@ -4832,6 +4883,7 @@ fn main() -> Result<()> {
         // handles are polled alongside X11 events and completed records are bounded.
         {
             let mut s = state.lock().unwrap();
+            remember_focus(&mut s);
             let pids = s.process_children.keys().copied().collect::<Vec<_>>();
             for pid in pids {
                 let result = match s.process_children.get_mut(&pid) {

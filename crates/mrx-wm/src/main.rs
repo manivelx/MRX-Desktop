@@ -1333,6 +1333,37 @@ fn pointer_focus_target(state: &State, requested: u32) -> Option<u32> {
     Some(target)
 }
 
+/// Where a fullscreen or maximized window goes on `monitor`: fullscreen covers the whole
+/// monitor, maximized only the work area.
+fn state_rect(
+    s: &State,
+    monitor: &str,
+    original: mrx_core::layout::Rect,
+    fullscreen: bool,
+    horz: bool,
+    vert: bool,
+) -> mrx_core::layout::Rect {
+    let screen = mrx_core::layout::Rect {
+        x: 0,
+        y: 0,
+        width: s.root_width.max(1),
+        height: s.root_height.max(1),
+    };
+    let Some(monitor) = s.monitors.iter().find(|m| m.name == monitor) else {
+        return screen;
+    };
+    if fullscreen {
+        return mrx_core::layout::Rect {
+            x: monitor.x,
+            y: monitor.y,
+            width: monitor.width,
+            height: monitor.height,
+        };
+    }
+    let area = monitor_workarea(monitor, &s.docks, s.root_width, s.root_height);
+    maximized_rect(original, area, horz, vert)
+}
+
 /// Record who has focus now, and forget windows that are gone.
 fn remember_focus(state: &mut State) {
     let clients = &state.clients;
@@ -2023,22 +2054,15 @@ fn main() -> Result<()> {
                     height: geometry.height as u32,
                 };
                 s.restore_geometry.insert(window, (original, floating));
-                let area = s
-                    .monitors
-                    .iter()
-                    .find(|monitor| monitor.name == s.clients[&window].monitor)
-                    .map(|monitor| monitor_workarea(monitor, &s.docks, s.root_width, s.root_height))
-                    .unwrap_or(mrx_core::layout::Rect {
-                        x: 0,
-                        y: 0,
-                        width: s.root_width.max(1),
-                        height: s.root_height.max(1),
-                    });
-                let target = if fullscreen {
-                    area
-                } else {
-                    maximized_rect(original, area, maximized_horz, maximized_vert)
-                };
+                let monitor = s.clients[&window].monitor.clone();
+                let target = state_rect(
+                    &s,
+                    &monitor,
+                    original,
+                    fullscreen,
+                    maximized_horz,
+                    maximized_vert,
+                );
                 if let Some(client) = s.clients.get_mut(&window) {
                     client.floating = true;
                     client.x = target.x;
@@ -3500,6 +3524,49 @@ fn main() -> Result<()> {
                 let slot = s.next_slot;
                 s.slots.insert(e.window, slot);
                 s.bsp_hint.set(previous_focus);
+                // A client may ask to start fullscreen or maximized by setting the state
+                // before it maps.
+                let fullscreen = !dock && initial_states.contains(&net_wm_state_fullscreen);
+                let horz = !dock && initial_states.contains(&net_wm_state_maximized_horz);
+                let vert = !dock && initial_states.contains(&net_wm_state_maximized_vert);
+                if fullscreen || horz || vert {
+                    let monitor = s.clients[&e.window].monitor.clone();
+                    let target = state_rect(&s, &monitor, initial, fullscreen, horz, vert);
+                    if horz || vert {
+                        s.restore_geometry.insert(e.window, (initial, floating));
+                    }
+                    // Like the runtime requests: maximized windows float at their maximized
+                    // rectangle; a fullscreen one remembers where to return to.
+                    let remembered = if horz || vert {
+                        state_rect(&s, &monitor, initial, false, horz, vert)
+                    } else {
+                        initial
+                    };
+                    if let Some(client) = s.clients.get_mut(&e.window) {
+                        client.fullscreen = fullscreen;
+                        client.maximized_horz = horz;
+                        client.maximized_vert = vert;
+                        client.floating |= horz || vert;
+                        client.x = remembered.x;
+                        client.y = remembered.y;
+                        client.width = remembered.width;
+                        client.height = remembered.height;
+                    }
+                    let border = if fullscreen {
+                        0
+                    } else {
+                        s.settings.appearance.border_width
+                    };
+                    let _ = conn.configure_window(
+                        e.window,
+                        &ConfigureWindowAux::new()
+                            .x(target.x)
+                            .y(target.y)
+                            .width(target.width)
+                            .height(target.height)
+                            .border_width(border),
+                    );
+                }
                 // Dwindle splits the focused window's tile: the new window is placed right
                 // after it in the order, so its tile is the one that gets halved.
                 if !dock

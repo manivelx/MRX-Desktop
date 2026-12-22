@@ -48,9 +48,48 @@ Item {
         countdown: "STAT · 2×4", pomodoro: "CUSTOM · 4×4", dice: "STAT · 2×2",
         water: "TRACKER · 2×2", note: "NOTE · 2×2"})
 
+    readonly property var kindBlurb: ({
+        countdown: "Days left until a date", pomodoro: "Focus and break timer", dice: "Roll a die",
+        water: "Count your glasses today", note: "A sticky note on your desktop"})
     readonly property var kindIcons: ({
         countdown: "hourglass", pomodoro: "timer", dice: "dice", water: "drop", note: "note"})
 
+    // The head of every app card, in Yours and in Presets, so both line up the same way:
+    // a 44 px badge, a title over one plain line, and room for the buttons on the right.
+    component AppHead: Item {
+        id: head
+        property string kind: ""
+        width: parent ? parent.width : 0
+        height: 72
+        Rectangle {
+            x: 14; y: 14
+            width: 44; height: 44; radius: 22
+            color: Qt.alpha(DsTheme.accent, 0.14)
+            DsIcon { anchors.centerIn: parent; size: 20; name: root.kindIcons[head.kind]; color: DsTheme.accent }
+        }
+        Column {
+            x: 72
+            anchors.verticalCenter: parent.verticalCenter
+            width: head.width - 72 - 120
+            spacing: 3
+            Text {
+                width: parent.width; elide: Text.ElideRight
+                text: root.kindTitles[head.kind]
+                color: DsTheme.ink
+                font.pixelSize: DsTheme.textBody + 1
+                font.weight: Font.DemiBold
+            }
+            Text {
+                width: parent.width; elide: Text.ElideRight
+                text: root.kindBlurb[head.kind]
+                color: DsTheme.inkDim
+                font.pixelSize: DsTheme.textSmall
+            }
+        }
+    }
+
+    // A screenshot is being carried out of the panel (true), or the drop has finished (false).
+    signal dragRunning(bool running)
     function focusInput() { input.forceActiveFocus() }
 
     // One bordered track with equal-width choices; the picked one is filled. Same look as the
@@ -128,9 +167,9 @@ Item {
             target: null
             // The panel is held open from the first move. It is let go when the drop finishes (below),
             // not when the handler loses the pointer to the native drag, which happens at once.
-            onActiveChanged: if (active && root.popupController) root.popupController.setDragging(true)
+            onActiveChanged: if (active) root.dragRunning(true)
         }
-        Drag.onDragFinished: if (root.popupController) root.popupController.setDragging(false)
+        Drag.onDragFinished: root.dragRunning(false)
     }
 
     DsDotText {
@@ -385,46 +424,23 @@ Item {
             required property var modelData
             readonly property bool expanded: root.expandedId === modelData.id
             width: appsList.width
-            height: expanded ? 62 + 118 : 62
+            height: expanded ? 72 + 124 : 72
             radius: DsTheme.radiusChip
             color: DsTheme.surface2
             clip: true
             Behavior on height { NumberAnimation { duration: DsTheme.motionMedium; easing.type: Easing.OutExpo } }
 
-            Rectangle {
-                x: 14
-                y: 14
-                width: 34
-                height: 34
-                radius: 17
-                color: DsTheme.surface3
-                DsIcon { anchors.centerIn: parent; size: 18; name: root.kindIcons[appRow.modelData.kind]; color: DsTheme.accent }
-            }
-            Column {
-                x: 60
-                y: 12
-                Text {
-                    text: root.kindTitles[appRow.modelData.kind]
-                    color: DsTheme.ink
-                    font.pixelSize: DsTheme.textBody
-                }
-                Text {
-                    text: root.kindMeta[appRow.modelData.kind]
-                    color: DsTheme.inkFaint
-                    font.pixelSize: DsTheme.textMicro
-                    font.letterSpacing: 1.2
-                }
-            }
+            AppHead { kind: appRow.modelData.kind }
             MouseArea {
                 width: parent.width - 120
-                height: 62
+                height: 72
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.expandedId = appRow.expanded ? 0 : appRow.modelData.id
             }
             Row {
                 anchors.right: parent.right
-                anchors.rightMargin: 12
-                y: 14
+                anchors.rightMargin: 14
+                y: 19
                 spacing: 8
                 Repeater {
                     model: [{ icon: "pin", act: "pin" }, { icon: "trash", act: "remove" }]
@@ -448,7 +464,7 @@ Item {
             }
             DsEssentialApp {
                 x: 14
-                y: 66
+                y: 76
                 width: parent.width - 28
                 height: 110
                 store: root.store
@@ -466,50 +482,52 @@ Item {
         }
     }
 
-    // APPS: presets to add, as two columns of tiles.
-    Grid {
+    // APPS: presets to add. Same card as Yours, with an Add button where Yours has its icons.
+    Column {
         visible: root.tab === 1 && root.appsTab === 2
         x: 14
-        y: root.contentTop + 4
+        y: root.contentTop
         width: parent.width - 28
-        columns: 2
-        spacing: 10
-        readonly property real tileWidth: (width - spacing) / 2
+        spacing: 8
         Repeater {
             model: ["countdown", "pomodoro", "dice", "water", "note"]
             delegate: Rectangle {
                 id: preset
                 required property string modelData
-                width: parent.tileWidth
-                height: 136
+                width: parent.width
+                height: 72
                 radius: DsTheme.radiusChip
                 color: DsTheme.surface2
+                AppHead { kind: preset.modelData }
                 Rectangle {
-                    x: 12; y: 12
-                    width: 40; height: 40; radius: 20
-                    color: DsTheme.surface3
-                    DsIcon { anchors.centerIn: parent; size: 20; name: root.kindIcons[preset.modelData]; color: DsTheme.accent }
-                }
-                Column {
-                    x: 12; y: 60
-                    width: parent.width - 24
-                    spacing: 2
-                    Text { width: parent.width; elide: Text.ElideRight; text: root.kindTitles[preset.modelData]; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold }
-                    Text {
-                        width: parent.width; elide: Text.ElideRight
-                        text: root.kindMeta[preset.modelData]
-                        color: DsTheme.inkFaint
-                        font.pixelSize: DsTheme.textMicro
-                        font.letterSpacing: 1.2
+                    id: addBtn
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 76; height: 34; radius: 17
+                    color: addArea.containsMouse ? DsTheme.accent : "transparent"
+                    border.width: 1
+                    border.color: addArea.containsMouse ? DsTheme.accent : DsTheme.outline
+                    Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        DsIcon { anchors.verticalCenter: parent.verticalCenter; size: 14; name: "plus"; color: addArea.containsMouse ? DsTheme.accentInk : DsTheme.ink }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Add"
+                            color: addArea.containsMouse ? DsTheme.accentInk : DsTheme.ink
+                            font.pixelSize: DsTheme.textSmall
+                            font.weight: Font.DemiBold
+                        }
                     }
-                }
-                DsChip {
-                    x: 12
-                    y: parent.height - 12 - height
-                    width: parent.width - 24; height: 28; label: "ADD"
-                    onClicked: {
-                        const id = root.store.addApp(preset.modelData)
-                        if (id > 0) { root.appsTab = 0; root.expandedId = id }
+                    MouseArea {
+                        id: addArea
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            const id = root.store.addApp(preset.modelData)
+                            if (id > 0) { root.appsTab = 0; root.expandedId = id }
+                        }
                     }
                 }
             }

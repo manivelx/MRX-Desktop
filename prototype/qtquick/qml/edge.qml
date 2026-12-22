@@ -68,6 +68,48 @@ Item {
         function onWantedWidthChanged() { root.widthRequested(true) }
     }
 
+    // A file is being carried out of the left panel: it stays open while the drag runs and after
+    // the drop, until the pointer is back on it or a click lands outside (then it closes).
+    property bool dragHold: false
+    property bool afterDrop: false
+    readonly property bool held: dragHold || afterDrop
+    Connections {
+        target: panelLoader.item
+        enabled: root.atLeft
+        ignoreUnknownSignals: true
+        function onDragRunning(running) {
+            if (running) {
+                root.dragHold = true
+                dragGuard.restart()
+            } else {
+                root.dragHold = false
+                dragGuard.stop()
+                root.afterDrop = true
+                dropWatch.restart()
+                dropGiveUp.restart()
+            }
+        }
+    }
+    // Never stuck: the drag lets go after 20 s, the wait after a drop after 30 s.
+    Timer { id: dragGuard; interval: 20000; onTriggered: { root.dragHold = false; root.afterDrop = false; closeTimer.restart() } }
+    Timer { id: dropGiveUp; interval: 30000; onTriggered: { root.afterDrop = false; closeTimer.restart() } }
+    Timer {
+        id: dropWatch
+        interval: 80
+        repeat: true
+        running: root.afterDrop
+        onTriggered: {
+            const state = root.edgeHost ? root.edgeHost.pointerState() : 0
+            if (state === 0) {            // back on the panel: ordinary hover rules again
+                root.afterDrop = false
+                dropGiveUp.stop()
+            } else if (state === 2) {     // a click outside
+                root.afterDrop = false
+                dropGiveUp.stop()
+                root.closeNow()
+            }
+        }
+    }
     readonly property bool railPinned: !atLeft && panelLoader.item && panelLoader.item.pinned === true
     function pointerInside() {
         return hover.hovered || (edgeHost && edgeHost.pointerInside())
@@ -109,7 +151,7 @@ Item {
         }
     }
     Timer { id: openTimer; interval: root.openDelay; onTriggered: if (hover.hovered) root.openNow() }
-    Timer { id: closeTimer; interval: 380; onTriggered: { if (root.pointerInside() || root.railPinned) { if (root.open) closeTimer.restart() } else root.closeNow() } }
+    Timer { id: closeTimer; interval: 380; onTriggered: { if (root.pointerInside() || root.railPinned || root.held) { if (root.open) closeTimer.restart() } else root.closeNow() } }
     Timer { id: settleTimer; interval: 270; onTriggered: if (!root.open) root.widthRequested(false) }
 
     // A faint handle shows where the edge is live.

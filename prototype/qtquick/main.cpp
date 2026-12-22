@@ -687,6 +687,14 @@ public:
             return QRect(window->position() + live_.topLeft(), live_.size()).contains(QCursor::pos());
         return window->geometry().contains(QCursor::pos());
     }
+    // 0: the pointer is on the live card; 1: outside it; 2: outside it with a button down.
+    // After a drag-out the panel stays open until the pointer is back on it or a click lands outside.
+    std::function<bool()> buttonDown;
+    Q_INVOKABLE int pointerState() const {
+        if (pointerInside())
+            return 0;
+        return buttonDown && buttonDown() ? 2 : 1;
+    }
     Q_INVOKABLE void setWide(bool wide) {
         if (onWide)
             onWide(wide);
@@ -2032,6 +2040,11 @@ int main(int argc, char **argv) {
                     return;
                 }
                 auto *host = new EdgeHost(view);
+                host->buttonDown = [&x11] {
+                    int x = 0, y = 0;
+                    bool pressed = false;
+                    return x11.queryPointer(x, y, pressed) && pressed;
+                };
                 host->onShape = [view, &x11](bool open, const QRect &card) {
                     view->setProperty("mrxIsWide", open);
                     applyEdgeShape(view, x11, open ? card : view->property("mrxStrip").toRect());

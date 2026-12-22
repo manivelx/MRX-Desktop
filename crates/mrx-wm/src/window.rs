@@ -330,3 +330,40 @@ pub(super) fn parse_wm_class(raw: &[u8]) -> String {
         class
     }
 }
+
+/// The window's title: `_NET_WM_NAME` (UTF-8) first, then the older `WM_NAME`, whose STRING
+/// type is Latin-1.
+pub(super) fn read_title(conn: &RustConnection, window: Window, net_wm_name: u32) -> String {
+    let read = |property: u32| {
+        conn.get_property(false, window, property, AtomEnum::ANY, 0, 1024)
+            .ok()?
+            .reply()
+            .ok()
+            .filter(|reply| !reply.value.is_empty())
+    };
+    if let Some(reply) = read(net_wm_name) {
+        return String::from_utf8_lossy(&reply.value).into_owned();
+    }
+    read(AtomEnum::WM_NAME.into()).map_or_else(String::new, |reply| {
+        decode_title(&reply.value, reply.type_ == u32::from(AtomEnum::STRING))
+    })
+}
+
+fn decode_title(value: &[u8], latin1: bool) -> String {
+    match std::str::from_utf8(value) {
+        Ok(text) => text.to_owned(),
+        Err(_) if latin1 => value.iter().map(|&byte| char::from(byte)).collect(),
+        Err(_) => String::from_utf8_lossy(value).into_owned(),
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::decode_title;
+
+    #[test]
+    fn wm_name_keeps_utf8_and_falls_back_to_latin1() {
+        assert_eq!(decode_title("தமிழ்".as_bytes(), true), "தமிழ்");
+        assert_eq!(decode_title(b"caf\xe9", true), "café");
+    }
+}

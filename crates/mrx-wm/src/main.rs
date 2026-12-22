@@ -1955,10 +1955,7 @@ fn main() -> Result<()> {
                 Ok(value) => value,
                 Err(_) => continue,
             };
-            let title = conn
-                .get_property(false, window, AtomEnum::WM_NAME, AtomEnum::STRING, 0, 1024)?
-                .reply()?
-                .value;
+            let title = window::read_title(&conn, window, name);
             let size_hints = read_size_hints(&conn, window);
             let dock = is_dock_window(&conn, window, net_wm_window_type, net_wm_window_type_dock);
             let transient_for = read_transient_for(&conn, window).unwrap_or(0);
@@ -1967,7 +1964,6 @@ fn main() -> Result<()> {
                 || window::is_camera_window(&conn, window);
             let floating =
                 dock || transient_for != 0 || has_fixed_size(size_hints.as_ref()) || class_floats;
-            let title = String::from_utf8_lossy(&title).into_owned();
             let existing_states = read_atom_list(&conn, window, net_wm_state);
             let existing_wm_state = read_cardinal(&conn, window, wm_state, wm_state).unwrap_or(1);
             let desktop_index = read_cardinal(&conn, window, desktop, AtomEnum::CARDINAL.into())
@@ -3049,6 +3045,13 @@ fn main() -> Result<()> {
                         window.class = class;
                     }
                 }
+                if e.atom == name || e.atom == u32::from(AtomEnum::WM_NAME) {
+                    let title = window::read_title(&conn, e.window, name);
+                    let mut s = state.lock().unwrap();
+                    if let Some(window) = s.clients.get_mut(&e.window) {
+                        window.title = title;
+                    }
+                }
                 if e.atom == wm_hints
                     || e.atom == wm_normal_hints
                     || e.atom == net_wm_strut
@@ -3309,19 +3312,7 @@ fn main() -> Result<()> {
                     || transient_for != 0
                     || has_fixed_size(size_hints.as_ref())
                     || class_floats;
-                let title = conn
-                    .get_property(
-                        false,
-                        e.window,
-                        AtomEnum::WM_NAME,
-                        AtomEnum::STRING,
-                        0,
-                        1024,
-                    )
-                    .ok()
-                    .and_then(|cookie| cookie.reply().ok())
-                    .map(|reply| String::from_utf8_lossy(&reply.value).to_string())
-                    .unwrap_or_default();
+                let title = window::read_title(&conn, e.window, name);
                 let previous_focus = s
                     .clients
                     .values()

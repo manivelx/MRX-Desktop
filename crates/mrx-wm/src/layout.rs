@@ -66,7 +66,7 @@ pub(super) fn stacking_order(state: &State) -> Vec<u32> {
         .copied()
         .filter(|id| state.clients.contains_key(id))
         .collect();
-    ids.sort_by_key(|id| layer(id));
+    ids.sort_by_key(layer);
     ids
 }
 

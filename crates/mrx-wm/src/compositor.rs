@@ -1117,6 +1117,13 @@ impl Renderer {
             },
         );
         if attributes.map_state == MapState::VIEWABLE {
+            // Already on screen (the compositor is starting): no MapNotify will come to
+            // say what it is.
+            let (is_shell, is_popup) = self.shell_kind(window);
+            if let Some(tracked) = self.windows.get_mut(&window) {
+                tracked.shell = is_shell;
+                tracked.popup = is_popup;
+            }
             self.map(window)?;
         }
         Ok(())

@@ -3719,9 +3719,15 @@ fn main() -> Result<()> {
                             client.height = rect.height;
                         }
                         layout::restack_managed_clients(&conn, &s);
-                    } else if window.floating && !window.fullscreen && window.transient_for != 0 {
+                    } else if window.floating
+                        && !window.fullscreen
+                        && window.transient_for != 0
+                        && !window.class.contains("mrx-qtquick-probe")
+                    {
                         // A dialog keeps its place over its parent. Toolkits often ask for a corner or
-                        // an edge after mapping; the size is honoured, the position is not.
+                        // an edge after mapping; the size is honoured, the position is not. The shell's
+                        // own popup is transient for the bar too but places itself (it moves between
+                        // the notification panel and the control centre), so it is not treated so.
                         let width = if e.value_mask.contains(xproto::ConfigWindow::WIDTH) {
                             u32::from(e.width)
                         } else {

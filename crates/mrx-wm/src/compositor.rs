@@ -494,6 +494,16 @@ impl Tracked {
     fn area(&self) -> Area {
         Area::new(self.x, self.y, self.width, self.height)
     }
+
+    /// The window is no longer shown: drop everything that was waiting on it. A pending
+    /// `recapture` left behind would map it again when its time ran out.
+    fn hide(&mut self) {
+        self.mapped = false;
+        self.appeared = None;
+        self.recapture = None;
+        self.unpainted = None;
+        self.hidden_at = Some(Instant::now());
+    }
 }
 
 struct Renderer {
@@ -1252,9 +1262,7 @@ impl Renderer {
             return;
         };
         let was_mapped = tracked.mapped;
-        tracked.mapped = false;
-        tracked.appeared = None;
-        tracked.hidden_at = Some(Instant::now());
+        tracked.hide();
         self.damaged = self.damaged.union(Self::zone(tracked.area()));
         let (popup, area, opacity) = (tracked.popup, tracked.area(), tracked.opacity);
         let holds = !popup
@@ -3238,6 +3246,45 @@ mod tests {
     fn interrupted_slide_continues_from_its_position() {
         assert_eq!(offsets(700, -1, 1920, 0.0).0, 700);
         assert_eq!(offsets(700, -1, 1920, 1.0), (1920, 0));
+    }
+
+    /// A managed window as the compositor tracks it, without a server behind it.
+    fn tracked(width: i32, height: i32) -> Tracked {
+        Tracked {
+            x: 0,
+            y: 0,
+            width,
+            height,
+            mapped: true,
+            override_redirect: false,
+            popup: false,
+            shell: false,
+            input_only: false,
+            format: 1,
+            alpha: false,
+            damage: NONE,
+            surface: None,
+            opacity: u32::MAX,
+            appeared: None,
+            glide: None,
+            hidden_at: None,
+            recapture: None,
+            stale: Area::default(),
+            unpainted: None,
+            seen_map: true,
+        }
+    }
+
+    #[test]
+    fn hiding_a_window_cancels_its_pending_waits() {
+        let mut window = tracked(400, 300);
+        window.recapture = Some(Instant::now());
+        window.unpainted = Some(Instant::now());
+        window.appeared = Some(Instant::now());
+        window.hide();
+        assert!(!window.mapped);
+        assert!(window.recapture.is_none() && window.unpainted.is_none());
+        assert!(window.appeared.is_none() && window.hidden_at.is_some());
     }
 
     #[test]

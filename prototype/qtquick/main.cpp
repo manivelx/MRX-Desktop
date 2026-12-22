@@ -968,8 +968,6 @@ private:
         if (hover && outsideTimer_)
             outsideTimer_->stop(); // hover cards do not use pinned-popup outside-click polling
         activeMonitor_ = monitorName;
-        const QString previousPage =
-            popup_->rootObject() ? popup_->rootObject()->property("page").toString() : QString();
         if (popup_->rootObject()) {
             popup_->rootObject()->setProperty("monitorName", monitorName);
             popup_->rootObject()->setProperty("page", page);
@@ -977,11 +975,6 @@ private:
         QSize fitted = size;
         if (const QScreen *screen = panel->screen())
             fitted = size.boundedTo(screen->geometry().size() - QSize(40, 120)).expandedTo(QSize(1040, 640).boundedTo(size));
-        // Moving to another page of an open popup (notifications to the control centre) used to
-        // resize and move a mapped window, and the compositor kept slices of the old frames
-        // behind it. Unmapping first makes it map afresh, like a normal open.
-        if (popup_->isVisible() && (popup_->size() != fitted || previousPage != page))
-            popup_->hide();
         popup_->resize(fitted);
         if (popup_->transientParent() != panel)
             popup_->setTransientParent(panel); // re-parenting a shown window remaps it

@@ -495,6 +495,17 @@ impl Tracked {
         Area::new(self.x, self.y, self.width, self.height)
     }
 
+    /// Size and corner radius of the rounded mask this window is drawn through while it
+    /// animates. The mask is sampled together with the picture, so it has the picture's size,
+    /// which lags behind the window's until the client has repainted after a resize.
+    fn shape_key(&self, radius: i32) -> (i32, i32, i32) {
+        let (w, h) = self
+            .surface
+            .as_ref()
+            .map_or((self.width, self.height), |s| (s.width, s.height));
+        (w, h, radius.min(w.min(h) / 2))
+    }
+
     /// The window is no longer shown: drop everything that was waiting on it. A pending
     /// `recapture` left behind would map it again when its time ran out.
     fn hide(&mut self) {
@@ -1859,14 +1870,9 @@ impl Renderer {
             );
             self.blur_behind(bounds, pose.fade, None)?;
         }
-        let r = self
-            .effects
-            .radius
-            .min(surface.width.min(surface.height) / 2);
-        let shape = if rounds && r > 1 {
-            self.shapes
-                .get(&(surface.width, surface.height, r))
-                .map(|e| e.0)
+        let key = tracked.shape_key(self.effects.radius);
+        let shape = if rounds && key.2 > 1 {
+            self.shapes.get(&key).map(|e| e.0)
         } else {
             None
         };
@@ -1948,20 +1954,23 @@ impl Renderer {
             let (w, h) = (t.width, t.height);
             let radius = self.effects.radius.min(w.min(h) / 2);
             live_sizes.insert((w, h));
-            if radius > 1 && i64::from(w) * i64::from(h) <= 4_000_000 {
-                live_shapes.insert((w, h, radius));
+            let shape = t.shape_key(self.effects.radius);
+            let (sw, sh, sr) = shape;
+            let masked = sr > 1 && i64::from(sw) * i64::from(sh) <= 4_000_000;
+            if masked {
+                live_shapes.insert(shape);
             }
             if !sliding && Self::zone(t.area()).intersect(region).is_empty() {
                 continue;
             }
             sizes.insert((w, h));
             radii.insert(radius);
-            if (t.appeared.is_some() || t.glide.is_some())
+            // A window in recapture is drawn scaled too, so it needs its mask as well.
+            if (t.appeared.is_some() || t.glide.is_some() || t.recapture.is_some())
                 && t.mapped
-                && radius > 1
-                && i64::from(w) * i64::from(h) <= 4_000_000
+                && masked
             {
-                moving_shapes.insert((w, h, radius));
+                moving_shapes.insert(shape);
             }
         }
 
@@ -3286,6 +3295,19 @@ mod tests {
         assert!(!window.mapped);
         assert!(window.recapture.is_none() && window.unpainted.is_none());
         assert!(window.appeared.is_none() && window.hidden_at.is_some());
+    }
+
+    #[test]
+    fn the_rounded_mask_has_the_picture_size_during_a_resize() {
+        let mut window = tracked(800, 600);
+        assert_eq!(window.shape_key(12), (800, 600, 12));
+        window.surface = Some(Surface {
+            pixmap: 1,
+            picture: 2,
+            width: 400,
+            height: 20,
+        });
+        assert_eq!(window.shape_key(12), (400, 20, 10));
     }
 
     #[test]

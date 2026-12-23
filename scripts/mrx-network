@@ -22,11 +22,15 @@ case "${1:-list}" in
   list) cat "$CACHE" 2>/dev/null || true ;;
   connect)
     [[ -n "${2:-}" ]] || exit 2
+    # A password is never taken from the command line (it would show in the process list):
+    # "-" means read it from standard input.
+    if [[ "${3:-}" == "-" ]]; then IFS= read -r pw || pw=""; set -- "$1" "$2" "$pw"; fi
     echo "Connecting to $2..." >"$STATUS"
     if nmcli connection show "$2" >/dev/null 2>&1 && [[ -z "${3:-}" ]]; then
       out="$(nmcli connection up id "$2" 2>&1)"
     elif [[ -n "${3:-}" ]]; then
-      out="$(nmcli device wifi connect "$2" password "$3" 2>&1)"
+      # The password goes in on standard input, never on the command line.
+      out="$(printf '%s\n' "$3" | nmcli --ask device wifi connect "$2" 2>&1)"
     else
       out="$(nmcli device wifi connect "$2" 2>&1)"
     fi

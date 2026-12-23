@@ -227,9 +227,10 @@ Item {
     function bars(sig) { return "▂▄▆█".substring(0, sig >= 75 ? 4 : sig >= 50 ? 3 : sig >= 25 ? 2 : 1) }
     function joinWifi(w) {
         if (w.security !== "open" && !w.saved && pwFor !== w.ssid) { pwFor = w.ssid; pwText = ""; return }
-        const args = ["connect", w.ssid]
-        if (pwFor === w.ssid && pwText !== "") args.push(pwText)
-        tools.helper("mrx-network", args)
+        if (pwFor === w.ssid && pwText !== "")
+            tools.helperWithInput("mrx-network", ["connect", w.ssid, "-"], pwText)   // "-": the password comes on standard input
+        else
+            tools.helper("mrx-network", ["connect", w.ssid])
         wifiStatus = "Connecting to " + w.ssid + "..."
         pwFor = ""; pwText = ""
     }

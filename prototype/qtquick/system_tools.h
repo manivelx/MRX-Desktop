@@ -567,10 +567,11 @@ public:
         if (name.isEmpty())
             return;
         setConnection(QStringLiteral("wifi"), name, QStringLiteral("connecting"));
-        QStringList args{QStringLiteral("-w"), QStringLiteral("20"), QStringLiteral("dev"),
-                         QStringLiteral("wifi"), QStringLiteral("connect"), name};
+        // The password goes in through standard input (--ask), never as an argument.
+        QStringList args{QStringLiteral("-w"), QStringLiteral("20")};
         if (!password.isEmpty())
-            args << QStringLiteral("password") << password;
+            args << QStringLiteral("--ask");
+        args << QStringLiteral("dev") << QStringLiteral("wifi") << QStringLiteral("connect") << name;
         capture(QStringLiteral("nmcli"), args, [this, name, password](const QString &out) {
             const QString text = out.toLower();
             if (text.contains(QLatin1String("successfully activated")))
@@ -581,7 +582,7 @@ public:
             else
                 setConnection(QStringLiteral("wifi"), name, QStringLiteral("failed"));
             QTimer::singleShot(1500, this, [this] { refreshQuick(); scan(QStringLiteral("wifi")); });
-        });
+        }, 25000, password.isEmpty() ? QByteArray() : password.toUtf8() + '\n');
     }
 
     // Connect a Bluetooth device; an unpaired one is paired and trusted first.
@@ -621,7 +622,7 @@ public:
             setConnection(QStringLiteral("bluetooth"), name,
                           ok ? QStringLiteral("connected") : QStringLiteral("failed"));
             refreshLinks();
-        });
+        }, 100000); // the script's own steps add up to well over the default 8 s
     }
 
     Q_INVOKABLE void clearConnection() { setConnection(QString(), QString(), QString()); }
@@ -680,10 +681,15 @@ public:
                              QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")) + QStringLiteral(".mkv");
         delete recorder_;
         recorder_ = new QProcess(this);
-        connect(recorder_, &QProcess::finished, this, [this, file] {
+        connect(recorder_, &QProcess::finished, this, [this, file](int code, QProcess::ExitStatus status) {
             setQuick(QStringLiteral("recording"), false);
+            // Only a clean exit that left a file is a saved recording.
+            const bool saved = status == QProcess::NormalExit && code == 0 && QFileInfo(file).size() > 0;
+            if (!saved)
+                QFile::remove(file);
             QProcess::startDetached(QStringLiteral("notify-send"), {QStringLiteral("-a"), QStringLiteral("MRX"),
-                QStringLiteral("Recording saved"), file});
+                saved ? QStringLiteral("Recording saved") : QStringLiteral("Recording failed"),
+                saved ? file : QStringLiteral("ffmpeg could not record the screen")});
         });
         recorder_->start(QStringLiteral("ffmpeg"), {QStringLiteral("-loglevel"), QStringLiteral("error"),
             QStringLiteral("-f"), QStringLiteral("x11grab"), QStringLiteral("-framerate"), QStringLiteral("30"),
@@ -768,6 +774,21 @@ public:
     Q_INVOKABLE void helper(const QString &name, const QStringList &args = {}) {
         if (helperAllowed(name))
             QProcess::startDetached(name, args);
+    }
+    // Same, but `input` is written to the helper's standard input (a password), so it never
+    // appears in the process list. The process is cleaned up when it ends.
+    Q_INVOKABLE void helperWithInput(const QString &name, const QStringList &args, const QString &input) {
+        if (!helperAllowed(name) || QStandardPaths::findExecutable(name).isEmpty())
+            return;
+        auto *process = new QProcess(this);
+        connect(process, &QProcess::finished, process, &QObject::deleteLater);
+        connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError e) {
+            if (e == QProcess::FailedToStart)
+                process->deleteLater();
+        });
+        process->start(name, args);
+        process->write(input.toUtf8() + '\n');
+        process->closeWriteChannel();
     }
     // Short read-only queries (device lists, startup list), never blocking the interface: the
     // answer arrives as helperTextReady(tag, text), with a two-second limit. An unknown or missing helper answers with empty text.
@@ -1042,8 +1063,10 @@ private:
     // Run a program with fixed arguments and hand its output to `done`. A program that never
     // answers is killed after `timeoutMs`, and one that cannot start is cleaned up, so a hung
     // bluetoothctl or nmcli can never pile up behind the periodic refresh.
+    // `input` goes to the program's standard input (a password, say, which must never be an
+    // argument: arguments are readable by every process on the machine).
     template <typename Done> void capture(const QString &program, const QStringList &args, Done done,
-                                          int timeoutMs = 8000) {
+                                          int timeoutMs = 8000, const QByteArray &input = QByteArray()) {
         if (QStandardPaths::findExecutable(program).isEmpty()) {
             done(QString());
             return;
@@ -1064,6 +1087,10 @@ private:
                 process->kill();
         });
         process->start(program, args);
+        if (!input.isEmpty()) {
+            process->write(input);
+            process->closeWriteChannel();
+        }
     }
     // Same, but a second call with the same key is dropped while the first is still running.
     template <typename Done> void captureOnce(const QString &key, const QString &program,

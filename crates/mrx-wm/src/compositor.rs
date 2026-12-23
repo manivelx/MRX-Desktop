@@ -2658,7 +2658,7 @@ impl Renderer {
                 if let Some((from, _)) = tracked.glide.take() {
                     // Every pose of the glide lies between the two rectangles, so their
                     // hull covers whatever the last frames left behind.
-                    dirty = dirty.union(from).union(Self::hull(from, tracked.area()));
+                    dirty = dirty.union(Self::hull(from, tracked.area()));
                 }
                 dirty = dirty.union(tracked.area());
             }

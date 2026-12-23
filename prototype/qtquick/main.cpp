@@ -626,7 +626,7 @@ private:
     }
     QPointer<QVariantAnimation> slide_;
     bool closing_ = false;
-    bool nativeSlide_ = false;
+    bool nativeSlide_ = true; // the compositor is on unless the settings say off (see setNativeSlide); false would animate twice before the first snapshot
     bool busy_ = false;
     std::function<void(const char *)> dismissHandler_;
     bool outsideDismissEnabled_ = false;

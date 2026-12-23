@@ -121,6 +121,22 @@ static void setWindowOpacity(QWindow *window, double value) {
     xcb_flush(c);
 }
 
+// xss-lock holds a sleep inhibitor open for us; letting it go says "now locked" and lets the
+// machine suspend. That must wait until the lock windows are opaque, or the desktop can show
+// for a moment after resume. Once only; a failsafe in main() lets it go if a fade never ends.
+static void releaseSleepLock() {
+    static bool released = false;
+    if (released)
+        return;
+    released = true;
+    if (qEnvironmentVariableIsSet("XSS_SLEEP_LOCK_FD")) {
+        bool ok = false;
+        const int fd = qEnvironmentVariableIntValue("XSS_SLEEP_LOCK_FD", &ok);
+        if (ok && fd > 2)
+            close(fd);
+    }
+}
+
 // Eases every lock window from one opacity to another.
 static void fadeWindows(std::vector<std::unique_ptr<QQuickView>> &views, double from, double to,
                         int ms, QObject *owner) {
@@ -255,6 +271,12 @@ int mrxLockMain(int argc, char *argv[]) {
                 QObject::connect(anim, &QVariantAnimation::valueChanged, raw,
                                  [raw](const QVariant &v) { setWindowOpacity(raw, v.toDouble()); });
                 QObject::connect(anim, &QVariantAnimation::finished, anim, &QObject::deleteLater);
+                // Every window opaque: now the machine may go to sleep.
+                QObject::connect(anim, &QVariantAnimation::finished, raw, [&views] {
+                    static size_t opaque = 0;
+                    if (++opaque >= views.size())
+                        releaseSleepLock();
+                });
                 anim->start();
             });
         });
@@ -276,13 +298,10 @@ int mrxLockMain(int argc, char *argv[]) {
     std::fprintf(stderr, "mrx-lock: window active=%d\n", views.front()->isActive() ? 1 : 0);
     grab = std::make_unique<InputGrab>(static_cast<xcb_window_t>(views.front()->winId()), &app);
 
-    // xss-lock holds a sleep inhibitor open for us; letting it go says "now locked".
-    if (qEnvironmentVariableIsSet("XSS_SLEEP_LOCK_FD")) {
-        bool ok = false;
-        const int fd = qEnvironmentVariableIntValue("XSS_SLEEP_LOCK_FD", &ok);
-        if (ok && fd > 2)
-            close(fd);
-    }
+    // The sleep lock is let go when the windows are opaque (see releaseSleepLock); this failsafe
+    // lets it go anyway after 2.5 s, well inside logind's inhibit delay, so a stuck fade can never
+    // block suspend.
+    QTimer::singleShot(2500, &app, [] { releaseSleepLock(); });
 
     // Keep the cover above anything that maps later, and re-cover new outputs.
     QTimer keepOnTop;

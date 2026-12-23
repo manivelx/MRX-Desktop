@@ -2229,8 +2229,12 @@ fn main() -> Result<()> {
     // then rests with the button held.
     let mut drag_publish_pending = false;
     let mut locker: Option<Child> = None;
-    // A marker left by an earlier session must not lock this one.
-    locker::clear_lock_marker();
+    // A marker left by an earlier session must not lock this one. With a locker still running
+    // (the WM restarted under a locked screen) it has to stay, or a later locker crash
+    // would not be restarted.
+    if !locker::locker_process_alive() {
+        locker::clear_lock_marker();
+    }
     let mut last_lock_start = Instant::now();
     conn.change_property32(
         xproto::PropMode::REPLACE,

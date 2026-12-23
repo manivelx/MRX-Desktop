@@ -378,7 +378,7 @@ Item {
             border.color: shotArea.containsMouse || shotArea.pressed ? DsTheme.accent : DsTheme.ink
             Behavior on border.color { ColorAnimation { duration: DsTheme.motionFast } }
             scale: shotArea.pressed ? 1.2 : 1
-            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: DsTheme.animate ? 120 : 0; easing.type: Easing.OutCubic } }
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: parent.top

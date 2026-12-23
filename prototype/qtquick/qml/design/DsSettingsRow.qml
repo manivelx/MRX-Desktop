@@ -44,7 +44,7 @@ Rectangle {
     // Only the updater changes height (while it runs); the rows below it glide instead of jumping.
     Behavior on height {
         enabled: row.kind === "updater"
-        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: DsTheme.animate ? 180 : 0; easing.type: Easing.OutCubic }
     }
 
     // A key combination drawn as separate key caps, always right-aligned.
@@ -661,7 +661,7 @@ Rectangle {
                     height: parent.height
                     radius: 2
                     color: row.app.upd.state === "failed" ? "#b00020" : DsTheme.accent
-                    Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: DsTheme.animate ? 400 : 0; easing.type: Easing.OutCubic } }
                 }
             }
             Text {

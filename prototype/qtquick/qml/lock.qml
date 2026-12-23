@@ -20,8 +20,8 @@ Rectangle {
     // way while the whole screen fades, with the content drifting up and away.
     property real reveal: 0
     property real leaving: 0
-    NumberAnimation { id: revealIn; target: root; property: "reveal"; to: 1; duration: 800; easing.type: Easing.OutCubic }
-    NumberAnimation { id: leaveOut; target: root; property: "leaving"; to: 1; duration: 480; easing.type: Easing.InOutCubic }
+    NumberAnimation { id: revealIn; target: root; property: "reveal"; to: 1; duration: DsTheme.animate ? 800 : 0; easing.type: Easing.OutCubic }
+    NumberAnimation { id: leaveOut; target: root; property: "leaving"; to: 1; duration: DsTheme.animate ? 480 : 0; easing.type: Easing.InOutCubic }
     readonly property real clockP: Math.min(1, reveal / 0.7)
     readonly property real entryP: Math.max(0, Math.min(1, (reveal - 0.3) / 0.7))
     Connections {
@@ -91,7 +91,7 @@ Rectangle {
                 color: Qt.rgba(0, 0, 0, 0.55)
                 border.width: 1
                 border.color: root.failed ? DsTheme.accent : DsTheme.outline
-                Behavior on border.color { ColorAnimation { duration: 150 } }
+                Behavior on border.color { ColorAnimation { duration: DsTheme.animate ? 150 : 0 } }
             }
 
             // One small dot per typed character.
@@ -107,7 +107,7 @@ Rectangle {
                         color: DsTheme.ink
                         scale: 0
                         Component.onCompleted: scale = 1
-                        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutBack } }
+                        Behavior on scale { NumberAnimation { duration: DsTheme.animate ? 110 : 0; easing.type: Easing.OutBack } }
                     }
                 }
             }
@@ -122,10 +122,10 @@ Rectangle {
 
             SequentialAnimation {
                 id: shake
-                NumberAnimation { target: entry; property: "x"; to: -14; duration: 50 }
-                NumberAnimation { target: entry; property: "x"; to: 14; duration: 80 }
-                NumberAnimation { target: entry; property: "x"; to: -8; duration: 70 }
-                NumberAnimation { target: entry; property: "x"; to: 0; duration: 60 }
+                NumberAnimation { target: entry; property: "x"; to: -14; duration: DsTheme.animate ? 50 : 0 }
+                NumberAnimation { target: entry; property: "x"; to: 14; duration: DsTheme.animate ? 80 : 0 }
+                NumberAnimation { target: entry; property: "x"; to: -8; duration: DsTheme.animate ? 70 : 0 }
+                NumberAnimation { target: entry; property: "x"; to: 0; duration: DsTheme.animate ? 60 : 0 }
             }
         }
         Text {

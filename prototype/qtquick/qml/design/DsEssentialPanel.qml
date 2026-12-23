@@ -298,8 +298,8 @@ Item {
             scale: shotDrag.dragging ? 0.94 : (shotDrag.hovered ? 1.03 : 1)
             z: shotDrag.hovered || shotDrag.dragging ? 2 : 0
             opacity: shotDrag.dragging ? 0.75 : 1
-            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
-            Behavior on opacity { NumberAnimation { duration: 140 } }
+            Behavior on scale { NumberAnimation { duration: DsTheme.animate ? 180 : 0; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
+            Behavior on opacity { NumberAnimation { duration: DsTheme.animate ? 140 : 0 } }
             border.width: shotDrag.dragging || shotDrag.hovered ? 1 : 0
             border.color: DsTheme.accent
             ShotDrag {
@@ -378,7 +378,7 @@ Item {
                 url: root.viewing
                 visual: parent
                 scale: dragging ? 0.96 : 1
-                Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: DsTheme.animate ? 160 : 0; easing.type: Easing.OutCubic } }
             }
         }
         Row {

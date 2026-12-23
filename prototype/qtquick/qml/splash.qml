@@ -56,8 +56,8 @@ Rectangle {
                         color: "#454545"
                         SequentialAnimation on color {
                             running: true
-                            PauseAnimation { duration: 250 + dot.index * 80 }
-                            ColorAnimation { to: "#d71921"; duration: 120 }
+                            PauseAnimation { duration: DsTheme.animate ? (250 + dot.index * 80) : 0 }
+                            ColorAnimation { to: "#d71921"; duration: DsTheme.animate ? 120 : 0 }
                         }
                     }
                 }
@@ -97,20 +97,20 @@ Rectangle {
     SequentialAnimation {
         running: true
         ParallelAnimation {
-            NumberAnimation { target: title; property: "opacity"; to: 1; duration: 450 }
+            NumberAnimation { target: title; property: "opacity"; to: 1; duration: DsTheme.animate ? 450 : 0 }
             NumberAnimation {
                 target: title
                 property: "scale"
                 to: 1
-                duration: 700
+                duration: DsTheme.animate ? 700 : 0
                 easing.type: Easing.OutExpo
             }
         }
-        NumberAnimation { target: hello; property: "opacity"; to: 1; duration: 320 }
-        PauseAnimation { duration: 800 }
+        NumberAnimation { target: hello; property: "opacity"; to: 1; duration: DsTheme.animate ? 320 : 0 }
+        PauseAnimation { duration: DsTheme.animate ? 800 : 0 }
         ParallelAnimation {
-            NumberAnimation { target: content; property: "opacity"; to: 0; duration: 420; easing.type: Easing.InQuad }
-            NumberAnimation { target: title; property: "scale"; to: 1.05; duration: 420; easing.type: Easing.InQuad }
+            NumberAnimation { target: content; property: "opacity"; to: 0; duration: DsTheme.animate ? 420 : 0; easing.type: Easing.InQuad }
+            NumberAnimation { target: title; property: "scale"; to: 1.05; duration: DsTheme.animate ? 420 : 0; easing.type: Easing.InQuad }
         }
         ScriptAction { script: root.finished() }
     }

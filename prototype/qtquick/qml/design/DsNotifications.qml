@@ -150,7 +150,7 @@ Item {
                 height: cell.isHeader ? 0 : Math.max(62, 14 + textCol.height + (cell.acts.length > 0 ? 34 : 0))
                 radius: DsTheme.radiusChip
                 color: cardArea.containsMouse ? DsTheme.surface3 : DsTheme.surface2
-                Behavior on height { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on height { NumberAnimation { duration: DsTheme.animate ? 140 : 0; easing.type: Easing.OutCubic } }
                 Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
 
                 MouseArea {

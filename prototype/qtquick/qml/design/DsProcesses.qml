@@ -67,7 +67,7 @@ Item {
                 width: parent.width / 2; height: parent.height; radius: 17
                 x: root.byMemory ? parent.width / 2 : 0
                 color: DsTheme.ink
-                Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: DsTheme.animate ? 200 : 0; easing.type: Easing.OutCubic } }
             }
             Repeater {
                 model: ["By CPU", "By memory"]

@@ -31,14 +31,14 @@ Item {
     NumberAnimation on orbit {
         from: 0; to: 360; duration: root.isWifi ? 90000 : 120000
         loops: Animation.Infinite
-        running: root.running
+        running: root.running && DsTheme.animate
         // Devices hold still under the pointer so they can be clicked.
         paused: running && (!root.live || pointer.hovered)
     }
     NumberAnimation on flow {
         from: 0; to: 1; duration: 2200
         loops: Animation.Infinite
-        running: root.running
+        running: root.running && DsTheme.animate
         paused: running && !root.live
     }
     HoverHandler { id: pointer }
@@ -85,7 +85,7 @@ Item {
                 to: orbitRing.index === 1 ? -360 : 360
                 duration: 26000 + orbitRing.index * 14000
                 loops: Animation.Infinite
-                running: root.live
+                running: root.live && DsTheme.animate
             }
             Connections {
                 target: DsTheme
@@ -150,7 +150,7 @@ Item {
             to: 360
             duration: 7000
             loops: Animation.Infinite
-            running: root.live
+            running: root.live && DsTheme.animate
         }
     }
 
@@ -223,7 +223,7 @@ Item {
                 border.width: 1
                 border.color: blip.modelData.connected ? DsTheme.accent : DsTheme.inkDim
                 SequentialAnimation {
-                    running: root.live
+                    running: root.live && DsTheme.animate
                     loops: Animation.Infinite
                     ParallelAnimation {
                         NumberAnimation { target: ring; property: "scale"; from: 1; to: 2.4; duration: 900 }

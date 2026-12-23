@@ -29,15 +29,15 @@ Rectangle {
     opacity: 0   // the window itself is see-through, so this fade is over the live desktop
 
     // Fade in over the desktop, then the content settles from slightly large.
-    NumberAnimation on opacity { running: true; to: 1; duration: 380; easing.type: Easing.OutCubic }
+    NumberAnimation on opacity { running: true; to: 1; duration: DsTheme.animate ? 380 : 0; easing.type: Easing.OutCubic }
 
     // Then the mark and the line fade out, leaving plain black when the session is ended, so the
     // moment the screen goes away is black to black instead of a sudden cut. (The command goes out
     // 2.1 s after this screen opens; see farewellDelayMs in ipc_client.cpp.)
     SequentialAnimation {
         running: true
-        PauseAnimation { duration: 1500 }
-        NumberAnimation { target: content; property: "opacity"; to: 0; duration: 450; easing.type: Easing.InOutCubic }
+        PauseAnimation { duration: DsTheme.animate ? 1500 : 0 }
+        NumberAnimation { target: content; property: "opacity"; to: 0; duration: DsTheme.animate ? 450 : 0; easing.type: Easing.InOutCubic }
     }
 
     Item {
@@ -47,8 +47,8 @@ Rectangle {
         scale: 1.08
         ParallelAnimation {
             running: true
-            NumberAnimation { target: content; property: "opacity"; to: 1; duration: 520; easing.type: Easing.OutCubic }
-            NumberAnimation { target: content; property: "scale"; to: 1; duration: 720; easing.type: Easing.OutQuart }
+            NumberAnimation { target: content; property: "opacity"; to: 1; duration: DsTheme.animate ? 520 : 0; easing.type: Easing.OutCubic }
+            NumberAnimation { target: content; property: "scale"; to: 1; duration: DsTheme.animate ? 720 : 0; easing.type: Easing.OutQuart }
         }
         // The mark, the dots and the line are one block, centred together.
         Column {
@@ -76,8 +76,8 @@ Rectangle {
                         // Dots go out one by one, left to right.
                         SequentialAnimation on opacity {
                             running: true
-                            PauseAnimation { duration: 260 + dot.index * 55 }
-                            NumberAnimation { to: 0.15; duration: 160; easing.type: Easing.OutCubic }
+                            PauseAnimation { duration: DsTheme.animate ? (260 + dot.index * 55) : 0 }
+                            NumberAnimation { to: 0.15; duration: DsTheme.animate ? 160 : 0; easing.type: Easing.OutCubic }
                         }
                     }
                 }

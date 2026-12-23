@@ -131,7 +131,7 @@ Item {
             Component.onCompleted: if (root.page === "settings") active = true
             visible: root.page === "settings"
             opacity: status === Loader.Ready && root.page === "settings" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: DsTheme.animate ? 140 : 0; easing.type: Easing.OutCubic } }
             source: "DsSettingsApp.qml"
             onLoaded: {
                 const app = item as DsSettingsApp

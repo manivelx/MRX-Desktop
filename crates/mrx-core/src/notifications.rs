@@ -62,11 +62,12 @@ impl NotificationStore {
         timeout_ms: i32,
         now: Instant,
     ) -> u32 {
-        let id = if replaces != 0 {
+        // Only a notification that exists can be replaced: any other number would let a
+        // later one be given the same id and overwrite it.
+        let id = if self.contains(replaces) {
             replaces
         } else {
-            self.last_id = self.last_id.checked_add(1).unwrap_or(1);
-            self.last_id
+            self.next_id()
         };
         let deadline = match timeout_ms {
             _ if urgency >= 2 => None,
@@ -95,6 +96,20 @@ impl NotificationStore {
             }
         }
         id
+    }
+
+    fn contains(&self, id: u32) -> bool {
+        self.items.iter().any(|(n, _)| n.id == id)
+    }
+
+    /// The next id that no listed notification holds; never 0, also after wrapping around.
+    fn next_id(&mut self) -> u32 {
+        loop {
+            self.last_id = self.last_id.checked_add(1).unwrap_or(1);
+            if !self.contains(self.last_id) {
+                return self.last_id;
+            }
+        }
     }
 
     /// Icon and action buttons for a notification just added by `notify`.
@@ -185,6 +200,28 @@ mod tests {
         assert_eq!(store.take_closed(), vec![(a, CLOSED_EXPIRED)]);
         assert!(store.close(b, CLOSED_DISMISSED));
         assert!(!store.close(b, CLOSED_DISMISSED));
+    }
+
+    #[test]
+    fn unknown_replaces_id_gets_a_fresh_id() {
+        let now = Instant::now();
+        let mut store = NotificationStore::default();
+        let stray = store.notify(2, "a", "first", "", 1, 0, now);
+        assert_eq!(stray, 1, "an id nobody holds must not be taken over");
+        let next = store.notify(0, "b", "second", "", 1, 0, now);
+        assert_ne!(next, stray);
+        assert_eq!(store.list().len(), 2);
+    }
+
+    #[test]
+    fn an_id_in_use_is_skipped_after_wrapping() {
+        let now = Instant::now();
+        let mut store = NotificationStore::default();
+        let first = store.notify(0, "a", "stays", "", 2, 0, now);
+        store.last_id = u32::MAX;
+        let next = store.notify(0, "b", "new", "", 1, 0, now);
+        assert_eq!((first, next), (1, 2));
+        assert_eq!(store.list().len(), 2);
     }
 
     #[test]

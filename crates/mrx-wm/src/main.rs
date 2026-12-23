@@ -326,6 +326,25 @@ fn grab_key_with(conn: &RustConnection, root: Window, modifiers: ModMask, key: u
     }
 }
 
+/// Grab every shortcut of `keymap` on the root window, replacing whatever keys were grabbed
+/// before (keycodes may have moved). `rail_hover`: plain Space is armed too.
+fn grab_shortcuts(conn: &RustConnection, root: Window, keymap: &input::Keymap, rail_hover: bool) {
+    // Keycode 0 is AnyKey: drop all of our key grabs on the root window.
+    let _ = conn.ungrab_key(0, root, ModMask::ANY);
+    for (code, mods) in keymap.grabs() {
+        grab_key_with(conn, root, ModMask::from(mods), code);
+    }
+    // The Super key alone is a launcher tap; it is grabbed with no modifiers.
+    for code in keymap.super_codes() {
+        grab_key_with(conn, root, ModMask::from(0u16), *code);
+    }
+    if rail_hover {
+        for code in keymap.space_codes() {
+            grab_key_with(conn, root, ModMask::from(0u16), *code);
+        }
+    }
+}
+
 fn request_shell(state: &Arc<Mutex<State>>, signal: &SnapshotSignal, action: &str) {
     {
         let mut s = state.lock().unwrap();
@@ -2185,13 +2204,7 @@ fn main() -> Result<()> {
         .and_then(|m| m.modified())
         .ok();
     let mut last_shortcut_check = Instant::now();
-    for (code, mods) in keymap.grabs() {
-        grab_key_with(&conn, root, ModMask::from(mods), code);
-    }
-    // The Super key alone is a launcher tap; it is grabbed with no modifiers.
-    for code in keymap.super_codes() {
-        grab_key_with(&conn, root, ModMask::from(0u16), *code);
-    }
+    grab_shortcuts(&conn, root, &keymap, false);
     // Super + wheel steps through the workspaces, also over empty desktop.
     for button in [xproto::ButtonIndex::M4, xproto::ButtonIndex::M5] {
         for locks in [
@@ -3694,6 +3707,17 @@ fn main() -> Result<()> {
                     edge_windows.insert(e.window);
                 }
             }
+            // A layout change or xmodmap moved keys: grab the shortcuts where they are now.
+            Some(Event::MappingNotify(e)) if e.request != xproto::Mapping::POINTER => {
+                match build_keymap(&conn) {
+                    Ok(next) => {
+                        grab_shortcuts(&conn, root, &next, rail_hover);
+                        keymap = next;
+                        let _ = conn.flush();
+                    }
+                    Err(error) => warn!(%error, "could not reload the keyboard map"),
+                }
+            }
             Some(Event::LeaveNotify(e)) if edge_windows.contains(&e.event) => {
                 rail_inside = false;
                 if rail_hover {
@@ -5014,14 +5038,7 @@ fn main() -> Result<()> {
             if stamp != shortcuts_stamp {
                 shortcuts_stamp = stamp;
                 if let Ok(next) = build_keymap(&conn) {
-                    for (code, mods) in keymap.grabs() {
-                        for locks in [0u16, 2, 16, 18] {
-                            let _ = conn.ungrab_key(code, root, ModMask::from(mods | locks));
-                        }
-                    }
-                    for (code, mods) in next.grabs() {
-                        grab_key_with(&conn, root, ModMask::from(mods), code);
-                    }
+                    grab_shortcuts(&conn, root, &next, rail_hover);
                     keymap = next;
                     let _ = conn.flush();
                     info!("shortcuts reloaded");

@@ -50,7 +50,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel git curl pkgconf jq python \
             libx11 libxcb libxrandr libxfixes libxcomposite libxdamage libxrender libxext libxinerama libxpresent \
-            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth xdotool xcompmgr mesa xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms libxkbcommon-x11 \
+            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xmodmap xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth xdotool xcompmgr mesa xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms libxkbcommon-x11 \
             quickshell dbus procps-ng qt6-5compat qt6-positioning qt6-base qt6-declarative qt6-shadertools cmake ninja syntax-highlighting
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -98,6 +98,7 @@ jobs:
       - run: bash ./tests/wm-initial-state-xvfb.sh
       - run: bash ./tests/wm-focus-keep-xvfb.sh
       - run: bash ./tests/wm-close-hidden-xvfb.sh
+      - run: bash ./tests/wm-keymap-change-xvfb.sh
       - run: bash ./tests/wm-lock-marker-xvfb.sh
       - run: bash ./tests/wm-compositor-slide.sh
       - name: Exercise compositor timer fallback without Present

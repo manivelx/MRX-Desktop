@@ -89,9 +89,10 @@ Item {
         triggeredOnStart: true
         onTriggered: root.tools.refreshMetrics(root.barOn("gpu"))
     }
-    // Links made outside the panels (a phone, AirPods) show up within a few seconds.
+    // Bluetooth and Wi-Fi changes arrive as D-Bus signals (SystemTools), so a phone or AirPods
+    // shows up at once. This slow read is only a safety net for a signal that was missed.
     Timer {
-        interval: 3000
+        interval: 30000
         running: root.tools !== null
         repeat: true
         triggeredOnStart: true

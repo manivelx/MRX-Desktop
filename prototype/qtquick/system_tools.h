@@ -26,6 +26,7 @@
 #include <QSysInfo>
 #include <QSet>
 #include <QElapsedTimer>
+#include <QDBusConnection>
 #include <QTimer>
 
 #include <memory>
@@ -66,7 +67,7 @@ class SystemTools final : public QObject {
     Q_PROPERTY(QVariantMap weather READ weather NOTIFY weatherChanged)
 
 public:
-    using QObject::QObject;
+    explicit SystemTools(QObject *parent = nullptr) : QObject(parent) { watchLinks(); }
     QVariantList processes() const { return processes_; }
     QVariantMap processTable() const { return processTable_; }
 
@@ -1021,6 +1022,12 @@ public:
         }
     }
 
+public slots:
+    void onLinkSignal() { if (linkSettle_) linkSettle_->start(); }
+    void onBluezProperties(const QString &, const QVariantMap &, const QStringList &) { onLinkSignal(); }
+    void onNetworkState(uint) { onLinkSignal(); }
+    void onActiveState(uint, uint) { onLinkSignal(); }
+
 signals:
     void screenshotsChanged();
     void ocrFinished(const QString &text);
@@ -1042,6 +1049,32 @@ signals:
     void updateChanged();
 
 private:
+    // Bluetooth and Wi-Fi changes arrive as D-Bus signals, so the link state is read when
+    // something changes (a short pause merges a burst into one read) instead of every few
+    // seconds by starting bluetoothctl and nmcli. A slow timer in panel.qml remains a safety net.
+    void watchLinks() {
+        auto *settle = new QTimer(this);
+        settle->setSingleShot(true);
+        settle->setInterval(400);
+        connect(settle, &QTimer::timeout, this, [this] { refreshLinks(); });
+        auto bus = QDBusConnection::systemBus();
+        if (!bus.isConnected())
+            return;
+        // Any BlueZ object (adapter, device, battery) changing a property.
+        bus.connect(QStringLiteral("org.bluez"), QString(), QStringLiteral("org.freedesktop.DBus.Properties"),
+                    QStringLiteral("PropertiesChanged"), this,
+                    SLOT(onBluezProperties(QString, QVariantMap, QStringList)));
+        // NetworkManager: overall state and the active connection's state.
+        bus.connect(QStringLiteral("org.freedesktop.NetworkManager"), QString(),
+                    QStringLiteral("org.freedesktop.NetworkManager"), QStringLiteral("StateChanged"),
+                    this, SLOT(onNetworkState(uint)));
+        bus.connect(QStringLiteral("org.freedesktop.NetworkManager"), QString(),
+                    QStringLiteral("org.freedesktop.NetworkManager.Connection.Active"),
+                    QStringLiteral("StateChanged"), this, SLOT(onActiveState(uint, uint)));
+        linkSettle_ = settle;
+    }
+    QPointer<QTimer> linkSettle_;
+
     QFileSystemWatcher *shotWatcher_ = nullptr;
     // The night light is applied by mrx-display (xrandr), so it needs no extra package.
     static QString nightTool() { return QStandardPaths::findExecutable(QStringLiteral("mrx-display")); }

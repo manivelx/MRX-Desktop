@@ -87,6 +87,7 @@ jobs:
       - run: bash ./tests/wm-popup-glide-xvfb.sh
       - run: bash ./tests/wm-popup-place-xvfb.sh
       - run: bash ./tests/mrx-network-password.sh
+      - run: bash ./tests/wm-idle-wakeups-xvfb.sh
       - run: bash ./tests/wm-compositor-preexisting-xvfb.sh
       - run: bash ./tests/wm-compositor-restack-xvfb.sh
       - run: bash ./tests/wm-compositor-idle-cpu-xvfb.sh

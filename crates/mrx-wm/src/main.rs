@@ -620,7 +620,8 @@ fn stream_ipc_snapshots(
         // `observed` must stay at the last generation that was *built*. Storing the
         // wake-up generation here would make the next loop iteration think nothing
         // changed and swallow the notification until the 2 s safety check.
-        let woke_at = signal.wait_for_change(observed, Duration::from_millis(100));
+        // A new snapshot wakes this at once; the timeout only notices a peer that went away.
+        let woke_at = signal.wait_for_change(observed, Duration::from_millis(500));
         if woke_at == observed {
             signal.record_wait_timeout();
         }
@@ -4910,7 +4911,9 @@ fn main() -> Result<()> {
                 let timeout = if drag_publish_pending {
                     publication::drag_snapshot_wait_timeout(last_drag_publish, Instant::now())
                 } else {
-                    Duration::from_millis(100)
+                    // Only the periodic checks below need this tick (shortcut file, locker,
+                    // monitor safety net); X events, actions and drags wake the loop themselves.
+                    Duration::from_millis(1000)
                 };
                 wait::readable(
                     &[std::os::fd::AsRawFd::as_raw_fd(conn.stream()), wakeup.fd()],
@@ -5021,7 +5024,8 @@ fn main() -> Result<()> {
                 }
             }
         }
-        if last_monitor_refresh.elapsed() >= Duration::from_millis(250) {
+        // RandR notifications are selected, so this is only a safety net.
+        if last_monitor_refresh.elapsed() >= Duration::from_secs(2) {
             let mut s = state.lock().unwrap();
             let width = s.root_width.min(u16::MAX as u32) as u16;
             let height = s.root_height.min(u16::MAX as u32) as u16;

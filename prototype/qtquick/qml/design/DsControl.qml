@@ -104,6 +104,7 @@ Item {
             width: parent.width - 50
             spacing: 1
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: tile.title
                 color: tile.on ? DsTheme.surface : DsTheme.ink
@@ -112,6 +113,7 @@ Item {
                 elide: Text.ElideRight
             }
             Mono {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: tile.sub
                 color: tile.on ? "#555555" : DsTheme.inkFaint
@@ -309,6 +311,7 @@ Item {
                         color: tabItem.current ? DsTheme.accent : DsTheme.inkDim
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: tabItem.modelData.name
                         color: tabItem.current ? DsTheme.ink : DsTheme.inkDim
@@ -479,6 +482,7 @@ Item {
                     border.width: 1
                     border.color: DsTheme.outline
                     Text {
+                        textFormat: Text.PlainText
                         x: 12; y: 9
                         text: cell.modelData.label
                         color: DsTheme.inkFaint
@@ -487,6 +491,7 @@ Item {
                         font.letterSpacing: 1.4
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.right: parent.right
                         anchors.rightMargin: 12
                         y: 8
@@ -497,6 +502,7 @@ Item {
                         font.pixelSize: 8
                     }
                     Text {
+                        textFormat: Text.PlainText
                         x: 12; y: 22
                         width: parent.width - 24
                         text: cell.known ? Math.round(cell.modelData.value) + cell.modelData.unit : "-"
@@ -532,6 +538,7 @@ Item {
             border.color: DsTheme.outline
             DsIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; size: 15; name: "phone"; color: root.hasPhone ? DsTheme.ink : DsTheme.inkFaint }
             Text {
+                textFormat: Text.PlainText
                 x: 38
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 38 - (root.hasPhone ? 160 : 84)
@@ -585,6 +592,7 @@ Item {
             height: 94
             Mono { x: 14; y: 10; text: "CPU" }
             Text {
+                textFormat: Text.PlainText
                 anchors.right: parent.right
                 anchors.rightMargin: 14
                 y: 8
@@ -595,6 +603,7 @@ Item {
             }
             Spark { x: 14; y: 28; width: parent.width - 28; height: 34; samples: root.cpuHistory }
             Text {
+                textFormat: Text.PlainText
                 x: 14
                 y: 70
                 width: parent.width - 28
@@ -620,6 +629,7 @@ Item {
                     Text { anchors.right: parent.right; text: root.metrics.ram >= 0 ? root.metrics.ram + "%" : "-"; color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10 }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     text: root.gb(root.machine.ramUsed) + " used · " + root.gb(root.machine.ramTotal - root.machine.ramUsed) + " free · " + root.gb(root.machine.ramTotal)
                     color: DsTheme.inkDim; font.pixelSize: 10
                 }
@@ -631,6 +641,7 @@ Item {
             height: 40
             Mono { x: 14; anchors.verticalCenter: parent.verticalCenter; text: "GPU TEMPERATURE" }
             Text {
+                textFormat: Text.PlainText
                 anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
                 text: root.metrics.gpuTemp > 0 ? root.metrics.gpuTemp + "°C" : "-"
                 color: DsTheme.ink; font.family: root.mono; font.pixelSize: 11
@@ -648,12 +659,14 @@ Item {
                     value: root.machine.diskTotal > 0 ? root.machine.diskUsed / root.machine.diskTotal : 0
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
                     text: root.machine.diskTotal > 0 ? Math.round(100 * root.machine.diskUsed / root.machine.diskTotal) + "%" : "-"
                     color: DsTheme.ink; font.family: root.mono; font.pixelSize: 10
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 x: 14; y: 32
                 text: root.gb(root.machine.diskUsed) + " used · " + root.gb(root.machine.diskTotal - root.machine.diskUsed) + " free · " + root.gb(root.machine.diskTotal)
                 color: DsTheme.inkDim; font.pixelSize: 10
@@ -700,6 +713,7 @@ Item {
             }
         }
         Mono {
+            textFormat: Text.PlainText
             y: 32
             text: root.info.wifi_enabled === false ? "OFF" : (root.quick.ssid ? String(root.quick.ssid).toUpperCase() : "NOT CONNECTED")
         }
@@ -775,6 +789,7 @@ Item {
                 radius: 10
                 color: modelData.current ? DsTheme.surface3 : DsTheme.surface2
                 Text {
+                    textFormat: Text.PlainText
                     x: 12
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 60

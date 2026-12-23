@@ -252,6 +252,7 @@ Item {
                     anchors.centerIn: parent
                     spacing: 5
                     Text {
+                        textFormat: Text.PlainText
                         id: label
                         anchors.verticalCenter: parent.verticalCenter
                         text: blip.modelData.name
@@ -261,6 +262,7 @@ Item {
                         width: Math.min(implicitWidth, 96)
                     }
                     Text {
+                        textFormat: Text.PlainText
                         id: detailText
                         anchors.verticalCenter: parent.verticalCenter
                         visible: pill.detail.length > 0
@@ -306,6 +308,7 @@ Item {
                 color: root.joined ? "#ffffff" : DsTheme.ink
             }
             Text {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: text.length > 0
                 text: root.title
@@ -317,6 +320,7 @@ Item {
                 width: Math.min(implicitWidth, core.width - 10)
             }
             Text {
+                textFormat: Text.PlainText
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: text.length > 0
                 text: root.subtitle

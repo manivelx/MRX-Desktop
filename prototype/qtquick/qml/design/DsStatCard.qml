@@ -48,6 +48,7 @@ Item {
     }
 
     Text {
+        textFormat: Text.PlainText
         x: 20
         y: 18
         text: root.title
@@ -57,6 +58,7 @@ Item {
         font.letterSpacing: 2.4
     }
     Text {
+        textFormat: Text.PlainText
         x: 20
         y: 36
         text: root.valueText
@@ -105,6 +107,7 @@ Item {
     }
     // Every reading at a glance, whichever one was hovered.
     Text {
+        textFormat: Text.PlainText
         visible: !root.resource
         x: 20
         y: 84
@@ -141,6 +144,7 @@ Item {
                 opacity: lit ? 1.0 : 0.72
                 Behavior on opacity { NumberAnimation { duration: DsTheme.motionMedium } }
                 Text {
+                    textFormat: Text.PlainText
                     text: row.modelData.name
                     color: row.lit ? DsTheme.ink : DsTheme.inkDim
                     font.family: DsTheme.monoFamily
@@ -148,6 +152,7 @@ Item {
                     font.letterSpacing: 1.6
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.right: parent.right
                     text: row.modelData.value >= 0 ? row.modelData.value + (row.modelData.key === "gpu" ? "°" : "%") : "-"
                     color: DsTheme.ink
@@ -169,6 +174,7 @@ Item {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     y: 21
                     visible: row.modelData.extra !== ""
                     text: row.modelData.extra

@@ -65,6 +65,7 @@ Rectangle {
                 border.width: 1
                 border.color: caps.active ? DsTheme.accent : DsTheme.outline
                 Text {
+                    textFormat: Text.PlainText
                     id: capText
                     anchors.centerIn: parent
                     text: cap.modelData
@@ -87,6 +88,7 @@ Rectangle {
         color: DsTheme.accent
     }
     Text {
+        textFormat: Text.PlainText
         visible: row.isHeader
         x: 16
         y: parent.height - 19
@@ -120,6 +122,7 @@ Rectangle {
         width: Math.max(120, parent.width - 66 - row.sideMargin * 2 - row.controlWidth)
         spacing: 3
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: row.rowData.title
             color: DsTheme.ink
@@ -128,6 +131,7 @@ Rectangle {
             elide: Text.ElideRight
         }
         Text {
+            textFormat: Text.PlainText
             visible: row.desc !== ""
             width: parent.width
             text: row.desc
@@ -276,6 +280,7 @@ Rectangle {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 x: 172
                 width: 64
                 anchors.verticalCenter: parent.verticalCenter
@@ -291,6 +296,7 @@ Rectangle {
     Component {
         id: infoControl
         Text {
+            textFormat: Text.PlainText
             width: Math.min(implicitWidth, row.width * 0.5)
             horizontalAlignment: Text.AlignRight
             elide: Text.ElideLeft
@@ -433,6 +439,7 @@ Rectangle {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 visible: row.app.shortcutNote !== "" && (row.app.capturingId === row.rowData.id || sc.isAdd)
                 anchors.right: parent.right
                 y: 30
@@ -467,6 +474,7 @@ Rectangle {
         Row {
             spacing: 8
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: row.app.bars(row.rowData.signal) + "  " + row.rowData.signal + "%  " + row.rowData.security
                 color: row.rowData.active ? DsTheme.accent : DsTheme.inkDim
@@ -582,6 +590,7 @@ Rectangle {
             readonly property bool busy: row.app.upd.state === "running"
             readonly property bool open: row.app.upd.state !== "idle"
             Text {
+                textFormat: Text.PlainText
                 id: updTitle
                 y: 12
                 text: up.busy ? "Updating MRX..." : row.app.upd.state === "done" ? "Update complete"
@@ -593,6 +602,7 @@ Rectangle {
                 font.pixelSize: DsTheme.textBig
             }
             Text {
+                textFormat: Text.PlainText
                 y: updTitle.y + updTitle.height + 2
                 width: up.width - 250
                 text: row.app.upd.message !== "" ? row.app.upd.message + (up.busy ? "  -  " + row.app.upd.percent + "%" : "")
@@ -655,6 +665,7 @@ Rectangle {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 visible: up.open && row.app.updLog !== ""
                 y: 78
                 width: up.width

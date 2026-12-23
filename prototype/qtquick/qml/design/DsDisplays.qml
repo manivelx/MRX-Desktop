@@ -72,11 +72,13 @@ Item {
                     x: 72
                     anchors.verticalCenter: parent.verticalCenter
                     Text {
+                        textFormat: Text.PlainText
                         text: card.modelData.name
                         color: DsTheme.ink
                         font.pixelSize: DsTheme.textBody
                     }
                     Text {
+                        textFormat: Text.PlainText
                         text: card.modelData.width + " × " + card.modelData.height
                               + (card.active ? "  ·  ACTIVE" : "")
                         color: DsTheme.inkDim
@@ -111,6 +113,7 @@ Item {
                     radius: DsTheme.radiusChip
                     color: current ? DsTheme.accent : DsTheme.surface2
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: chip.hz + " Hz"
                         color: chip.current ? DsTheme.surface : DsTheme.ink
@@ -143,6 +146,7 @@ Item {
         }
 
         Text {
+            textFormat: Text.PlainText
             topPadding: 6
             text: "NIGHT LIGHT  " + (root.kelvin < 6500 ? root.kelvin + " K" : "OFF")
             color: DsTheme.inkDim

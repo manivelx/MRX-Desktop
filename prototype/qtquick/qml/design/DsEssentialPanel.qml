@@ -73,6 +73,7 @@ Item {
             width: head.width - 72 - 120
             spacing: 3
             Text {
+                textFormat: Text.PlainText
                 width: parent.width; elide: Text.ElideRight
                 text: root.kindTitles[head.kind]
                 color: DsTheme.ink
@@ -80,6 +81,7 @@ Item {
                 font.weight: Font.DemiBold
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width; elide: Text.ElideRight
                 text: root.kindBlurb[head.kind]
                 color: DsTheme.inkDim
@@ -119,6 +121,7 @@ Item {
                     color: seg.current === index ? DsTheme.ink : (cellArea.containsMouse ? DsTheme.surface3 : "transparent")
                     Behavior on color { ColorAnimation { duration: DsTheme.motionFast } }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: cell.modelData
                         color: seg.current === cell.index ? DsTheme.surface : DsTheme.ink
@@ -179,6 +182,7 @@ Item {
         text: root.tab === 0 ? "ESSENTIAL SPACE" : (root.tab === 3 ? "ASSISTANT" : "ESSENTIAL APPS")
     }
     Text {
+        textFormat: Text.PlainText
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 24
@@ -215,6 +219,7 @@ Item {
                 width: (parent.width) / 3
                 height: 30
                 Text {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: -2
                     text: sub.modelData
@@ -317,6 +322,7 @@ Item {
                 font.pixelSize: DsTheme.textBody
             }
             Text {
+                textFormat: Text.PlainText
                 x: noteRow.isShot ? 14 : parent.width - width - 14
                 y: parent.height - 20
                 text: (noteRow.isShot ? "SCREENSHOT  ·  " : "") + Qt.formatDateTime(new Date(noteRow.modelData.created * 1000), "d MMM  HH:mm").toUpperCase()
@@ -336,6 +342,7 @@ Item {
             }
         }
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             visible: notesList.count === 0
             text: input.text.length > 0 ? "NOTHING MATCHES" : "CAPTURE YOUR FIRST THOUGHT"
@@ -620,6 +627,7 @@ Item {
                         color: quick.modelData.act === "rec" && root.tools && root.tools.quick.recording ? DsTheme.accent : DsTheme.ink
                     }
                     Text {
+                        textFormat: Text.PlainText
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: quick.modelData.name
                         color: DsTheme.ink
@@ -654,6 +662,7 @@ Item {
         width: parent.width - 28
         height: parent.height - root.contentTop - 70
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: "Describe a small live card for your desktop, such as \"25 minute focus timer\" or \"days until my exam\". "
                   + (root.ai && root.ai.configured ? "Your model picks the closest app when the words alone are not clear."
@@ -663,6 +672,7 @@ Item {
             font.pixelSize: DsTheme.textSmall
         }
         Text {
+            textFormat: Text.PlainText
             y: 70
             width: parent.width
             text: root.buildNote
@@ -704,6 +714,7 @@ Item {
                 echoMode: field.secret ? TextInput.Password : TextInput.Normal
                 clip: true
                 Text {
+                    textFormat: Text.PlainText
                     visible: edit.text.length === 0
                     text: field.hint
                     color: DsTheme.inkFaint
@@ -821,6 +832,7 @@ Item {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 visible: chat.count === 0 && !(root.ai && root.ai.busy)
                 width: parent.width - 40
@@ -840,6 +852,7 @@ Item {
             DsChip { width: 70; height: 26; label: "CLEAR"; onClicked: root.ai.clear() }
             DsChip { width: 70; height: 26; label: "STOP"; visible: root.ai && root.ai.busy; onClicked: root.ai.cancel() }
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 width: 160
                 text: root.ai && root.ai.busy ? "THINKING…" : (root.ai ? root.ai.error : "")
@@ -897,6 +910,7 @@ Item {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 visible: input.text.length === 0
                 text: root.tab === 0 ? "Capture a thought, or type to search" : (root.tab === 3 ? "Ask anything" : (root.tab === 1 && root.appsTab === 1 ? "Describe the app you want" : "Filter your apps"))
                 color: DsTheme.inkFaint

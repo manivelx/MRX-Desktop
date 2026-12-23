@@ -41,6 +41,7 @@ Item {
             DsIcon { anchors.centerIn: parent; name: "chart"; size: 16; color: DsTheme.inkDim }
         }
         Text {
+            textFormat: Text.PlainText
             x: 62; y: 14
             text: "Memory " + root.gb(root.table.usedMb || 0) + " of " + root.gb(root.table.totalMb || 0)
             color: DsTheme.ink
@@ -48,6 +49,7 @@ Item {
             font.pixelSize: DsTheme.textBig
         }
         Text {
+            textFormat: Text.PlainText
             x: 62; y: 36
             text: "CPU: 100 % is one full core, " + (root.table.cores || 1) + " cores in all"
             color: DsTheme.inkDim
@@ -76,6 +78,7 @@ Item {
                     x: index * parent.width / 2
                     width: parent.width / 2; height: parent.height
                     Text {
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         text: tab.modelData
                         color: (tab.index === 1) === root.byMemory ? DsTheme.surface : DsTheme.inkDim
@@ -125,6 +128,7 @@ Item {
                     font.pixelSize: DsTheme.textSmall
                 }
                 Text {
+                    textFormat: Text.PlainText
                     x: parent.width - 250
                     width: 70
                     horizontalAlignment: Text.AlignRight
@@ -135,6 +139,7 @@ Item {
                     font.pixelSize: DsTheme.textMicro
                 }
                 Text {
+                    textFormat: Text.PlainText
                     x: parent.width - 170
                     width: 70
                     horizontalAlignment: Text.AlignRight
@@ -155,6 +160,7 @@ Item {
                     onClicked: root.tools.terminateAll(row.modelData.pids)
                 }
                 Text {
+                    textFormat: Text.PlainText
                     visible: !row.mine
                     anchors.right: parent.right
                     anchors.rightMargin: 12

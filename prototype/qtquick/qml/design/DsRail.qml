@@ -66,6 +66,7 @@ Item {
         height: root.height
 
         Text {
+            textFormat: Text.PlainText
             x: 18
             y: 16
             visible: root.modules[root.current].id !== "notify" && root.modules[root.current].id !== "clip"
@@ -111,18 +112,21 @@ Item {
                     text: weatherView.w && weatherView.w.temp ? weatherView.w.temp.replace("+", "") : ""
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: weatherView.w && weatherView.w.text ? weatherView.w.text : ""
                     color: DsTheme.ink
                     font.pixelSize: DsTheme.textBig
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: weatherView.w && weatherView.w.place ? weatherView.w.place : ""
                     color: DsTheme.inkDim
                     font.pixelSize: DsTheme.textSmall
                 }
                 Text {
+                    textFormat: Text.PlainText
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: weatherView.w && weatherView.w.ok ? ("HUMIDITY " + weatherView.w.humidity + "   WIND " + weatherView.w.wind) : ""
                     color: DsTheme.inkDim
@@ -232,6 +236,7 @@ Item {
                         width: parent.width
                         height: 22
                         Text {
+                            textFormat: Text.PlainText
                             width: 36
                             anchors.verticalCenter: parent.verticalCenter
                             text: statRow.modelData.name
@@ -254,6 +259,7 @@ Item {
                             }
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             text: statRow.modelData.value >= 0 ? Math.round(statRow.modelData.value) + (statRow.modelData.unit || "%") : "n/a"

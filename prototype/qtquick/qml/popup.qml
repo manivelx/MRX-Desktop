@@ -351,6 +351,7 @@ Item {
                 color: root.mrxIpc.connected ? DsTheme.ink : DsTheme.accent
             }
             Text {
+                textFormat: Text.PlainText
                 x: 12
                 y: 42
                 width: parent.width - 24
@@ -419,6 +420,7 @@ Item {
                             text: statCard.modelData.value
                         }
                         Text {
+                            textFormat: Text.PlainText
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: 35
                             text: statCard.modelData.title
@@ -531,6 +533,7 @@ Item {
                 pitch: 2.6
             }
             Text {
+                textFormat: Text.PlainText
                 anchors.right: parent.right
                 anchors.rightMargin: 12
                 y: 19
@@ -595,6 +598,7 @@ Item {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 x: 12
                 y: 102
                 width: parent.width - 24
@@ -668,6 +672,7 @@ Item {
                         spacing: 2
 
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: applicationDelegate.modelData.name
                             color: DsTheme.ink
@@ -676,6 +681,7 @@ Item {
                             elide: Text.ElideRight
                         }
                         Text {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: applicationDelegate.modelData.generic_name
                                   || applicationDelegate.modelData.comment || "Application"
@@ -697,6 +703,7 @@ Item {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 y: 150
                 width: parent.width
                 visible: root.mrxIpc.applications.length === 0

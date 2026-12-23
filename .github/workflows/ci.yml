@@ -98,6 +98,7 @@ jobs:
       - run: bash ./tests/wm-initial-state-xvfb.sh
       - run: bash ./tests/wm-focus-keep-xvfb.sh
       - run: bash ./tests/wm-close-hidden-xvfb.sh
+      - run: bash ./tests/wm-title-cap-xvfb.sh
       - run: bash ./tests/wm-keymap-change-xvfb.sh
       - run: bash ./tests/wm-lock-marker-xvfb.sh
       - run: bash ./tests/wm-compositor-slide.sh

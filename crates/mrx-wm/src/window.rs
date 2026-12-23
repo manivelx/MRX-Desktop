@@ -331,6 +331,17 @@ pub(super) fn parse_wm_class(raw: &[u8]) -> String {
     }
 }
 
+/// Longest title kept, in characters. Titles go into every snapshot, and the shell rejects
+/// an IPC message over 64 KiB.
+const MAX_TITLE_CHARS: usize = 256;
+
+fn cap_title(mut title: String) -> String {
+    if let Some((end, _)) = title.char_indices().nth(MAX_TITLE_CHARS) {
+        title.truncate(end);
+    }
+    title
+}
+
 /// The window's title: `_NET_WM_NAME` (UTF-8) first, then the older `WM_NAME`, whose STRING
 /// type is Latin-1.
 pub(super) fn read_title(conn: &RustConnection, window: Window, net_wm_name: u32) -> String {
@@ -342,11 +353,13 @@ pub(super) fn read_title(conn: &RustConnection, window: Window, net_wm_name: u32
             .filter(|reply| !reply.value.is_empty())
     };
     if let Some(reply) = read(net_wm_name) {
-        return String::from_utf8_lossy(&reply.value).into_owned();
+        return cap_title(String::from_utf8_lossy(&reply.value).into_owned());
     }
-    read(AtomEnum::WM_NAME.into()).map_or_else(String::new, |reply| {
-        decode_title(&reply.value, reply.type_ == u32::from(AtomEnum::STRING))
-    })
+    cap_title(
+        read(AtomEnum::WM_NAME.into()).map_or_else(String::new, |reply| {
+            decode_title(&reply.value, reply.type_ == u32::from(AtomEnum::STRING))
+        }),
+    )
 }
 
 fn decode_title(value: &[u8], latin1: bool) -> String {
@@ -359,7 +372,14 @@ fn decode_title(value: &[u8], latin1: bool) -> String {
 
 #[cfg(test)]
 mod title_tests {
-    use super::decode_title;
+    use super::{cap_title, decode_title, MAX_TITLE_CHARS};
+
+    #[test]
+    fn long_titles_are_cut_between_characters() {
+        let long = "த".repeat(4000);
+        assert_eq!(cap_title(long).chars().count(), MAX_TITLE_CHARS);
+        assert_eq!(cap_title("short 🎉".into()), "short 🎉");
+    }
 
     #[test]
     fn wm_name_keeps_utf8_and_falls_back_to_latin1() {

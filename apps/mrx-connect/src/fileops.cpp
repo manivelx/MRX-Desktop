@@ -157,8 +157,10 @@ void FileOps::pollProgress()
 
 void FileOps::mkdir(const QString &parent, const QString &name)
 {
+    // finish() would end the running job, so a request made during one is just ignored.
+    if (m_busy) return;
     const QString n = name.trimmed();
-    if (m_busy || n.isEmpty() || n.contains(QLatin1Char('/')) || climbs(n) || n == QLatin1String(".")) { finish(false, QStringLiteral("That folder name is not allowed.")); return; }
+    if (n.isEmpty() || n.contains(QLatin1Char('/')) || climbs(n) || n == QLatin1String(".")) { finish(false, QStringLiteral("That folder name is not allowed.")); return; }
     const QString p = QDir::cleanPath(parent + QLatin1Char('/') + n);
     if (!inside(p)) { finish(false, QStringLiteral("Refused: outside the phone folder.")); return; }
     if (QFileInfo::exists(p)) { finish(false, QStringLiteral("\"%1\" already exists.").arg(n)); return; }
@@ -167,8 +169,9 @@ void FileOps::mkdir(const QString &parent, const QString &name)
 
 void FileOps::rename(const QString &path, const QString &newName)
 {
+    if (m_busy) return;
     const QString n = newName.trimmed();
-    if (m_busy || n.isEmpty() || n.contains(QLatin1Char('/')) || climbs(n) || n == QLatin1String(".")) { finish(false, QStringLiteral("That name is not allowed.")); return; }
+    if (n.isEmpty() || n.contains(QLatin1Char('/')) || climbs(n) || n == QLatin1String(".")) { finish(false, QStringLiteral("That name is not allowed.")); return; }
     if (!inside(path)) { finish(false, QStringLiteral("Refused: outside the phone folder.")); return; }
     const QFileInfo fi(path);
     const QString target = fi.absolutePath() + QLatin1Char('/') + n;

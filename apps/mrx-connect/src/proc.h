@@ -14,10 +14,11 @@
 // so the timeout and the failed-to-start handling behave the same everywhere.
 namespace Proc {
 
-// Runs `program args` without blocking. `done(exitCode, mergedOutput)` is called once on the owner's thread:
+// `input`, when given, is written to the program's stdin: the place for anything that must not show
+// up in the process list. Runs `program args` without blocking. `done(exitCode, mergedOutput)` is called once on the owner's thread:
 // exit code -1 and a short message when the program cannot be started, whatever it printed after a timeout kill.
 inline void run(QObject *owner, const QString &program, const QStringList &args,
-                std::function<void(int, const QString &)> done, int timeoutMs)
+                std::function<void(int, const QString &)> done, int timeoutMs, const QByteArray &input = {})
 {
     auto *p = new QProcess(owner);
     p->setProcessChannelMode(QProcess::MergedChannels);
@@ -32,6 +33,7 @@ inline void run(QObject *owner, const QString &program, const QStringList &args,
         p->deleteLater();
     });
     p->start(program, args);
+    if (!input.isEmpty()) { p->write(input); p->closeWriteChannel(); }
     t->start(timeoutMs);
 }
 

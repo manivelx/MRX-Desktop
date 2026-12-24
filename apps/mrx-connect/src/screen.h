@@ -103,8 +103,10 @@ public:
     static QString parseSsid(const QString &nmcliOutput);
 
 private:
-    static void runTool(QObject *owner, const QString &program, const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs);
-    void adb(const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs = 15000);
+    static void runTool(QObject *owner, const QString &program, const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs, const QByteArray &input = {});
+    void adb(const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs = 15000, const QByteArray &input = {});
+    // Runs a command in the phone's shell, sent on stdin.
+    void adbScript(const QString &serial, const QString &script, std::function<void(int, const QString &)> done, int timeoutMs);
     void readSsid(std::function<void(const QString &)> done);
     void withDevice(std::function<void(const QString &)> fn);   // serial of the first adb device in state "device", or empty
     void hotspotStep();

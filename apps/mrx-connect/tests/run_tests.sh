@@ -58,7 +58,7 @@ fcheck "scrcpy-env SDL_VIDEO_X11_WMCLASS=mrx-mirror"
 fcheck "adb -s FAKE123 shell ls -1Ap"
 fcheck "adb -s FAKE123 push /tmp/x.txt /sdcard/Download/"
 fcheck "adb -s FAKE123 pull /sdcard/Download/x.txt /tmp/pulled"
-fcheck "adb -s FAKE123 shell input text '"'"'hi%sthere'"'"'"
+fcheck "stdin: input text '"'"'hi%sthere'"'"'"
 fcheck "adb -s FAKE123 shell input keyevent 66"
 fcheck "-d '"'"'https://example.org/a?b=1&c=2#password=x'"'"'"
 if awk "/emit reachableChanged/{f=1;next} f&&/^GetAll .*mockphone_1 org.kde.kdeconnect.device\$/{ok=1} END{exit !ok}" "'"$LOG"'"; then echo "PASS  live update after reachableChanged"; else echo "FAIL  live update after reachableChanged"; fail=1; fi

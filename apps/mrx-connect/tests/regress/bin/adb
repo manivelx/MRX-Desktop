@@ -1,5 +1,7 @@
 #!/bin/sh
 echo "adb $*" >>"$FAKE_LOG"
+# Anything sent on stdin is recorded apart from the command line.
+case "$*" in pair*|*"shell -T") sed 's/^/stdin: /' >>"$FAKE_LOG"; echo "Starting: Intent"; exit 0 ;; esac
 case "$*" in
     devices*) sleep 0.2; printf 'List of devices attached\nFAKE\tdevice\n' ;;
     *"shell wm size"*) sleep 0.2; echo "Physical size: 1080x2400" ;;

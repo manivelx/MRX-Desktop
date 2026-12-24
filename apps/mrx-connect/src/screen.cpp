@@ -233,14 +233,19 @@ void PhoneMirror::probeTools()
     m_scrcpy = !QStandardPaths::findExecutable(QStringLiteral("scrcpy")).isEmpty();
 }
 
-void PhoneMirror::runTool(QObject *owner, const QString &program, const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs)
+void PhoneMirror::runTool(QObject *owner, const QString &program, const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs, const QByteArray &input)
 {
-    Proc::run(owner, program, args, std::move(done), timeoutMs);
+    Proc::run(owner, program, args, std::move(done), timeoutMs, input);
 }
 
-void PhoneMirror::adb(const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs)
+void PhoneMirror::adb(const QStringList &args, std::function<void(int, const QString &)> done, int timeoutMs, const QByteArray &input)
 {
-    runTool(this, QStringLiteral("adb"), args, std::move(done), timeoutMs);
+    runTool(this, QStringLiteral("adb"), args, std::move(done), timeoutMs, input);
+}
+
+void PhoneMirror::adbScript(const QString &serial, const QString &script, std::function<void(int, const QString &)> done, int timeoutMs)
+{
+    adb({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("-T")}, std::move(done), timeoutMs, script.toUtf8() + "\nexit\n");
 }
 
 void PhoneMirror::refresh()
@@ -382,11 +387,12 @@ void PhoneMirror::pairWireless(const QString &hostPort, const QString &code)
     const QString hp = hostPort.trimmed(), c = code.trimmed();
     if (hp.isEmpty() || c.isEmpty() || !m_adb) return;
     setBusy(true);
-    adb({QStringLiteral("pair"), hp, c}, [this](int, const QString &out) {
+    // adb asks for the code when it is not given as an argument.
+    adb({QStringLiteral("pair"), hp}, [this](int, const QString &out) {
         m_busy = false;
-        m_status = out.trimmed().left(200);
+        m_status = QString(out).remove(QStringLiteral("Enter pairing code: ")).trimmed().left(200);
         emit changed();
-    }, 20000);
+    }, 20000, c.toUtf8() + '\n');
 }
 
 // Picks the phone's own address for adb: the Wi-Fi client address, or the hotspot address when the phone shares
@@ -504,7 +510,7 @@ void PhoneMirror::adbType(const QString &text)
             if (i + 1 < lines.size()) parts << QStringLiteral("input keyevent 66");
         }
         if (parts.isEmpty()) return;
-        adb({QStringLiteral("-s"), serial, QStringLiteral("shell"), parts.join(QStringLiteral(" && "))}, [this](int code, const QString &out) {
+        adbScript(serial, parts.join(QStringLiteral(" && ")), [this](int code, const QString &out) {
             if (code != 0 || out.contains(QLatin1String("Exception")) || out.contains(QLatin1String("error:")))
                 emit inputError(QStringLiteral("Typing over adb failed: ") + out.trimmed().left(140));
         }, 20000);
@@ -530,7 +536,7 @@ void PhoneMirror::openUrlOnPhone(const QString &url)
     withDevice([this, u](const QString &serial) {
         if (serial.isEmpty()) { emit urlOpened(false, u, QStringLiteral("no phone on adb")); return; }
         const QString cmd = QStringLiteral("input keyevent 224; am start -a android.intent.action.VIEW -d ") + shq(u);
-        adb({QStringLiteral("-s"), serial, QStringLiteral("shell"), cmd}, [this, u](int code, const QString &out) {
+        adbScript(serial, cmd, [this, u](int code, const QString &out) {
             const bool ok = code == 0 && out.contains(QLatin1String("Starting:")) && !out.contains(QLatin1String("Error"));
             emit urlOpened(ok, u, ok ? QString() : out.trimmed().left(140));
         }, 10000);

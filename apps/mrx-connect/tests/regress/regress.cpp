@@ -14,6 +14,8 @@ static void check(bool ok, const char *what) { if (!ok) { printf("  %s\n", what)
 static void wait(int ms) { QEventLoop l; QTimer::singleShot(ms, &l, &QEventLoop::quit); l.exec(); }
 static bool writeFile(const QString &path, const QByteArray &data) { QFile f(path); return f.open(QIODevice::WriteOnly) && f.write(data) == data.size(); }
 
+static QString fakeLog() { QFile f(qEnvironmentVariable("FAKE_LOG")); return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString(); }
+
 CASE(new_folder_during_a_copy)
 {
     QTemporaryDir d;
@@ -67,6 +69,24 @@ CASE(stop_cancels_a_pending_start_or_restart)
     check(!m.running(), "the mirror started although Stop followed");
     m.stop();
     wait(600);
+}
+
+CASE(secrets_stay_off_command_lines)
+{
+    PhoneMirror m;
+    m.pairWireless(QStringLiteral("10.0.0.2:37000"), QStringLiteral("123456"));
+    m.adbType(QStringLiteral("hunter2 secret"));
+    m.openUrlOnPhone(QStringLiteral("https://10.0.0.1:8443/t/vnc.html#password=ABCD2345"));
+    wait(2000);
+    const QString log = fakeLog();
+    int sent = 0;
+    for (const QString &line : log.split('\n')) {
+        const bool secret = line.contains("123456") || line.contains("hunter2") || line.contains("ABCD2345");
+        if (!secret) continue;
+        check(line.startsWith("stdin: "), "a secret was on adb's command line");
+        ++sent;
+    }
+    check(sent == 3, "the secrets did not reach adb");
 }
 
 int main(int argc, char **argv)

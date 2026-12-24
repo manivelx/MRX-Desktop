@@ -5466,7 +5466,13 @@ fn apply_workspace_settings(conn: &RustConnection, root: Window, s: &mut State) 
 fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<()> {
     // Apply to a candidate copy first. Invalid values must never poison the
     // in-memory runtime state if validation or persistence fails.
-    let mut candidate = s.settings.clone();
+    // The file is the base, so edits made by hand since it was loaded are kept, and
+    // one that no longer parses is refused rather than replaced.
+    let mut candidate = if Settings::path().exists() {
+        Settings::load()?
+    } else {
+        s.settings.clone()
+    };
     match key {
         "animation.workspace_duration_ms" => {
             candidate.animation.workspace_duration_ms =

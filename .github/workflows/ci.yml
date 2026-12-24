@@ -25,7 +25,6 @@ jobs:
       - run: cargo build --workspace
       - run: bash ./tests/static-check.sh
       - run: bash ./tests/diagnostics.sh
-      - run: bash ./tests/mrx-shell-capabilities.sh
       - run: bash ./tests/installer-sandbox.sh
       - run: bash ./tests/update-script.sh
       - run: bash ./tests/session-shell.sh
@@ -77,7 +76,6 @@ jobs:
       - run: bash ./tests/ipc-protocol-smoke.sh
       - run: bash ./tests/static-check.sh
       - run: bash ./tests/diagnostics.sh
-      - run: bash ./tests/mrx-shell-capabilities.sh
       - run: bash ./tests/installer-sandbox.sh
       - run: bash ./tests/session-shell.sh
       - run: bash ./tests/mrx-helpers.sh

@@ -1,6 +1,11 @@
+#include "backend.h"
 #include "camera.h"
+#include "models.h"
 #include "fileops.h"
 #include "screen.h"
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -34,6 +39,21 @@ static QQuickItem *findItem(QQuickItem *root, const std::function<bool(QQuickIte
     if (match(root)) return root;
     for (QQuickItem *child : root->childItems()) if (QQuickItem *found = findItem(child, match)) return found;
     return nullptr;
+}
+
+// Starts mock.py and lets the backend load from it.
+static void startMock(QProcess &mock)
+{
+    mock.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    mock.start(QStringLiteral("python3"), {QStringLiteral(APP_DIR "/tests/regress/mock.py"), qEnvironmentVariable("FAKE_LOG")});
+    for (int i = 0; i < 50 && !fakeLog().contains("ready"); ++i) wait(100);
+    check(fakeLog().contains("ready"), "the mock daemon did not start");
+}
+static void mockDo(const QString &what)
+{
+    QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("org.kde.kdeconnect"), QStringLiteral("/modules/kdeconnect"), QStringLiteral("org.mrx.Test"), QStringLiteral("Do"));
+    m << what;
+    QDBusConnection::sessionBus().asyncCall(m);
 }
 
 CASE(new_folder_during_a_copy)
@@ -157,6 +177,31 @@ CASE(hotspot_name_survives_unrelated_changes)
     check(field->property("text").toString() == "typing", "an unrelated change wiped what was being typed");
     m.setTrustedSsid(QStringLiteral("office"));
     check(field->property("text").toString() == "office", "a newly saved name is not shown");
+}
+
+CASE(phone_state_is_not_stale)
+{
+    QProcess mock;
+    startMock(mock);
+    Backend b(false);
+    wait(600);                       // the notification list is still being read
+    mockDo(QStringLiteral("remove-n1"));
+    wait(4000);
+    check(b.notifications()->rowCount() == 1, "a removed notification came back");
+    b.mountSftp();
+    wait(300);
+    mockDo(QStringLiteral("sftp-signal"));
+    wait(400);
+    check(b.sftp().value("busy").toBool(), "a mount signal cleared \"Mounting\"");
+    b.select(QStringLiteral("phone_b"));
+    wait(3000);
+    check(b.sftp().value("error").toString().isEmpty(), "one phone's mount error was shown on the other");
+    mockDo(QStringLiteral("quit"));
+    wait(800);
+    check(b.selected().isEmpty() || !b.selected().value("reachable").toBool(), "the phone is still shown after the daemon stopped");
+    check(b.notifications()->rowCount() == 0, "notifications remain after the daemon stopped");
+    mock.kill();
+    mock.waitForFinished();
 }
 
 int main(int argc, char **argv)

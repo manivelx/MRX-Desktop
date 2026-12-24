@@ -96,7 +96,7 @@ private:
     void scheduleRefresh();
     void commit(const DeviceInfo &d);          // store a device; notify the UI only if it changed
     void emitSelectedIfChanged();
-    void loadNotifications();
+    void loadNotifications(int retries = 3);
     void loadOneNotification(const QString &publicId);
     void loadCommands();
     void loadMedia();
@@ -112,6 +112,7 @@ private:
 
     DeviceModel m_devices;
     NotificationModel m_notifications;
+    int m_notificationChanges = 0;   // signals seen, to tell whether a full load went stale
     CommandModel m_commands;
     QDBusServiceWatcher *m_watcher = nullptr;
     QTimer m_refreshTimer, m_mediaTimer, m_watchdog;

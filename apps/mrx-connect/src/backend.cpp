@@ -107,7 +107,16 @@ Backend::Backend(bool demo, QObject *parent) : QObject(parent), m_demo(demo)
     m_watcher = new QDBusServiceWatcher(Service, bus(),
                                         QDBusServiceWatcher::WatchForRegistration | QDBusServiceWatcher::WatchForUnregistration, this);
     connect(m_watcher, &QDBusServiceWatcher::serviceRegistered, this, [this]() { scheduleRefresh(); });
-    connect(m_watcher, &QDBusServiceWatcher::serviceUnregistered, this, [this]() { setOnline(false); m_devices.clear(); });
+    connect(m_watcher, &QDBusServiceWatcher::serviceUnregistered, this, [this]() {
+        setOnline(false);
+        m_devices.clear();
+        m_notifications.clear();
+        m_sftp = emptySftp();
+        m_media = emptyMedia();
+        emit sftpChanged();
+        emit mediaChanged();
+        emitSelectedIfChanged();
+    });
     subscribe();
     refresh();
 }
@@ -427,11 +436,12 @@ void Backend::shareFilesTo(const QString &deviceId, const QVariantList &urls)
 }
 
 // ---- notifications -------------------------------------------------------------
-void Backend::loadNotifications()
+void Backend::loadNotifications(int retries)
 {
     const QString id = m_selected;
+    const int changes = m_notificationChanges;
     call(this, pluginPath(id, "notifications"), pluginIface("notifications"), QStringLiteral("activeNotifications"), {},
-         [this, id](bool ok, const QVariantList &args, const QString &) {
+         [this, id, changes, retries](bool ok, const QVariantList &args, const QString &) {
              if (!ok || id != m_selected) return;
              const QStringList ids = toStringList(args.value(0));
              if (ids.isEmpty()) { m_notifications.clear(); return; }
@@ -439,7 +449,7 @@ void Backend::loadNotifications()
              auto left = QSharedPointer<int>::create(ids.size());
              for (const QString &pid : ids) {
                  getAll(this, pluginPath(id, "notifications") + QLatin1Char('/') + pid, kNotifIface,
-                        [this, id, acc, left, pid](bool k, const QVariantMap &p) {
+                        [this, id, acc, left, pid, changes, retries](bool k, const QVariantMap &p) {
                             if (k) {
                                 NotificationInfo n;
                                 n.publicId = pid;
@@ -452,7 +462,10 @@ void Backend::loadNotifications()
                                 n.silent = p.value("silent").toBool();
                                 acc->append(n);
                             }
-                            if (--(*left) == 0 && id == m_selected) m_notifications.setAll(*acc);
+                            if (--(*left) != 0 || id != m_selected) return;
+                            // Something was posted or removed meanwhile: this list may undo it.
+                            if (changes != m_notificationChanges && retries > 0) { loadNotifications(retries - 1); return; }
+                            m_notifications.setAll(*acc);
                         });
              }
          });
@@ -610,6 +623,7 @@ void Backend::loadSftp()
              QVariantMap next = emptySftp();
              next["checked"] = true;
              next["error"] = m_sftp.value("error");
+             if (!mounted) next["busy"] = m_sftp.value("busy");   // a mount may still be under way
              if (!mounted) {
                  // Ask the phone which storage locations it offers: with none, mounting cannot work.
                  call(this, pluginPath(id, "sftp"), pluginIface("sftp"), QStringLiteral("getDirectories"), {},
@@ -664,10 +678,12 @@ void Backend::mountSftp()
     const QString id = m_selected;
     call(this, pluginPath(id, "sftp"), pluginIface("sftp"), QStringLiteral("mountAndWait"), {},
          [this, id](bool ok, const QVariantList &args, const QString &e) {
+             if (id != m_selected) return;
              if (ok && args.value(0).toBool()) { loadSftp(); return; }
              // The plugin keeps the reason (e.g. "sshfs finished with exit code 1"); fetch it for display.
              call(this, pluginPath(id, "sftp"), pluginIface("sftp"), QStringLiteral("getMountError"), {},
-                  [this, e](bool, const QVariantList &a2, const QString &) {
+                  [this, id, e](bool, const QVariantList &a2, const QString &) {
+                      if (id != m_selected) return;
                       QString msg = a2.value(0).toString();
                       if (msg.isEmpty()) msg = e.isEmpty() ? QStringLiteral("The mount did not complete.") : e;
                       m_sftp["busy"] = false;
@@ -814,6 +830,7 @@ void Backend::onSignal(const QDBusMessage &msg)
         loadConnectivity(id);
     } else if (id == m_selected) {
         if (iface == p + "notifications") {
+            ++m_notificationChanges;
             if (member == "notificationPosted" || member == "notificationUpdated") loadOneNotification(msg.arguments().value(0).toString());
             else if (member == "notificationRemoved") m_notifications.remove(msg.arguments().value(0).toString());
             else if (member == "allNotificationsRemoved") m_notifications.clear();

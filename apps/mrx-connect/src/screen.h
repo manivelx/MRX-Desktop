@@ -108,6 +108,11 @@ private:
     // Runs a command in the phone's shell, sent on stdin.
     void adbScript(const QString &serial, const QString &script, std::function<void(int, const QString &)> done, int timeoutMs);
     void readSsid(std::function<void(const QString &)> done);
+    // Typing and keys run one at a time, so a later key cannot overtake text still being typed.
+    void queueInput(std::function<void(std::function<void()>)> job);
+    void runInput();
+    QList<std::function<void(std::function<void()>)>> m_input;
+    bool m_inputBusy = false;
     void withDevice(std::function<void(const QString &)> fn);   // serial of the first adb device in state "device", or empty
     void hotspotStep();
     void setHotspotStatus(const QString &s) { if (s != m_hotspotStatus) { m_hotspotStatus = s; emit changed(); } }

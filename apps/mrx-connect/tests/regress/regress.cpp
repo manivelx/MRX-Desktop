@@ -110,6 +110,18 @@ CASE(file_list_errors_and_order)
     check(a.path() == QStringLiteral("/fast"), "an older, slower listing replaced the newer one");
 }
 
+CASE(input_reaches_the_phone_in_order)
+{
+    PhoneMirror m;
+    m.adbType(QStringLiteral("hello"));
+    wait(100);
+    m.adbKey(66);
+    wait(2000);
+    QStringList done;
+    for (const QString &line : fakeLog().split('\n')) if (line.startsWith("done ")) done << line;
+    check(done == QStringList({QStringLiteral("done text"), QStringLiteral("done key")}), "Enter overtook the typed text");
+}
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);

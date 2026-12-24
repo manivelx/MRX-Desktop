@@ -1,12 +1,13 @@
 #!/bin/sh
 echo "adb $*" >>"$FAKE_LOG"
 # Anything sent on stdin is recorded apart from the command line.
-case "$*" in pair*|*"shell -T") sed 's/^/stdin: /' >>"$FAKE_LOG"; echo "Starting: Intent"; exit 0 ;; esac
+case "$*" in pair*|*"shell -T") script="$(cat)"; printf '%s\n' "$script" | sed 's/^/stdin: /' >>"$FAKE_LOG"; case "$script" in *"input text"*) sleep 0.5; echo "done text" >>"$FAKE_LOG" ;; esac; echo "Starting: Intent"; exit 0 ;; esac
 case "$*" in
     *dumpsys*) sleep 0.8; cat "$(dirname "$0")/../../samples/telephony-4g.txt"; exit 0 ;;
     *"-s GONE"*) echo "adb: device 'GONE' not found"; exit 1 ;;
     *"ls -1ApL '/slow/'"*) sleep 1; echo "from-slow"; exit 0 ;;
     *"ls -1ApL '/fast/'"*) echo "from-fast"; exit 0 ;;
+    *"input keyevent"*) echo "done key" >>"$FAKE_LOG" ;;
     devices*) sleep 0.2; printf 'List of devices attached\nFAKE\tdevice\n' ;;
     *"shell wm size"*) sleep 0.2; echo "Physical size: 1080x2400" ;;
 esac

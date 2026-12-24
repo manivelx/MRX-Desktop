@@ -486,6 +486,24 @@ void PhoneMirror::withDevice(std::function<void(const QString &)> fn)
     }, 5000);
 }
 
+void PhoneMirror::queueInput(std::function<void(std::function<void()>)> job)
+{
+    if (m_input.size() >= 64) return;   // a held key on a stalled link must not pile up
+    m_input.append(std::move(job));
+    runInput();
+}
+
+void PhoneMirror::runInput()
+{
+    if (m_inputBusy || m_input.isEmpty()) return;
+    m_inputBusy = true;
+    const auto job = m_input.takeFirst();
+    job([this]() {
+        m_inputBusy = false;
+        runInput();
+    });
+}
+
 // "input text" types into whatever field has focus, with any keyboard. A space must be written %s, and the whole
 // text is single-quoted so the phone's shell leaves every other character alone. Lines become Enter, tabs become Tab.
 void PhoneMirror::adbType(const QString &text)
@@ -497,8 +515,9 @@ void PhoneMirror::adbType(const QString &text)
             return;
         }
     }
-    withDevice([this, text](const QString &serial) {
-        if (serial.isEmpty()) { emit inputError(QStringLiteral("The phone is not on adb. Connect it with USB, or press Go wireless on the Screen page.")); return; }
+    queueInput([this, text](std::function<void()> done) {
+    withDevice([this, text, done](const QString &serial) {
+        if (serial.isEmpty()) { emit inputError(QStringLiteral("The phone is not on adb. Connect it with USB, or press Go wireless on the Screen page.")); done(); return; }
         QStringList parts;
         const QStringList lines = QString(text).remove('\r').split('\n');
         for (int i = 0; i < lines.size(); ++i) {
@@ -509,21 +528,26 @@ void PhoneMirror::adbType(const QString &text)
             }
             if (i + 1 < lines.size()) parts << QStringLiteral("input keyevent 66");
         }
-        if (parts.isEmpty()) return;
-        adbScript(serial, parts.join(QStringLiteral(" && ")), [this](int code, const QString &out) {
+        if (parts.isEmpty()) { done(); return; }
+        adbScript(serial, parts.join(QStringLiteral(" && ")), [this, done](int code, const QString &out) {
             if (code != 0 || out.contains(QLatin1String("Exception")) || out.contains(QLatin1String("error:")))
                 emit inputError(QStringLiteral("Typing over adb failed: ") + out.trimmed().left(140));
+            done();
         }, 20000);
+    });
     });
 }
 
 void PhoneMirror::adbKey(int code)
 {
-    withDevice([this, code](const QString &serial) {
-        if (serial.isEmpty()) { emit inputError(QStringLiteral("The phone is not on adb. Connect it with USB, or press Go wireless on the Screen page.")); return; }
-        adb({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("input"), QStringLiteral("keyevent"), QString::number(code)}, [this](int c, const QString &out) {
-            if (c != 0) emit inputError(QStringLiteral("Key over adb failed: ") + out.trimmed().left(140));
-        }, 8000);
+    queueInput([this, code](std::function<void()> done) {
+        withDevice([this, code, done](const QString &serial) {
+            if (serial.isEmpty()) { emit inputError(QStringLiteral("The phone is not on adb. Connect it with USB, or press Go wireless on the Screen page.")); done(); return; }
+            adb({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("input"), QStringLiteral("keyevent"), QString::number(code)}, [this, done](int c, const QString &out) {
+                if (c != 0) emit inputError(QStringLiteral("Key over adb failed: ") + out.trimmed().left(140));
+                done();
+            }, 8000);
+        });
     });
 }
 

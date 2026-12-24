@@ -7,7 +7,10 @@ use mrx_core::notifications::{NotificationStore, CLOSED_BY_CALL};
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        mpsc::{self, Sender},
+        Arc, Mutex, OnceLock,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -16,6 +19,16 @@ use zbus::zvariant::{OwnedValue, Value};
 
 /// How long a closed notification's picture copy stays, so the shell has certainly loaded it.
 const IMAGE_GRACE: Duration = Duration::from_secs(5);
+
+/// The service thread sleeps until it is woken or something falls due.
+static WAKE: OnceLock<Sender<()>> = OnceLock::new();
+
+/// Call after closing or invoking a notification, or adding one.
+pub fn wake() {
+    if let Some(sender) = WAKE.get() {
+        let _ = sender.send(());
+    }
+}
 
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -146,6 +159,7 @@ impl Server {
         store.set_extras(id, &resolved.icon_name, actions);
         store.set_sources(id, &desktop_entry, &image);
         drop(store);
+        wake();
         self.signal.notify();
         id
     }
@@ -153,6 +167,7 @@ impl Server {
     fn close_notification(&self, id: u32) {
         if self.store.lock().unwrap().close(id, CLOSED_BY_CALL) {
             self.signal.notify();
+            wake();
         }
     }
 
@@ -222,8 +237,26 @@ fn run(store: Arc<Mutex<NotificationStore>>, signal: Arc<SnapshotSignal>) -> zbu
     connection.request_name_with_flags(NAME, zbus::fdo::RequestNameFlags::DoNotQueue.into())?;
     info!("notification service ready");
     let mut finished: Vec<(u32, Instant)> = Vec::new();
+    let (sender, woken) = mpsc::channel();
+    let _ = WAKE.set(sender);
     loop {
-        thread::sleep(Duration::from_millis(100));
+        // Anything that arrived before the channel existed is in the deadline below.
+        let due = store
+            .lock()
+            .unwrap()
+            .next_deadline()
+            .into_iter()
+            .chain(finished.iter().map(|(_, since)| *since + IMAGE_GRACE))
+            .min();
+        match due {
+            Some(due) => {
+                let _ = woken.recv_timeout(due.saturating_duration_since(Instant::now()));
+            }
+            None => {
+                let _ = woken.recv();
+            }
+        }
+        while woken.try_recv().is_ok() {}
         let closed = expire_notifications(&store, &signal, Instant::now());
         if let Some(dir) = &image_dir {
             finished.extend(closed.iter().map(|(id, _)| (*id, Instant::now())));

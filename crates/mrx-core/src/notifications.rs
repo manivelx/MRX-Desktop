@@ -182,6 +182,14 @@ impl NotificationStore {
         }
     }
 
+    /// When the next notification expires, if any of them will.
+    pub fn next_deadline(&self) -> Option<Instant> {
+        self.items
+            .iter()
+            .filter_map(|(_, deadline)| *deadline)
+            .min()
+    }
+
     /// Ids closed since the last call, for the service to announce.
     pub fn take_closed(&mut self) -> Vec<(u32, u32)> {
         std::mem::take(&mut self.closed)

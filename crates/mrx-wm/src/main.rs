@@ -916,6 +916,7 @@ fn handle_ipc_connection(
                             .close(id, mrx_core::notifications::CLOSED_DISMISSED);
                         if closed {
                             signal.notify();
+                            notifications::wake();
                             Response::ok("notification dismissed")
                         } else {
                             Response::err_code(
@@ -930,6 +931,7 @@ fn handle_ipc_connection(
                         let ok = store.lock().unwrap().invoke(id, &key);
                         if ok {
                             signal.notify();
+                            notifications::wake();
                             Response::ok("notification action sent")
                         } else {
                             Response::err_code("unknown_notification", "no such action", false)

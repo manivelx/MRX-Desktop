@@ -232,8 +232,8 @@ public:
             out.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("value"), value},
                                    {QStringLiteral("preview"), preview}});
         };
-        add(QStringLiteral("MRX Dark"), QStringLiteral("manga-dark"), QStringLiteral("qrc:/mrx/wallpapers/manga-dark.png"));
-        add(QStringLiteral("MRX Light"), QStringLiteral("manga-light"), QStringLiteral("qrc:/mrx/wallpapers/manga-light.png"));
+        add(QStringLiteral("Manga Dark"), QStringLiteral("manga-dark"), QStringLiteral("qrc:/mrx/wallpapers/manga-dark.png"));
+        add(QStringLiteral("Manga Light"), QStringLiteral("manga-light"), QStringLiteral("qrc:/mrx/wallpapers/manga-light.png"));
         const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
         const QStringList dirs{data + QStringLiteral("/mrx/wallpapers"), QStringLiteral("/usr/share/mrx/wallpapers"),
                                QStringLiteral("/usr/local/share/mrx/wallpapers"),

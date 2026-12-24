@@ -4,9 +4,17 @@
 
 All MRX-authored source code and the original artwork in `assets/` are released under the
 MIT licence in `LICENSE` (Copyright (c) 2026 Manivel R and the MRX Desktop contributors).
-The code was written for this project; it does not include source files from other desktop
-shells or rice projects. Settings and palettes that resemble other projects are plain
-configuration values, not copied files.
+The code was written for this project and does not include source files from other desktop
+shells.
+
+## Credits: Nought
+
+The look of MRX Desktop is inspired by the Nought desktop
+(https://github.com/0xbbuddha/Nought, MIT License, Copyright (c) 2026 the Nothing rice
+contributors). The terminal settings in `config/terminal` (kitty, starship, fastfetch, fish) are
+adapted from it, and the wallpapers `manga-dark.png` and `manga-light.png` are copied from it
+unchanged. Nought's kitty search kitten (GPL-3.0) is not included. The MIT licence text that
+goes with these files is in `assets/wallpapers/LICENSE`.
 
 ## Bundled third-party code
 
@@ -42,7 +50,7 @@ are original MRX artwork.
 
 ## Wallpapers
 
-See `assets/wallpapers/LICENSE`. Only original, code-generated artwork is kept in the repository.
+See `assets/wallpapers/LICENSE`.
 
 ## Rule for new assets
 

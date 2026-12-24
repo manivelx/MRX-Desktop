@@ -266,6 +266,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md), include the commands you ran and their 
 
 ## Credits and licence
 
-All MRX code and artwork are original. MRX Connect bundles [noVNC](https://github.com/novnc/noVNC) (MPL-2.0 and others, see its licence file).
+MRX is inspired by [Nought](https://github.com/0xbbuddha/Nought) (MIT): the terminal settings are adapted from it and its two wallpapers are included with credit. All other MRX code is original. MRX Connect bundles [noVNC](https://github.com/novnc/noVNC) (MPL-2.0 and others, see its licence file).
 
 MRX is MIT licensed. See [LICENSE](LICENSE) and [Third-party notices](THIRD_PARTY_NOTICES.md).

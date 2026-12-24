@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates MRX's own red-and-black wallpapers (original artwork, drawn in code).
 
-    python3 scripts/make-wallpapers.py            # writes assets/wallpapers/*.jpg and the two built-in .png
+    python3 scripts/make-wallpapers.py            # writes assets/wallpapers/*.jpg and mrx-dark.png, mrx-light.png
 Needs Pillow and NumPy. Output is deterministic (fixed seeds)."""
 import math, os, random
 import numpy as np
@@ -179,6 +179,6 @@ if __name__ == "__main__":
     for name, fn in [("eclipse", eclipse), ("ridge-sun", mountains), ("tide", waves), ("blossom-night", blossoms),
                      ("horizon-grid", grid), ("ember-smoke", smoke), ("slats", slats)]:
         save(fn(), name)
-    # Built-in wallpapers (compiled into the shell under the ids manga-dark / manga-light).
-    save_png(mrx_dark(), "manga-dark")
-    save_png(mrx_light(), "manga-light")
+    # Extra original wallpapers installed with the others.
+    save_png(mrx_dark(), "mrx-dark")
+    save_png(mrx_light(), "mrx-light")

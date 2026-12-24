@@ -1,11 +1,11 @@
 use anyhow::{Context, Result};
-use mrx_core::{Request, RequestEnvelope, Response, IPC_PROTOCOL_VERSION};
+use mrx_core::{OperationStatus, Request, RequestEnvelope, Response, IPC_PROTOCOL_VERSION};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use x11rb::protocol::xproto::ConnectionExt as XprotoConnectionExt;
 
@@ -84,6 +84,30 @@ fn call_all_pages(mut request: Request) -> Result<Response> {
             .applications
             .get_or_insert_with(Vec::new)
             .extend(page.applications.unwrap_or_default());
+    }
+    Ok(response)
+}
+
+/// The WM only queues a change; report what became of it.
+fn wait_for_operation(mut response: Response) -> Result<Response> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while let Some(operation) = &response.operation {
+        match operation.status {
+            OperationStatus::Succeeded => break,
+            OperationStatus::Failed => {
+                response.ok = false;
+                break;
+            }
+            OperationStatus::Queued => {
+                anyhow::ensure!(
+                    Instant::now() < deadline,
+                    "MRX WM has not finished operation {}",
+                    operation.id
+                );
+                std::thread::sleep(Duration::from_millis(10));
+                response = call(Request::GetOperation { id: operation.id })?;
+            }
+        }
     }
     Ok(response)
 }
@@ -236,7 +260,18 @@ fn main() -> Result<()> {
         }
     };
 
-    let response = call_all_pages(request)?;
+    let settings_change = matches!(
+        request,
+        Request::SetSetting { .. }
+            | Request::ReloadSettings
+            | Request::UndoSettings
+            | Request::ResetSettings
+            | Request::ImportSettingsProfile { .. }
+    );
+    let mut response = call_all_pages(request)?;
+    if settings_change && response.ok {
+        response = wait_for_operation(response)?;
+    }
     if let Some(snapshot) = response.snapshot {
         println!("{}", serde_json::to_string(&snapshot)?);
     } else {

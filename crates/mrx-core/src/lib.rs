@@ -25,6 +25,8 @@ pub const MAX_WORKSPACES: usize = 32;
 /// Larger values push tiled windows off the screen or shrink them to nothing.
 pub const MAX_GAPS: u32 = 128;
 pub const MAX_BORDER_WIDTH: u32 = 32;
+/// Names are repeated in every snapshot, which has to fit one IPC frame.
+pub const MAX_WORKSPACE_NAME_CHARS: usize = 32;
 /// Record budget per application page; leaves room for the envelope in 64 KiB.
 const APPLICATION_PAGE_BYTES: usize = 56 * 1024;
 
@@ -265,6 +267,11 @@ impl Settings {
     fn clamp_to_limits(&mut self) {
         self.appearance.gaps = self.appearance.gaps.min(MAX_GAPS);
         self.appearance.border_width = self.appearance.border_width.min(MAX_BORDER_WIDTH);
+        for name in &mut self.workspace.names {
+            if let Some((end, _)) = name.char_indices().nth(MAX_WORKSPACE_NAME_CHARS) {
+                name.truncate(end);
+            }
+        }
     }
 
     /// Reject invalid values before they reach the window manager or shell.
@@ -276,6 +283,13 @@ impl Settings {
         anyhow::ensure!(
             self.workspace.names.len() <= MAX_WORKSPACES,
             "workspace names cannot exceed {MAX_WORKSPACES} entries"
+        );
+        anyhow::ensure!(
+            self.workspace
+                .names
+                .iter()
+                .all(|name| name.chars().count() <= MAX_WORKSPACE_NAME_CHARS),
+            "workspace names cannot exceed {MAX_WORKSPACE_NAME_CHARS} characters"
         );
         anyhow::ensure!(
             self.appearance.gaps <= MAX_GAPS,
@@ -1252,6 +1266,19 @@ mod wallpaper_tests {
 #[cfg(test)]
 mod limit_tests {
     use super::*;
+
+    #[test]
+    fn long_workspace_names_are_cut_on_load() {
+        let path = std::env::temp_dir().join(format!("mrx-names-{}.toml", std::process::id()));
+        let long = "é".repeat(9_000);
+        fs::write(&path, format!("[workspace]\nnames = [\"{long}\"]\n")).unwrap();
+        let loaded = Settings::load_from_path(&path);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(
+            loaded.unwrap().workspace.names[0].chars().count(),
+            MAX_WORKSPACE_NAME_CHARS
+        );
+    }
 
     #[test]
     fn huge_gaps_and_borders_are_refused_on_set_and_clamped_on_load() {

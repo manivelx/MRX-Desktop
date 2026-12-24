@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::{
     io::Read,
+    os::unix::process::CommandExt,
     process::{Command, Stdio},
     sync::Mutex,
     thread,
@@ -112,6 +113,8 @@ pub struct Status {
 fn run(program: &str, args: &[&str]) -> Option<String> {
     let mut child = Command::new(program)
         .args(args)
+        // Its own group, so that helpers it started can be stopped with it.
+        .process_group(0)
         .env("LC_ALL", "C.UTF-8")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -140,20 +143,34 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
     });
 
     let deadline = Instant::now() + TIMEOUT;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = reader.join();
-                return None;
-            }
+    let mut status = None;
+    loop {
+        if status.is_none() {
+            status = child.try_wait().ok()?;
         }
-    };
+        // The pipe stays open for as long as any grandchild holds it.
+        if status.is_some() && reader.is_finished() {
+            break;
+        }
+        if Instant::now() >= deadline {
+            // SAFETY: the group was created for this child above.
+            unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
+            let _ = child.kill();
+            let _ = child.wait();
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    // A helper that left the group can still hold the pipe; do not wait for it.
+    let grace = Instant::now() + Duration::from_millis(100);
+    while !reader.is_finished() && Instant::now() < grace {
+        thread::sleep(Duration::from_millis(5));
+    }
+    if !reader.is_finished() {
+        return None;
+    }
     let output = reader.join().ok()?.ok()?;
-    status.success().then_some(output)
+    status?.success().then_some(output)
 }
 
 fn percent(value: f64) -> u8 {
@@ -441,6 +458,32 @@ mod tests {
         assert_eq!(
             command(Control::Bluetooth, Some(0)).unwrap().1,
             ["power", "off"]
+        );
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+
+    #[test]
+    fn a_grandchild_holding_the_pipe_does_not_outlast_the_timeout() {
+        let start = Instant::now();
+        assert_eq!(run("sh", &["-c", "sleep 6; true"]), None);
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        let start = Instant::now();
+        assert_eq!(
+            run("sh", &["-c", "sleep 6 & echo ok"]).as_deref(),
+            Some("ok\n")
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
         );
     }
 }

@@ -437,6 +437,7 @@ name = "mrx-core"
 version = "0.1.0-alpha.12"
 dependencies = [
  "anyhow",
+ "libc",
  "serde",
  "serde_json",
  "toml",

@@ -1,5 +1,8 @@
 #!/bin/sh
-# Stand-in for scrcpy's camera mode that opens a real X window with the class MRX Connect asks for (needs x11-apps).
+# Stand-in for scrcpy's camera mode: opens a real X window titled by --window-title (needs x11-apps).
+# Like the real scrcpy, it ignores SDL_VIDEO_X11_WMCLASS, so the window manager must go by the title.
 echo "scrcpy $*" >> "${FAKE_LOG:-/dev/null}"
 case "$*" in *--version*) echo "scrcpy 3.1"; exit 0 ;; *--list-camera*) exit 0 ;; esac
-exec xeyes -name "${SDL_VIDEO_X11_WMCLASS:-mrx-camera}"
+title="scrcpy"
+while [ $# -gt 0 ]; do [ "$1" = "--window-title" ] && title="$2"; shift; done
+exec xeyes -title "$title"

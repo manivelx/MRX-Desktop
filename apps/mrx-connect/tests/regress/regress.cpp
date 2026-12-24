@@ -2,6 +2,10 @@
 #include "fileops.h"
 #include "screen.h"
 #include <QGuiApplication>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickItem>
 #include <QtCore>
 #include <cstdio>
 #include <map>
@@ -15,6 +19,22 @@ static void wait(int ms) { QEventLoop l; QTimer::singleShot(ms, &l, &QEventLoop:
 static bool writeFile(const QString &path, const QByteArray &data) { QFile f(path); return f.open(QIODevice::WriteOnly) && f.write(data) == data.size(); }
 
 static QString fakeLog() { QFile f(qEnvironmentVariable("FAKE_LOG")); return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString(); }
+
+// Loads one of the app's own QML files with the given objects as its context.
+static QQuickItem *loadQml(QQmlEngine &engine, const char *file, std::initializer_list<std::pair<const char *, QObject *>> context)
+{
+    for (const auto &c : context) engine.rootContext()->setContextProperty(QString::fromLatin1(c.first), c.second);
+    QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(APP_DIR "/qml/") + QString::fromLatin1(file)));
+    auto *item = qobject_cast<QQuickItem *>(component.create());
+    if (!item) printf("  %s\n", qPrintable(component.errorString()));
+    return item;
+}
+static QQuickItem *findItem(QQuickItem *root, const std::function<bool(QQuickItem *)> &match)
+{
+    if (match(root)) return root;
+    for (QQuickItem *child : root->childItems()) if (QQuickItem *found = findItem(child, match)) return found;
+    return nullptr;
+}
 
 CASE(new_folder_during_a_copy)
 {
@@ -120,6 +140,23 @@ CASE(input_reaches_the_phone_in_order)
     QStringList done;
     for (const QString &line : fakeLog().split('\n')) if (line.startsWith("done ")) done << line;
     check(done == QStringList({QStringLiteral("done text"), QStringLiteral("done key")}), "Enter overtook the typed text");
+}
+
+CASE(hotspot_name_survives_unrelated_changes)
+{
+    PhoneMirror m;
+    m.setTrustedSsid(QStringLiteral("home"));
+    QQmlEngine engine;
+    QQuickItem *page = loadQml(engine, "ScreenPage.qml", {{"Mirror", &m}});
+    QQuickItem *field = page ? findItem(page, [](QQuickItem *i) { return i->property("placeholder").toString().startsWith("Hotspot name"); }) : nullptr;
+    check(field, "the hotspot name field was not found");
+    if (!field) return;
+    check(field->property("text").toString() == "home", "the field does not show the saved name");
+    field->setProperty("text", QStringLiteral("typing"));
+    m.setKeyMethod(QStringLiteral("adb"));   // any other change of the phone mirror
+    check(field->property("text").toString() == "typing", "an unrelated change wiped what was being typed");
+    m.setTrustedSsid(QStringLiteral("office"));
+    check(field->property("text").toString() == "office", "a newly saved name is not shown");
 }
 
 int main(int argc, char **argv)

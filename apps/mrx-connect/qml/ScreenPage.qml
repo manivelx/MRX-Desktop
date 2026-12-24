@@ -146,7 +146,12 @@ Flickable {
                 }
                 Row {
                     width: parent.width; spacing: DsTheme.px(8)
-                    CField { id: ssidField; width: parent.width - trustBtn.width - DsTheme.px(8); placeholder: "Hotspot name (Wi-Fi network)"; text: Mirror.trustedSsid; onAccepted: Mirror.trustedSsid = text }
+                    CField { id: ssidField; width: parent.width - trustBtn.width - DsTheme.px(8); placeholder: "Hotspot name (Wi-Fi network)"; onAccepted: Mirror.trustedSsid = text
+                        // Not a binding on text: that would rewrite the field on every change of Mirror, mid-typing.
+                        readonly property string saved: Mirror.trustedSsid
+                        onSavedChanged: text = saved
+                        Component.onCompleted: text = saved
+                    }
                     CButton { id: trustBtn; label: "Trust this network"; icon: "wifi"; onClicked: Mirror.trustCurrentNetwork() }
                 }
                 Row {

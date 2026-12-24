@@ -1290,7 +1290,11 @@ mod limit_tests {
         assert!(settings.validate().is_err());
 
         let path = std::env::temp_dir().join(format!("mrx-limits-{}.toml", std::process::id()));
-        fs::write(&path, "[appearance]\ngaps = 4000000000\nborder_width = 5000\n").unwrap();
+        fs::write(
+            &path,
+            "[appearance]\ngaps = 4000000000\nborder_width = 5000\n",
+        )
+        .unwrap();
         let loaded = Settings::load_from_path(&path);
         fs::remove_file(&path).unwrap();
         let loaded = loaded.unwrap();

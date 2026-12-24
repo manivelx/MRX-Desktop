@@ -1905,15 +1905,8 @@ fn main() -> Result<()> {
         let settings = state.lock().unwrap().settings.clone();
         state.lock().unwrap().compositor = start_compositor(&settings);
     }
+    publish_desktops(&conn, root, &state.lock().unwrap())?;
     let workspace_count = state.lock().unwrap().settings.workspace.count as u32;
-    conn.change_property32(
-        xproto::PropMode::REPLACE,
-        root,
-        count,
-        AtomEnum::CARDINAL,
-        &[workspace_count],
-    )?;
-    publish_workarea(&conn, root, net_workarea, &state.lock().unwrap())?;
     if conn
         .extension_information(randr::X11_EXTENSION_NAME)?
         .is_some()
@@ -1931,35 +1924,6 @@ fn main() -> Result<()> {
             Err(error) => warn!(%error, "RandR change notifications unavailable"),
         }
     }
-    let settings_snapshot = state.lock().unwrap().settings.clone();
-    let mut desktop_names = Vec::new();
-    for index in 0..workspace_count as usize {
-        let label = settings_snapshot
-            .workspace
-            .names
-            .get(index)
-            .cloned()
-            .unwrap_or_else(|| (index + 1).to_string());
-        desktop_names.extend_from_slice(label.as_bytes());
-        desktop_names.push(0);
-    }
-    conn.change_property8(
-        xproto::PropMode::REPLACE,
-        root,
-        net_desktop_names,
-        utf8,
-        &desktop_names,
-    )?;
-    publish_workarea(&conn, root, net_workarea, &state.lock().unwrap())?;
-    conn.change_property32(
-        xproto::PropMode::REPLACE,
-        root,
-        net_viewport,
-        AtomEnum::CARDINAL,
-        &(0..workspace_count)
-            .flat_map(|_| [0u32, 0])
-            .collect::<Vec<_>>(),
-    )?;
     conn.change_property32(
         xproto::PropMode::REPLACE,
         root,
@@ -5386,6 +5350,9 @@ fn sync_effects(s: &State) {
 /// changed: compositor effects, border widths and the layout.
 fn settings_changed(conn: &RustConnection, root: Window, s: &mut State) {
     sync_effects(s);
+    if let Err(error) = apply_workspace_settings(conn, root, s) {
+        warn!(%error, "could not apply the workspace settings");
+    }
     for window in s
         .clients
         .values()
@@ -5397,6 +5364,103 @@ fn settings_changed(conn: &RustConnection, root: Window, s: &mut State) {
         );
     }
     arrange(conn, root, s);
+}
+
+/// The EWMH properties that follow from the configured workspaces.
+fn publish_desktops(conn: &RustConnection, root: Window, state: &State) -> Result<()> {
+    let count = state.settings.workspace.count;
+    let mut names = Vec::new();
+    for index in 0..count {
+        match state.settings.workspace.names.get(index) {
+            Some(label) => names.extend_from_slice(label.as_bytes()),
+            None => names.extend_from_slice((index + 1).to_string().as_bytes()),
+        }
+        names.push(0);
+    }
+    conn.change_property32(
+        xproto::PropMode::REPLACE,
+        root,
+        intern(conn, "_NET_NUMBER_OF_DESKTOPS")?,
+        AtomEnum::CARDINAL,
+        &[count as u32],
+    )?;
+    conn.change_property8(
+        xproto::PropMode::REPLACE,
+        root,
+        intern(conn, "_NET_DESKTOP_NAMES")?,
+        intern(conn, "UTF8_STRING")?,
+        &names,
+    )?;
+    conn.change_property32(
+        xproto::PropMode::REPLACE,
+        root,
+        intern(conn, "_NET_DESKTOP_VIEWPORT")?,
+        AtomEnum::CARDINAL,
+        &vec![0u32; count * 2],
+    )?;
+    publish_workarea(conn, root, intern(conn, "_NET_WORKAREA")?, state)
+}
+
+/// Lowering the count must not leave windows, or a monitor, on a workspace that
+/// can no longer be reached.
+fn apply_workspace_settings(conn: &RustConnection, root: Window, s: &mut State) -> Result<()> {
+    let count = s.settings.workspace.count.max(1) as u32;
+    let desktop = intern(conn, "_NET_WM_DESKTOP")?;
+    let stranded: Vec<u32> = s
+        .clients
+        .values()
+        .filter(|w| !w.dock && w.workspace > count)
+        .map(|w| w.id)
+        .collect();
+    for id in &stranded {
+        if let Some(window) = s.clients.get_mut(id) {
+            window.workspace = count;
+        }
+        conn.change_property32(
+            xproto::PropMode::REPLACE,
+            *id,
+            desktop,
+            AtomEnum::CARDINAL,
+            &[count - 1],
+        )?;
+    }
+    let atoms = WorkspaceAtoms {
+        current: intern(conn, "_NET_CURRENT_DESKTOP")?,
+        wm_state: intern(conn, "WM_STATE")?,
+        net_wm_state: intern(conn, "_NET_WM_STATE")?,
+        net_wm_state_hidden: intern(conn, "_NET_WM_STATE_HIDDEN")?,
+        net_active_window: intern(conn, "_NET_ACTIVE_WINDOW")?,
+    };
+    // Switching also maps and unmaps, so it covers windows that were just moved.
+    let focused = s
+        .monitors
+        .iter()
+        .find(|m| m.focused)
+        .map(|m| m.name.clone());
+    let mut switch: Vec<(String, u32)> = s
+        .monitors
+        .iter()
+        .map(|m| (m.name.clone(), active_workspace_for(s, &m.name)))
+        .filter(|(name, active)| {
+            *active > count
+                || (!stranded.is_empty()
+                    && s.clients
+                        .values()
+                        .any(|w| &w.monitor == name && w.workspace == count))
+        })
+        .collect();
+    // The focused monitor goes last, so it stays the focused one.
+    switch.sort_by_key(|(name, _)| Some(name) == focused.as_ref());
+    let switched = !switch.is_empty();
+    for (monitor, active) in switch {
+        switch_monitor_workspace(conn, root, s, &monitor, active.min(count), atoms);
+    }
+    if switched {
+        if let Some(name) = focused {
+            set_focused_monitor(s, &name);
+        }
+    }
+    publish_desktops(conn, root, s)
 }
 
 fn apply_setting(s: &mut State, key: &str, value: serde_json::Value) -> Result<()> {

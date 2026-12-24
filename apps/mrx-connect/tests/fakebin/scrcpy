@@ -9,4 +9,4 @@ case "$*" in
 esac
 echo "INFO: fake scrcpy running"
 trap 'exit 0' TERM INT
-while true; do sleep 1; done
+while true; do sleep 0.1; done

@@ -112,6 +112,8 @@ private:
     QTimer m_fitTimer, m_liveTimer, m_restartTimer;
     bool m_scrcpy = false, m_cameraOk = true, m_sinkReady = false, m_starting = false, m_live = false;
     bool m_stopping = false, m_quiet = false, m_restartPending = false, m_camBusy = false, m_wasLive = false;
+    // Counts Stop requests, so a start that was still on its way can tell it was cancelled.
+    int m_epoch = 0;
     QString m_version, m_sinkDevice, m_sinkNote, m_status, m_serial, m_model, m_log, m_camNote;
     QVariantList m_cameras;
     QString m_cameraId, m_facing = QStringLiteral("front"), m_size = QStringLiteral("1280x720");

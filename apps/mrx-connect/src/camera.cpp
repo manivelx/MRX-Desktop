@@ -59,9 +59,10 @@ PhoneCamera::PhoneCamera(QObject *parent) : QObject(parent)
     m_restartTimer.setSingleShot(true);
     m_restartTimer.setInterval(700);
     connect(&m_restartTimer, &QTimer::timeout, this, [this]() {
-        if (!running()) return;
-        m_restartPending = true;
+        // With no process there is nothing to restart: a start still on its way reads the new settings.
+        if (!m_proc || m_proc->state() == QProcess::NotRunning) return;
         stop();
+        m_restartPending = true;   // after stop(), which clears it for the user's own Stop
     });
     // No tool probing here: the Screen page and start() do it when the camera is actually wanted, so the
     // app's own start-up does not spawn scrcpy.
@@ -305,7 +306,8 @@ QString PhoneCamera::explain(const QString &log)
 void PhoneCamera::startAuto()
 {
     if (running()) return;
-    withPhone([this](const QString &serial) {
+    withPhone([this, epoch = m_epoch](const QString &serial) {
+        if (epoch != m_epoch) return;
         if (serial.isEmpty()) { setStatus(QStringLiteral("No phone on adb. Connect it with USB debugging on.")); return; }
         start(serial);
     });
@@ -399,7 +401,12 @@ void PhoneCamera::launch(const QString &serial, const QString &model)
             m_restartPending = false;
             m_quiet = true;
             setStatus(QStringLiteral("Applying your change..."));
-            QTimer::singleShot(400, this, [this]() { if (!running()) start(m_serial, m_model); });
+            m_starting = true;   // still on as far as the user is concerned, so Stop is offered
+            QTimer::singleShot(400, this, [this, epoch = m_epoch]() {
+                if (epoch != m_epoch) return;
+                m_starting = false;
+                start(m_serial, m_model);
+            });
             emit changed();
             return;
         }
@@ -424,8 +431,13 @@ void PhoneCamera::launch(const QString &serial, const QString &model)
 
 void PhoneCamera::stop()
 {
+    ++m_epoch;
+    m_restartPending = false;
     m_restartTimer.stop();
-    if (!m_proc || m_proc->state() == QProcess::NotRunning) { m_starting = false; return; }
+    if (!m_proc || m_proc->state() == QProcess::NotRunning) {
+        if (m_starting) { m_starting = false; setStatus(QStringLiteral("Camera off.")); emit changed(); }
+        return;
+    }
     m_stopping = true;
     m_liveTimer.stop();
     m_proc->terminate();

@@ -279,7 +279,8 @@ void PhoneMirror::start(const QString &serial)
     setStatus(QStringLiteral("Starting the mirror..."));
     // The window is sized to the phone's own shape, so a tiling window manager has nothing to letterbox.
     adb({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("wm"), QStringLiteral("size")},
-        [this, serial, model](int code, const QString &out) {
+        [this, serial, model, epoch = m_epoch](int code, const QString &out) {
+            if (epoch != m_epoch) return;
             int pw = 0, ph = 0;
             if (code == 0) {
                 // "Physical size: 1080x2400" and optionally "Override size: ..."; the override is what is shown.
@@ -355,6 +356,8 @@ void PhoneMirror::launch(const QString &serial, const QString &model, int pw, in
 
 void PhoneMirror::stop()
 {
+    ++m_epoch;
+    if (m_startPending) { m_startPending = false; setStatus(QStringLiteral("Mirror off.")); }
     if (!m_proc || m_proc->state() == QProcess::NotRunning) return;
     m_stopping = true;
     m_proc->terminate();

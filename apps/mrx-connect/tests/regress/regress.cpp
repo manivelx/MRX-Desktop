@@ -1,4 +1,6 @@
+#include "camera.h"
 #include "fileops.h"
+#include "screen.h"
 #include <QGuiApplication>
 #include <QtCore>
 #include <cstdio>
@@ -26,6 +28,45 @@ CASE(new_folder_during_a_copy)
     o.rename(d.path() + "/phone", QStringLiteral("m"));
     check(o.busy(), "the running copy was marked finished");
     wait(2000);
+}
+
+CASE(stop_cancels_a_pending_start_or_restart)
+{
+    PhoneCamera c;
+    c.setVirtualCam(false);
+    c.start(QStringLiteral("FAKE"));
+    wait(600);
+    c.setSize(QStringLiteral("640x480"));
+    wait(850);                       // the old stream is stopping, the new one not yet started
+    c.stop();
+    wait(2000);
+    check(!c.running(), "the camera came back after Stop during a restart");
+    c.start(QStringLiteral("FAKE"));
+    wait(600);
+    c.setSize(QStringLiteral("1920x1080"));
+    wait(2500);
+    check(c.running(), "a settings change turned the camera off");
+    c.setSize(QStringLiteral("640x480"));
+    wait(750);                       // the old stream is on its way out
+    c.setSize(QStringLiteral("1280x720"));
+    wait(2500);
+    check(c.running(), "a second change during a restart turned the camera off");
+    c.stop();
+    wait(600);
+    c.stop();
+    wait(600);
+    c.startAuto();
+    c.command(QStringLiteral("stop"));
+    wait(1000);
+    check(!c.running(), "the camera started although Stop followed");
+    c.stop();
+    PhoneMirror m;
+    m.start(QStringLiteral("FAKE"));
+    m.stop();
+    wait(1500);
+    check(!m.running(), "the mirror started although Stop followed");
+    m.stop();
+    wait(600);
 }
 
 int main(int argc, char **argv)

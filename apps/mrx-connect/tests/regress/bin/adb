@@ -1,0 +1,6 @@
+#!/bin/sh
+echo "adb $*" >>"$FAKE_LOG"
+case "$*" in
+    devices*) sleep 0.2; printf 'List of devices attached\nFAKE\tdevice\n' ;;
+    *"shell wm size"*) sleep 0.2; echo "Physical size: 1080x2400" ;;
+esac

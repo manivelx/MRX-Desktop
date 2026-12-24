@@ -130,6 +130,7 @@ private:
     QVariantList m_devices;
     QString m_status, m_log;
     bool m_adb = false, m_scrcpy = false, m_busy = false, m_stopping = false, m_startPending = false;
+    int m_epoch = 0;   // counts Stop requests, see start()
     QString m_activeSerial;     // the phone being mirrored: typing, keys and links go to it first
     void hotspotPace(bool connected);
     int m_maxSize = 0;

@@ -261,25 +261,38 @@ fn cpu_percent() -> Option<u8> {
 }
 
 fn media() -> Option<Media> {
-    let state = run("playerctl", &["status"])?;
-    let playing = match state.trim() {
+    // One call, so the fields also come from the same player.
+    let text = run(
+        "playerctl",
+        &[
+            "metadata",
+            "--format",
+            "{{status}}\u{1f}{{title}}\u{1f}{{artist}}\u{1f}{{mpris:artUrl}}",
+        ],
+    )?;
+    let mut fields = text.trim_end_matches('\n').split('\u{1f}');
+    let playing = match fields.next()?.trim() {
         "Playing" => true,
         "Paused" => false,
         _ => return None,
     };
-    let field = |name: &str| {
-        run("playerctl", &["metadata", name])
+    let mut short = || {
+        fields
+            .next()
             .map(|v| v.trim().chars().take(80).collect::<String>())
             .unwrap_or_default()
     };
-    let art_url = run("playerctl", &["metadata", "mpris:artUrl"])
+    let title = short();
+    let artist = short();
+    let art_url = fields
+        .next()
         .map(|v| v.trim().to_string())
         .filter(|v| v.len() < 1024)
         .unwrap_or_default();
     Some(Media {
         playing,
-        title: field("title"),
-        artist: field("artist"),
+        title,
+        artist,
         art_url,
     })
 }
@@ -485,5 +498,47 @@ mod timeout_tests {
             "{:?}",
             start.elapsed()
         );
+    }
+}
+
+#[cfg(test)]
+mod media_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn media_is_read_with_one_playerctl_process() {
+        let dir = std::env::temp_dir().join(format!("mrx-playerctl-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("calls");
+        let tool = dir.join("playerctl");
+        std::fs::write(
+            &tool,
+            format!(
+                "#!/bin/sh\necho x >>'{}'\ncase \"$*\" in\n  *--format*) printf 'Playing\\037Song\\037Band\\037file:///a.png\\n' ;;\n  status) echo Playing ;;\n  *title) echo Song ;;\n  *artist) echo Band ;;\n  *) echo file:///a.png ;;\nesac\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let with_tool =
+            std::env::join_paths(std::iter::once(dir.clone()).chain(std::env::split_paths(&path)))
+                .unwrap();
+        std::env::set_var("PATH", with_tool);
+        let found = media();
+        std::env::set_var("PATH", path);
+        let calls = std::fs::read_to_string(&log).unwrap().lines().count();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let found = found.expect("a playing track");
+        assert_eq!(
+            (
+                found.title.as_str(),
+                found.artist.as_str(),
+                found.art_url.as_str()
+            ),
+            ("Song", "Band", "file:///a.png")
+        );
+        assert_eq!(calls, 1);
     }
 }

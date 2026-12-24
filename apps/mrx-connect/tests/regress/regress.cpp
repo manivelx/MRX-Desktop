@@ -2,6 +2,7 @@
 #include "camera.h"
 #include "models.h"
 #include "fileops.h"
+#include "remote.h"
 #include "screen.h"
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -11,6 +12,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QSslSocket>
 #include <QtCore>
 #include <cstdio>
 #include <map>
@@ -202,6 +204,31 @@ CASE(phone_state_is_not_stale)
     check(b.notifications()->rowCount() == 0, "notifications remain after the daemon stopped");
     mock.kill();
     mock.waitForFinished();
+}
+
+CASE(slow_viewer_holds_back_the_vnc_server)
+{
+    qputenv("DISPLAY", ":0");
+    RemoteDesktop remote;
+    remote.start();
+    for (int i = 0; i < 100 && !remote.active(); ++i) wait(100);
+    check(remote.active(), "the remote desktop did not start");
+    if (!remote.active()) return;
+    const QUrl url(remote.url());
+    QSslSocket viewer;
+    viewer.setPeerVerifyMode(QSslSocket::VerifyNone);
+    viewer.setReadBufferSize(4096);   // and nothing ever reads it: a phone on a stalled link
+    viewer.connectToHostEncrypted(QStringLiteral("127.0.0.1"), quint16(url.port()));
+    for (int i = 0; i < 100 && !viewer.isEncrypted(); ++i) wait(100);
+    const QByteArray token = url.path().section('/', 1, 1).toLatin1();
+    viewer.write("GET /" + token + "/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
+    wait(5000);
+    const QStringList lines = fakeLog().split('\n', Qt::SkipEmptyParts);
+    const qint64 sent = lines.isEmpty() ? 0 : lines.last().section(' ', 1).toLongLong();
+    check(sent > 0, "nothing was forwarded");
+    check(sent < 40'000'000, qPrintable(QStringLiteral("%1 MB was buffered for a viewer that reads nothing").arg(sent / 1000000)));
+    remote.stop();
+    wait(500);
 }
 
 int main(int argc, char **argv)

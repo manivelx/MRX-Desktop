@@ -268,6 +268,7 @@ void RemoteDesktop::onConnection()
         connect(tls, &QSslSocket::readyRead, this, [this, c]() { onTlsData(c); });
         connect(tls, &QSslSocket::disconnected, this, [this, c]() { drop(c); });
         connect(tls, &QSslSocket::bytesWritten, this, [this, c]() { if (c->websocket) pump(c); });
+        connect(tls, &QSslSocket::encryptedBytesWritten, this, [this, c]() { if (c->websocket) pump(c); });
         // A connection that never says anything useful is not worth keeping.
         QTimer::singleShot(15000, tls, [this, c, tls]() { if (m_clients.contains(tls) && !c->websocket) tls->abort(); });
     }
@@ -348,6 +349,7 @@ void RemoteDesktop::upgrade(Client *c, const QHash<QByteArray, QByteArray> &h)
     if (m_ws >= kMaxViewers) { respond(c, 403, "text/plain", "too many viewers", false); return; }
 
     c->vnc = new QTcpSocket(this);
+    c->vnc->setReadBufferSize(1 << 20);   // so a slow viewer pushes back on x11vnc
     connect(c->vnc, &QTcpSocket::readyRead, this, [this, c]() { pump(c); });
     connect(c->vnc, &QTcpSocket::disconnected, this, [this, c]() { if (m_clients.contains(c->tls)) { sendFrame(c, 0x8, QByteArray()); c->tls->disconnectFromHost(); } });
     c->vnc->connectToHost(QHostAddress::LocalHost, quint16(m_vncPort));
@@ -424,6 +426,7 @@ void RemoteDesktop::handleFrames(Client *c)
 void RemoteDesktop::pump(Client *c)
 {
     if (!m_clients.contains(c->tls) || !c->vnc) return;
-    while (c->tls->bytesToWrite() < (1 << 20) && c->vnc->bytesAvailable() > 0)
+    // Encrypted bytes waiting for the network count too; most of a backlog sits there.
+    while (c->tls->bytesToWrite() + c->tls->encryptedBytesToWrite() < (1 << 20) && c->vnc->bytesAvailable() > 0)
         sendFrame(c, 0x2, c->vnc->read(65536));
 }

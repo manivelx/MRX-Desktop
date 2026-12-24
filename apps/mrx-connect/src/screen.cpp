@@ -741,6 +741,7 @@ void NetWatch::run(const QStringList &args, std::function<void(int, const QStrin
 void NetWatch::fail(const QString &why)
 {
     m_busy = false;
+    if (!m_enabled) return;   // a reply that arrived after the watch was switched off
     if (++m_misses >= 3 && (m_live || m_note != why)) {   // three misses in a row: stop claiming a live value
         m_live = false; m_gen.clear(); m_detail.clear(); m_slots.clear(); m_pendingGen.clear(); m_agree = 0;
         m_note = why;
@@ -763,6 +764,7 @@ void NetWatch::poll()
             }
             serial = ok.contains(m_serial) ? m_serial : (ok.isEmpty() ? QString() : ok.first());
         }
+        if (!m_enabled) { m_busy = false; return; }
         setAdbReady(!serial.isEmpty());
         pace();
         if (serial.isEmpty()) {
@@ -855,6 +857,7 @@ NetWatch::Info NetWatch::chooseData(const QList<Info> &all)
 void NetWatch::commit(const QList<Info> &all)
 {
     m_busy = false;
+    if (!m_enabled) return;
     const Info d = chooseData(all);
     if (!d.valid) { fail(QStringLiteral("The phone is not registered on a mobile network (no signal, flight mode, or Wi-Fi only).")); return; }
     m_misses = 0;

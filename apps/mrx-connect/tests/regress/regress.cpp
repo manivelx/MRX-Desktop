@@ -89,6 +89,15 @@ CASE(secrets_stay_off_command_lines)
     check(sent == 3, "the secrets did not reach adb");
 }
 
+CASE(network_watch_stays_off_after_disabling)
+{
+    NetWatch n;
+    wait(2000);                      // the first poll is waiting for dumpsys
+    n.setEnabled(false);
+    wait(1500);
+    check(!n.live() && n.generation().isEmpty(), "a late reply showed a reading although the watch is off");
+}
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);

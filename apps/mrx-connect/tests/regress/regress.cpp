@@ -98,6 +98,18 @@ CASE(network_watch_stays_off_after_disabling)
     check(!n.live() && n.generation().isEmpty(), "a late reply showed a reading although the watch is off");
 }
 
+CASE(file_list_errors_and_order)
+{
+    AdbFiles a;
+    a.list(QStringLiteral("GONE"), QStringLiteral("/sdcard"));
+    wait(600);
+    check(a.entries().isEmpty(), "adb's error message was listed as a file");
+    a.list(QStringLiteral("FAKE"), QStringLiteral("/slow"));
+    a.list(QStringLiteral("FAKE"), QStringLiteral("/fast"));
+    wait(1800);
+    check(a.path() == QStringLiteral("/fast"), "an older, slower listing replaced the newer one");
+}
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);

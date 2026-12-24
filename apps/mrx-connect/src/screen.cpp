@@ -912,7 +912,16 @@ void AdbFiles::list(const QString &serial, const QString &path)
     m_listing = true; emit changed();
     // -L follows symlinks, so a linked folder (common on Android) is listed as a folder and can be opened. A broken
     // link prints an "ls:" error line; those lines are skipped instead of failing the whole listing.
-    auto parse = [this, p](const QString &out, bool lastTry, const std::function<void()> &retry) {
+    const int request = ++m_listRequest;
+    auto parse = [this, p, request](int code, const QString &out, bool lastTry, const std::function<void()> &retry) {
+        if (request != m_listRequest) return;
+        // adb's own messages (the phone went away, not authorised) are not file names.
+        if (code != 0 && (out.startsWith(QLatin1String("adb: ")) || out.startsWith(QLatin1String("error: ")))) {
+            m_listing = false;
+            m_status = QStringLiteral("Cannot open %1: %2").arg(p, out.trimmed().left(120));
+            emit changed();
+            return;
+        }
         QVariantList dirs, files;
         for (const QString &l : out.split('\n', Qt::SkipEmptyParts)) {
             const QString name = l.trimmed();
@@ -934,10 +943,10 @@ void AdbFiles::list(const QString &serial, const QString &path)
         emit changed();
     };
     run({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("ls -1ApL ") + shq(p + QLatin1Char('/'))},
-        [this, serial, p, parse](int, const QString &out) {
-            parse(out, false, [this, serial, p, parse]() {
+        [this, serial, p, parse](int code, const QString &out) {
+            parse(code, out, false, [this, serial, p, parse]() {
                 run({QStringLiteral("-s"), serial, QStringLiteral("shell"), QStringLiteral("ls -1Ap ") + shq(p + QLatin1Char('/'))},
-                    [parse](int, const QString &out2) { parse(out2, true, []() {}); }, 15000);
+                    [parse](int code2, const QString &out2) { parse(code2, out2, true, []() {}); }, 15000);
             });
         }, 15000);
 }

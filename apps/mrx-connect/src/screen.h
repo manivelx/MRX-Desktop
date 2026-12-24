@@ -236,6 +236,7 @@ private:
     QVariantList m_entries;
     // Browsing while a transfer runs must not mark the transfer finished.
     bool m_listing = false, m_transfer = false;
+    int m_listRequest = 0;   // only the newest listing may change what is shown
 };
 
 #ifdef MRX_HAVE_XCB

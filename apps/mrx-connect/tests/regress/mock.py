@@ -11,7 +11,7 @@ def log(*a): LOG.write(" ".join(str(x) for x in a) + "\n")
 DBusGMainLoop(set_as_default=True)
 bus = dbus.SessionBus()
 ROOT, I = "/modules/kdeconnect", "org.kde.kdeconnect.device."
-PLUGINS = ["notifications", "sftp", "sms"]
+PLUGINS = ["notifications", "sftp", "sms", "mprisremote"]
 PHONES = ["phone_a", "phone_b"]
 NOTIFS = ["n1", "n2"]
 
@@ -73,6 +73,11 @@ class SmsOld(dbus.service.Object):
     @dbus.service.method(I + "sms", in_signature="ss")
     def sendSms(self, number, text): log("sendSms")
 
+class Player(Props):
+    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ssv")
+    def Set(self, iface, prop, value):
+        log("Set", prop, int(value))
+
 daemon = Daemon(bus, ROOT)
 keep, sftp, notes = [], [], []
 for phone in PHONES:
@@ -85,6 +90,7 @@ for phone in PHONES:
                           delay=1500 if i else 0))
     sftp.append(Sftp(bus, path + "/sftp"))
     keep.append(Sms(bus, path + "/sms"))
+    keep.append(Player(path + "/mprisremote", {"volume": 50}))
 name = dbus.service.BusName("org.kde.kdeconnect", bus)
 log("ready")
 GLib.MainLoop().run()

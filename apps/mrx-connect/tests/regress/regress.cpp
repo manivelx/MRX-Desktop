@@ -252,6 +252,21 @@ CASE(visualizer_idles_in_a_hidden_window)
     check(v->property("t").toDouble() - shown < 0.2, "it kept animating with the window hidden");
 }
 
+CASE(volume_drag_is_not_one_write_per_step)
+{
+    QProcess mock;
+    startMock(mock);
+    Backend b(false);
+    wait(1500);
+    for (int v = 1; v <= 40; ++v) { b.setMediaVolume(v); wait(5); }
+    wait(800);
+    const QStringList sets = fakeLog().split('\n').filter(QStringLiteral("Set volume"));
+    check(!sets.isEmpty() && sets.last() == QStringLiteral("Set volume 40"), "the final volume was not sent");
+    check(sets.size() <= 6, qPrintable(QStringLiteral("%1 writes for one drag").arg(sets.size())));
+    mock.kill();
+    mock.waitForFinished();
+}
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);

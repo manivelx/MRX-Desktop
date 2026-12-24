@@ -97,6 +97,9 @@ Backend::Backend(bool demo, QObject *parent) : QObject(parent), m_demo(demo)
 
     m_sftp = emptySftp();
     m_media = emptyMedia();
+    m_volumeTimer.setSingleShot(true);
+    m_volumeTimer.setInterval(100);
+    connect(&m_volumeTimer, &QTimer::timeout, this, &Backend::sendVolume);
 
     if (m_demo) {
         setOnline(true);
@@ -595,11 +598,21 @@ void Backend::mediaAction(const QString &action)
     m_mediaTimer.start();
 }
 
+void Backend::sendVolume()
+{
+    if (m_volume < 0 || m_volumeDevice != m_selected) return;
+    setProp(this, pluginPath(m_selected, "mprisremote"), pluginIface("mprisremote"), QStringLiteral("volume"), m_volume);
+    m_volume = -1;
+    m_volumeTimer.start();
+}
+
 void Backend::setMediaVolume(int percent)
 {
     percent = qBound(0, percent, 100);
     if (m_demo) { m_media["volume"] = percent; emit mediaChanged(); return; }
-    setProp(this, pluginPath(m_selected, "mprisremote"), pluginIface("mprisremote"), QStringLiteral("volume"), percent);
+    m_volume = percent;
+    m_volumeDevice = m_selected;
+    if (!m_volumeTimer.isActive()) sendVolume();
     m_media["volume"] = percent;
     emit mediaChanged();
 }

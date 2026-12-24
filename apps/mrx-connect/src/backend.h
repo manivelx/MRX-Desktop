@@ -97,6 +97,7 @@ private:
     void commit(const DeviceInfo &d);          // store a device; notify the UI only if it changed
     void emitSelectedIfChanged();
     void loadNotifications(int retries = 3);
+    void sendVolume();
     void loadOneNotification(const QString &publicId);
     void loadCommands();
     void loadMedia();
@@ -112,6 +113,10 @@ private:
 
     DeviceModel m_devices;
     NotificationModel m_notifications;
+    // A slider drag asks far more often than the phone can follow: at most ten writes a second.
+    QTimer m_volumeTimer;
+    QString m_volumeDevice;
+    int m_volume = -1;           // asked for and not yet sent
     int m_notificationChanges = 0;   // signals seen, to tell whether a full load went stale
     CommandModel m_commands;
     QDBusServiceWatcher *m_watcher = nullptr;

@@ -706,6 +706,11 @@ public:
             return;
         lockSeconds = qBound(0, lockSeconds, 86400);
         screenOffSeconds = qBound(0, screenOffSeconds, 86400);
+        // Remembered so keep-awake can put them back; while keep-awake is on they must not undo it.
+        idleLockSeconds_ = lockSeconds;
+        idleOffSeconds_ = screenOffSeconds;
+        if (caffeineOn_)
+            return;
         QProcess::startDetached(QStringLiteral("xset"), {QStringLiteral("s"), QStringLiteral("noblank")});
         QProcess::startDetached(QStringLiteral("xset"), {QStringLiteral("s"), QString::number(lockSeconds), QString::number(lockSeconds)});
         if (screenOffSeconds > 0)
@@ -863,6 +868,8 @@ public:
         caffeineOn_ = !caffeineOn_;
         if (caffeineOn_)
             QProcess::startDetached(QStringLiteral("xset"), {QStringLiteral("s"), QStringLiteral("off"), QStringLiteral("-dpms")});
+        else if (idleLockSeconds_ >= 0)
+            applyIdle(idleLockSeconds_, idleOffSeconds_);   // back to the user's own lock and screen-off times
         else
             QProcess::startDetached(QStringLiteral("xset"), {QStringLiteral("s"), QStringLiteral("on"), QStringLiteral("+dpms")});
         setQuick(QStringLiteral("caffeine"), caffeineOn_);
@@ -1074,6 +1081,8 @@ private:
         linkSettle_ = settle;
     }
     QPointer<QTimer> linkSettle_;
+    int idleLockSeconds_ = -1;
+    int idleOffSeconds_ = -1;
 
     QFileSystemWatcher *shotWatcher_ = nullptr;
     // The night light is applied by mrx-display (xrandr), so it needs no extra package.

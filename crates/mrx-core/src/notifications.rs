@@ -91,7 +91,13 @@ impl NotificationStore {
         } else {
             self.items.push((item, deadline));
             if self.items.len() > MAX_NOTIFICATIONS {
-                let (oldest, _) = self.items.remove(0);
+                // Critical ones are meant to stay, so others make room first. The newest
+                // is never the one removed.
+                let victim = self.items[..MAX_NOTIFICATIONS]
+                    .iter()
+                    .position(|(n, _)| n.urgency < 2)
+                    .unwrap_or(0);
+                let (oldest, _) = self.items.remove(victim);
                 self.closed.push((oldest.id, CLOSED_EXPIRED));
             }
         }
@@ -222,6 +228,18 @@ mod tests {
         let next = store.notify(0, "b", "new", "", 1, 0, now);
         assert_eq!((first, next), (1, 2));
         assert_eq!(store.list().len(), 2);
+    }
+
+    #[test]
+    fn chatter_does_not_evict_a_critical_notification() {
+        let now = Instant::now();
+        let mut store = NotificationStore::default();
+        let critical = store.notify(0, "a", "critical", "", 2, 0, now);
+        for _ in 0..MAX_NOTIFICATIONS {
+            store.notify(0, "b", "chatter", "", 0, 0, now);
+        }
+        assert!(store.list().iter().any(|n| n.id == critical));
+        assert_eq!(store.list().len(), MAX_NOTIFICATIONS);
     }
 
     #[test]

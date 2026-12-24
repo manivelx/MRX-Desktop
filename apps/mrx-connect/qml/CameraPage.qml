@@ -95,7 +95,7 @@ Flickable {
             // Which camera, and how big: a label on the left, one segmented control beside it.
             CSection { text: "Camera" }
             CSegment {
-                width: Math.min(parent.width, DsTheme.px(130) * model.length)
+                width: parent.width
                 model: {
                     var m = []
                     var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
@@ -114,7 +114,7 @@ Flickable {
             }
             CSection { text: "Size" }
             CSegment {
-                width: Math.min(parent.width, DsTheme.px(130) * model.length)
+                width: parent.width
                 model: {
                     var names = { "1280x720": "720p", "1920x1080": "1080p", "3840x2160": "4K", "2560x1440": "1440p" }
                     var m = [{ l: "Auto", v: "" }]

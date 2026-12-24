@@ -8,6 +8,18 @@ Flickable {
     contentHeight: col.height + DsTheme.px(8)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
+    // One row per phone: the same phone seen over USB and Wi-Fi is listed once, USB preferred.
+    function phones() {
+        var out = [], d = Mirror.devices
+        for (var i = 0; i < d.length; ++i) {
+            if (d[i].state !== "device") continue
+            var at = -1
+            for (var j = 0; j < out.length; ++j) if (out[j].model === d[i].model) at = j
+            if (at < 0) out.push(d[i])
+            else if (out[at].wireless && !d[i].wireless) out[at] = d[i]
+        }
+        return out
+    }
     Component.onCompleted: Mirror.refresh()
 
     Column {
@@ -15,173 +27,176 @@ Flickable {
         width: root.width
         spacing: DsTheme.px(14)
 
-        // ---- phone screen on this PC ------------------------------------------------
+        // ---- phone screen on this PC: same layout as the Camera tab ----------------------------------
         CCard {
             width: parent.width
-            title: "Phone screen on this PC"; icon: "phone"
-            Row {
-                spacing: DsTheme.px(18)
-                Row { spacing: DsTheme.px(6); DsIcon { name: Mirror.adbFound ? "check" : "close"; size: DsTheme.px(14); color: Mirror.adbFound ? DsTheme.ink : DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
-                      Text { text: "adb"; color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(6); DsIcon { name: Mirror.scrcpyFound ? "check" : "close"; size: DsTheme.px(14); color: Mirror.scrcpyFound ? DsTheme.ink : DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
-                      Text { text: "scrcpy"; color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall; anchors.verticalCenter: parent.verticalCenter } }
-            }
+            title: "Phone screen"; icon: "phone"
+            DsDotText { text: Mirror.running ? "MIRRORING" : "OFF"; pitch: DsTheme.px(5); color: Mirror.running ? DsTheme.accent : DsTheme.ink }
             Text {
-                visible: !Mirror.adbFound || !Mirror.scrcpyFound
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Mirroring uses scrcpy and adb. Install them, then press Refresh:"
+                text: "See your phone's screen on this PC and control it with the mouse and keyboard."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
-            TextEdit {
-                visible: !Mirror.adbFound || !Mirror.scrcpyFound
-                width: parent.width; readOnly: true; selectByMouse: true
-                text: "sudo pacman -S --needed scrcpy android-tools"
-                color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
-                selectionColor: DsTheme.accent; selectedTextColor: DsTheme.accentInk
-            }
 
-            DsDotText { visible: Mirror.running; text: "MIRRORING"; pitch: DsTheme.px(4); color: DsTheme.accent }
-
+            // One row per phone (USB preferred), with Mirror / Stop at the right end.
             Repeater {
-                model: Mirror.devices
+                model: root.phones()
                 delegate: Rectangle {
+                    id: phoneRow
                     required property var modelData
-                    width: col.width - DsTheme.px(36)
-                    height: DsTheme.px(54)
+                    width: parent.width
+                    height: DsTheme.px(64)
                     radius: DsTheme.radiusChip
                     color: DsTheme.surface
                     border.width: DsTheme.manga ? 1 : 0; border.color: DsTheme.outline
                     Column {
-                        x: DsTheme.px(14); anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - DsTheme.px(380)
-                        Text { width: parent.width; text: modelData.model; elide: Text.ElideRight; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold }
+                        x: DsTheme.px(16); anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - buttons.width - DsTheme.px(48)
+                        spacing: DsTheme.px(2)
+                        Text { width: parent.width; text: phoneRow.modelData.model; elide: Text.ElideRight; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; font.weight: Font.DemiBold }
                         Text {
                             width: parent.width; elide: Text.ElideRight
-                            text: modelData.serial + "  ·  " + (modelData.wireless ? "wireless" : "usb") + "  ·  " + modelData.state
-                            color: modelData.state === "device" ? DsTheme.inkDim : DsTheme.accent
-                            font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textMicro
+                            text: phoneRow.modelData.wireless ? "Wi-Fi \u00b7 a USB cable is steadier" : "USB"
+                            color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textMicro
                         }
                     }
                     Row {
-                        anchors.right: parent.right; anchors.rightMargin: DsTheme.px(10); anchors.verticalCenter: parent.verticalCenter
+                        id: buttons
+                        anchors.right: parent.right; anchors.rightMargin: DsTheme.px(14); anchors.verticalCenter: parent.verticalCenter
                         spacing: DsTheme.px(8)
-                        CButton { visible: !modelData.wireless && modelData.state === "device"; enabled: !Mirror.busy; label: "Go wireless"; icon: "wifi"; onClicked: Mirror.goWireless(modelData.serial) }
-                        CButton { visible: modelData.wireless && modelData.state === "device"; enabled: !Mirror.busy; label: "Back to USB only"; icon: "unlink"; onClicked: Mirror.goUsb(modelData.serial) }
+                        CButton { visible: !phoneRow.modelData.wireless && !Mirror.running; enabled: !Mirror.busy; label: "Go wireless"; icon: "wifi"; onClicked: Mirror.goWireless(phoneRow.modelData.serial) }
+                        CButton { visible: phoneRow.modelData.wireless && !Mirror.running; enabled: !Mirror.busy; label: "Back to USB only"; icon: "unlink"; onClicked: Mirror.goUsb(phoneRow.modelData.serial) }
                         CButton {
-                            enabled: modelData.state === "device" && Mirror.scrcpyFound && !Mirror.running
-                            label: "Mirror"; icon: "tv"; primary: true
-                            onClicked: Mirror.start(modelData.serial)
+                            enabled: Mirror.running || (Mirror.scrcpyFound && !Mirror.busy)
+                            label: Mirror.running ? "Stop mirroring" : "Mirror"
+                            icon: Mirror.running ? "close" : "tv"
+                            primary: !Mirror.running; danger: Mirror.running
+                            onClicked: Mirror.running ? Mirror.stop() : Mirror.start(phoneRow.modelData.serial)
                         }
                     }
                 }
             }
             Text {
-                visible: Mirror.adbFound && Mirror.devices.length === 0
+                visible: Mirror.adbFound && root.phones().length === 0
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "No phone found. Plug it in with USB debugging on, or connect wirelessly below."
+                text: "No phone found. Plug it in with USB debugging on, or connect wirelessly under Wireless."
                 color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
             }
 
-            Flow {
+            CSection { text: "Size" }
+            CSegment {
                 width: parent.width
-                spacing: DsTheme.px(8)
-                CButton { label: "Refresh"; icon: "refresh"; onClicked: Mirror.refresh() }
-                CButton { visible: Mirror.running; label: "Stop mirroring"; icon: "close"; danger: true; onClicked: Mirror.stop() }
+                model: [{ l: "Auto size", v: 0 }, { l: "1024 px", v: 1024 }, { l: "1440 px", v: 1440 }, { l: "1920 px", v: 1920 }]
+                current: Mirror.maxSize
+                onPicked: (v) => Mirror.maxSize = v
             }
-
-            CSection { text: "Options" }
-            Flow {
-                width: parent.width
-                spacing: DsTheme.px(8)
-                Repeater {
-                    model: [{ l: "Auto size", v: 0 }, { l: "1024 px", v: 1024 }, { l: "1440 px", v: 1440 }, { l: "1920 px", v: 1920 }]
-                    delegate: DsChip {
-                        required property var modelData
-                        height: DsTheme.px(30); width: DsTheme.px(92)
-                        label: modelData.l; selected: Mirror.maxSize === modelData.v
-                        onClicked: Mirror.maxSize = modelData.v
-                    }
-                }
-            }
-            Flow {
-                width: parent.width
-                spacing: DsTheme.px(22)
-                Row { spacing: DsTheme.px(8); DsToggle { checked: !Mirror.viewOnly; label: "Allow control"; onToggled: (v) => Mirror.viewOnly = !v }
-                      Text { text: "Allow control"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.audio; label: "Phone audio"; onToggled: (v) => Mirror.audio = v }
-                      Text { text: "Phone audio"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.screenOff; label: "Phone screen off"; onToggled: (v) => Mirror.screenOff = v }
-                      Text { text: "Phone screen off"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.stayAwake; label: "Stay awake"; onToggled: (v) => Mirror.stayAwake = v }
-                      Text { text: "Stay awake"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.onTop; label: "Always on top"; onToggled: (v) => Mirror.onTop = v }
-                      Text { text: "Always on top"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.borderless; label: "No window frame"; onToggled: (v) => Mirror.borderless = v }
-                      Text { text: "No window frame"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.lockShape; label: "Lock window shape"; onToggled: (v) => Mirror.lockShape = v }
-                      Text { text: "Lock window shape"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-            }
+            // One status line.
             Text {
-                visible: Mirror.fitState !== ""
-                width: parent.width; wrapMode: Text.WordWrap
-                text: Mirror.fitState
-                color: Mirror.fitState.indexOf("Could not") === 0 ? DsTheme.accent : DsTheme.inkDim
-                font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
-            }
-
-            CSection { text: "Wireless" }
-            Row {
-                width: parent.width; spacing: DsTheme.px(8)
-                CField { id: hp; width: parent.width - cbtn.width - DsTheme.px(8); placeholder: "Phone address, e.g. 192.168.1.20:5555"; onAccepted: Mirror.connectWireless(text) }
-                CButton { id: cbtn; label: "Connect"; icon: "link"; enabled: !Mirror.busy && hp.text.length > 0; onClicked: Mirror.connectWireless(hp.text) }
-            }
-            Row {
-                width: parent.width; spacing: DsTheme.px(8)
-                CField { id: pp; width: (parent.width - pbtn.width - DsTheme.px(16)) * 0.62; placeholder: "Pairing address from the phone" }
-                CField { id: pc; width: (parent.width - pbtn.width - DsTheme.px(16)) * 0.38; placeholder: "Pairing code" }
-                CButton { id: pbtn; label: "Pair"; enabled: !Mirror.busy && pp.text.length > 0 && pc.text.length > 0; onClicked: Mirror.pairWireless(pp.text, pc.text) }
-            }
-            CSection { text: "Trusted hotspot" }
-            Text {
+                visible: text !== ""
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: "Connect this PC to your phone's hotspot once, press Trust this network, and turn Auto-connect on. After one USB Go wireless, the phone reconnects by itself on that hotspot only."
-                color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
+                text: [Mirror.status, Mirror.fitState].filter(function (t) { return t !== "" }).join("  \u00b7  ")
+                color: Mirror.running ? DsTheme.ink : DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
             }
-            Row {
-                width: parent.width; spacing: DsTheme.px(8)
-                CField { id: ssidField; width: parent.width - trustBtn.width - DsTheme.px(8); placeholder: "Hotspot name (Wi-Fi network)"; text: Mirror.trustedSsid; onAccepted: Mirror.trustedSsid = text }
-                CButton { id: trustBtn; label: "Trust this network"; icon: "wifi"; onClicked: Mirror.trustCurrentNetwork() }
-            }
-            Row {
-                spacing: DsTheme.px(22)
-                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.autoHotspot; label: "Auto-connect on the trusted hotspot"; onToggled: (v) => { if (ssidField.text.trim() !== Mirror.trustedSsid) Mirror.trustedSsid = ssidField.text; Mirror.autoHotspot = v } }
-                      Text { text: "Auto-connect on the trusted hotspot"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                CButton { visible: Mirror.autoHotspot; label: "Check now"; icon: "refresh"; onClicked: Mirror.checkHotspotNow() }
-            }
-            Text {
-                visible: Mirror.hotspotStatus !== ""
-                width: parent.width; wrapMode: Text.WordWrap
-                text: Mirror.hotspotStatus
-                color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
-            }
-            Text {
-                visible: Mirror.status !== ""
-                width: parent.width; wrapMode: Text.WordWrap
-                text: Mirror.status
-                color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
-            }
+
             CFold {
                 width: parent.width
-                title: "Mirror tips"
+                title: "More options"
+                Flow {
+                    width: parent.width
+                    spacing: DsTheme.px(22)
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: !Mirror.viewOnly; label: "Allow control"; onToggled: (v) => Mirror.viewOnly = !v }
+                          Text { text: "Allow control"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.audio; label: "Phone audio"; onToggled: (v) => Mirror.audio = v }
+                          Text { text: "Phone audio"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.screenOff; label: "Phone screen off"; onToggled: (v) => Mirror.screenOff = v }
+                          Text { text: "Phone screen off"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.stayAwake; label: "Stay awake"; onToggled: (v) => Mirror.stayAwake = v }
+                          Text { text: "Stay awake"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.onTop; label: "Always on top"; onToggled: (v) => Mirror.onTop = v }
+                          Text { text: "Always on top"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.borderless; label: "No window frame"; onToggled: (v) => Mirror.borderless = v }
+                          Text { text: "No window frame"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.lockShape; label: "Lock window shape"; onToggled: (v) => Mirror.lockShape = v }
+                          Text { text: "Lock window shape"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                }
+                CButton { label: "Refresh phones"; icon: "refresh"; onClicked: Mirror.refresh() }
+            }
+
+            CFold {
+                width: parent.width
+                title: "Wireless"
+                Row {
+                    width: parent.width; spacing: DsTheme.px(8)
+                    CField { id: hp; width: parent.width - cbtn.width - DsTheme.px(8); placeholder: "Phone address, e.g. 192.168.1.20:5555"; onAccepted: Mirror.connectWireless(text) }
+                    CButton { id: cbtn; label: "Connect"; icon: "link"; enabled: !Mirror.busy && hp.text.length > 0; onClicked: Mirror.connectWireless(hp.text) }
+                }
+                Row {
+                    width: parent.width; spacing: DsTheme.px(8)
+                    CField { id: pp; width: (parent.width - pbtn.width - DsTheme.px(16)) * 0.62; placeholder: "Pairing address from the phone" }
+                    CField { id: pc; width: (parent.width - pbtn.width - DsTheme.px(16)) * 0.38; placeholder: "Pairing code" }
+                    CButton { id: pbtn; label: "Pair"; enabled: !Mirror.busy && pp.text.length > 0 && pc.text.length > 0; onClicked: Mirror.pairWireless(pp.text, pc.text) }
+                }
+                CSection { text: "Trusted hotspot" }
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                    text: "Connect this PC to your phone's hotspot once, press Trust this network, and turn Auto-connect on. After one USB Go wireless, the phone reconnects by itself on that hotspot only."
+                    color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
+                }
+                Row {
+                    width: parent.width; spacing: DsTheme.px(8)
+                    CField { id: ssidField; width: parent.width - trustBtn.width - DsTheme.px(8); placeholder: "Hotspot name (Wi-Fi network)"; text: Mirror.trustedSsid; onAccepted: Mirror.trustedSsid = text }
+                    CButton { id: trustBtn; label: "Trust this network"; icon: "wifi"; onClicked: Mirror.trustCurrentNetwork() }
+                }
+                Row {
+                    spacing: DsTheme.px(22)
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.autoHotspot; label: "Auto-connect on the trusted hotspot"; onToggled: (v) => { if (ssidField.text.trim() !== Mirror.trustedSsid) Mirror.trustedSsid = ssidField.text; Mirror.autoHotspot = v } }
+                          Text { text: "Auto-connect on the trusted hotspot"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                    CButton { visible: Mirror.autoHotspot; label: "Check now"; icon: "refresh"; onClicked: Mirror.checkHotspotNow() }
+                }
+                Text {
+                    visible: Mirror.hotspotStatus !== ""
+                    width: parent.width; wrapMode: Text.WordWrap
+                    text: Mirror.hotspotStatus
+                    color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
+                }
+            }
+
+            // Opens by itself when adb or scrcpy is missing; the app only shows the command.
+            CFold {
+                width: parent.width
+                title: "Set up"
+                open: !Mirror.adbFound || !Mirror.scrcpyFound
+                Row {
+                    spacing: DsTheme.px(18)
+                    Row { spacing: DsTheme.px(6); DsIcon { name: Mirror.adbFound ? "check" : "close"; size: DsTheme.px(14); color: Mirror.adbFound ? DsTheme.ink : DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
+                          Text { text: "adb"; color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall; anchors.verticalCenter: parent.verticalCenter } }
+                    Row { spacing: DsTheme.px(6); DsIcon { name: Mirror.scrcpyFound ? "check" : "close"; size: DsTheme.px(14); color: Mirror.scrcpyFound ? DsTheme.ink : DsTheme.accent; anchors.verticalCenter: parent.verticalCenter }
+                          Text { text: "scrcpy"; color: DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall; anchors.verticalCenter: parent.verticalCenter } }
+                }
+                Text {
+                    visible: !Mirror.adbFound || !Mirror.scrcpyFound
+                    width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                    text: "Mirroring uses scrcpy and adb. Install them, then press Check again:"
+                    color: DsTheme.inkDim; font.pixelSize: DsTheme.textBody
+                }
+                TextEdit {
+                    visible: !Mirror.adbFound || !Mirror.scrcpyFound
+                    width: parent.width; readOnly: true; selectByMouse: true
+                    text: "sudo pacman -S --needed scrcpy android-tools"
+                    color: DsTheme.ink; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
+                    selectionColor: DsTheme.accent; selectedTextColor: DsTheme.accentInk
+                }
+                CButton { label: "Check again"; icon: "refresh"; onClicked: Mirror.refresh() }
+            }
+
+            CFold {
+                width: parent.width
+                title: "Tips and safety"
                 Text {
                     width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
                     text: "The mirror opens in the phone's own shape, titled MRX Mirror, and floats beside this app. If it should follow the phone when it rotates, turn Lock window shape off. First time on the phone: Settings, About phone, tap Build number seven times, then Developer options, then turn on USB debugging."
                     color: DsTheme.inkFaint; font.pixelSize: DsTheme.textSmall
                 }
-            }
-            CFold {
-                width: parent.width
-                title: "Wireless safety"
                 Text {
                     width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
                     text: "Go wireless sends the screen over your local network without encryption, and the phone keeps listening on port 5555 until it restarts or you press Back to USB only. Use it only on a network you trust. Approve this PC's key on the phone once. Auto-connect works only on the hotspot you mark as trusted. USB keeps adb off the network."

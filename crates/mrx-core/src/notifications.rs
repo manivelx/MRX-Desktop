@@ -122,10 +122,13 @@ impl NotificationStore {
     pub fn set_extras(&mut self, id: u32, icon: &str, actions: Vec<String>) {
         if let Some((n, _)) = self.items.iter_mut().find(|(n, _)| n.id == id) {
             n.icon = clamp(icon, 200);
+            // A key goes back to the application unchanged, so it is never cut: a pair
+            // with an oversized key is left out instead.
             n.actions = actions
-                .into_iter()
-                .take(12)
-                .map(|a| clamp(&a, 60))
+                .chunks_exact(2)
+                .filter(|pair| pair[0].len() <= 200)
+                .take(6)
+                .flat_map(|pair| [pair[0].clone(), clamp(&pair[1], 60)])
                 .collect();
         }
     }
@@ -240,6 +243,16 @@ mod tests {
         }
         assert!(store.list().iter().any(|n| n.id == critical));
         assert_eq!(store.list().len(), MAX_NOTIFICATIONS);
+    }
+
+    #[test]
+    fn long_action_keys_are_returned_whole() {
+        let now = Instant::now();
+        let mut store = NotificationStore::default();
+        let id = store.notify(0, "app", "msg", "", 1, 0, now);
+        let key = "k".repeat(70);
+        store.set_extras(id, "", vec![key.clone(), "Open".into()]);
+        assert!(store.invoke(id, &key));
     }
 
     #[test]

@@ -69,7 +69,6 @@ install -m644 "$ROOT/session/systemd/mrx-update.timer" "$STAGE/session/systemd/m
 install -m755 "$ROOT/check-deps.sh" "$STAGE/check-deps.sh"
 install -m755 "$ROOT/install.sh" "$STAGE/install.sh"
 install -m755 "$ROOT/uninstall.sh" "$STAGE/uninstall.sh"
-cp -a "$ROOT/shell" "$STAGE/shell"
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/CHANGELOG.md" "$ROOT/ROADMAP.md" "$STAGE/"
 mkdir -p "$STAGE/apps" && cp -a "$ROOT/apps/mrx-connect" "$STAGE/apps/mrx-connect"
 cp -a "$ROOT/docs" "$STAGE/docs"
@@ -85,7 +84,7 @@ MRX Desktop binary release
      ./install.sh
 
 The installer does not modify SDDM, the existing BSPWM session, the Orbital
-theme, the existing Quickshell lock screen, the kernel, NVIDIA drivers or the
+theme, the existing lock screen, the kernel, NVIDIA drivers or the
 bootloader. MRX remains experimental; test in a disposable VM first.
 EOF
 

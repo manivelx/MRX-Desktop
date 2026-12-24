@@ -6,7 +6,7 @@
 | Static checks | Shell/TOML/QML source checks | Basic syntax and repository invariants | Runtime correctness |
 | Xvfb smoke test | 1920x1080 virtual X server | X11 connection, WM startup, IPC, workspace state | NVIDIA/GLX acceleration or display-driver stability |
 | Xephyr test | Nested X server on target PC | Client mapping, focus, shortcuts and shell placement | Exact full-screen compositor performance |
-| Quickshell test | Actual X11 session | QML imports, shell windows, widgets and D-Bus services | Driver performance without GPU measurements |
+| Shell test | Actual X11 session | QML imports, shell windows, widgets and D-Bus services | Driver performance without GPU measurements |
 | GT 740 test | Xorg + NVIDIA 470.256.02 | GLX vendor, compositor stability, frame pacing | Other GPU/kernel combinations |
 
 A release must not claim a test passed unless its command ran and its result was

@@ -89,7 +89,7 @@ if [[ -z "${MRX_BIN_DIR:-}" && ! -x "$BIN/mrx-wm" && -x "$ROOT/bin/mrx-wm" ]]; t
 fi
 USER_BIN="${HOME}/.local/bin"
 USER_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/mrx"
-QS_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/mrx"
+OLD_QS_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/mrx"
 SESSION_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/xsessions"
 
 # MRX's own shell: built from source, or shipped in a release's bin directory.
@@ -97,7 +97,7 @@ SHELL_SRC="${MRX_SHELL_BIN:-$BIN/mrx-shell}"
 if [[ -z "${MRX_SHELL_BIN:-}" && -z "${MRX_BIN_DIR:-}" && -x "$ROOT/build/qtquick-probe/mrx-qtquick-probe" ]]; then
   SHELL_SRC="$ROOT/build/qtquick-probe/mrx-qtquick-probe"
 fi
-if [[ ! -x "$SHELL_SRC" ]] && ! command -v qs >/dev/null 2>&1; then
+if [[ ! -x "$SHELL_SRC" ]]; then
   echo "No MRX shell found. Run ./build.sh first (dependencies: ./install.sh --install-deps)." >&2
   exit 1
 fi
@@ -107,8 +107,8 @@ fi
   exit 1
 }
 
-# Quickshell's X11 frontend needs the XCB QPA plugin. Do not alter global Qt
-# plugin paths or replace the user's installed Qt/Quickshell packages.
+# MRX's shell is an X11 program and needs the XCB QPA plugin. Do not alter global Qt
+# plugin paths or replace the user's installed Qt packages.
 if [[ "${QT_QPA_PLATFORM:-xcb}" != "xcb" ]]; then
   echo "Warning: QT_QPA_PLATFORM is '${QT_QPA_PLATFORM}', expected xcb for MRX X11." >&2
 fi
@@ -129,14 +129,10 @@ backup_if_different() {
 for pair in mrx-wm mrxctl; do
   backup_if_different "$BIN/$pair" "$USER_BIN/$pair"
 done
-if [[ -x "$SHELL_SRC" ]]; then
-  backup_if_different "$SHELL_SRC" "$USER_BIN/mrx-shell"
-  install -m755 "$SHELL_SRC" "$USER_BIN/mrx-shell"
-  # The screen locker is the same program started under another name.
-  ln -sf mrx-shell "$USER_BIN/mrx-lock"
-else
-  echo "Warning: MRX's own shell is not built; the session will fall back to Quickshell." >&2
-fi
+backup_if_different "$SHELL_SRC" "$USER_BIN/mrx-shell"
+install -m755 "$SHELL_SRC" "$USER_BIN/mrx-shell"
+# The screen locker is the same program started under another name.
+ln -sf mrx-shell "$USER_BIN/mrx-lock"
 backup_if_different "$ROOT/session/mrx-session" "$USER_BIN/mrx-session"
 backup_if_different "$ROOT/session/mrx-wm-supervisor" "$USER_BIN/mrx-wm-supervisor"
 backup_if_different "$ROOT/scripts/mrx-diagnose.sh" "$USER_BIN/mrx-diagnose"
@@ -222,17 +218,10 @@ if [[ ! -e "$USER_CONFIG/.migrated-border" ]]; then
   : > "$USER_CONFIG/.migrated-border"
 fi
 
-# The older Quickshell frontend (adapted from a Hyprland shell) is installed only
-# when MRX's own shell is not available, or when explicitly requested.
-if [[ ! -x "$SHELL_SRC" || "${MRX_INSTALL_QUICKSHELL:-0}" == 1 ]]; then
-  if [[ -d "$QS_CONFIG" ]]; then
-    rm -rf "${QS_CONFIG}.backup" "${QS_CONFIG}".backup.*
-    cp -a "$QS_CONFIG" "${QS_CONFIG}.backup"
-  fi
-  mkdir -p "$QS_CONFIG"
-  cp -a "$ROOT/shell/." "$QS_CONFIG/"
-  : >"$QS_CONFIG/.mrx-installed"
-fi
+# Earlier versions installed a Quickshell frontend here. MRX no longer uses it; remove the
+# leftover copy once (a deletion, nothing is written).
+rm -rf "$OLD_QS_CONFIG" "${OLD_QS_CONFIG}.backup" "${OLD_QS_CONFIG}".backup.* "${OLD_QS_CONFIG}".removed.*
+rmdir "$(dirname "$OLD_QS_CONFIG")" 2>/dev/null || true
 
 # Display managers do not search ~/.local/bin, so the entry needs absolute paths.
 # No TryExec: SDDM checks it as its own user, which cannot look inside a private

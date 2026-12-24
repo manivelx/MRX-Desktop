@@ -33,7 +33,7 @@ The CI suite also runs the complete WM smoke suite inside Xephyr, backed by a se
 ./tests/xephyr-smoke.sh
 ```
 
-This exercises the WM and X11 clients against a nested X server rather than only a standalone Xvfb server. It still does not replace physical GPU, monitor hotplug, suspend/resume or full Quickshell session validation.
+This exercises the WM and X11 clients against a nested X server rather than only a standalone Xvfb server. It still does not replace physical GPU, monitor hotplug, suspend/resume or full shell session validation.
 
 ## Hardware validation record
 

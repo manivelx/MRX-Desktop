@@ -9,7 +9,7 @@
 
 Build an MRX-owned desktop-shell host in C++ using Qt 6 Gui, QML and Qt Quick. Use QML for presentation and a narrow C++ host for application lifecycle, QML loading, rendering policy and IPC. Use a separate, isolated XCB adapter for X11-specific surface roles and EWMH properties.
 
-Do not use Quickshell as a runtime dependency or shell host. Existing Quickshell-derived QML is legacy source material only: it must be audited, selectively ported and relicensed/attributed correctly before reuse. Do not bulk-copy the current shell into the new host.
+Quickshell is not used. MRX's shell is the Qt Quick `mrx-shell` in `prototype/qtquick`; the old Quickshell-derived tree has been deleted.
 
 Qt Quick is the strongest overall candidate because it combines a mature scene-graph UI, first-class C++/QML integration, a supported X11 XCB platform plugin, OpenGL through Qt's Rendering Hardware Interface, and a mature animation system. This is a reasoned framework selection, not proof that the legacy GPU path works. Hardware validation is a hard gate.
 

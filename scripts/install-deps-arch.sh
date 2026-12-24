@@ -29,7 +29,7 @@ fi
 groups=(
   "Build tools|Rust, C++, CMake and friends to build MRX|base-devel rust cargo git clang cmake ninja pkgconf python"
   "X11 session|X server, xrandr/xinput tools, test servers|xorg-server xorg-server-xephyr xorg-server-xvfb xorg-xrandr xorg-xprop xorg-xwininfo xorg-xinput xorg-xdpyinfo xorg-xset xorg-xsetroot xdotool xsettingsd xterm xorg-xmessage xorg-fonts-misc"
-  "Qt shell|Qt 6 / QML runtime for the MRX shell|quickshell qt6-base qt6-declarative qt6-svg qt6-5compat qt6-positioning syntax-highlighting gtk4 libadwaita libsoup3 libportal-gtk4 cairo dbus dconf"
+  "Qt shell|Qt 6 / QML runtime for the MRX shell|qt6-base qt6-declarative qt6-svg qt6-5compat qt6-positioning syntax-highlighting gtk4 libadwaita libsoup3 libportal-gtk4 cairo dbus dconf"
   "Session services|compositing libraries, lock/idle, portals, notifications|libxcomposite libxdamage libxrender xss-lock libnotify xdg-utils xdg-user-dirs xdg-desktop-portal xdg-desktop-portal-gtk gammastep"
   "Hardware|audio, network, Bluetooth, power, brightness|pipewire pipewire-pulse wireplumber playerctl cava libdbusmenu-gtk3 networkmanager nm-connection-editor bluez bluez-utils rfkill upower brightnessctl gnome-keyring polkit-gnome"
   "Monitor control|brightness through the monitor itself (DDC/CI)|ddcutil i2c-tools"

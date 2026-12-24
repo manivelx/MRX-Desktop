@@ -6,8 +6,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/bin" "$TMP/mock" "$TMP/home/.config/mrx" "$TMP/home/.config/quickshell/mrx" "$TMP/home/.local/share/xsessions" "$TMP/home/.local/bin"
-printf '#!/bin/sh\nexit 0\n' > "$TMP/mock/qs"
-chmod +x "$TMP/mock/qs"
 for name in mrx-wm mrxctl; do
   printf 'new-%s\n' "$name" > "$TMP/bin/$name"
   chmod +x "$TMP/bin/$name"
@@ -34,8 +32,8 @@ expected_exec="$HOME/.local/bin/mrx-session"
 [[ ! "$expected_exec" =~ [^A-Za-z0-9_./+@-] ]] || expected_exec="\"$expected_exec\""
 grep -Fxq "Exec=$expected_exec" "$HOME/.local/share/xsessions/mrx.desktop"
 if grep -q "^TryExec=" "$HOME/.local/share/xsessions/mrx.desktop"; then echo "FAIL: TryExec hides the session from SDDM"; exit 1; fi
-# With MRX's own shell present, the older Quickshell tree is left alone.
-[[ "$(find "$HOME/.config/quickshell/mrx" -type f | wc -l)" -eq 1 ]]
+# The leftover Quickshell tree from older versions is removed once.
+[[ ! -e "$HOME/.config/quickshell/mrx" ]]
 [[ -x "$HOME/.local/bin/mrx-wm" && -x "$HOME/.local/bin/mrxctl" && -x "$HOME/.local/bin/mrx-wm-supervisor" && -x "$HOME/.local/bin/mrx-diagnose" ]]
 [[ "$(cat "$HOME/.local/bin/mrx-wm")" == new-mrx-wm ]]
 # A legacy standalone binary is ignored and never overwritten or invoked.
@@ -44,7 +42,6 @@ if grep -q "^TryExec=" "$HOME/.local/share/xsessions/mrx.desktop"; then echo "FA
 test -e "$HOME/.local/bin/mrx-wm.backup"
 [[ "$(cat "$HOME/.local/bin/mrx-shell")" == new-mrx-shell ]]
 test -e "$HOME/.local/bin/mrx-diagnose.backup"
-[[ -f "$HOME/.config/quickshell/mrx/user.qml" ]]
 test -e "$HOME/.local/share/xsessions/mrx.desktop.backup"
 
 # Reinstall must keep user settings and retain a shell backup.
@@ -59,16 +56,11 @@ bash "$ROOT/uninstall.sh"
 [[ ! -e "$HOME/.local/bin/mrx-shell" ]]
 [[ ! -e "$HOME/.local/bin/mrxctl" && ! -e "$HOME/.local/bin/mrx-wm-supervisor" ]]
 [[ "$(cat "$HOME/.local/share/xsessions/mrx.desktop")" == pre-existing-session ]]
-[[ "$(cat "$HOME/.config/quickshell/mrx/user.qml")" == user-shell-file ]]
 [[ "$(cat "$HOME/.config/mrx/settings.toml")" == user-settings ]]
-! compgen -G "$HOME/.config/quickshell/mrx.removed.*" >/dev/null
 [[ -d "$HOME/.config/mrx" ]]
 ! compgen -G "$HOME/.config/mrx.removed.*" >/dev/null
-# Without MRX's shell, Quickshell is installed, marked, and removed again.
+# Without MRX's shell the installer stops with a clear message instead of falling back.
 rm "$TMP/bin/mrx-shell"
-bash "$ROOT/install.sh"
-[[ -f "$HOME/.config/quickshell/mrx/.mrx-installed" && -f "$HOME/.config/quickshell/mrx/shell.qml" ]]
-bash "$ROOT/uninstall.sh"
-[[ "$(cat "$HOME/.config/quickshell/mrx/user.qml")" == user-shell-file ]]
-[[ ! -e "$HOME/.config/quickshell/mrx/shell.qml" ]]
+if bash "$ROOT/install.sh" 2>"$TMP/err"; then echo "FAIL: installer succeeded without mrx-shell" >&2; exit 1; fi
+grep -q "No MRX shell found" "$TMP/err"
 printf 'PASS: isolated install/reinstall, rollback restoration and preservation of user settings\n'

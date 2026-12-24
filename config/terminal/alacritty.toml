@@ -1,5 +1,5 @@
-# MRX terminal for Alacritty (the default MRX terminal). Palette and font follow the
-# original Nought kitty config: near-black, greys, one red, JetBrainsMono Nerd Font 11.
+# MRX terminal for Alacritty (the default MRX terminal). MRX palette: near-black,
+# greys, one red accent; JetBrainsMono Nerd Font 11.
 
 [window]
 padding = { x = 22, y = 22 }

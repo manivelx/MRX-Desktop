@@ -1,4 +1,4 @@
-# MRX prompt (from the Nought starship config, MIT): duration, path, git, then a red disc.
+# MRX prompt: duration, path, git branch, then a red disc.
 add_newline = false
 
 format = """

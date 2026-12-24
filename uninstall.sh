@@ -2,7 +2,6 @@
 set -euo pipefail
 USER_BIN="${HOME}/.local/bin"
 USER_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/mrx"
-QS_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/mrx"
 SESSION_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/xsessions"
 restore_latest_backup() {
   local destination="$1"
@@ -53,12 +52,6 @@ systemctl --user disable --now mrx-update.timer >/dev/null 2>&1 || true
 rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.service" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.timer"
 restore_latest_backup "$USER_BIN/mrx-diagnose"
 restore_latest_backup "$SESSION_DIR/mrx.desktop"
-
-# Only touch a Quickshell tree that install.sh itself put there.
-if [[ -f "$QS_CONFIG/.mrx-installed" ]]; then
-  mv "$QS_CONFIG" "${QS_CONFIG}.removed.$(date +%Y%m%d-%H%M%S)"
-  restore_latest_backup "$QS_CONFIG"
-fi
 
 # The installer never overwrites settings.toml. Keep this
 # user-editable configuration directory in place on uninstall.

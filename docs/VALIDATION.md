@@ -1,5 +1,7 @@
 # Validation record
 
+> Historical record: the Quickshell sections below describe the removed legacy frontend and are kept only as validation history.
+
 ## Latest successful main validation
 
 PASS — GitHub Actions [run #827](https://github.com/manivelx/MRX-Desktop/actions/runs/44924513931) passed both Ubuntu and Arch Linux jobs on main commit `075465c53bd1b143f1c3711d783bba6111f9f6ef` on 2026-11-21.

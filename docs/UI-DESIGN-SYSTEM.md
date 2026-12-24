@@ -120,7 +120,7 @@ Capture deterministic screenshots where the X server and renderer make them repr
 
 ## 11. Licensing and provenance
 
-Nought and end-4 are references, not blanket permission to copy. Track every imported code file, QML component, icon and image with its source and licence. Prefer original MRX implementations and assets. Preserve required attribution and licence notices for any approved reuse. Do not silently mix incompatible licences.
+Other desktops are references, not permission to copy. Track every imported code file, QML component, icon and image with its source and licence. Prefer original MRX implementations and assets. Preserve required attribution and licence notices for any approved reuse. Do not silently mix incompatible licences.
 
 ## 12. Initial implementation order
 

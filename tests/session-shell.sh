@@ -12,7 +12,6 @@ mock() {
 for name in mrx-wm mrxctl xss-lock notify-send pgrep; do mock "$name" 'exit 0'; done
 mock mrx-wm-supervisor 'exec sleep 5'
 mock mrx-shell "echo mrx >>'$TMP/started'"
-mock qs "echo quickshell >>'$TMP/started'"
 run() {
   : >"$TMP/started"
   HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config" XDG_CACHE_HOME="$TMP/cache" \
@@ -20,8 +19,6 @@ run() {
 }
 run
 [[ "$(cat "$TMP/started")" == mrx ]]
-MRX_SHELL=quickshell run
-[[ "$(cat "$TMP/started")" == quickshell ]]
 mock mrx-shell "echo mrx >>'$TMP/started'; exit 1"
 if run 2>/dev/null; then echo "FAIL: a failing shell was reported as success" >&2; exit 1; fi
 [[ "$(wc -l <"$TMP/started")" -eq 4 ]]
@@ -35,4 +32,4 @@ sleep 0.2
 # A killed process may linger as a zombie until it is reaped; that is not running.
 state="$(awk '/^State:/ { print $2 }' "/proc/$(cat "$TMP/shell.pid")/status" 2>/dev/null || true)"
 if [[ -n "$state" && "$state" != Z ]]; then echo "FAIL: shell left running" >&2; exit 1; fi
-echo "PASS: session starts the MRX shell, honours the Quickshell choice and bounds restarts"
+echo "PASS: session starts the MRX shell, and bounds restarts"

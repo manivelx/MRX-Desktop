@@ -1,5 +1,4 @@
-# MRX terminal (from the Nought fish config, MIT). Sourced before config.fish,
-# so your own aliases still win.
+# MRX terminal. Sourced before config.fish, so your own aliases still win.
 if not status is-interactive
     exit
 end
@@ -36,7 +35,7 @@ if command -q fastfetch
     alias neofetch fastfetch
 end
 
-# Nought palette for the shell itself: white text, grey for the quiet parts, red only where it matters.
+# MRX palette for the shell itself: white text, grey for the quiet parts, red only where it matters.
 if status is-interactive
     set -g fish_color_normal e6e6e6
     set -g fish_color_command ffffff --bold

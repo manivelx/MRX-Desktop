@@ -158,8 +158,7 @@ fi
 
 stamp "idle settings, compositor and locker done; starting the shell"
 
-# MRX's own shell is the default. MRX_SHELL=quickshell selects the older frontend.
-if command -v mrx-shell >/dev/null 2>&1 && [[ "${MRX_SHELL:-mrx}" != quickshell ]]; then
+if command -v mrx-shell >/dev/null 2>&1; then
   SHELL_LOG="$XDG_CACHE_HOME/mrx/shell.log"
   : >"$SHELL_LOG"
   # Logging out stops the window manager, which ends the session. A clean shell exit
@@ -180,7 +179,5 @@ if command -v mrx-shell >/dev/null 2>&1 && [[ "${MRX_SHELL:-mrx}" != quickshell 
   exit 1
 fi
 
-if ! qs -c mrx; then
-  report_startup_failure "Quickshell frontend failed to start"
-  exit 1
-fi
+report_startup_failure "mrx-shell is not installed (run ./install.sh --update)"
+exit 1

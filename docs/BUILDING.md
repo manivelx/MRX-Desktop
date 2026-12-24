@@ -6,7 +6,7 @@ MRX currently targets Arch Linux and CachyOS. Dependencies are provisional until
 
 - Stable Rust toolchain with Cargo, rustfmt and Clippy.
 - X11 development/runtime libraries.
-- Quickshell and the Qt modules required by the imported QML source.
+- Qt 6 (base, declarative, svg, 5compat, positioning, shadertools), CMake and Ninja for the shell.
 - Xvfb, Xephyr, xwininfo, xprop, xdpyinfo, xrandr, a C compiler and Python 3 for automated integration tests.
 - XComposite and XDamage server extensions for the graphics prototype test.
 
@@ -28,7 +28,7 @@ Run:
 
 This runs the complete local validation suite and release build, in order:
 
-1. Verify required Rust, Quickshell, X11 and nested-X test dependencies.
+1. Verify required Rust, Qt, X11 and nested-X test dependencies.
 2. Format Rust sources, then verify formatting is clean.
 3. Workspace unit and integration tests.
 4. Clippy with warnings denied.
@@ -41,7 +41,7 @@ This runs the complete local validation suite and release build, in order:
 11. Complete compiled-WM smoke suite inside nested Xephyr, including Composite/Damage probe.
 12. Release workspace build.
 
-The Xvfb and Xephyr tests are isolated software-server tests. They cover virtual dock topology and workarea changes but do not validate Quickshell rendering, physical multi-monitor hotplug, NVIDIA 470, GT 740 acceleration or animation performance.
+The Xvfb and Xephyr tests are isolated software-server tests. They cover virtual dock topology and workarea changes but do not validate shell rendering, physical multi-monitor hotplug, NVIDIA 470, GT 740 acceleration or animation performance.
 
 Individual commands:
 

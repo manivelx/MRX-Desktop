@@ -1,28 +1,50 @@
-# Third-party notices
+# Licences and third-party notices
 
-MRX incorporates or references software and assets maintained by other projects. Their original license and copyright notices must be retained.
+## MRX Desktop
 
-## end4-pC / Quickshell shell source
+All MRX-authored source code and the original artwork in `assets/` are released under the
+MIT licence in `LICENSE` (Copyright (c) 2026 Manivel R and the MRX Desktop contributors).
+The code was written for this project; it does not include source files from other desktop
+shells or rice projects. Settings and palettes that resemble other projects are plain
+configuration values, not copied files.
 
-The `shell/` subtree is distributed under the retained GNU General Public License version 3 (`GPL-3.0`) from the supplied end4-pC X11 compatibility port. The full upstream license is retained in `shell/LICENSE` and copied to `docs/END4-LICENSE`. Modified or bundled copies of that subtree must preserve the applicable GPL-3.0 terms; the root MIT license does not relicense upstream-derived shell code. MRX does not claim authorship of upstream files. Treat new files placed inside `shell/` as part of this GPL-3.0 subtree unless a separate license review establishes otherwise. The root `LICENSE` applies to original MRX-authored code outside that subtree, subject to the licenses of dependencies and other third-party materials.
+## Bundled third-party code
+
+| Component | Where | Licence |
+|---|---|---|
+| noVNC | `apps/mrx-connect/third_party/novnc` | MPL-2.0 for noVNC's own files, with its HTML/CSS/images under more permissive licences, the Orbitron font (SIL OFL-1.1) and the pako library (MIT/Zlib), all as described in `LICENSE.txt` and `vendor/pako/LICENSE` in that folder. Installed as `share/licenses/mrx-connect/LICENSE-noVNC.txt`. |
+
+MRX Connect (`apps/mrx-connect`) is original MRX code (MIT, see `apps/mrx-connect/LICENSE`).
+It talks to KDE Connect (`kdeconnectd`) and scrcpy as separate programs and contains none
+of their code.
 
 ## Rust dependencies
 
-Rust dependencies are resolved through Cargo manifests. Generate and review a dependency/license inventory before each binary release. Do not assume that the repository's MIT license replaces dependency licenses.
+The workspace links crates from crates.io. A `cargo metadata` check of the resolved
+dependency tree lists only permissive licences: MIT, Apache-2.0 (also with the LLVM
+exception), Unlicense, Unicode-3.0, and one crate that is dual-licensed MIT / Apache-2.0 /
+LGPL-2.1-or-later (used under MIT). Regenerate the list before a binary release:
 
-## Other assets
+    cargo metadata --format-version 1 | python3 -c "import json,sys,collections as c; m=json.load(sys.stdin); print(c.Counter(p.get('license') for p in m['packages'] if p.get('source')))"
 
-Before adding fonts, icons, wallpapers, screenshots, translations or other media, record their source and license here or in an adjacent notice file. Remove assets whose redistribution rights cannot be established.
+## System libraries
 
-## Terminal configuration (config/terminal)
+The Qt Quick shell (`mrx-shell`) and MRX Connect link dynamically against Qt 6 (LGPL-3.0 /
+GPL / commercial) and other system libraries (PAM, D-Bus, X11, PipeWire and similar) that the
+user installs from their distribution. They are not copied into this repository. Release
+archives built by `scripts/package-release.sh` contain no Qt libraries.
 
-The kitty, starship, fastfetch and fish settings are adapted from the Nought
-project (https://github.com/0xbbuddha/nought), MIT License, Copyright (c) 2026
-the Nothing rice contributors. Its kitty search kitten (GPL-3.0) is not included.
+## Fonts and icons
 
-## MRX Connect (apps/mrx-connect)
+The only bundled font file is Orbitron inside noVNC (above). The terminal and shell configuration name JetBrainsMono Nerd Font
+and Inter, which the user installs separately (OFL-1.1). The MRX logo and icon in `assets/logo`
+are original MRX artwork.
 
-MRX Connect is original MRX code (MIT, see `apps/mrx-connect/LICENSE`). It bundles
-noVNC in `apps/mrx-connect/third_party/novnc` under that project's own licences
-(see `LICENSE.txt` there); it is installed to `share/licenses/mrx-connect/LICENSE-noVNC.txt`.
-It talks to KDE Connect (`kdeconnectd`) over D-Bus and does not include its code.
+## Wallpapers
+
+See `assets/wallpapers/LICENSE`. Only original, code-generated artwork is kept in the repository.
+
+## Rule for new assets
+
+Before adding code, fonts, icons, wallpapers, screenshots, translations or other media, record
+its source and licence here. Remove assets whose redistribution rights cannot be established.

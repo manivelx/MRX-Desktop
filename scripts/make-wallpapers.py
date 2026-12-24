@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates MRX's own red-and-black wallpapers (original artwork, drawn in code).
 
-    python3 scripts/make-wallpapers.py            # writes assets/wallpapers/*.jpg
+    python3 scripts/make-wallpapers.py            # writes assets/wallpapers/*.jpg and the two built-in .png
 Needs Pillow and NumPy. Output is deterministic (fixed seeds)."""
 import math, os, random
 import numpy as np
@@ -146,8 +146,39 @@ def slats():
     arr *= 0.25 + 0.75 * np.sin(y * math.pi)
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
 
+def mrx_dark():
+    """The built-in dark wallpaper: black field, red disc, concentric rings."""
+    img = vgrad((12, 8, 9), (4, 4, 5))
+    img = glow(img, W * .5, H * .5, 1000, (150, 16, 26), .75)
+    d = ImageDraw.Draw(img)
+    cx, cy, r = W // 2, H // 2, 150
+    for i in range(1, 9):
+        rr = r + i * 70
+        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=lerp(RED, INK, i / 9), width=2)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=RED)
+    return img
+
+def mrx_light():
+    """The built-in light wallpaper: off-white field, red disc, grey rings."""
+    img = vgrad((236, 236, 234), (214, 214, 212))
+    d = ImageDraw.Draw(img)
+    cx, cy, r = W // 2, H // 2, 150
+    for i in range(1, 9):
+        rr = r + i * 70
+        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=lerp((120, 120, 120), (230, 230, 228), i / 9), width=2)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=RED)
+    return img
+
+def save_png(img, name):
+    img = grain(img, 2).convert("RGB").resize((1920, 1080), Image.LANCZOS)
+    img.save(os.path.join(OUT, name + ".png"), optimize=True)
+    print("wrote", name)
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for name, fn in [("eclipse", eclipse), ("ridge-sun", mountains), ("tide", waves), ("blossom-night", blossoms),
                      ("horizon-grid", grid), ("ember-smoke", smoke), ("slats", slats)]:
         save(fn(), name)
+    # Built-in wallpapers (compiled into the shell under the ids manga-dark / manga-light).
+    save_png(mrx_dark(), "manga-dark")
+    save_png(mrx_light(), "manga-light")

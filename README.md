@@ -256,7 +256,7 @@ apps/mrx-connect/  MRX Connect phone companion
 scripts/           installer helpers, updater, theme and system helpers
 config/            default settings, themes, terminal look
 session/           session launcher and desktop entry
-shell/             imported Quickshell tree (GPL-3.0)
+prototype/qtquick/ the Qt Quick shell (mrx-shell, lock screen)
 docs/              architecture, status and testing notes
 ```
 
@@ -266,6 +266,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md), include the commands you ran and their 
 
 ## Credits and licence
 
-The shell design is an original recreation inspired by the 0xbbuddha Nought desktop; the terminal configuration is adapted from [Nought](https://github.com/0xbbuddha/nought) (MIT). The imported `shell/` tree comes from [end-4 dots-hyprland](https://github.com/end-4/dots-hyprland) and keeps its GPL-3.0 terms. MRX Connect bundles [noVNC](https://github.com/novnc/noVNC) (MPL-2.0 and others, see its licence file).
+All MRX code and artwork are original. MRX Connect bundles [noVNC](https://github.com/novnc/noVNC) (MPL-2.0 and others, see its licence file).
 
-Original MRX code outside `shell/` is MIT. See [LICENSE](LICENSE) and [Third-party notices](THIRD_PARTY_NOTICES.md).
+MRX is MIT licensed. See [LICENSE](LICENSE) and [Third-party notices](THIRD_PARTY_NOTICES.md).

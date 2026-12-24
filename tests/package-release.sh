@@ -21,7 +21,7 @@ ARCHIVE="$(find "$MRX_RELEASE_OUT_DIR" -maxdepth 1 -name '*.tar.gz' -print -quit
   sha256sum -c "$(basename "$ARCHIVE").sha256"
 )
 tar -tzf "$ARCHIVE" > "$TMP/files.txt"
-for expected in '/bin/mrx-wm' '/bin/mrxctl' '/install.sh' '/uninstall.sh' '/session/mrx-session' '/session/mrx-wm-supervisor' '/scripts/mrx-diagnose.sh' '/shell/' '/LICENSE' '/THIRD_PARTY_NOTICES.md' '/docs/VALIDATION.md'; do
+for expected in '/bin/mrx-wm' '/bin/mrxctl' '/install.sh' '/uninstall.sh' '/session/mrx-session' '/session/mrx-wm-supervisor' '/scripts/mrx-diagnose.sh' '/LICENSE' '/THIRD_PARTY_NOTICES.md' '/docs/VALIDATION.md'; do
   grep -Fq "$expected" "$TMP/files.txt" || { echo "FAIL: release archive omits $expected" >&2; exit 1; }
 done
 
@@ -30,12 +30,9 @@ tar -xzf "$ARCHIVE" -C "$TMP"
 RELEASE_ROOT="$(find "$TMP" -maxdepth 1 -type d -name 'mrx-desktop-*' -print -quit)"
 [[ -x "$RELEASE_ROOT/bin/mrx-wm" && -x "$RELEASE_ROOT/bin/mrxctl" ]]
 mkdir -p "$TMP/mock" "$TMP/install-home"
-cat > "$TMP/mock/qs" <<'MOCK'
-#!/usr/bin/env bash
-echo "mock quickshell"
-MOCK
-chmod +x "$TMP/mock/qs"
-HOME="$TMP/install-home" XDG_CONFIG_HOME="$TMP/install-home/.config" XDG_DATA_HOME="$TMP/install-home/.local/share" PATH="$TMP/mock:$PATH" "$RELEASE_ROOT/install.sh"
+printf '#!/bin/sh\nexit 0\n' > "$TMP/mock/mrx-shell"
+chmod +x "$TMP/mock/mrx-shell"
+HOME="$TMP/install-home" XDG_CONFIG_HOME="$TMP/install-home/.config" XDG_DATA_HOME="$TMP/install-home/.local/share" MRX_SHELL_BIN="$TMP/mock/mrx-shell" "$RELEASE_ROOT/install.sh"
 [[ -x "$TMP/install-home/.local/bin/mrx-wm" ]]
 [[ -x "$TMP/install-home/.local/bin/mrxctl" ]]
 [[ -x "$TMP/install-home/.local/bin/mrx-diagnose" ]]
@@ -46,7 +43,6 @@ HOME="$TMP/install-home" XDG_CONFIG_HOME="$TMP/install-home/.config" XDG_DATA_HO
 [[ ! -e "$TMP/install-home/.local/bin/mrx-diagnose" ]]
 [[ -d "$TMP/install-home/.config/mrx" ]]
 [[ -f "$TMP/install-home/.config/mrx/settings.toml" ]]
-find "$TMP/install-home/.config/quickshell" -maxdepth 1 -type d -name 'mrx.removed.*' | grep -q .
 echo "PASS: extracted release archive installs/uninstalls and preserves user settings in an isolated environment"
 FIRST_SUM="$(sha256sum "$ARCHIVE" | cut -d' ' -f1)"
 bash "$ROOT/scripts/package-release.sh"

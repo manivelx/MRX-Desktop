@@ -7,7 +7,9 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QJSValue>
 #include <QGuiApplication>
+#include <QMouseEvent>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -265,6 +267,45 @@ CASE(volume_drag_is_not_one_write_per_step)
     check(sets.size() <= 6, qPrintable(QStringLiteral("%1 writes for one drag").arg(sets.size())));
     mock.kill();
     mock.waitForFinished();
+}
+
+CASE(double_tap_is_two_clicks)
+{
+    QQmlEngine engine;
+    QQmlComponent stub(&engine);
+    stub.setData("import QtQml\nQtObject { property var clicks: []; function pointerClick(k) { clicks.push(k) }\n"
+                 "function pointerMove(x, y) {} function pointerScroll(y) {} function pointerScrollStep(d) {} function hasPlugin(p) { return true } }", QUrl());
+    QObject *backend = stub.create();
+    check(backend, "the stub did not load");
+    if (!backend) return;
+    QQuickItem *page = loadQml(engine, "RemotePage.qml", {{"Backend", backend}});
+    check(page, "RemotePage.qml did not load");
+    if (!page) return;
+    QQuickWindow window;
+    window.resize(600, 900);
+    page->setParentItem(window.contentItem());
+    page->setSize(QSizeF(600, 900));
+    window.show();
+    wait(400);
+    QQuickItem *pad = findItem(page, [](QQuickItem *i) { return i->property("preventStealing").toBool(); });
+    check(pad, "the touchpad was not found");
+    if (!pad) return;
+    const QPointF at = pad->mapToScene(QPointF(pad->width() / 2, pad->height() / 2));
+    ulong time = 1000;
+    const auto send = [&](QEvent::Type type) {
+        QMouseEvent e(type, at, at, at, Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        e.setTimestamp(time += 20);
+        QCoreApplication::sendEvent(&window, &e);
+    };
+    send(QEvent::MouseButtonPress);
+    send(QEvent::MouseButtonRelease);
+    send(QEvent::MouseButtonPress);
+    send(QEvent::MouseButtonDblClick);
+    send(QEvent::MouseButtonRelease);
+    wait(100);
+    const QStringList clicks = backend->property("clicks").value<QJSValue>().toVariant().toStringList();
+    const QStringList got = clicks.isEmpty() ? backend->property("clicks").toStringList() : clicks;
+    check(got == QStringList({QStringLiteral("single"), QStringLiteral("single")}), qPrintable(QStringLiteral("the phone got: ") + got.join(' ')));
 }
 
 int main(int argc, char **argv)

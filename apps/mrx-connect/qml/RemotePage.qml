@@ -65,7 +65,8 @@ Flickable {
                             pad.lx = m.x; pad.ly = m.y
                         }
                         onClicked: if (!pad.moved) Backend.pointerClick("single")
-                        onDoubleClicked: Backend.pointerClick("double")
+                        // The first tap has already gone out as a click; a second one makes the double click.
+                        onDoubleClicked: Backend.pointerClick("single")
                     }
                 }
                 Rectangle {

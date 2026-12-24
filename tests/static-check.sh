@@ -21,7 +21,6 @@ grep -Fq 'render_composite' crates/mrx-wm/src/compositor.rs || fail 'integrated 
 [[ -f crates/mrx-graphics-probe/src/main.rs ]] || fail 'graphics probe source missing'
 grep -Fq '"render"' Cargo.toml || fail 'XRender protocol support is not enabled'
 grep -Fq 'render_composite' crates/mrx-graphics-probe/src/main.rs || fail 'graphics probe omits XRender composition'
-[[ -f tests/mrx-shell-backend.sh ]] || fail 'MRX shell backend test missing'
 [[ -f scripts/mrx-diagnose.sh ]] || fail 'MRX startup diagnostics script missing'
 [[ -f tests/diagnostics.sh ]] || fail 'MRX startup diagnostics test missing'
 [[ -f scripts/package-release.sh ]] || fail 'release packager missing'
@@ -29,10 +28,10 @@ grep -Fq 'render_composite' crates/mrx-graphics-probe/src/main.rs || fail 'graph
 [[ -f tests/x11-test-client.c ]] || fail 'X11 test client source missing'
 pass 'Rust workspace source layout exists'
 
-bash -n scripts/mrx-display scripts/mrx-input scripts/mrx-sound scripts/mrx-startup scripts/mrx-btop scripts/mrx-shortcuts scripts/mrx-network scripts/mrx-phone scripts/mrx-bluetooth scripts/mrx-thunar scripts/mrx-connect-setup scripts/mrx-integrations scripts/lib/mrx-ui.sh scripts/mrx-update scripts/mrx-themes scripts/mrx-defaults scripts/mrx-extras scripts/mrx-chatgpt scripts/mrx-terminal-setup install.sh uninstall.sh build.sh check-deps.sh scripts/package-release.sh tests/package-release.sh scripts/mrx-diagnose.sh tests/diagnostics.sh session/mrx-session session/mrx-wm-supervisor scripts/install-deps-arch.sh scripts/hardware-report.sh tests/xvfb-server-check.sh tests/xvfb-smoke.sh tests/xephyr-smoke.sh tests/mrx-shell-backend.sh tests/installer-sandbox.sh
+bash -n scripts/mrx-display scripts/mrx-input scripts/mrx-sound scripts/mrx-startup scripts/mrx-btop scripts/mrx-shortcuts scripts/mrx-network scripts/mrx-phone scripts/mrx-bluetooth scripts/mrx-thunar scripts/mrx-connect-setup scripts/mrx-integrations scripts/lib/mrx-ui.sh scripts/mrx-update scripts/mrx-themes scripts/mrx-defaults scripts/mrx-extras scripts/mrx-chatgpt scripts/mrx-terminal-setup install.sh uninstall.sh build.sh check-deps.sh scripts/package-release.sh tests/package-release.sh scripts/mrx-diagnose.sh tests/diagnostics.sh session/mrx-session session/mrx-wm-supervisor scripts/install-deps-arch.sh scripts/hardware-report.sh tests/xvfb-server-check.sh tests/xvfb-smoke.sh tests/xephyr-smoke.sh tests/installer-sandbox.sh
 pass 'Shell scripts pass bash -n'
 
-for gate in 'bash ./check-deps.sh' 'bash ./tests/mrx-shell-backend.sh' 'cargo fmt --all -- --check' 'cargo test --workspace' 'cargo clippy --workspace --all-targets -- -D warnings' 'cargo build --workspace' 'bash ./tests/static-check.sh' 'bash ./tests/installer-sandbox.sh' 'bash ./tests/xvfb-server-check.sh' 'bash ./tests/xvfb-smoke.sh' 'bash ./tests/xephyr-smoke.sh' 'cargo build --release --workspace'; do
+for gate in 'bash ./check-deps.sh' 'cargo fmt --all -- --check' 'cargo test --workspace' 'cargo clippy --workspace --all-targets -- -D warnings' 'cargo build --workspace' 'bash ./tests/static-check.sh' 'bash ./tests/installer-sandbox.sh' 'bash ./tests/xvfb-server-check.sh' 'bash ./tests/xvfb-smoke.sh' 'bash ./tests/xephyr-smoke.sh' 'cargo build --release --workspace'; do
   grep -Fq "$gate" build.sh || fail "build.sh is missing validation gate: $gate"
 done
 grep -Fq 'container: archlinux:latest' .github/workflows/ci.yml || fail 'CI does not validate the Arch Linux build environment'

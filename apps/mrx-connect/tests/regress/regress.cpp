@@ -12,6 +12,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QSslSocket>
 #include <QtCore>
 #include <cstdio>
@@ -229,6 +230,26 @@ CASE(slow_viewer_holds_back_the_vnc_server)
     check(sent < 40'000'000, qPrintable(QStringLiteral("%1 MB was buffered for a viewer that reads nothing").arg(sent / 1000000)));
     remote.stop();
     wait(500);
+}
+
+CASE(visualizer_idles_in_a_hidden_window)
+{
+    QQmlEngine engine;
+    QQuickItem *v = loadQml(engine, "CVisualizer.qml", {});
+    check(v, "CVisualizer.qml did not load");
+    if (!v) return;
+    QQuickWindow window;
+    window.resize(300, 80);
+    v->setParentItem(window.contentItem());
+    v->setSize(QSizeF(300, 80));
+    v->setProperty("playing", true);
+    window.show();
+    wait(600);
+    const double shown = v->property("t").toDouble();
+    check(shown > 0, "it does not move while shown");
+    window.hide();
+    wait(600);
+    check(v->property("t").toDouble() - shown < 0.2, "it kept animating with the window hidden");
 }
 
 int main(int argc, char **argv)

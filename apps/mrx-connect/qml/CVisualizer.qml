@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 // Dot-matrix level display for the media card. It is decorative: KDE Connect carries no audio data,
 // so the bars move with the play state, not with the sound. Repaints only while playing or settling.
@@ -21,7 +22,8 @@ Canvas {
 
     Timer {
         interval: 80; repeat: true
-        running: (c.playing || c.settling) && c.visible && DsTheme.animate
+        // Hiding the window leaves items "visible", so the window is asked as well.
+        running: (c.playing || c.settling) && c.visible && c.Window.visibility !== Window.Hidden && DsTheme.animate
         onTriggered: { c.t += 0.08; c.requestPaint() }
     }
 

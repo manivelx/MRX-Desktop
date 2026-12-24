@@ -22,6 +22,9 @@ pub const IPC_PROTOCOL_VERSION: u32 = 3;
 pub const SOCKET_NAME: &str = "mrx.sock";
 pub const DEFAULT_WORKSPACES: usize = 9;
 pub const MAX_WORKSPACES: usize = 32;
+/// Larger values push tiled windows off the screen or shrink them to nothing.
+pub const MAX_GAPS: u32 = 128;
+pub const MAX_BORDER_WIDTH: u32 = 32;
 /// Record budget per application page; leaves room for the envelope in 64 KiB.
 const APPLICATION_PAGE_BYTES: usize = 56 * 1024;
 
@@ -218,7 +221,8 @@ impl Settings {
             "profile is not a regular file"
         );
         let contents = fs::read_to_string(path)?;
-        let settings: Self = toml::from_str(&contents)?;
+        let mut settings: Self = toml::from_str(&contents)?;
+        settings.clamp_to_limits();
         settings.validate()?;
         let _ = dir;
         Ok(settings)
@@ -247,12 +251,20 @@ impl Settings {
             }
             Err(error) => return Err(error.into()),
         };
-        let settings: Self = toml::from_str(&contents)
+        let mut settings: Self = toml::from_str(&contents)
             .with_context(|| format!("failed to parse settings file {}", path.display()))?;
+        settings.clamp_to_limits();
         settings
             .validate()
             .with_context(|| format!("settings file {} contains invalid values", path.display()))?;
         Ok(settings)
+    }
+
+    /// Files written before a limit existed are brought inside it rather than refused,
+    /// because a settings file that fails to load stops the window manager starting.
+    fn clamp_to_limits(&mut self) {
+        self.appearance.gaps = self.appearance.gaps.min(MAX_GAPS);
+        self.appearance.border_width = self.appearance.border_width.min(MAX_BORDER_WIDTH);
     }
 
     /// Reject invalid values before they reach the window manager or shell.
@@ -264,6 +276,14 @@ impl Settings {
         anyhow::ensure!(
             self.workspace.names.len() <= MAX_WORKSPACES,
             "workspace names cannot exceed {MAX_WORKSPACES} entries"
+        );
+        anyhow::ensure!(
+            self.appearance.gaps <= MAX_GAPS,
+            "gaps cannot exceed {MAX_GAPS}"
+        );
+        anyhow::ensure!(
+            self.appearance.border_width <= MAX_BORDER_WIDTH,
+            "border width cannot exceed {MAX_BORDER_WIDTH}"
         );
         anyhow::ensure!(
             (0.2..=1.0).contains(&self.appearance.panel_opacity),
@@ -1226,5 +1246,28 @@ mod wallpaper_tests {
             settings.appearance.wallpaper = value.into();
             assert!(settings.validate().is_err(), "{value}");
         }
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+
+    #[test]
+    fn huge_gaps_and_borders_are_refused_on_set_and_clamped_on_load() {
+        let mut settings = Settings::default();
+        settings.appearance.gaps = 4_000_000_000;
+        assert!(settings.validate().is_err());
+        settings.appearance.gaps = 8;
+        settings.appearance.border_width = 5_000;
+        assert!(settings.validate().is_err());
+
+        let path = std::env::temp_dir().join(format!("mrx-limits-{}.toml", std::process::id()));
+        fs::write(&path, "[appearance]\ngaps = 4000000000\nborder_width = 5000\n").unwrap();
+        let loaded = Settings::load_from_path(&path);
+        fs::remove_file(&path).unwrap();
+        let loaded = loaded.unwrap();
+        assert_eq!(loaded.appearance.gaps, MAX_GAPS);
+        assert_eq!(loaded.appearance.border_width, MAX_BORDER_WIDTH);
     }
 }

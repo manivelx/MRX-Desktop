@@ -124,6 +124,7 @@ PhoneMirror::PhoneMirror(QObject *parent) : QObject(parent)
     m_trustedSsid = m_set.value(QStringLiteral("hotspot/ssid")).toString();
     m_autoHotspot = m_set.value(QStringLiteral("hotspot/auto"), false).toBool();
     m_keyMethod = m_set.value(QStringLiteral("remote/keyMethod"), QStringLiteral("auto")).toString();
+    m_clipSync = m_set.value(QStringLiteral("mirror/clipSync"), false).toBool();
     m_fitTimer.setInterval(120);
     connect(&m_fitTimer, &QTimer::timeout, this, &PhoneMirror::fitStep);
     m_hotspotTimer.setInterval(7000);
@@ -133,11 +134,54 @@ PhoneMirror::PhoneMirror(QObject *parent) : QObject(parent)
 
 PhoneMirror::~PhoneMirror()
 {
+    stopClipSync();
     if (m_proc && m_proc->state() != QProcess::NotRunning) {
         m_stopping = true;
         m_proc->terminate();
         if (!m_proc->waitForFinished(1500)) { m_proc->kill(); m_proc->waitForFinished(500); }
     }
+}
+
+void PhoneMirror::setClipSync(bool v)
+{
+    if (v == m_clipSync) return;
+    m_clipSync = v;
+    m_set.setValue(QStringLiteral("mirror/clipSync"), v);   // written once per change, never on a timer
+    if (v) ensureClipSync(); else stopClipSync();
+    emit changed();
+}
+
+// Starts one control-only scrcpy session for the best phone (USB preferred) when sync is on. It is called
+// whenever the phone list is refreshed, so it also comes back after the phone is re-plugged. No timer.
+void PhoneMirror::ensureClipSync()
+{
+    if (!m_clipSync || !m_scrcpy || clipRunning()) return;
+    QString serial;
+    for (const QVariant &d : std::as_const(m_devices)) {
+        const QVariantMap m = d.toMap();
+        if (m.value("state").toString() != QLatin1String("device")) continue;
+        if (serial.isEmpty() || !m.value("wireless").toBool()) serial = m.value("serial").toString();
+        if (!m.value("wireless").toBool()) break;
+    }
+    if (serial.isEmpty()) return;
+    m_clipSerial = serial;
+    delete m_clipProc;
+    m_clipProc = new QProcess(this);
+    m_clipProc->setProcessChannelMode(QProcess::MergedChannels);
+    connect(m_clipProc, &QProcess::finished, this, [this]() { emit changed(); });
+    connect(m_clipProc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) { m_status = QStringLiteral("Clipboard sync: scrcpy could not be started."); emit changed(); }
+    });
+    m_clipProc->start(QStringLiteral("scrcpy"), {QStringLiteral("-s"), serial, QStringLiteral("--no-video"), QStringLiteral("--no-audio"),
+                                                QStringLiteral("--window-title"), QStringLiteral("MRX Clipboard Sync")});
+    emit changed();
+}
+
+void PhoneMirror::stopClipSync()
+{
+    if (!m_clipProc || m_clipProc->state() == QProcess::NotRunning) return;
+    m_clipProc->terminate();
+    if (!m_clipProc->waitForFinished(1500)) { m_clipProc->kill(); m_clipProc->waitForFinished(500); }
 }
 
 void PhoneMirror::setLockShape(bool v)
@@ -219,6 +263,7 @@ void PhoneMirror::refresh()
             m_status = QStringLiteral("adb failed: ") + out.trimmed().left(160);
         }
         m_devices = list;
+        ensureClipSync();
         emit changed();
     });
 }

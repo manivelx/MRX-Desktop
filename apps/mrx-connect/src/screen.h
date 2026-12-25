@@ -22,6 +22,8 @@ class PhoneMirror : public QObject {
     Q_PROPERTY(bool screenOff READ screenOff WRITE setScreenOff NOTIFY changed)
     Q_PROPERTY(bool stayAwake READ stayAwake WRITE setStayAwake NOTIFY changed)
     Q_PROPERTY(bool audio READ audio WRITE setAudio NOTIFY changed)
+    Q_PROPERTY(bool clipSync READ clipSync WRITE setClipSync NOTIFY changed)         // keep the phone's clipboard synced over adb
+    Q_PROPERTY(bool clipRunning READ clipRunning NOTIFY changed)
     Q_PROPERTY(bool onTop READ onTop WRITE setOnTop NOTIFY changed)
     Q_PROPERTY(bool borderless READ borderless WRITE setBorderless NOTIFY changed)
     Q_PROPERTY(bool lockShape READ lockShape WRITE setLockShape NOTIFY changed)         // fixed phone-shaped size hints
@@ -47,6 +49,9 @@ public:
     bool stayAwake() const { return m_stayAwake; }
     bool audio() const { return m_audio; }
     bool onTop() const { return m_onTop; }
+    bool clipSync() const { return m_clipSync; }
+    bool clipRunning() const { return m_clipProc && m_clipProc->state() != QProcess::NotRunning; }
+    void setClipSync(bool v);
     void setMaxSize(int v) { if (v != m_maxSize) { m_maxSize = v; emit changed(); } }
     void setViewOnly(bool v) { if (v != m_viewOnly) { m_viewOnly = v; emit changed(); } }
     void setScreenOff(bool v) { if (v != m_screenOff) { m_screenOff = v; emit changed(); } }
@@ -108,10 +113,15 @@ private:
     void setStatus(const QString &s) { m_status = s; emit changed(); }
     void setBusy(bool b) { m_busy = b; emit changed(); }
     void probeTools();
+    void ensureClipSync();
+    void stopClipSync();
     void launch(const QString &serial, const QString &model, int pw, int ph);
     void fitStep();
 
     QProcess *m_proc = nullptr;
+    QProcess *m_clipProc = nullptr;   // control-only scrcpy (no video, no audio): scrcpy copies the phone's clipboard to this PC
+    bool m_clipSync = false;
+    QString m_clipSerial;
     QTimer m_fitTimer, m_hotspotTimer;
     QSettings m_set{QStringLiteral("mrx"), QStringLiteral("mrx-connect")};
     int m_fitTries = 0, m_fitX = 0, m_fitY = 0, m_fitW = 0, m_fitH = 0;

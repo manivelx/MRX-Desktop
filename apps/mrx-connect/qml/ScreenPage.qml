@@ -94,7 +94,7 @@ Flickable {
             Text {
                 visible: text !== ""
                 width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
-                text: [Mirror.status, Mirror.fitState].filter(function (t) { return t !== "" }).join("  \u00b7  ")
+                text: [Mirror.status, Mirror.fitState, Mirror.clipSync ? (Mirror.clipRunning ? "Clipboard sync on" : "Clipboard sync waiting for a phone") : ""].filter(function (t) { return t !== "" }).join("  \u00b7  ")
                 color: Mirror.running ? DsTheme.ink : DsTheme.inkDim; font.family: DsTheme.monoFamily; font.pixelSize: DsTheme.textSmall
             }
 
@@ -116,7 +116,9 @@ Flickable {
                           Text { text: "Always on top"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
                     Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.borderless; label: "No window frame"; onToggled: (v) => Mirror.borderless = v }
                           Text { text: "No window frame"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
-                    Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.lockShape; label: "Lock window shape"; onToggled: (v) => Mirror.lockShape = v }
+                    Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.clipSync; label: "Clipboard sync"; onToggled: (v) => Mirror.clipSync = v }
+                      Text { text: "Clipboard sync (phone to PC, over USB or Wi-Fi)"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
+                Row { spacing: DsTheme.px(8); DsToggle { checked: Mirror.lockShape; label: "Lock window shape"; onToggled: (v) => Mirror.lockShape = v }
                           Text { text: "Lock window shape"; color: DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter } }
                 }
                 CButton { label: "Refresh phones"; icon: "refresh"; onClicked: Mirror.refresh() }

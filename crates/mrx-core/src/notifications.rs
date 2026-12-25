@@ -125,7 +125,9 @@ impl NotificationStore {
             // A key goes back to the application unchanged, so it is never cut: a pair
             // with an oversized key is left out instead.
             n.actions = actions
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .filter(|pair| pair[0].len() <= 200)
                 .take(6)
                 .flat_map(|pair| [pair[0].clone(), clamp(&pair[1], 60)])

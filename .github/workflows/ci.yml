@@ -98,6 +98,11 @@ jobs:
       - run: bash ./tests/wm-focus-keep-xvfb.sh
       - run: bash ./tests/wm-close-hidden-xvfb.sh
       - run: bash ./tests/wm-title-cap-xvfb.sh
+      - run: bash ./tests/wm-mrxctl-result-xvfb.sh
+      - run: bash ./tests/wm-notify-wakeups-xvfb.sh
+      - run: bash ./tests/wm-settings-set-xvfb.sh
+      - run: bash ./tests/wm-settings-unchanged-xvfb.sh
+      - run: bash ./tests/wm-workspace-count-xvfb.sh
       - run: bash ./tests/wm-keymap-change-xvfb.sh
       - run: bash ./tests/wm-lock-marker-xvfb.sh
       - run: bash ./tests/wm-compositor-slide.sh

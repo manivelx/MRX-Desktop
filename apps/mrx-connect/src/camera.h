@@ -122,5 +122,5 @@ private:
     QString m_cameraId, m_facing = QStringLiteral("front"), m_size = QStringLiteral("1280x720");
     int m_fps = 30, m_quality = 8, m_rotation = 0;
     bool m_flip = false, m_preview = true, m_virtual = true;
-    int m_fitTries = 0, m_fitX = 0, m_fitY = 0, m_fitW = 0, m_fitH = 0;
+    int m_fitOk = 0, m_fitTries = 0, m_fitX = 0, m_fitY = 0, m_fitW = 0, m_fitH = 0;
 };

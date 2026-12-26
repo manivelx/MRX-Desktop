@@ -449,7 +449,7 @@ void PhoneCamera::launch(const QString &serial, const QString &model)
     });
     m_proc->start(QStringLiteral("scrcpy"), args);
     setStatus(m_size.isEmpty() ? QStringLiteral("Starting the camera (%1)...").arg(size) : QStringLiteral("Starting the camera..."));
-    m_fitTries = 0;
+    m_fitTries = 0; m_fitOk = 0;
     if (m_fitW > 0) m_fitTimer.start();
     m_liveTimer.start();
     emit changed();
@@ -476,7 +476,7 @@ void PhoneCamera::fitStep()
     if (!running() || m_fitW <= 0) { m_fitTimer.stop(); return; }
     if (++m_fitTries > 70) { m_fitTimer.stop(); return; }   // about 8 s; without a fit the window manager decides
     const int r = mrxFitWindow(QByteArray(kWinClass), QByteArray(kWinTitle), m_proc ? quint32(m_proc->processId()) : 0, m_fitX, m_fitY, m_fitW, m_fitH, true);
-    if (r != 0) m_fitTimer.stop();
+    if (r < 0 || (r == 1 && ++m_fitOk >= 9)) m_fitTimer.stop();   // repeated for ~1 s: apps set their own hints right after mapping
 #else
     m_fitTimer.stop();
 #endif

@@ -133,7 +133,7 @@ private:
     QString m_clipSerial;
     QTimer m_fitTimer, m_hotspotTimer;
     QSettings m_set{QStringLiteral("mrx"), QStringLiteral("mrx-connect")};
-    int m_fitTries = 0, m_fitX = 0, m_fitY = 0, m_fitW = 0, m_fitH = 0;
+    int m_fitOk = 0, m_fitTries = 0, m_fitX = 0, m_fitY = 0, m_fitW = 0, m_fitH = 0;
     bool m_lockShape = true, m_autoHotspot = false, m_hotspotBusy = false;
     QString m_fitState, m_trustedSsid, m_currentSsid, m_hotspotStatus, m_keyMethod = QStringLiteral("auto");
     QVariantList m_devices;

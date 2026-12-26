@@ -220,6 +220,7 @@ void PhoneMirror::fitStep()
     FitTarget t;
     t.cls = "mrx-mirror"; t.titlePrefix = "MRX Mirror - "; t.pid = m_proc ? quint32(m_proc->processId()) : 0;
     const int r = applyFit(t, m_fitX, m_fitY, m_fitW, m_fitH, m_lockShape);
+    if (qEnvironmentVariableIsSet("MRX_CONNECT_DEBUG") && (r != 0 || m_fitTries % 10 == 0)) qInfo("mirror fit: try %d result %d pid %u", m_fitTries, r, t.pid);
     if (r == 1) {
         m_fitTimer.stop();
         m_fitState = m_lockShape ? QStringLiteral("Window fitted: %1 x %2, fixed phone shape.").arg(m_fitW).arg(m_fitH)

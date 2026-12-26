@@ -19,7 +19,7 @@ Flickable {
         }
         var nm = (sim.name || "").toLowerCase()
         if (nm !== "") for (k = 0; k < slots.length; ++k) {
-            var op = (slots[k].op || "").toLowerCase()
+            let op = (slots[k].op || "").toLowerCase()
             if (op !== "" && (op.indexOf(nm) >= 0 || nm.indexOf(op) >= 0)) return slots[k].gen
         }
         return sim.type

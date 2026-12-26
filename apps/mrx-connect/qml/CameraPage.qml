@@ -9,17 +9,17 @@ Flickable {
         if (Camera.cameraId !== "") return Camera.cameraId === c.id
         if (c.facing !== Camera.facing) return false
         if (Camera.cameras.length === 0) return true
-        for (var i = 0; i < Camera.cameras.length; ++i)
+        for (let i = 0; i < Camera.cameras.length; ++i)
             if (Camera.cameras[i].facing === c.facing) return Camera.cameras[i].id === c.id
         return false
     }
     // One row per phone: the same phone seen over USB and Wi-Fi is listed once, USB preferred.
     function phones() {
         var out = [], d = Mirror.devices
-        for (var i = 0; i < d.length; ++i) {
+        for (let i = 0; i < d.length; ++i) {
             if (d[i].state !== "device") continue
-            var at = -1
-            for (var j = 0; j < out.length; ++j) if (out[j].model === d[i].model) at = j
+            let at = -1
+            for (let j = 0; j < out.length; ++j) if (out[j].model === d[i].model) at = j
             if (at < 0) out.push(d[i])
             else if (out[at].wireless && !d[i].wireless) out[at] = d[i]
         }
@@ -99,12 +99,12 @@ Flickable {
                 model: {
                     var m = []
                     var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
-                    for (var k = 0; k < list.length; ++k) m.push({ l: list[k].label, v: k })
+                    for (let k = 0; k < list.length; ++k) m.push({ l: list[k].label, v: k })
                     return m
                 }
                 current: {
                     var list = Camera.cameras.length > 0 ? Camera.cameras : [{ id: "", facing: "front", label: "Front" }, { id: "", facing: "back", label: "Back" }]
-                    for (var k = 0; k < list.length; ++k) if (root.cameraSelected(list[k])) return k
+                    for (let k = 0; k < list.length; ++k) if (root.cameraSelected(list[k])) return k
                     return -1
                 }
                 onPicked: (k) => {
@@ -118,7 +118,7 @@ Flickable {
                 model: {
                     var names = { "1280x720": "720p", "1920x1080": "1080p", "3840x2160": "4K", "2560x1440": "1440p" }
                     var m = [{ l: "Auto", v: "" }]
-                    for (var k = 0; k < Camera.sizeChoices.length; ++k) m.push({ l: names[Camera.sizeChoices[k]] || Camera.sizeChoices[k], v: Camera.sizeChoices[k] })
+                    for (let k = 0; k < Camera.sizeChoices.length; ++k) m.push({ l: names[Camera.sizeChoices[k]] || Camera.sizeChoices[k], v: Camera.sizeChoices[k] })
                     return m
                 }
                 current: Camera.size
@@ -136,7 +136,7 @@ Flickable {
                 width: parent.width
                 title: "More options"
                 CSection { text: "Frame rate" }
-                CSegment { width: parent.width; model: (function () { var m = [{ l: "Auto", v: 0 }]; for (var k = 0; k < Camera.fpsChoices.length; ++k) m.push({ l: Camera.fpsChoices[k] + " fps", v: Camera.fpsChoices[k] }); return m })(); current: Camera.fps; onPicked: (v) => Camera.fps = v }
+                CSegment { width: parent.width; model: (function () { let m = [{ l: "Auto", v: 0 }]; for (let k = 0; k < Camera.fpsChoices.length; ++k) m.push({ l: Camera.fpsChoices[k] + " fps", v: Camera.fpsChoices[k] }); return m })(); current: Camera.fps; onPicked: (v) => Camera.fps = v }
                 CSection { text: "Quality" }
                 CSegment { width: parent.width; model: [{ l: "Light", v: 4 }, { l: "Balanced", v: 8 }, { l: "High", v: 16 }]; current: Camera.quality; onPicked: (v) => Camera.quality = v }
                 CSection { text: "Rotate" }

@@ -182,6 +182,7 @@ Popup {
                             { l: "Downloads", k: "downloads", i: "download" }, { l: "Pictures", k: "pictures", i: "find" },
                             { l: "Music", k: "music", i: "speaker" }, { l: "Videos", k: "videos", i: "play" }]
                     delegate: Rectangle {
+                        id: placeItem
                         required property var modelData
                         readonly property string url: Tools.place(modelData.k)
                         visible: url !== ""
@@ -190,10 +191,10 @@ Popup {
                         color: folderModel.folder.toString() === url ? DsTheme.ink : placeArea.containsMouse ? DsTheme.surface3 : "transparent"
                         Row {
                             x: DsTheme.px(10); anchors.verticalCenter: parent.verticalCenter; spacing: DsTheme.px(10)
-                            DsIcon { name: modelData.i; size: DsTheme.px(15); color: folderModel.folder.toString() === parent.parent.url ? DsTheme.surface : DsTheme.ink; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: modelData.l; color: folderModel.folder.toString() === parent.parent.url ? DsTheme.surface : DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter }
+                            DsIcon { name: modelData.i; size: DsTheme.px(15); color: folderModel.folder.toString() === placeItem.url ? DsTheme.surface : DsTheme.ink; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: modelData.l; color: folderModel.folder.toString() === placeItem.url ? DsTheme.surface : DsTheme.ink; font.pixelSize: DsTheme.textBody; anchors.verticalCenter: parent.verticalCenter }
                         }
-                        MouseArea { id: placeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.go(parent.url) }
+                        MouseArea { id: placeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.go(placeItem.url) }
                     }
                 }
                 Rectangle {

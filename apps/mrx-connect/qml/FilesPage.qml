@@ -46,7 +46,9 @@ Flickable {
             Text {
                 width: parent.width; wrapMode: Text.WrapAnywhere
                 text: root.s.mounted ? root.s.mountPoint : "Mount the phone as a folder on this PC to browse and copy files with any app."
+                // qmllint disable missing-property
                 color: DsTheme.inkDim; font.family: root.s.mounted ? DsTheme.monoFamily : Qt.application.font.family
+                // qmllint enable missing-property
                 font.pixelSize: DsTheme.textSmall
             }
             Flow {

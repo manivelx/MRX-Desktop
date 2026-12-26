@@ -11,10 +11,10 @@ Flickable {
     // One row per phone: the same phone seen over USB and Wi-Fi is listed once, USB preferred.
     function phones() {
         var out = [], d = Mirror.devices
-        for (var i = 0; i < d.length; ++i) {
+        for (let i = 0; i < d.length; ++i) {
             if (d[i].state !== "device") continue
-            var at = -1
-            for (var j = 0; j < out.length; ++j) if (out[j].model === d[i].model) at = j
+            let at = -1
+            for (let j = 0; j < out.length; ++j) if (out[j].model === d[i].model) at = j
             if (at < 0) out.push(d[i])
             else if (out[at].wireless && !d[i].wireless) out[at] = d[i]
         }

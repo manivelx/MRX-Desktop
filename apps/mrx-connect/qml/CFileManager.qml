@@ -82,7 +82,7 @@ Item {
 
     // ---- top bar: storages, up, path, filter, sort -----------------------------------------------------
     Column {
-        id: top
+        id: headBar
         width: parent.width
         spacing: DsTheme.px(8)
 
@@ -126,9 +126,9 @@ Item {
     // ---- list ----------------------------------------------------------------------------------------------
     Rectangle {
         id: listBox
-        y: top.height + DsTheme.px(10)
+        y: headBar.height + DsTheme.px(10)
         width: parent.width
-        height: parent.height - y - bottom.height - DsTheme.px(10)
+        height: parent.height - y - footBar.height - DsTheme.px(10)
         radius: DsTheme.radiusChip
         color: DsTheme.surface
         ListView {
@@ -179,7 +179,7 @@ Item {
 
     // ---- actions ----------------------------------------------------------------------------------------------
     Column {
-        id: bottom
+        id: footBar
         anchors.bottom: parent.bottom
         width: parent.width
         spacing: DsTheme.px(8)

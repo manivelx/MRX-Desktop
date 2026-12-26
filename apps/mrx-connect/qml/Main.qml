@@ -546,7 +546,9 @@ Window {
             anchors.centerIn: parent
             width: Math.min(DsTheme.px(760), parent.width - DsTheme.px(32))
             // As tall as its content (up to the window), so no empty space is left at the bottom.
+            // qmllint disable missing-property
             height: Math.min(parent.height - DsTheme.px(48), dialogHead.y + dialogHead.height + DsTheme.px(14) + (dialogBody.item ? dialogBody.item.contentHeight : DsTheme.px(200)) + DsTheme.px(16))
+            // qmllint enable missing-property
             radius: DsTheme.radiusCard
             color: DsTheme.surface
             border.width: 1
@@ -576,7 +578,9 @@ Window {
                 height: parent.height - y - DsTheme.px(12)
                 active: win.appSettingsOpen
                 source: "SettingsPage.qml"
+                // qmllint disable missing-property
                 onLoaded: item.scope = "app"
+                // qmllint enable missing-property
             }
         }
     }

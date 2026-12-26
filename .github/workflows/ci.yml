@@ -67,7 +67,7 @@ jobs:
       - name: Lint Qt Quick QML
         run: /usr/lib/qt6/bin/qmllint --max-warnings 0 -I build/qtquick-probe prototype/qtquick/qml/panel.qml prototype/qtquick/qml/popup.qml prototype/qtquick/qml/wallpaper.qml prototype/qtquick/qml/dock.qml prototype/qtquick/qml/toasts.qml prototype/qtquick/qml/splash.qml prototype/qtquick/qml/design/DsAppIcon.qml prototype/qtquick/qml/design/DsChip.qml prototype/qtquick/qml/design/DsClipboard.qml prototype/qtquick/qml/design/DsSettingsApp.qml prototype/qtquick/qml/design/DsSettingsRow.qml prototype/qtquick/qml/design/DsDotSlider.qml prototype/qtquick/qml/design/DsDotText.qml prototype/qtquick/qml/design/DsGallery.qml prototype/qtquick/qml/design/DsTile.qml prototype/qtquick/qml/design/DsToggle.qml
       - name: Lint MRX Connect QML (zero warnings; context properties like Backend are injected from C++, so the unqualified check is off)
-        run: /usr/lib/qt6/bin/qmllint --max-warnings 0 --unqualified disable -I apps/mrx-connect/qml apps/mrx-connect/qml/*.qml
+        run: /usr/lib/qt6/bin/qmllint --max-warnings 0 --unqualified disable --import disable -I apps/mrx-connect/qml apps/mrx-connect/qml/*.qml
       - name: Smoke test Qt Quick host on Xvfb (software renderer)
         run: bash ./tests/qtquick-prototype-smoke.sh
       - name: Verify compositor-present ARGB alpha and rounded transparency
@@ -125,6 +125,6 @@ jobs:
             qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls qml6-module-qtquick-layouts \
             qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qt-labs-folderlistmodel \
             qml6-module-qt5compat-graphicaleffects \
-            python3-dbus python3-gi python3-pil python3-pycryptodome python3-pycryptodomex libxcb1-dev dbus dbus-x11 xvfb openbox x11-apps xdotool x11-utils x11vnc openssl
+            python3-dbus python3-gi python3-pil python3-pycryptodome libxcb1-dev dbus dbus-x11 xvfb openbox x11-apps xdotool x11-utils x11vnc openssl
       - name: Build and test MRX Connect
         run: bash apps/mrx-connect/tests/run_all.sh

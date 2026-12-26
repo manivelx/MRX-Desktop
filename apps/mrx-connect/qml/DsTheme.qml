@@ -1,4 +1,3 @@
-// qmllint disable import
 pragma Singleton
 import QtQuick
 

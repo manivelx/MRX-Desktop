@@ -92,12 +92,12 @@ CASE(stop_cancels_a_pending_start_or_restart)
     wait(600);
     c.setSize(QStringLiteral("1920x1080"));
     wait(6000);
-    check(c.running(), "a settings change turned the camera off");
+    check(c.running(), qPrintable(QStringLiteral("a settings change turned the camera off: ") + c.status() + QStringLiteral(" | ") + fakeLog().right(500).replace('\n', QStringLiteral(" | "))));
     c.setSize(QStringLiteral("640x480"));
     wait(750);                       // the old stream is on its way out
     c.setSize(QStringLiteral("1280x720"));
     wait(6000);
-    check(c.running(), "a second change during a restart turned the camera off");
+    check(c.running(), qPrintable(QStringLiteral("a second change during a restart turned the camera off: ") + c.status() + QStringLiteral(" | ") + fakeLog().right(500).replace('\n', QStringLiteral(" | "))));
     c.stop();
     wait(600);
     c.stop();

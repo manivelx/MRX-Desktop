@@ -11,14 +11,16 @@ mkdir -p "$MRX_V4L2_SYSFS/video10" "$MRX_V4L2_DEVDIR"; echo "MRX Phone Camera" >
 RES="$(xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
   openbox >/dev/null 2>&1 &
   sleep 1
-  "'"$BIN"'" --demo --background --webcam start >/dev/null 2>&1 & APP=$!
+  "'"$BIN"'" --demo --background --webcam start >"$HOME/app.log" 2>&1 & APP=$!
   for i in $(seq 1 60); do W=$(xdotool search --name "^MRX Camera - " 2>/dev/null | head -1); [ -n "$W" ] && break; sleep 0.3; done
   echo "found=$W"
   [ -n "$W" ] && xdotool getwindowname "$W" | sed "s/^/title=/"
   kill $APP' 2>/dev/null)"
+DIAG() { echo "--- app log"; tail -20 "$HOME/app.log" 2>/dev/null; echo "--- fake log"; tail -10 "$FAKE_LOG" 2>/dev/null; echo "--- RES"; echo "$RES"; }
 fail=0
 chk() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
 chk "the camera window opens by default"                         'echo "$RES" | grep -q "^found=[0-9]"'
 chk "its title starts with \"MRX Camera - \" (what mrx-wm floats by)" 'echo "$RES" | grep -q "^title=MRX Camera - "'
 chk "scrcpy was started with --window-title \"MRX Camera - \""   'grep -q -- "--window-title MRX Camera - " "$FAKE_LOG"'
+[ $fail -eq 0 ] || DIAG
 exit $fail

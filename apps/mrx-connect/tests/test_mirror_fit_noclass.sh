@@ -4,6 +4,7 @@
 # Needs: xvfb, openbox, x11-apps, xdotool, x11-utils.  Usage: tests/test_mirror_fit.sh [path-to-mrx-connect]
 BIN="${1:-$(dirname "$0")/../build/mrx-connect}"; HERE="$(cd "$(dirname "$0")" && pwd)"
 export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"; chmod 700 "$XDG_RUNTIME_DIR"
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME   # a CI runner sets these; tests must not share settings
 export QT_QUICK_BACKEND=software PATH="$HERE/fakebin-noclass:$PATH" FAKE_LOG="$(mktemp)"
 RES="$(xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
   openbox >/dev/null 2>&1 &

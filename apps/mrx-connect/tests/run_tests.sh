@@ -7,6 +7,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
 export PATH="$HERE/fakebin:$PATH" FAKE_LOG="$(mktemp)"
 export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"; chmod 700 "$XDG_RUNTIME_DIR"
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME   # a CI runner sets these; tests must not share settings
 # A stand-in for the v4l2loopback device the camera page looks for.
 export MRX_V4L2_SYSFS="$HOME/sysv4l" MRX_V4L2_DEVDIR="$HOME/devv4l"
 mkdir -p "$MRX_V4L2_SYSFS/video10" "$MRX_V4L2_DEVDIR"; echo "MRX Phone Camera" > "$MRX_V4L2_SYSFS/video10/name"; : > "$MRX_V4L2_DEVDIR/video10"

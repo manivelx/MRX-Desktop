@@ -4,6 +4,7 @@
 # Usage: tests/test_camera.sh [path-to-mrx-connect]
 BIN="${1:-$(dirname "$0")/../build/mrx-connect}"; S="$(cd "$(dirname "$0")" && pwd)/samples"
 export QT_QPA_PLATFORM=offscreen HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"; chmod 700 "$XDG_RUNTIME_DIR"
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME   # a CI runner sets these; tests must not share settings
 fail=0
 chk() { if echo "$2" | grep -qF -- "$3"; then echo "PASS  $1"; else echo "FAIL  $1   (got: $2)"; fail=1; fi; }
 L="$("$BIN" --camparse "$S/scrcpy-list-cameras.txt" 2>/dev/null)"

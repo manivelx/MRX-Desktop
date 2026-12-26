@@ -10,7 +10,7 @@ cases=("$@")
 fail=0
 for c in "${cases[@]}"; do
     H="$(mktemp -d)"; chmod 700 "$H"
-    if HOME="$H" XDG_RUNTIME_DIR="$H" FAKE_LOG="$H/log" PATH="$HERE/regress/bin:$PATH" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+    if HOME="$H" XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" XDG_RUNTIME_DIR="$H" FAKE_LOG="$H/log" PATH="$HERE/regress/bin:$PATH" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
         timeout 60 dbus-run-session -- "$BUILD/regress" "$c" >"$H/out" 2>&1; then echo "PASS  $c"; else echo "FAIL  $c"; grep '^  ' "$H/out"; fail=1; fi
     rm -rf "$H"
 done

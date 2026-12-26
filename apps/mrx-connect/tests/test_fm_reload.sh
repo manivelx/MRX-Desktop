@@ -3,6 +3,7 @@
 # (a folder on the phone changes without any notification reaching the PC). Usage: tests/test_fm_reload.sh [binary]
 BIN="${1:-$(dirname "$0")/../build/mrx-connect}"
 export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"; chmod 700 "$XDG_RUNTIME_DIR"
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME   # a CI runner sets these; tests must not share settings
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
 P="$(mktemp -d)"; mkdir -p "$P/sdcard"; touch "$P/sdcard/one.txt"
 ( sleep 4; touch "$P/sdcard/two.txt" "$P/sdcard/three.txt" ) &

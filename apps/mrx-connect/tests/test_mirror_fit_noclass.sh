@@ -14,7 +14,7 @@ RES="$(xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
   W=$(xdotool search --name "MRX Mirror - Fake" 2>/dev/null | head -1)
   for i in $(seq 1 40); do xprop -id "$W" WM_NORMAL_HINTS 2>/dev/null | grep -q "maximum size" && break; sleep 0.3; done
   sleep 1
-  echo "found=$W"
+  echo "found=$W"; xdotool search --name "MRX Mirror" | tr "\n" " " | sed "s/^/wins: /"; echo; xwininfo -root -tree | grep -iE "mirror|eyes" | head -5
   xprop -id "$W" WM_NORMAL_HINTS 2>/dev/null | grep -E "minimum size|maximum size" | tr -s " \t" " " | sed "s/program specified //"
   xwininfo -id "$W" | grep -E "Width|Height" | tr -s " "
   kill $APP' 2>/dev/null)"

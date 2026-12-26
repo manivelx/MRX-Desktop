@@ -88,6 +88,7 @@ int applyFit(const FitTarget &t, int x, int y, int w, int h, bool lock)
     at.pid = internAtom(c, "_NET_WM_PID"); at.name = internAtom(c, "_NET_WM_NAME"); at.utf8 = internAtom(c, "UTF8_STRING");
     const xcb_window_t win = findWindow(c, it.data->root, t, at, 0);
     if (!win) { xcb_disconnect(c); return 0; }
+    if (qEnvironmentVariableIsSet("MRX_CONNECT_DEBUG")) qInfo("mirror fit: window 0x%x", win);
 
     // WM_NORMAL_HINTS: flags, 4 legacy ints, min w/h, max w/h, increments, aspects, base, gravity (18 words).
     // minimum == maximum is the ICCCM way to say "fixed size". Without the lock only the wanted size and position
@@ -100,10 +101,11 @@ int applyFit(const FitTarget &t, int x, int y, int w, int h, bool lock)
         hints[5] = uint32_t(w); hints[6] = uint32_t(h);
         hints[7] = uint32_t(w); hints[8] = uint32_t(h);
     }
-    xcb_change_property(c, XCB_PROP_MODE_REPLACE, win, XCB_ATOM_WM_NORMAL_HINTS, XCB_ATOM_WM_SIZE_HINTS, 32, 18, hints);
+    xcb_generic_error_t *err = xcb_request_check(c, xcb_change_property_checked(c, XCB_PROP_MODE_REPLACE, win, XCB_ATOM_WM_NORMAL_HINTS, XCB_ATOM_WM_SIZE_HINTS, 32, 18, hints));
+    if (err) { if (qEnvironmentVariableIsSet("MRX_CONNECT_DEBUG")) qInfo("mirror fit: X error %d", err->error_code); free(err); }
     const uint32_t geom[4] = {uint32_t(x), uint32_t(y), uint32_t(w), uint32_t(h)};
-    xcb_configure_window(c, win, XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y | XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, geom);
-    xcb_flush(c);
+    // Checked requests make the client wait for the server, so nothing is still unsent when the connection closes.
+    if (xcb_generic_error_t *e2 = xcb_request_check(c, xcb_configure_window_checked(c, win, XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y | XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, geom))) free(e2);
     xcb_disconnect(c);
     return 1;
 }

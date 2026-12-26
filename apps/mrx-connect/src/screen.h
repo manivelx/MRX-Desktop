@@ -121,6 +121,7 @@ private:
     void setBusy(bool b) { m_busy = b; emit changed(); }
     void probeTools();
     void ensureClipSync();
+    bool scrcpyHasNoWindow();
     void stopClipSync();
     void launch(const QString &serial, const QString &model, int pw, int ph);
     void fitStep();
@@ -128,6 +129,7 @@ private:
     QProcess *m_proc = nullptr;
     QProcess *m_clipProc = nullptr;   // control-only scrcpy (no video, no audio): scrcpy copies the phone's clipboard to this PC
     bool m_clipSync = false;
+    int m_noWindow = -1;   // scrcpy knows --no-window: -1 unknown, 0 no, 1 yes
     QString m_clipSerial;
     QTimer m_fitTimer, m_hotspotTimer;
     QSettings m_set{QStringLiteral("mrx"), QStringLiteral("mrx-connect")};

@@ -89,6 +89,9 @@ public:
     Q_INVOKABLE void command(const QString &action);     // "start", "stop" or "toggle" (command line and D-Bus)
 
     // Pure helpers, public so --camparse / --camexplain can reach them.
+    // What "Auto" means: the largest 16:9 size up to 1920x1080 that the chosen camera offers (else the
+    // largest size up to 1920x1080, else 1280x720). scrcpy is always given an explicit size.
+    static QString pickAutoSize(const QVariantList &cameras, const QString &cameraId, const QString &facing);
     static QVariantList parseCameras(const QString &listOutput, const QString &sizesOutput);
     static QString explain(const QString &log);          // plain-language reason for a scrcpy failure, or empty
     static bool versionOk(const QString &scrcpyVersionOutput, QString *shortVersion = nullptr);

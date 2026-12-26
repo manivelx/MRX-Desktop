@@ -308,6 +308,41 @@ CASE(double_tap_is_two_clicks)
     check(got == QStringList({QStringLiteral("single"), QStringLiteral("single")}), qPrintable(QStringLiteral("the phone got: ") + got.join(' ')));
 }
 
+CASE(auto_size_is_always_explicit)
+{
+    const QVariantList none;
+    check(PhoneCamera::pickAutoSize(none, QString(), QStringLiteral("front")) == QLatin1String("1280x720"), "no list: expected 1280x720");
+    QVariantMap cam;
+    cam["id"] = "1"; cam["facing"] = "front";
+    cam["sizes"] = QVariantList{"4000x3000", "1920x1080", "1600x1200", "1280x720"};
+    const QVariantList list{QVariant(cam)};
+    check(PhoneCamera::pickAutoSize(list, QString(), QStringLiteral("front")) == QLatin1String("1920x1080"), "expected the largest 16:9 size up to 1080p");
+    cam["sizes"] = QVariantList{"4000x3000", "1600x1200", "640x480"};
+    check(PhoneCamera::pickAutoSize(QVariantList{QVariant(cam)}, QStringLiteral("1"), QString()) == QLatin1String("640x480"), "expected the largest size that fits 1920x1080 when none is 16:9");
+    // A real start with Auto must hand scrcpy an explicit size.
+    PhoneCamera c;
+    c.setVirtualCam(false);
+    c.setSize(QString());
+    c.start(QStringLiteral("FAKE"));
+    wait(800);
+    check(fakeLog().contains("--camera-size=1280x720"), "Auto started scrcpy without --camera-size");
+    c.stop();
+    wait(600);
+}
+
+CASE(clipboard_sync_has_no_window)
+{
+    PhoneMirror m;
+    m.refresh();
+    wait(800);
+    m.setClipSync(true);
+    wait(800);
+    check(fakeLog().contains("--no-video") && fakeLog().contains("--no-window"), "the clipboard session was not started with --no-window");
+    check(!fakeLog().contains("MRX Clipboard Sync"), "the clipboard session asked for a window");
+    m.setClipSync(false);
+    wait(800);
+}
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);

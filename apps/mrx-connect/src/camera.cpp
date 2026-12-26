@@ -339,12 +339,38 @@ void PhoneCamera::start(const QString &serial, const QString &model)
     launch(serial, m_model);
 }
 
+QString PhoneCamera::pickAutoSize(const QVariantList &cameras, const QString &cameraId, const QString &facing)
+{
+    QStringList sizes;
+    for (const QVariant &v : cameras) {
+        const QVariantMap c = v.toMap();
+        if (!cameraId.isEmpty() ? c.value("id").toString() == cameraId : c.value("facing").toString() == facing) {
+            for (const QVariant &s : c.value("sizes").toList()) sizes << s.toString();
+            break;
+        }
+    }
+    static const QRegularExpression re(QStringLiteral("^(\\d+)x(\\d+)$"));
+    long best169 = 0, bestAny = 0;
+    QString s169, sAny;
+    for (const QString &s : std::as_const(sizes)) {
+        const QRegularExpressionMatch m = re.match(s);
+        if (!m.hasMatch()) continue;
+        const int w = m.captured(1).toInt(), h = m.captured(2).toInt();
+        if (w > 1920 || h > 1080 || w <= 0 || h <= 0) continue;
+        const long area = long(w) * h;
+        if (w * 9 == h * 16 && area > best169) { best169 = area; s169 = s; }
+        if (area > bestAny) { bestAny = area; sAny = s; }
+    }
+    return !s169.isEmpty() ? s169 : !sAny.isEmpty() ? sAny : QStringLiteral("1280x720");
+}
+
 void PhoneCamera::launch(const QString &serial, const QString &model)
 {
+    const QString size = m_size.isEmpty() ? pickAutoSize(m_cameras, m_cameraId, m_facing) : m_size;
     QStringList args{QStringLiteral("-s"), serial, QStringLiteral("--video-source=camera")};
     if (!m_cameraId.isEmpty()) args << QStringLiteral("--camera-id=") + m_cameraId;
     else args << QStringLiteral("--camera-facing=") + m_facing;
-    if (!m_size.isEmpty()) args << QStringLiteral("--camera-size=") + m_size;
+    args << QStringLiteral("--camera-size=") + size;
     if (m_fps > 0) args << QStringLiteral("--camera-fps=") + QString::number(m_fps);
     args << QStringLiteral("--video-bit-rate=") + QString::number(m_quality) + QLatin1Char('M');
     args << QStringLiteral("--no-audio");
@@ -357,7 +383,7 @@ void PhoneCamera::launch(const QString &serial, const QString &model)
         // A small self-view in the bottom-right corner, in the camera's own shape.
         QScreen *scr = QGuiApplication::primaryScreen();
         const QRect area = scr ? scr->availableGeometry() : QRect(0, 0, 1920, 1080);
-        const QRegularExpressionMatch sz = QRegularExpression(QStringLiteral("^(\\d+)x(\\d+)$")).match(m_size);
+        const QRegularExpressionMatch sz = QRegularExpression(QStringLiteral("^(\\d+)x(\\d+)$")).match(size);
         double aspect = 16.0 / 9.0;
         if (sz.hasMatch() && sz.captured(2).toInt() > 0) aspect = sz.captured(1).toDouble() / sz.captured(2).toDouble();
         if (m_rotation == 90 || m_rotation == 270) aspect = 1.0 / aspect;
@@ -422,7 +448,7 @@ void PhoneCamera::launch(const QString &serial, const QString &model)
         emit changed();
     });
     m_proc->start(QStringLiteral("scrcpy"), args);
-    setStatus(QStringLiteral("Starting the camera..."));
+    setStatus(m_size.isEmpty() ? QStringLiteral("Starting the camera (%1)...").arg(size) : QStringLiteral("Starting the camera..."));
     m_fitTries = 0;
     if (m_fitW > 0) m_fitTimer.start();
     m_liveTimer.start();

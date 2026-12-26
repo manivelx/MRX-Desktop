@@ -172,9 +172,24 @@ void PhoneMirror::ensureClipSync()
     connect(m_clipProc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart) { m_status = QStringLiteral("Clipboard sync: scrcpy could not be started."); emit changed(); }
     });
-    m_clipProc->start(QStringLiteral("scrcpy"), {QStringLiteral("-s"), serial, QStringLiteral("--no-video"), QStringLiteral("--no-audio"),
-                                                QStringLiteral("--window-title"), QStringLiteral("MRX Clipboard Sync")});
+    // --no-window (scrcpy 3.x) keeps the session out of sight; an older scrcpy gets a window it cannot hide.
+    QStringList args{QStringLiteral("-s"), serial, QStringLiteral("--no-video"), QStringLiteral("--no-audio")};
+    if (scrcpyHasNoWindow()) args << QStringLiteral("--no-window");
+    else args << QStringLiteral("--window-title") << QStringLiteral("MRX Clipboard Sync");
+    m_clipProc->start(QStringLiteral("scrcpy"), args);
     emit changed();
+}
+
+// Asks scrcpy once whether it knows --no-window; the answer is remembered for the run of the app.
+bool PhoneMirror::scrcpyHasNoWindow()
+{
+    if (m_noWindow >= 0) return m_noWindow == 1;
+    QProcess p;
+    p.setProcessChannelMode(QProcess::MergedChannels);
+    p.start(QStringLiteral("scrcpy"), {QStringLiteral("--help")});
+    if (!p.waitForFinished(4000)) { p.kill(); p.waitForFinished(500); return false; }
+    m_noWindow = QString::fromLocal8Bit(p.readAll()).contains(QLatin1String("--no-window")) ? 1 : 0;
+    return m_noWindow == 1;
 }
 
 void PhoneMirror::stopClipSync()

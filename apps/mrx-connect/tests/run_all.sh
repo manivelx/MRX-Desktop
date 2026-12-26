@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds MRX Connect and runs every test in this folder. Usage: tests/run_all.sh
 # Needs (Debian/Ubuntu): qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qt6-tools-dev-tools cmake ninja-build
-#   qml6-module-qtquick* python3-dbus python3-gi python3-pil python3-pycryptodome dbus xvfb openbox x11-apps xdotool x11-utils x11vnc openssl
+#   qml6-module-qtquick* libxcb1-dev python3-dbus python3-gi python3-pil python3-pycryptodome dbus xvfb openbox x11-apps xdotool x11-utils x11vnc openssl
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$(dirname "$HERE")"

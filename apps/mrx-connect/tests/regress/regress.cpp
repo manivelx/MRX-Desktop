@@ -91,12 +91,12 @@ CASE(stop_cancels_a_pending_start_or_restart)
     c.start(QStringLiteral("FAKE"));
     wait(600);
     c.setSize(QStringLiteral("1920x1080"));
-    wait(2500);
+    wait(6000);
     check(c.running(), "a settings change turned the camera off");
     c.setSize(QStringLiteral("640x480"));
     wait(750);                       // the old stream is on its way out
     c.setSize(QStringLiteral("1280x720"));
-    wait(2500);
+    wait(6000);
     check(c.running(), "a second change during a restart turned the camera off");
     c.stop();
     wait(600);

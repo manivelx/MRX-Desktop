@@ -3,7 +3,10 @@
 Usage: rfb_client.py URL PASSWORD   (prints RESULT lines; exit code 0 when everything held)"""
 import ssl, socket, base64, hashlib, os, struct, sys
 from urllib.parse import urlparse
-from Crypto.Cipher import DES
+try:
+    from Crypto.Cipher import DES
+except ImportError:      # some distributions ship pycryptodome as Cryptodome
+    from Cryptodome.Cipher import DES
 
 url, password = sys.argv[1], sys.argv[2]
 u = urlparse(url)

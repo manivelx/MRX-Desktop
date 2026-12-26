@@ -125,6 +125,6 @@ jobs:
             qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls qml6-module-qtquick-layouts \
             qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qt-labs-folderlistmodel \
             qml6-module-qt5compat-graphicaleffects \
-            python3-dbus python3-gi python3-pil python3-pycryptodome dbus dbus-x11 xvfb openbox x11-apps xdotool x11-utils x11vnc openssl
+            python3-dbus python3-gi python3-pil python3-pycryptodome python3-pycryptodomex libxcb1-dev dbus dbus-x11 xvfb openbox x11-apps xdotool x11-utils x11vnc openssl
       - name: Build and test MRX Connect
         run: bash apps/mrx-connect/tests/run_all.sh

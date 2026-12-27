@@ -11,12 +11,44 @@ A Rust X11 window manager with its own compositor, a Qt Quick shell and a phone 
 [![Rust](https://img.shields.io/badge/core-Rust-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![X11](https://img.shields.io/badge/display-X11-555555)](#how-it-fits-together)
 
-[Install](#install) · [Highlights](#highlights) · [Keys](#keyboard-shortcuts) · [MRX Connect](#mrx-connect) · [Settings](#settings) · [Update](#update-and-remove) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Screenshots](#screenshots) · [Install](#install) · [Highlights](#highlights) · [Keys](#keyboard-shortcuts) · [MRX Connect](#mrx-connect) · [Settings](#settings) · [Update](#update-and-remove) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
 </div>
 
 > [!WARNING]
 > **MRX is in active development.** The Rust window manager, the IPC layer and the installer have automated tests. The whole desktop (shell visuals, animations, GPU behaviour) is validated by hand on one machine: CachyOS, GT 740 with the nvidia-470xx driver, X11. Keep your current session available as a way back.
+
+---
+
+## Screenshots
+
+![MRX desktop](docs/screenshots/desktop.jpg)
+
+<table>
+<tr>
+<td width="50%" align="center"><a href="docs/screenshots/app-launcher.jpg"><img src="docs/screenshots/app-launcher.jpg" alt="App launcher"></a><br><sub>App launcher</sub></td>
+<td width="50%" align="center"><a href="docs/screenshots/control-centre.jpg"><img src="docs/screenshots/control-centre.jpg" alt="Control centre"></a><br><sub>Control centre</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="docs/screenshots/media-panel.jpg"><img src="docs/screenshots/media-panel.jpg" alt="Now-playing panel"></a><br><sub>Now-playing panel</sub></td>
+<td width="50%" align="center"><a href="docs/screenshots/essential-space.jpg"><img src="docs/screenshots/essential-space.jpg" alt="Essential Space"></a><br><sub>Essential Space</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="docs/screenshots/essential-apps.jpg"><img src="docs/screenshots/essential-apps.jpg" alt="Essential Apps"></a><br><sub>Essential Apps</sub></td>
+<td width="50%" align="center"><a href="docs/screenshots/terminal-and-files.jpg"><img src="docs/screenshots/terminal-and-files.jpg" alt="Tiling: files and terminals"></a><br><sub>Tiling: files and terminals</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="docs/screenshots/mrx-connect.jpg"><img src="docs/screenshots/mrx-connect.jpg" alt="MRX Connect"></a><br><sub>MRX Connect</sub></td>
+<td width="50%" align="center"><a href="docs/screenshots/settings-appearance.jpg"><img src="docs/screenshots/settings-appearance.jpg" alt="Settings"></a><br><sub>Settings</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="docs/screenshots/wifi-radar.jpg"><img src="docs/screenshots/wifi-radar.jpg" alt="Wi-Fi radar"></a><br><sub>Wi-Fi radar</sub></td>
+<td width="50%" align="center"><a href="docs/screenshots/bluetooth-radar.jpg"><img src="docs/screenshots/bluetooth-radar.jpg" alt="Bluetooth radar"></a><br><sub>Bluetooth radar</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="docs/screenshots/session-menu.jpg"><img src="docs/screenshots/session-menu.jpg" alt="Session menu"></a><br><sub>Session menu</sub></td>
+</tr>
+</table>
 
 ---
 
@@ -61,7 +93,6 @@ Other distributions and Wayland are not supported. NVIDIA drivers, kernels and b
 ```bash
 git clone https://github.com/manivelx/MRX-Desktop.git
 cd MRX-Desktop
-git checkout claude/perf-fix
 ./install.sh
 ```
 

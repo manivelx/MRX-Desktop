@@ -887,17 +887,46 @@ public:
         if (file.open(QIODevice::ReadOnly)) {
             const QJsonObject root = QJsonDocument::fromJson(file.read(64 * 1024)).object();
             const QString state = root.value(QStringLiteral("state")).toString();
-            if (state == QLatin1String("current") || state == QLatin1String("available"))
+            if (state == QLatin1String("current") || state == QLatin1String("available") || state == QLatin1String("error"))
                 info.insert(QStringLiteral("state"), state);
+            info.insert(QStringLiteral("branch"), root.value(QStringLiteral("branch")).toString());
+            info.insert(QStringLiteral("message"), root.value(QStringLiteral("message")).toString());
             info.insert(QStringLiteral("behind"), root.value(QStringLiteral("behind")).toInt());
             info.insert(QStringLiteral("checked"), root.value(QStringLiteral("checked")).toString());
+        }
+        info.insert(QStringLiteral("checking"), updateCheck_ != nullptr);
+        if (!updateCheckError_.isEmpty()) {
+            info.insert(QStringLiteral("state"), QStringLiteral("error"));
+            info.insert(QStringLiteral("message"), updateCheckError_);
         }
         update_ = info;
         emit updateChanged();
     }
+    // Runs the check and reports when it really ends; "checking" drives the animation.
     Q_INVOKABLE void checkUpdates() {
-        QProcess::startDetached(QStringLiteral("mrx-update"), {QStringLiteral("check")});
-        QTimer::singleShot(8000, this, &SystemTools::refreshUpdateInfo);
+        if (updateCheck_)
+            return;
+        updateCheckError_.clear();
+        auto *process = new QProcess(this);
+        updateCheck_ = process;
+        const auto done = [this, process](const QString &error) {
+            if (updateCheck_ != process)
+                return;
+            updateCheck_ = nullptr;
+            updateCheckError_ = error;
+            refreshUpdateInfo();
+            process->deleteLater();
+        };
+        connect(process, &QProcess::finished, this, [done](int code, QProcess::ExitStatus status) {
+            done(status == QProcess::NormalExit && code == 0 ? QString() : QStringLiteral("The check did not finish"));
+        });
+        connect(process, &QProcess::errorOccurred, this, [done](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart)
+                done(QStringLiteral("mrx-update was not found"));
+        });
+        QTimer::singleShot(60000, process, &QProcess::kill);
+        refreshUpdateInfo();
+        process->start(QStringLiteral("mrx-update"), {QStringLiteral("check")});
     }
     // Applying runs in the background; Settings shows its phases (mrx-update progress).
     Q_INVOKABLE void applyUpdate() {
@@ -1196,6 +1225,8 @@ private:
             });
         }
     }
+    QProcess *updateCheck_ = nullptr;
+    QString updateCheckError_;
     QVariantMap update_{{QStringLiteral("state"), QStringLiteral("unknown")}, {QStringLiteral("behind"), 0}};
     bool nightOn_ = false;
     int nightKelvin_ = 6500;

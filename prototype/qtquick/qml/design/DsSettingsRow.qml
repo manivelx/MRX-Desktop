@@ -589,14 +589,22 @@ Rectangle {
             id: up
             readonly property bool busy: row.app.upd.state === "running"
             readonly property bool open: row.app.upd.state !== "idle"
+            readonly property bool checking: row.app.update.checking === true
+            // "14:05  -  branch": shows that a check really ran, even when nothing changed.
+            readonly property string checkedInfo: {
+                const u = row.app.update
+                if (!u.checked) return ""
+                return "Checked " + String(u.checked).substring(11, 19) + (u.branch ? "  -  " + u.branch : "")
+            }
             Text {
                 textFormat: Text.PlainText
                 id: updTitle
                 y: 12
-                text: up.busy ? "Updating MRX..." : row.app.upd.state === "done" ? "Update complete"
+                text: up.checking ? "Checking for updates..." : up.busy ? "Updating MRX..." : row.app.upd.state === "done" ? "Update complete"
                       : row.app.upd.state === "failed" ? "Update failed"
                       : row.app.update.state === "available" ? row.app.update.behind + " update" + (row.app.update.behind === 1 ? "" : "s") + " available"
-                      : row.app.update.state === "current" ? "MRX is up to date" : "Not checked yet"
+                      : row.app.update.state === "current" ? "MRX is up to date"
+                      : row.app.update.state === "error" ? "Could not check" : "Not checked yet"
                 color: row.app.upd.state === "failed" ? DsTheme.accent : DsTheme.ink
                 font.family: DsTheme.sansFamily
                 font.pixelSize: DsTheme.textBig
@@ -606,6 +614,9 @@ Rectangle {
                 y: updTitle.y + updTitle.height + 2
                 width: up.width - 250
                 text: row.app.upd.message !== "" ? row.app.upd.message + (up.busy ? "  -  " + row.app.upd.percent + "%" : "")
+                      : up.checking ? "Asking GitHub"
+                      : row.app.update.state === "error" ? row.app.update.message + (row.app.update.branch ? "  -  " + row.app.update.branch : "")
+                      : up.checkedInfo !== "" ? up.checkedInfo
                       : "Builds and installs from the repository. Settings are backed up first."
                 color: DsTheme.inkDim
                 font.pixelSize: DsTheme.textSmall
@@ -620,7 +631,8 @@ Rectangle {
                     visible: !up.busy
                     width: 78
                     height: 30
-                    label: "CHECK"
+                    label: up.checking ? "..." : "CHECK"
+                    enabled: !up.checking
                     onClicked: {
                         row.app.upd = ({ state: "idle", percent: 0, message: "" })
                         row.app.tools.helper("mrx-update", ["dismiss"])
@@ -647,6 +659,29 @@ Rectangle {
                     label: "LOG OUT"
                     selected: true
                     onClicked: row.app.mrxIpc.logout()
+                }
+            }
+            // A sliding bar while a check runs; nothing animates otherwise.
+            Rectangle {
+                visible: up.checking && !up.open
+                y: 60
+                width: up.width
+                height: 3
+                radius: 1
+                color: DsTheme.surface3
+                clip: true
+                Rectangle {
+                    width: parent.width / 4
+                    height: parent.height
+                    radius: 1
+                    color: DsTheme.accent
+                    NumberAnimation on x {
+                        running: up.checking && !up.open
+                        loops: Animation.Infinite
+                        from: -up.width / 4
+                        to: up.width
+                        duration: 900
+                    }
                 }
             }
             Rectangle {

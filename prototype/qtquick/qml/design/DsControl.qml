@@ -439,7 +439,9 @@ Item {
                 width: mainPage.cell
                 icon: root.tools.update.state === "available" ? "update" : "check"
                 title: "Updates"
-                sub: root.tools.update.state === "available" ? root.tools.update.behind + " NEW"
+                sub: root.tools.update.checking ? "CHECKING..."
+                     : root.tools.update.state === "error" ? "CHECK FAILED"
+                     : root.tools.update.state === "available" ? root.tools.update.behind + " NEW"
                      : root.tools.update.state === "current" ? "UP TO DATE" : "NOT CHECKED"
                 on: root.tools.update.state === "available"
                 onClicked: root.tools.update.state === "available" ? root.tools.applyUpdate() : root.tools.checkUpdates()

@@ -184,17 +184,12 @@ mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 install -m644 "$ROOT/session/systemd/mrx-update.service" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.service"
 install -m644 "$ROOT/session/systemd/mrx-update.timer" "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/mrx-update.timer"
 # Remember which checkout to update from; the timer stays off until `mrx-update auto on`.
+# The branch is not saved: the updater uses whatever the checkout is on.
 if [[ ! -e "$USER_CONFIG/update.conf" ]]; then
-  printf 'REPO="%s"\nBRANCH="%s"\nAUTO="off"\n' "$ROOT" \
-    "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo claude/ui-foundation)" >"$USER_CONFIG/update.conf"
-else
-  # The file is written once, so it kept the branch of the first install. Follow the branch this
-  # checkout is on now, so the updater checks the same place you installed from.
-  current_branch="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-  if [[ -n "$current_branch" && "$current_branch" != HEAD ]] && ! grep -qx "BRANCH=\"$current_branch\"" "$USER_CONFIG/update.conf"; then
-    sed -i -e "s|^BRANCH=.*|BRANCH=\"$current_branch\"|" -e "s|^REPO=.*|REPO=\"$ROOT\"|" "$USER_CONFIG/update.conf"
-    echo "Updater now follows branch $current_branch"
-  fi
+  printf 'REPO="%s"\nAUTO="off"\n' "$ROOT" >"$USER_CONFIG/update.conf"
+elif [[ -e "$ROOT/.git" ]] && ! grep -qxF "REPO=\"$ROOT\"" "$USER_CONFIG/update.conf"; then
+  sed -i "s|^REPO=.*|REPO=\"$ROOT\"|" "$USER_CONFIG/update.conf"
+  echo "Updater now follows $ROOT"
 fi
 [[ -e "$USER_CONFIG/settings.toml" ]] || install -m644 "$ROOT/config/settings.toml" "$USER_CONFIG/settings.toml"
 # Compositing is built into mrx-wm; there is no compositor config to install.
@@ -326,3 +321,9 @@ cat <<MSG
   Your SDDM theme is changed only if you said yes to the login screen (mrx-login-theme remove undoes it).
   Your existing BSPWM session and lock-screen directory were not edited.
 MSG
+
+# Last step, so it is only written after a successful install: which commit is now installed.
+if [[ -e "$ROOT/.git" ]] && installed="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"; then
+  state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/mrx"
+  mkdir -p "$state_dir" && printf '%s\n' "$installed" >"$state_dir/installed"
+fi

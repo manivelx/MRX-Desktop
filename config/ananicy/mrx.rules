@@ -1,0 +1,6 @@
+# Optional ananicy-cpp rule for MRX (nothing installs this automatically).
+# Without a rule, ananicy-cpp can leave mrx-wm niced (+16 was seen on CachyOS), so the
+# compositor thread inside it loses CPU time to everything else and frames stutter.
+# Install:  sudo install -Dm644 config/ananicy/mrx.rules /etc/ananicy.d/mrx.rules && sudo systemctl restart ananicy-cpp
+# Remove:   sudo rm /etc/ananicy.d/mrx.rules && sudo systemctl restart ananicy-cpp
+{"name": "mrx-wm", "nice": -5}

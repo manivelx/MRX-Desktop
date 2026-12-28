@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# mrx-connect-setup: build and install MRX Connect (apps/mrx-connect) for the current user.
+#   mrx-connect-setup build      configure and compile into build/mrx-connect
+#   mrx-connect-setup install    install into ~/.local (no sudo): binary, .desktop file, icons
+#   mrx-connect-setup all        build, then install
+#   mrx-connect-setup status     say whether it is installed
+# MRX_CONNECT_PREFIX overrides the install prefix (default ~/.local).
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC="$ROOT/apps/mrx-connect"
+OUT="$ROOT/build/mrx-connect"
+PREFIX="${MRX_CONNECT_PREFIX:-$HOME/.local}"
+have() { command -v "$1" >/dev/null 2>&1; }
+
+build() {
+  [[ -f "$SRC/CMakeLists.txt" ]] || { echo "MRX Connect source not found in $SRC" >&2; exit 1; }
+  have cmake && have ninja || { echo "cmake and ninja are needed to build MRX Connect" >&2; exit 1; }
+  cmake -S "$SRC" -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+  cmake --build "$OUT"
+}
+install_() {
+  [[ -x "$OUT/mrx-connect" ]] || { echo "Build MRX Connect first: mrx-connect-setup build" >&2; exit 1; }
+  cmake --install "$OUT" --prefix "$PREFIX" >/dev/null
+  mkdir -p "$HOME/.local/bin"
+  [[ "$PREFIX" == "$HOME/.local" ]] || ln -sf "$PREFIX/bin/mrx-connect" "$HOME/.local/bin/mrx-connect"
+  have update-desktop-database && update-desktop-database "$PREFIX/share/applications" >/dev/null 2>&1 || true
+  have gtk-update-icon-cache && gtk-update-icon-cache -q -t "$PREFIX/share/icons/hicolor" >/dev/null 2>&1 || true
+  echo "MRX Connect installed in $PREFIX"
+}
+case "${1:-status}" in
+  build) build ;;
+  install) install_ ;;
+  all) build; install_ ;;
+  status) if have mrx-connect || [[ -x "$PREFIX/bin/mrx-connect" ]]; then echo "installed"; else echo "not installed"; exit 1; fi ;;
+  *) echo "usage: mrx-connect-setup build|install|all|status" >&2; exit 2 ;;
+esac

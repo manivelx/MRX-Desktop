@@ -1,0 +1,4 @@
+#!/bin/sh
+# Slow enough that a case can act while the copy is running.
+sleep 1
+exec /bin/cp "$@"

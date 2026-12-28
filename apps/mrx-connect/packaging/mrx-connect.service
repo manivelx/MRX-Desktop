@@ -1,0 +1,10 @@
+[Unit]
+Description=MRX Connect (hidden, toggled with: mrx-connect --toggle)
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/mrx-connect --background
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

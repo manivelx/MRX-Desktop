@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Super+G: the ChatGPT desktop app. MRX looks for an installed ChatGPT app first (a launcher
+# entry, a program on PATH, a Flatpak); only when none exists does it fall back to a plain
+# app-style browser window. Set MRX_CHATGPT_CMD to force a command.
+url="https://chatgpt.com"
+have() { command -v "$1" >/dev/null 2>&1; }
+
+if [[ -n "${MRX_CHATGPT_CMD:-}" ]]; then exec bash -c "$MRX_CHATGPT_CMD"; fi
+
+# 1. A launcher entry whose name or file is ChatGPT (AUR chatgpt-desktop, nativefier builds, ...).
+for dir in "$HOME/.local/share/applications" /usr/share/applications /var/lib/flatpak/exports/share/applications "$HOME/.local/share/flatpak/exports/share/applications"; do
+  [[ -d "$dir" ]] || continue
+  for f in "$dir"/*.desktop; do
+    [[ -e "$f" ]] || continue
+    base="$(basename "$f")"
+    case "${base,,}" in
+      *chatgpt*|*openai*chat*) ;;
+      *) grep -qiE '^Name(\[[^]]*\])?=.*chatgpt' "$f" 2>/dev/null || continue ;;
+    esac
+    grep -q '^NoDisplay=true' "$f" && continue
+    [[ "${base,,}" == mrx-chatgpt* ]] && continue
+    if have gtk-launch; then exec gtk-launch "${base%.desktop}"; fi
+    cmd="$(grep -m1 '^Exec=' "$f" | sed -E 's/^Exec=//; s/ %[a-zA-Z]//g')"
+    [[ -n "$cmd" ]] && exec bash -c "$cmd"
+  done
+done
+
+# 2. A program on PATH.
+for bin in chatgpt chatgpt-desktop ChatGPT chatgpt-desktop-bin openai-chatgpt; do
+  have "$bin" && exec "$bin"
+done
+
+# 3. A Flatpak.
+if have flatpak; then
+  id="$(flatpak list --app --columns=application 2>/dev/null | grep -i chatgpt | head -n1)"
+  [[ -n "$id" ]] && exec flatpak run "$id"
+fi
+
+# 4. No app installed: an app-style window (the installer can install the app for you).
+if have chromium; then exec chromium --app="$url" --class=mrx-chatgpt --name=mrx-chatgpt; fi
+if have firefox; then exec firefox --new-window "$url"; fi
+echo "No ChatGPT app, Chromium or Firefox found." >&2
+exit 1

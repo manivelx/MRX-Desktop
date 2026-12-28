@@ -1,0 +1,18 @@
+# Maintainer: MRX
+pkgname=mrx-connect
+pkgver=0.5.1
+pkgrel=1
+pkgdesc="Phone integration for MRX Desktop, powered by KDE Connect"
+arch=('x86_64')
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'kdeconnect' 'inter-font' 'ttf-jetbrains-mono' 'openssl' 'libxcb')
+makedepends=('cmake' 'ninja')
+optdepends=('sshfs: mount phone storage' 'scrcpy: mirror the phone screen' 'android-tools: adb for mirroring and fast transfer' 'x11vnc: remote desktop to the phone')
+source=()
+build() {
+  cmake -S "$startdir" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

@@ -1,0 +1,2 @@
+module MRXConnect
+singleton DsTheme 1.0 DsTheme.qml

@@ -1,5 +1,7 @@
 # Validation record
 
+> Historical record: the Quickshell sections below describe the removed legacy frontend and are kept only as validation history.
+
 ## Latest successful main validation
 
 PASS — GitHub Actions [run #827](https://github.com/manivelx/MRX-Desktop/actions/runs/44924513931) passed both Ubuntu and Arch Linux jobs on main commit `075465c53bd1b143f1c3711d783bba6111f9f6ef` on 2026-11-21.
@@ -130,7 +132,6 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo build --workspace
 bash ./tests/static-check.sh
-bash ./tests/mrx-shell-backend.sh
 bash ./tests/installer-sandbox.sh
 bash ./tests/xvfb-server-check.sh
 bash ./tests/xvfb-smoke.sh
@@ -143,3 +144,16 @@ Or run the complete sequence with \`./build.sh\`. Use a disposable VM or nested 
 ## Interpretation
 
 The main commit and prototype branches named above passed their recorded automated workflows. This does not establish physical hardware compatibility or full-session runtime behavior. MRX remains experimental until Quickshell, physical display paths, graphics fallback/recovery and Arch/CachyOS VM installation/rollback have been validated.
+
+
+## Integrated MRX X11 compositor
+
+The production compositor is built into `mrx-wm` in `crates/mrx-wm/src/compositor.rs`; there is no separate compositor process or binary. The standalone prototype and its dedicated smoke test have been retired. Historical CI results for that prototype do not validate the integrated compositor.
+
+The current integrated path is covered by `tests/xvfb-smoke.sh` and `tests/wm-compositor-slide.sh`, including workspace-slide behavior with Present and forced timer fallback. These tests use virtual X servers and do not establish physical GT 740/NVIDIA 470 acceleration, frame pacing, or hardware stability. See `docs/COMPOSITOR-ARCHITECTURE.md` for the remaining physical validation requirements.
+
+## Historical standalone prototype evidence (retired)
+
+The earlier standalone XRender prototype had an isolated Xvfb acceptance run in CI #1247. That historical test covered selection ownership, root-background and client output, XDamage redraw, pointer passthrough, client destruction, and compositor restart. The standalone implementation and test have since been removed; those results are historical only and must not be presented as validation of the current integrated compositor.
+
+The current production implementation is built into `mrx-wm`. Its current virtual-display coverage is `tests/xvfb-smoke.sh` and `tests/wm-compositor-slide.sh`. Neither historical nor current Xvfb results establish physical GT 740/NVIDIA 470 acceleration, frame pacing, translucent-client edge cases, renderer recovery, or sustained hardware stability.

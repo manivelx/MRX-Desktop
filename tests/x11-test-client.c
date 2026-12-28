@@ -1,11 +1,12 @@
 #define _POSIX_C_SOURCE 200809L
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <stdio.h>
 #include <unistd.h>
 
 int main(int argc, char **argv) {
-    if (argc != 2) {
-        fprintf(stderr, "usage: %s WINDOW_TITLE\n", argv[0]);
+    if (argc != 2 && argc != 3) {
+        fprintf(stderr, "usage: %s WINDOW_TITLE [WM_CLASS]\n", argv[0]);
         return 2;
     }
 
@@ -24,6 +25,10 @@ int main(int argc, char **argv) {
         WhitePixel(display, screen)
     );
     XStoreName(display, window, argv[1]);
+    if (argc == 3) {
+        XClassHint hint = { argv[2], argv[2] };
+        XSetClassHint(display, window, &hint);
+    }
     XSelectInput(display, window, StructureNotifyMask);
     XMapWindow(display, window);
     XSync(display, False);

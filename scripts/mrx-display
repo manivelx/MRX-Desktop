@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# mrx-display: screen controls that work on desktop monitors as well as laptops.
+#   brightness <5-100>          laptop backlight, else the monitor itself over DDC/CI, else software dimming
+#   nightlight <1000-6500|off>  colour temperature (6500 = no tint); lower is warmer / more yellow
+#   rates <output>              refresh rates the output supports, current one marked with *
+#   rate <output> <hz>          change the refresh rate
+#   state                       "brightness kelvin" as numbers, for the shell
+#   method                      which brightness method is in use: backlight | ddc | software
+#   mode <auto|ddc|software>    force a brightness method (stored in ~/.config/mrx/display.conf)
+#   ddc-setup                   one-time set-up for DDC/CI (asks for sudo once)
+#
+# DDC/CI talks to the monitor's own brightness control, the same one its buttons change.
+# Software dimming (xrandr/gammastep) only scales the colours the graphics card sends, so the
+# panel's backlight does not change; it is the fallback when the monitor does not answer DDC.
+set -u
+dir="${XDG_RUNTIME_DIR:-/tmp}"
+bfile="$dir/mrx-brightness"      # last requested brightness (all methods)
+nfile="$dir/mrx-nightlight"      # last requested kelvin
+ddc_state="$dir/mrx-ddc-state"   # "ok" or "no", detected once per login
+ddc_target="$dir/mrx-ddc-target"
+ddc_lock="$dir/mrx-ddc.lock"
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/mrx/display.conf"
+MODE=auto
+# shellcheck disable=SC1090
+[[ -f "$conf" ]] && source "$conf"
+
+have() { command -v "$1" >/dev/null 2>&1; }
+clamp() { awk -v v="$1" -v lo="$2" -v hi="$3" 'BEGIN{v=int(v); if(v<lo)v=lo; if(v>hi)v=hi; print v}'; }
+
+have_backlight() { have brightnessctl && brightnessctl -c backlight -m 2>/dev/null | grep -q .; }
+
+ddc_ok() {
+  [[ "$MODE" == software ]] && return 1
+  have ddcutil || return 1
+  if [[ ! -s "$ddc_state" ]]; then
+    # A monitor that answers VCP 0x10 (brightness) can be controlled. Slow, so only once.
+    if timeout 8 ddcutil getvcp 10 --brief 2>/dev/null | grep -q '^VCP 10 C'; then
+      echo ok >"$ddc_state"
+    else
+      echo no >"$ddc_state"
+    fi
+  fi
+  [[ "$(cat "$ddc_state")" == ok ]]
+}
+
+# A "no" is only believed for a minute: right after login the monitor or the i2c module may not
+# be ready yet, and one early miss used to switch DDC off for the whole session.
+ddc_forget_stale_no() {
+  [[ "$(cat "$ddc_state" 2>/dev/null)" == no ]] || return 0
+  local age
+  age=$(( $(date +%s) - $(stat -c %Y "$ddc_state" 2>/dev/null || echo 0) ))
+  (( age > 60 )) && rm -f "$ddc_state"
+  return 0
+}
+ddc_forget_stale_no
+
+# The monitor's real brightness (the number its own menu shows), a few tries.
+ddc_read() {
+  local i v
+  for i in 1 2 3; do
+    v="$(timeout 6 ddcutil getvcp 10 --brief 2>/dev/null | awk '$1=="VCP" && $2=="10" {print $4+0; exit}')"
+    [[ -n "$v" ]] && { echo "$v"; return 0; }
+    sleep 1
+  done
+  return 1
+}
+
+method() {
+  if have_backlight; then echo backlight
+  elif ddc_ok; then echo ddc
+  else echo software; fi
+}
+
+# Only the newest value is sent to the monitor: DDC/CI takes about a second per write, so
+# a slider drag would otherwise queue dozens of them.
+ddc_set() {
+  echo "$1" >"$ddc_target"
+  (
+    flock -n 9 || exit 0
+    last=""
+    while :; do
+      want="$(cat "$ddc_target" 2>/dev/null)"
+      [[ -n "$want" && "$want" != "$last" ]] || break
+      ddcutil setvcp 10 "$want" --noverify --sleep-multiplier .4 >/dev/null 2>&1
+      last="$want"
+    done
+  ) 9>"$ddc_lock" >/dev/null 2>&1 &
+}
+
+# Colour multipliers (0-1) for a black-body temperature (Tanner Helland's fit).
+rgb_for_kelvin() {
+  awk -v k="$1" 'BEGIN{
+    if (k >= 6500) { print "1 1 1"; exit }
+    t=k/100
+    r=(t<=66)?1:329.698727446*((t-60)^-0.1332047592)/255
+    g=(t<=66)?(99.4708025861*log(t)-161.1195681661)/255:288.1221695283*((t-60)^-0.0755148492)/255
+    b=(t>=66)?1:((t<=19)?0:(138.5177312231*log(t-10)-305.0447927307)/255)
+    if(r>1)r=1; if(g>1)g=1; if(b>1)b=1
+    if(r<0.05)r=0.05; if(g<0.05)g=0.05; if(b<0.05)b=0.05
+    printf "%.4f %.4f %.4f", r, g, b
+  }'
+}
+
+apply_screen() {
+  have xrandr || return 1
+  local b n bright m
+  b="$(cat "$bfile" 2>/dev/null || echo 100)"
+  n="$(cat "$nfile" 2>/dev/null || echo 6500)"
+  m="$(method)"
+  # Backlight and DDC change the real light; colour scaling stays neutral then.
+  if [[ "$m" != software ]]; then b=100; fi
+  bright="$(awk -v l="$b" 'BEGIN{printf "%.2f", l/100}')"
+
+  # gammastep sets the colour ramps through RandR, and does it properly on NVIDIA.
+  if have gammastep; then
+    if [[ "$n" -ge 6500 && "$b" -ge 100 ]]; then
+      gammastep -m randr -x >/dev/null 2>&1 || true
+      return 0
+    fi
+    gammastep -m randr -P -O "$n" -b "$bright" >/dev/null 2>&1 && return 0
+  fi
+
+  # Fallback: xrandr. --gamma is an exponent, so a channel multiplier m (at mid grey) needs
+  # gamma = 1 / (1 + log2(1/m)).
+  local gamma r g bl
+  read -r r g bl < <(rgb_for_kelvin "$n")
+  gamma="$(awk -v r="$r" -v g="$g" -v b="$bl" 'BEGIN{
+    printf "%.3f:%.3f:%.3f", 1/(1+log(1/r)/log(2)), 1/(1+log(1/g)/log(2)), 1/(1+log(1/b)/log(2)) }')"
+  local output
+  for output in $(xrandr --query | awk '/ connected/{print $1}'); do
+    xrandr --output "$output" --brightness "$bright" --gamma "$gamma"
+  done
+}
+
+case "${1:-}" in
+  brightness)
+    level="$(clamp "${2:-100}" 5 100)"
+    echo "$level" >"$bfile"
+    case "$(method)" in
+      backlight) brightnessctl -q -c backlight set "${level}%" ;;
+      ddc) ddc_set "$level"; apply_screen ;;
+      *) apply_screen ;;
+    esac
+    ;;
+  nightlight)
+    if [[ "${2:-off}" == off ]]; then echo 6500 >"$nfile"; else clamp "$2" 1000 6500 >"$nfile"; fi
+    apply_screen
+    ;;
+  rates)
+    # One rate per line, highest first; the one in use ends in "*".
+    xrandr --query | awk -v out="${2:-}" '
+      $1 == out {on=1; next}
+      /^[^ ]/ {on=0}
+      on && $1 ~ /^[0-9]+x[0-9]+/ {
+        cur=1; for (i=2;i<=NF;i++) { r=$i; star=(r ~ /\*/); gsub(/[*+]/,"",r)
+          if (r ~ /^[0-9.]+$/) { r=sprintf("%.0f", r); if (star) used[r]=1; seen[r]=1 } }
+        exit }
+      END { for (r in seen) print r (used[r] ? "*" : "") }' | sort -rn | head -12
+    ;;
+  rate)
+    [[ -n "${2:-}" && -n "${3:-}" ]] || exit 2
+    # Name the current mode too: some drivers ignore a bare --rate.
+    mode="$(xrandr --query | awk -v out="$2" '$1 == out {on=1; next} /^[^ ]/ {on=0} on && $1 ~ /^[0-9]+x[0-9]+/ {print $1; exit}')"
+    if [[ -n "$mode" ]]; then
+      xrandr --output "$2" --mode "$mode" --rate "$3" || xrandr --output "$2" --rate "$3"
+    else
+      xrandr --output "$2" --rate "$3"
+    fi
+    ;;
+  sync)
+    # At login: remember what the monitor is really set to, so the slider starts there instead
+    # of at 100. Waits for the monitor to answer.
+    if [[ "$(method)" == ddc ]] || { rm -f "$ddc_state"; [[ "$(method)" == ddc ]]; }; then
+      v="$(ddc_read)" && echo "$v" >"$bfile"
+    fi
+    ;;
+  state)
+    if have_backlight; then
+      b="$(brightnessctl -c backlight -m | awk -F, '{gsub(/%/,"",$4); print $4; exit}')"
+    else
+      b="$(cat "$bfile" 2>/dev/null || true)"
+      if [[ -z "$b" ]] && [[ "$(method)" == ddc ]]; then
+        b="$(ddc_read || true)"
+        [[ -n "$b" ]] && echo "$b" >"$bfile"
+      fi
+      b="${b:-100}"
+    fi
+    echo "$b $(cat "$nfile" 2>/dev/null || echo 6500)"
+    ;;
+  method)
+    method
+    ;;
+  mode)
+    case "${2:-}" in
+      auto|ddc|software)
+        mkdir -p "$(dirname "$conf")"; touch "$conf"
+        if grep -q '^MODE=' "$conf"; then sed -i "s|^MODE=.*|MODE=$2|" "$conf"; else echo "MODE=$2" >>"$conf"; fi
+        rm -f "$ddc_state"
+        echo "Brightness method: $2" ;;
+      "") echo "$MODE" ;;
+      *) echo "usage: mrx-display mode auto|ddc|software" >&2; exit 2 ;;
+    esac
+    ;;
+  ddc-setup)
+    # The monitor is reached through the i2c-dev kernel module. The ddcutil package ships a
+    # udev rule that gives the logged-in user access once the module is loaded.
+    if ! have ddcutil; then echo "Install ddcutil first (sudo pacman -S ddcutil)."; exit 1; fi
+    echo "Loading the i2c-dev module and making it load at every boot (sudo)..."
+    sudo modprobe i2c-dev || exit 1
+    echo i2c-dev | sudo tee /etc/modules-load.d/mrx-i2c-dev.conf >/dev/null
+    getent group i2c >/dev/null || sudo groupadd -r i2c
+    id -nG "$USER" | tr ' ' '\n' | grep -qx i2c || sudo usermod -aG i2c "$USER"
+    rm -f "$ddc_state"
+    echo "Looking for monitors that answer DDC/CI..."
+    ddcutil detect --brief 2>/dev/null | grep -E 'Display|Monitor|Model' || echo "No monitor answered. Enable DDC/CI in the monitor's own menu, and log out and in once."
+    ;;
+  *)
+    echo "usage: mrx-display brightness N | nightlight K|off | rates OUT | rate OUT HZ | state | method | mode M | ddc-setup" >&2
+    exit 2
+    ;;
+esac

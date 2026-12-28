@@ -1,0 +1,16 @@
+[server] INFO: List of cameras:
+    --camera-id=0    (back, 4000x3000, fps=[15, 24, 30, 60])
+        - 4000x3000
+        - 3840x2160
+        - 1920x1080
+        - 1280x720
+        - 640x480
+        High speed capture sizes:
+        - 1280x720 (fps=[120, 240])
+    --camera-id=1    (front, 3264x2448, fps=[15, 24, 30])
+        - 3264x2448
+        - 1920x1080
+        - 1280x720
+    --camera-id=2    (back, 4000x3000, fps=[15, 24, 30])
+        - 4000x3000
+        - 1920x1080

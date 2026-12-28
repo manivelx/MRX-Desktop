@@ -21,9 +21,7 @@ section 'X11 and GLX'
 printf 'DISPLAY=%s\n' "${DISPLAY:-<unset>}"
 if [[ -n "${DISPLAY:-}" ]] && command -v xdpyinfo >/dev/null 2>&1; then xdpyinfo -queryExtensions 2>/dev/null | grep -Ei 'Composite|DAMAGE|RANDR|XFIXES|GLX|Present' || true; fi
 if command -v glxinfo >/dev/null 2>&1; then glxinfo -B 2>&1 | head -35; else echo 'glxinfo unavailable (install mesa-utils)'; fi
-section 'Quickshell and session'
-command -v qs || true
-qs --version 2>&1 | head -5 || true
+section 'Session'
 printf 'QT_QPA_PLATFORM=%s\n' "${QT_QPA_PLATFORM:-<unset>}"
 printf 'XDG_SESSION_TYPE=%s\n' "${XDG_SESSION_TYPE:-<unset>}"
 section 'Recent graphics kernel messages'

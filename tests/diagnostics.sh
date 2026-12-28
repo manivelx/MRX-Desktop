@@ -22,14 +22,6 @@ cat > "$TMP/mock/xrandr" <<'MOCK'
 echo "Monitors: 1"
 echo " 0: +*MRX-LEFT 1920/500x1080/280+0+0"
 MOCK
-cat > "$TMP/mock/qs" <<'MOCK'
-#!/usr/bin/env bash
-echo "quickshell 0.2.1"
-MOCK
-cat > "$TMP/mock/picom" <<'MOCK'
-#!/usr/bin/env bash
-exit 0
-MOCK
 chmod +x "$TMP/mock/"*
 export HOME="$TMP/home"
 export XDG_CACHE_HOME="$HOME/.cache"

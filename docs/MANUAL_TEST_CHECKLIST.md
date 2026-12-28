@@ -16,7 +16,7 @@
 | Kernel | |
 | Session type (X11) | |
 | GPU and driver | |
-| Quickshell version | |
+| Qt version | |
 | Picom version/backend | |
 | Monitor model, resolution and refresh | |
 | MRX commit | |
@@ -27,7 +27,7 @@
 - [ ] `./build.sh` completes without errors.
 - [ ] `bash ./tests/xvfb-smoke.sh` passes.
 - [ ] `bash ./tests/xephyr-smoke.sh` passes.
-- [ ] `bash ./tests/quickshell-smoke.sh` passes when Quickshell/Xvfb dependencies are installed.
+
 - [ ] Install into a disposable user/VM and verify the session entry.
 - [ ] Reinstall/upgrade and verify backups are preserved.
 - [ ] Uninstall and verify pre-existing binaries, session entries, Picom configuration and user settings are restored.
@@ -42,7 +42,7 @@
 - [ ] Record missing global application shortcuts; do not assume Hyprland shortcuts work on X11.
 - [ ] Test mouse focus and window dragging/resizing where implemented.
 
-## Quickshell pages and services
+## Shell pages and services
 
 - [ ] Bar, workspace indicator and focused-monitor display.
 - [ ] Overview and window selection.
@@ -63,7 +63,7 @@
 - [ ] Test suspend/resume and lock-on-resume.
 - [ ] Test idle inhibition and release of inhibition.
 - [ ] Test DPMS/screen blanking and wake-up.
-- [ ] Verify logout/shutdown does not leave Quickshell, Picom or WM processes behind.
+- [ ] Verify logout/shutdown does not leave the shell, Picom or WM processes behind.
 
 ## Graphics and display hardware
 
@@ -83,8 +83,8 @@
 |---|---|---|
 | Build and install | | |
 | WM and IPC | | |
-| Quickshell rendering | | |
-| Quickshell controls | | |
+| Shell rendering | | |
+| Shell controls | | |
 | Global shortcuts | | |
 | Tray and notifications | | |
 | Lock and idle | | |

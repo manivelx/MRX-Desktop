@@ -16,22 +16,25 @@ jobs:
         with:
           components: rustfmt, clippy
       - name: Install X11 build dependencies
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxcb1-dev libxcb-randr0-dev libxcb-xfixes0-dev libxcb-composite0-dev libxcb-damage0-dev libxcb-present-dev libxcb-glx0-dev pkg-config xvfb x11-utils x11-xserver-utils xfonts-base xserver-xephyr jq
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxrender-dev libxcb1-dev libxcb-randr0-dev libxcb-xfixes0-dev libxcb-composite0-dev libxcomposite-dev libxcb-damage0-dev libxcb-present-dev libxcb-glx0-dev pkg-config xvfb x11-utils x11-xserver-utils xfonts-base xserver-xephyr xcompmgr jq libarchive-tools
       - uses: Swatinem/rust-cache@v2
-      - name: Format and check Rust workspace
-        run: |
-          cargo fmt --all
-          cargo fmt --all -- --check
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build --workspace
       - run: bash ./tests/static-check.sh
-      - run: bash ./tests/mrx-shell-backend.sh
       - run: bash ./tests/diagnostics.sh
-      - run: bash ./tests/mrx-shell-capabilities.sh
       - run: bash ./tests/installer-sandbox.sh
+      - run: bash ./tests/update-script.sh
+      - run: bash ./tests/session-shell.sh
+      - run: bash ./tests/mrx-helpers.sh
       - run: bash ./tests/xvfb-server-check.sh
       - run: bash ./tests/xvfb-smoke.sh
+      - run: bash ./tests/wm-compositor-slide.sh
+      - name: Exercise compositor timer fallback without Present
+        run: MRX_COMPOSITOR_NO_PRESENT=1 bash ./tests/wm-compositor-slide.sh
+      - run: bash ./tests/ipc-protocol-smoke.sh
       - run: bash ./tests/xephyr-smoke.sh
       - run: cargo build --release --workspace
       - run: bash ./tests/package-release.sh
@@ -45,27 +48,83 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel git curl pkgconf jq python \
             libx11 libxcb libxrandr libxfixes libxcomposite libxdamage libxrender libxext libxinerama libxpresent \
-            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth \
-            quickshell dbus procps-ng qt6-5compat qt6-positioning syntax-highlighting
+            xorg-server-xvfb xorg-server-xephyr xorg-xdpyinfo xorg-xmodmap xorg-xprop xorg-xrandr xorg-xwininfo xorg-xauth xdotool xcompmgr mesa xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms libxkbcommon-x11 \
+            dbus procps-ng qt6-5compat qt6-positioning qt6-base qt6-declarative qt6-shadertools cmake ninja syntax-highlighting
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - name: Verify Arch Rust toolchain
         run: rustc --version && cargo --version && rustfmt --version && cargo clippy --version
-      - run: cargo fmt --all
       - run: cargo fmt --all -- --check
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build --workspace
+      - name: Build isolated Qt Quick hardware prototype
+        run: |
+          cmake -S prototype/qtquick -B build/qtquick-probe -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/qtquick-probe --parallel
+      - name: Lint Qt Quick QML
+        run: /usr/lib/qt6/bin/qmllint --max-warnings 0 -I build/qtquick-probe prototype/qtquick/qml/panel.qml prototype/qtquick/qml/popup.qml prototype/qtquick/qml/wallpaper.qml prototype/qtquick/qml/dock.qml prototype/qtquick/qml/toasts.qml prototype/qtquick/qml/splash.qml prototype/qtquick/qml/design/DsAppIcon.qml prototype/qtquick/qml/design/DsChip.qml prototype/qtquick/qml/design/DsClipboard.qml prototype/qtquick/qml/design/DsSettingsApp.qml prototype/qtquick/qml/design/DsSettingsRow.qml prototype/qtquick/qml/design/DsDotSlider.qml prototype/qtquick/qml/design/DsDotText.qml prototype/qtquick/qml/design/DsGallery.qml prototype/qtquick/qml/design/DsTile.qml prototype/qtquick/qml/design/DsToggle.qml
+      - name: Lint MRX Connect QML (zero warnings; context properties like Backend are injected from C++, so the unqualified check is off)
+        run: /usr/lib/qt6/bin/qmllint --max-warnings 0 --unqualified disable --import disable -I apps/mrx-connect/qml apps/mrx-connect/qml/*.qml
+      - name: Smoke test Qt Quick host on Xvfb (software renderer)
+        run: bash ./tests/qtquick-prototype-smoke.sh
+      - name: Verify compositor-present ARGB alpha and rounded transparency
+        run: bash ./tests/qtquick-compositor-smoke.sh
+      - run: bash ./tests/ipc-protocol-smoke.sh
       - run: bash ./tests/static-check.sh
-      - run: bash ./tests/mrx-shell-backend.sh
       - run: bash ./tests/diagnostics.sh
-      - run: bash ./tests/mrx-shell-capabilities.sh
       - run: bash ./tests/installer-sandbox.sh
+      - run: bash ./tests/session-shell.sh
+      - run: bash ./tests/mrx-helpers.sh
       - run: bash ./tests/xvfb-server-check.sh
       - run: bash ./tests/xvfb-smoke.sh
+      - run: bash ./tests/wm-input-xvfb.sh
+      - run: bash ./tests/wm-camera-xvfb.sh
+      - run: bash ./tests/wm-popup-glide-xvfb.sh
+      - run: bash ./tests/wm-popup-place-xvfb.sh
+      - run: bash ./tests/mrx-network-password.sh
+      - run: bash ./tests/wm-idle-wakeups-xvfb.sh
+      - run: bash ./tests/wm-compositor-preexisting-xvfb.sh
+      - run: bash ./tests/wm-compositor-restack-xvfb.sh
+      - run: bash ./tests/wm-compositor-idle-cpu-xvfb.sh
+      - run: bash ./tests/wm-settings-border-xvfb.sh
+      - run: bash ./tests/wm-drag-monitor-xvfb.sh
+      - run: bash ./tests/wm-monitor-unplug-xvfb.sh
+      - run: bash ./tests/wm-title-xvfb.sh
+      - run: bash ./tests/wm-initial-state-xvfb.sh
+      - run: bash ./tests/wm-focus-keep-xvfb.sh
+      - run: bash ./tests/wm-close-hidden-xvfb.sh
+      - run: bash ./tests/wm-title-cap-xvfb.sh
+      - run: bash ./tests/wm-mrxctl-result-xvfb.sh
+      - run: bash ./tests/wm-notify-wakeups-xvfb.sh
+      - run: bash ./tests/wm-settings-set-xvfb.sh
+      - run: bash ./tests/wm-settings-unchanged-xvfb.sh
+      - run: bash ./tests/wm-workspace-count-xvfb.sh
+      - run: bash ./tests/wm-keymap-change-xvfb.sh
+      - run: bash ./tests/wm-lock-marker-xvfb.sh
+      - run: bash ./tests/wm-compositor-slide.sh
+      - name: Exercise compositor timer fallback without Present
+        run: MRX_COMPOSITOR_NO_PRESENT=1 bash ./tests/wm-compositor-slide.sh
       - run: bash ./tests/xephyr-smoke.sh
-      - run: bash ./tests/quickshell-smoke.sh
       - run: cargo build --release --workspace
       - run: bash ./tests/package-release.sh
+
+  mrx-connect:
+    # MRX Connect on Ubuntu 24.04 (Qt 6.4, the oldest version the app supports): builds the app, then runs
+    # the mock-daemon tests, the window-fit tests (Xvfb + openbox) and the regression cases.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ pkg-config \
+            qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qt6-tools-dev-tools \
+            qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-templates qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qt-labs-folderlistmodel \
+            qml6-module-qt5compat-graphicaleffects \
+            python3-dbus python3-gi python3-pil python3-pycryptodome libxcb1-dev dbus dbus-x11 xvfb openbox x11-apps xdotool x11-utils x11vnc openssl
+      - name: Build and test MRX Connect
+        run: bash apps/mrx-connect/tests/run_all.sh

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# mrx-login-theme: optional MRX login screen (SDDM), the Orbital clock from the qylock collection.
+#   mrx-login-theme install    download, patch and enable it (asks for sudo)
+#   mrx-login-theme remove     take it away again (your previous SDDM theme settings were never edited)
+#   mrx-login-theme status     say whether it is installed and active
+#   mrx-login-theme preview    try it in a window without logging out (needs sddm-greeter-qt6)
+#
+# What it does, and nothing else:
+#   * downloads github.com/Darkkal44/qylock at one pinned revision (GPL-3.0) into RAM (XDG_RUNTIME_DIR)
+#   * copies only its themes/clockwork/orbital theme to /usr/share/sddm/themes/mrx-orbital
+#   * changes the finish of the log-in animation from a white flash to black, so it flows into
+#     the MRX splash screen instead of flashing
+#   * writes /etc/sddm.conf.d/10-mrx-theme.conf with "Current=mrx-orbital"
+# It does not edit /etc/sddm.conf or any other theme. If /etc/sddm.conf names a theme itself, that
+# file wins over ours and the script tells you so.
+set -euo pipefail
+
+QYLOCK_URL="https://github.com/Darkkal44/qylock"
+QYLOCK_REV="4bf1400a0383695fb6d3e12b28c35f996a3db9a4"
+THEME_NAME="mrx-orbital"
+THEME_DIR="/usr/share/sddm/themes/$THEME_NAME"
+CONF="/etc/sddm.conf.d/10-mrx-theme.conf"
+
+say() { printf '  %s\n' "$*"; }
+die() { printf '  ✘ %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required ($2)."; }
+
+installed() { [[ -d "$THEME_DIR" && -f "$CONF" ]]; }
+
+do_install() {
+  need git "pacman -S git"; need sudo "pacman -S sudo"
+  command -v sddm >/dev/null 2>&1 || die "SDDM is not installed, so there is no login screen to theme."
+  local base="${XDG_RUNTIME_DIR:-}"
+  [[ -n "$base" && -d "$base" ]] || die "No RAM folder (XDG_RUNTIME_DIR) to download into; nothing was changed."
+  local work; work="$(mktemp -d "$base/mrx-login-theme.XXXXXX")"
+  trap 'rm -rf "$work"' EXIT
+  say "Downloading the Orbital theme (pinned revision ${QYLOCK_REV:0:7}) into RAM..."
+  git -C "$work" init -q src
+  git -C "$work/src" remote add origin "$QYLOCK_URL"
+  git -C "$work/src" fetch -q --depth 1 origin "$QYLOCK_REV" || die "Could not download the theme. Nothing was changed."
+  git -C "$work/src" checkout -q FETCH_HEAD
+  local src="$work/src/themes/clockwork/orbital" stage="$work/$THEME_NAME"
+  [[ -f "$src/Main.qml" ]] || die "The downloaded theme has an unexpected layout. Nothing was changed."
+  cp -a "$src" "$stage"
+  [[ -f "$work/src/LICENSE" ]] && cp "$work/src/LICENSE" "$stage/LICENSE-qylock-GPL-3.0"
+  # The end of the log-in animation flashes the screen in the theme's text colour (white in dark
+  # mode). MRX continues on black, so the flash is made black.
+  sed -i 's|readonly property color blastColor: .*|readonly property color blastColor: "#000000"|' "$stage/Main.qml"
+  grep -q 'blastColor: "#000000"' "$stage/Main.qml" || die "The theme changed upstream and could not be adapted. Nothing was changed."
+  sed -i -e 's/^themeMode=.*/themeMode=dark/' -e 's/^enableWindup=.*/enableWindup=true/' "$stage/theme.conf"
+  sed -i 's/^Name=.*/Name=MRX Orbital/' "$stage/metadata.desktop"
+  say "Installing it for SDDM (sudo asks for your password)..."
+  sudo rm -rf "$THEME_DIR"
+  sudo install -d -m755 "$THEME_DIR"
+  sudo cp -a "$stage/." "$THEME_DIR/"
+  sudo install -d -m755 /etc/sddm.conf.d
+  printf '# Written by mrx-login-theme; remove it with: mrx-login-theme remove\n[Theme]\nCurrent=%s\n' "$THEME_NAME" | sudo tee "$CONF" >/dev/null
+  say "✔ Installed. It shows at the next login screen."
+  if [[ -f /etc/sddm.conf ]] && grep -Eq '^\s*Current\s*=' /etc/sddm.conf; then
+    say "! /etc/sddm.conf also sets a theme and takes priority. To use Orbital, change its Current= line to $THEME_NAME (this script does not edit that file)."
+  fi
+}
+
+do_remove() {
+  need sudo "pacman -S sudo"
+  sudo rm -rf "$THEME_DIR"
+  sudo rm -f "$CONF"
+  say "✔ Removed. SDDM uses the theme it used before."
+}
+
+do_status() {
+  if installed; then say "Installed: $THEME_DIR (enabled by $CONF)"; else say "Not installed."; fi
+  [[ -f /etc/sddm.conf ]] && grep -Eq '^\s*Current\s*=' /etc/sddm.conf && say "Note: /etc/sddm.conf sets its own theme and takes priority."
+  return 0
+}
+
+do_preview() {
+  installed || die "Not installed. Run: mrx-login-theme install"
+  local greeter; greeter="$(command -v sddm-greeter-qt6 || command -v sddm-greeter || true)"
+  [[ -n "$greeter" ]] || die "sddm-greeter is not installed, so there is nothing to preview with."
+  exec "$greeter" --test-mode --theme "$THEME_DIR"
+}
+
+case "${1:-status}" in
+  install) do_install ;;
+  remove) do_remove ;;
+  status) do_status ;;
+  preview) do_preview ;;
+  *) echo "usage: mrx-login-theme install | remove | status | preview" >&2; exit 2 ;;
+esac

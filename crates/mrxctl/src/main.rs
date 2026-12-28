@@ -1,12 +1,13 @@
 use anyhow::{Context, Result};
-use mrx_core::{Request, RequestEnvelope, Response, IPC_PROTOCOL_VERSION};
+use mrx_core::{OperationStatus, Request, RequestEnvelope, Response, IPC_PROTOCOL_VERSION};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
+use x11rb::protocol::xproto::ConnectionExt as XprotoConnectionExt;
 
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -32,7 +33,8 @@ fn envelope(request: Request) -> RequestEnvelope {
 
 fn call(request: Request) -> Result<Response> {
     let envelope = envelope(request);
-    let mut stream = UnixStream::connect(socket()).context("MRX WM is not running in this session")?;
+    let mut stream =
+        UnixStream::connect(socket()).context("MRX WM is not running in this session")?;
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
     writeln!(stream, "{}", serde_json::to_string(&envelope)?)?;
@@ -59,12 +61,64 @@ fn call(request: Request) -> Result<Response> {
     Ok(response)
 }
 
+/// Follow `next_offset` so application listings print the whole catalog.
+fn call_all_pages(mut request: Request) -> Result<Response> {
+    let mut response = call(request.clone())?;
+    while let Some(next) = response.next_offset.take() {
+        match &mut request {
+            Request::ListApplications { offset } | Request::SearchApplications { offset, .. } => {
+                anyhow::ensure!(
+                    next > *offset,
+                    "MRX WM returned a non-advancing page offset"
+                );
+                *offset = next;
+            }
+            _ => anyhow::bail!("unexpected paged MRX WM response"),
+        }
+        let page = call(request.clone())?;
+        if !page.ok {
+            return Ok(page);
+        }
+        response.next_offset = page.next_offset;
+        response
+            .applications
+            .get_or_insert_with(Vec::new)
+            .extend(page.applications.unwrap_or_default());
+    }
+    Ok(response)
+}
+
+/// The WM only queues a change; report what became of it.
+fn wait_for_operation(mut response: Response) -> Result<Response> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while let Some(operation) = &response.operation {
+        match operation.status {
+            OperationStatus::Succeeded => break,
+            OperationStatus::Failed => {
+                response.ok = false;
+                break;
+            }
+            OperationStatus::Queued => {
+                anyhow::ensure!(
+                    Instant::now() < deadline,
+                    "MRX WM has not finished operation {}",
+                    operation.id
+                );
+                std::thread::sleep(Duration::from_millis(10));
+                response = call(Request::GetOperation { id: operation.id })?;
+            }
+        }
+    }
+    Ok(response)
+}
+
 /// Stream snapshots until the WM exits or the subscription is closed.
 /// Each event is validated and emitted as one newline-delimited JSON snapshot
 /// so Quickshell can consume it with SplitParser.
 fn subscribe() -> Result<()> {
     let envelope = envelope(Request::Subscribe);
-    let mut stream = UnixStream::connect(socket()).context("MRX WM is not running in this session")?;
+    let mut stream =
+        UnixStream::connect(socket()).context("MRX WM is not running in this session")?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
     writeln!(stream, "{}", serde_json::to_string(&envelope)?)?;
 
@@ -93,13 +147,34 @@ fn subscribe() -> Result<()> {
             envelope.request_id,
             response.request_id
         );
-        anyhow::ensure!(response.ok, "MRX WM subscription failed: {}", response.message);
+        anyhow::ensure!(
+            response.ok,
+            "MRX WM subscription failed: {}",
+            response.message
+        );
         if let Some(mut snapshot) = response.snapshot {
-            snapshot.sequence=response.sequence;
+            snapshot.sequence = response.sequence;
             println!("{}", serde_json::to_string(&snapshot)?);
             std::io::stdout().flush()?;
         }
     }
+}
+
+fn compositor_owner() -> Result<()> {
+    let (conn, screen_num) =
+        x11rb::connect(None).context("connect to X11 to inspect compositor selection")?;
+    let selection_name = format!("_NET_WM_CM_S{screen_num}");
+    let selection = conn
+        .intern_atom(false, selection_name.as_bytes())?
+        .reply()?
+        .atom;
+    let owner = conn.get_selection_owner(selection)?.reply()?.owner;
+    if owner == 0 {
+        println!("selection={selection_name} owner=none");
+    } else {
+        println!("selection={selection_name} owner={owner:#x}");
+    }
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -108,9 +183,21 @@ fn main() -> Result<()> {
     if command == "subscribe" {
         return subscribe();
     }
+    if command == "compositor-owner" {
+        return compositor_owner();
+    }
 
     let request = match command.as_str() {
         "snapshot" => Request::Snapshot,
+        "apps" => Request::ListApplications { offset: 0 },
+        "search-apps" => Request::SearchApplications {
+            query: args.next().context("application search query required")?,
+            offset: 0,
+        },
+        "launch-app" => Request::LaunchApplication {
+            desktop_file_id: args.next().context("desktop-file ID required")?,
+        },
+        "processes" => Request::ListProcesses,
         "ping" => Request::Ping,
         "health" => Request::Health,
         "shutdown" => Request::Shutdown,
@@ -155,23 +242,36 @@ fn main() -> Result<()> {
         "undo" => Request::UndoSettings,
         "reset" => Request::ResetSettings,
         "profile" => {
-            let action=args.next().context("profile action required: import or export")?;
-            let name=args.next().context("profile name required")?;
+            let action = args
+                .next()
+                .context("profile action required: import or export")?;
+            let name = args.next().context("profile name required")?;
             match action.as_str() {
-                "export" => Request::ExportSettingsProfile{name},
-                "import" => Request::ImportSettingsProfile{name},
+                "export" => Request::ExportSettingsProfile { name },
+                "import" => Request::ImportSettingsProfile { name },
                 _ => anyhow::bail!("profile action must be 'import' or 'export'"),
             }
-        },
+        }
         _ => {
             println!(
-                "mrxctl snapshot|subscribe|ping|health|shutdown|operation <id>|workspace <1-9|next|previous> [monitor]|focus <xid>|close <xid>|move <xid> <workspace>|move-monitor <xid> <monitor> <workspace>|set <key> <json-value>|reload|undo|reset|profile import|export <name>"
+                "mrxctl snapshot|subscribe|compositor-owner|apps|search-apps <query>|launch-app <desktop-file-id>|processes|ping|health|shutdown|operation <id>|workspace <1-9|next|previous> [monitor]|focus <xid>|close <xid>|move <xid> <workspace>|move-monitor <xid> <monitor> <workspace>|set <key> <json-value>|reload|undo|reset|profile import|export <name>"
             );
             return Ok(());
         }
     };
 
-    let response = call(request)?;
+    let settings_change = matches!(
+        request,
+        Request::SetSetting { .. }
+            | Request::ReloadSettings
+            | Request::UndoSettings
+            | Request::ResetSettings
+            | Request::ImportSettingsProfile { .. }
+    );
+    let mut response = call_all_pages(request)?;
+    if settings_change && response.ok {
+        response = wait_for_operation(response)?;
+    }
     if let Some(snapshot) = response.snapshot {
         println!("{}", serde_json::to_string(&snapshot)?);
     } else {
